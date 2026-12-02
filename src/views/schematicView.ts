@@ -1,0 +1,235 @@
+import { BATTERY_ID, type Part } from '../circuit/types';
+import type { BenchActions, BenchState } from '../challenge/bench';
+import { LED_MODEL } from '../sim/analyze';
+import { clear, h, s } from '../ui/dom';
+import { formatAmps, formatOhms, formatVolts } from '../ui/format';
+import { PanZoom, type Rect } from './panzoom';
+
+/**
+ * Live schematic, laid out as a "ladder": every net is a horizontal line,
+ * ordered top to bottom by voltage (battery + on top, − at the bottom),
+ * and every part stands vertically between the nets its legs touch.
+ * This is always correct for any circuit and shows where the voltage drops.
+ */
+
+const LEVEL_GAP = 130;
+const COL_GAP = 140;
+const X0 = 110;
+const Y0 = 70;
+
+interface Item {
+  id: string;
+  kind: 'battery' | 'resistor' | 'led';
+  label: string;
+  value: string;
+  /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
+  nets: [string, string];
+  x: number;
+  part?: Part;
+}
+
+export class SchematicView {
+  readonly el: HTMLElement;
+  private readonly svg: SVGSVGElement;
+  private readonly content: SVGGElement;
+  private readonly pz: PanZoom;
+  private lastLayoutKey = '';
+  private bounds: Rect = { x: 0, y: 0, w: 600, h: 400 };
+
+  constructor(private readonly actions: BenchActions) {
+    this.content = s('g');
+    this.svg = s(
+      'svg',
+      { class: 'sch-svg', role: 'img', 'aria-label': 'Schematic of the circuit on the breadboard' },
+      s('defs', {}, s('pattern', { id: 'sch-grid', width: 20, height: 20, patternUnits: 'userSpaceOnUse' }, s('path', { class: 'sch-grid', d: 'M20 0H0V20' }))),
+      s('rect', { class: 'sch-paper', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#sch-grid)' }),
+      this.content,
+    );
+    this.el = h('div', { class: 'sch-view' }, this.svg);
+    this.svg.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      const el = (e.target as Element).closest('[data-part-id]');
+      this.actions.hover(el?.getAttribute('data-part-id') ?? null);
+    });
+    this.svg.addEventListener('pointerleave', () => this.actions.hover(null));
+    this.svg.addEventListener('click', (e) => {
+      const el = (e.target as Element).closest('[data-part-id]');
+      const id = el?.getAttribute('data-part-id') ?? null;
+      this.actions.select(id === BATTERY_ID ? null : id);
+    });
+    this.pz = new PanZoom(this.svg, this.bounds, { canStartPan: () => true, minWidth: 150, maxWidth: 3000 });
+  }
+
+  fit(): void {
+    this.pz.fit(this.bounds, 0.02);
+  }
+
+  zoom(factor: number): void {
+    this.pz.zoomBy(factor);
+  }
+
+  render(state: BenchState): void {
+    const { circuit, sim } = state;
+    const nl = sim.netlist;
+    const items: Item[] = [
+      {
+        id: BATTERY_ID,
+        kind: 'battery',
+        label: 'B1',
+        value: `${circuit.battery.volts} V`,
+        nets: [nl.plus, nl.minus],
+        x: X0,
+      },
+    ];
+    circuit.parts
+      .filter((p) => p.kind !== 'wire')
+      .forEach((p, i) => {
+        items.push({
+          id: p.id,
+          kind: p.kind === 'led' ? 'led' : 'resistor',
+          label: p.label,
+          value: p.kind === 'resistor' ? formatOhms(p.ohms ?? 0) : p.burnt ? 'burnt out' : 'red LED',
+          nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
+          x: X0 + COL_GAP * (i + 1),
+          part: p,
+        });
+      });
+
+    // Order nets: battery + first, battery − last, everything else by voltage.
+    const nets = [...new Set(items.flatMap((it) => it.nets))];
+    const volt = (n: string): number => sim.netVolts.get(n) ?? 0;
+    nets.sort((a, b) => {
+      const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
+      return rank(a) - rank(b) || volt(b) - volt(a) || a.localeCompare(b);
+    });
+    const levelY = new Map(nets.map((n, i) => [n, Y0 + i * LEVEL_GAP]));
+
+    clear(this.content);
+    const wires = s('g', { class: 'sch-wires' });
+    const symbols = s('g');
+    const labels = s('g', { class: 'sch-netlabels' });
+    this.content.append(wires, symbols, labels);
+
+    // Terminal x positions per net, for drawing net lines and junction dots.
+    const terminals = new Map<string, number[]>();
+    const addTerminal = (net: string, x: number): void => {
+      const list = terminals.get(net) ?? [];
+      list.push(x);
+      terminals.set(net, list);
+    };
+
+    let maxY = Y0 + (nets.length - 1) * LEVEL_GAP;
+    for (const it of items) {
+      const [n0, n1] = it.nets;
+      const y0 = levelY.get(n0)!;
+      const y1 = levelY.get(n1)!;
+      const highlighted = state.selectedId === it.id || state.hoverId === it.id;
+      const g = s('g', { class: `sch-item${highlighted ? ' highlighted' : ''}`, 'data-part-id': it.id });
+      if (n0 === n1) {
+        // Both legs on the same net: draw the part in a loop hanging from the line.
+        const top = y0;
+        const bottom = y0 + 100;
+        g.append(s('path', { class: 'sch-line', d: `M${it.x} ${bottom} H${it.x + 40} V${top}` }));
+        drawSymbol(g, it, top, bottom, true, state);
+        addTerminal(n0, it.x);
+        addTerminal(n0, it.x + 40);
+        maxY = Math.max(maxY, bottom + 40);
+      } else {
+        const firstOnTop = y0 < y1;
+        drawSymbol(g, it, Math.min(y0, y1), Math.max(y0, y1), firstOnTop, state);
+        addTerminal(n0, it.x);
+        addTerminal(n1, it.x);
+      }
+      symbols.append(g);
+    }
+
+    let maxX = X0;
+    for (const net of nets) {
+      const y = levelY.get(net)!;
+      const xs = [...new Set(terminals.get(net) ?? [])].sort((a, b) => a - b);
+      const minX = xs[0];
+      const lastX = xs[xs.length - 1];
+      maxX = Math.max(maxX, lastX);
+      if (xs.length === 1) {
+        // A net with only one connection is a loose end.
+        wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: minX + 22, y2: y }), s('circle', { class: 'sch-open', cx: minX + 26, cy: y, r: 4 }));
+      } else {
+        wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: lastX, y2: y }));
+        for (const x of xs.slice(1, -1)) wires.append(s('circle', { class: 'sch-dot', cx: x, cy: y, r: 4 }));
+      }
+      // A loose end has no meaningful voltage: label only nets that connect something.
+      if (xs.length === 1 && net !== nl.plus && net !== nl.minus) continue;
+      const name = net === nl.minus ? '0 V' : formatVolts(volt(net));
+      labels.append(s('text', { class: 'sch-volt', x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
+    }
+
+    this.bounds = { x: X0 - 90, y: Y0 - 50, w: maxX - X0 + 90 + 150, h: maxY - Y0 + 110 };
+    const key = `${nets.length}|${items.length}`;
+    if (key !== this.lastLayoutKey) {
+      this.lastLayoutKey = key;
+      this.fit();
+    }
+  }
+}
+
+function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, firstOnTop: boolean, state: BenchState): void {
+  const x = it.x;
+  const ym = (yTop + yBottom) / 2;
+  const line = (y1: number, y2: number): SVGLineElement => s('line', { class: 'sch-line', x1: x, y1, x2: x, y2 });
+  // Generous invisible hit area.
+  if (it.kind === 'battery') {
+    g.append(s('rect', { class: 'sch-hit', x: x - 90, y: ym - 40, width: 120, height: 80 }));
+    g.append(s('rect', { class: 'sch-sel', x: x - 86, y: ym - 36, width: 114, height: 76, rx: 8 }));
+  } else {
+    const w = it.kind === 'led' ? 132 : 112;
+    g.append(s('rect', { class: 'sch-hit', x: x - 30, y: ym - 40, width: w + 8, height: 80 }));
+    g.append(s('rect', { class: 'sch-sel', x: x - 26, y: ym - 36, width: w, height: 76, rx: 8 }));
+  }
+
+  const textX = x + 26;
+  const sim = state.sim;
+  if (it.kind === 'battery') {
+    // Long plate = +. firstOnTop means + is on top.
+    const pLong = firstOnTop ? ym - 6 : ym + 6;
+    const pShort = firstOnTop ? ym + 6 : ym - 6;
+    g.append(
+      line(yTop, Math.min(pLong, pShort)),
+      line(Math.max(pLong, pShort), yBottom),
+      s('line', { class: 'sch-line', x1: x - 22, y1: pLong, x2: x + 22, y2: pLong }),
+      s('line', { class: 'sch-line thick', x1: x - 11, y1: pShort, x2: x + 11, y2: pShort }),
+      s('text', { class: 'sch-pol', x: x - 24, y: pLong - 6 }, '+'),
+      s('text', { class: 'sch-label', x: x - 34, y: ym + 4, 'text-anchor': 'end' }, it.label),
+      s('text', { class: 'sch-value', x: x - 34, y: ym + 20, 'text-anchor': 'end' }, it.value),
+    );
+    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, 'SHORT!'));
+    return;
+  }
+
+  const current = sim.current.get(it.id) ?? 0;
+  if (it.kind === 'resistor') {
+    g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
+  } else {
+    // Triangle points from anode to cathode; firstOnTop means the anode is on top.
+    const dir = firstOnTop ? 1 : -1;
+    const base = ym - 13 * dir;
+    const tip = ym + 13 * dir;
+    const status = sim.led.get(it.id);
+    const lit = status === 'lit' || status === 'hot' || status === 'dim';
+    g.append(
+      line(yTop, Math.min(base, tip)),
+      line(Math.max(base, tip), yBottom),
+      s('path', { class: `sch-diode${lit ? ' lit' : ''}`, d: `M${x - 15} ${base} H${x + 15} L${x} ${tip} Z` }),
+      s('line', { class: 'sch-line', x1: x - 15, y1: tip, x2: x + 15, y2: tip }),
+      s('path', { class: `sch-arrows${lit ? ' lit' : ''}`, d: `M${x + 18} ${ym - 6} l12 -9 m-6 0 l6 0 l0 6 M${x + 20} ${ym + 6} l12 -9 m-6 0 l6 0 l0 6` }),
+    );
+    if (status === 'burnt') g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  }
+  const shownX = it.kind === 'led' ? textX + 16 : textX;
+  g.append(
+    s('text', { class: 'sch-label', x: shownX, y: ym - 6 }, it.label),
+    s('text', { class: 'sch-value', x: shownX, y: ym + 10 }, it.value),
+  );
+  if (Math.abs(current) >= LED_MODEL.dimA) {
+    g.append(s('text', { class: `sch-current${Math.abs(current) > LED_MODEL.maxA && it.kind === 'led' ? ' warn' : ''}`, x: shownX, y: ym + 26 }, formatAmps(current)));
+  }
+}

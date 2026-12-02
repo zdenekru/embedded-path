@@ -1,0 +1,33 @@
+import type { HoleId } from './breadboard';
+
+export type PartKind = 'resistor' | 'led' | 'wire';
+
+export interface Part {
+  id: string;
+  kind: PartKind;
+  /** Display name such as "R1" or "D1". */
+  label: string;
+  /** Holes the two legs sit in. For an LED, legs[0] is the anode (+), legs[1] the cathode (−). */
+  legs: [HoleId, HoleId];
+  /** Resistance in ohms (resistors only). */
+  ohms?: number;
+  /** A burnt LED no longer conducts. */
+  burnt?: boolean;
+  /** Insulation colour (wires only). */
+  color?: string;
+}
+
+export interface Battery {
+  volts: number;
+  /** Internal resistance in ohms; limits the current of a short circuit. */
+  rInternal: number;
+  plus: HoleId;
+  minus: HoleId;
+}
+
+export interface Circuit {
+  battery: Battery;
+  parts: Part[];
+}
+
+export const BATTERY_ID = 'battery';

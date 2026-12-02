@@ -1,0 +1,72 @@
+/** Player progress and settings, kept in localStorage. */
+
+export interface SaveData {
+  v: 1;
+  mastered: string[];
+  seenIntro: string[];
+  settings: { night: boolean };
+}
+
+const KEY = 'embedded-path/save';
+
+function defaults(): SaveData {
+  return { v: 1, mastered: [], seenIntro: [], settings: { night: false } };
+}
+
+function load(): SaveData {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return defaults();
+    const data = JSON.parse(raw) as Partial<SaveData>;
+    if (data.v !== 1) return defaults();
+    return {
+      ...defaults(),
+      ...data,
+      settings: { ...defaults().settings, ...data.settings },
+    };
+  } catch {
+    return defaults();
+  }
+}
+
+let data = load();
+const listeners = new Set<() => void>();
+
+function persist(): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  } catch {
+    // Storage may be unavailable (private mode); progress then lasts for the session only.
+  }
+  listeners.forEach((fn) => fn());
+}
+
+export const store = {
+  get: (): Readonly<SaveData> => data,
+  isMastered: (hexId: string): boolean => data.mastered.includes(hexId),
+  hasProgress: (): boolean => data.mastered.length > 0 || data.seenIntro.length > 0,
+  master(hexId: string): void {
+    if (!data.mastered.includes(hexId)) {
+      data = { ...data, mastered: [...data.mastered, hexId] };
+      persist();
+    }
+  },
+  markIntroSeen(id: string): void {
+    if (!data.seenIntro.includes(id)) {
+      data = { ...data, seenIntro: [...data.seenIntro, id] };
+      persist();
+    }
+  },
+  setNight(night: boolean): void {
+    data = { ...data, settings: { ...data.settings, night } };
+    persist();
+  },
+  reset(): void {
+    data = { ...defaults(), settings: data.settings };
+    persist();
+  },
+  subscribe(fn: () => void): () => void {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
+};
