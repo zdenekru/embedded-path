@@ -6,6 +6,7 @@ import type { Circuit, Part } from '../circuit/types';
 import { nextChallenge, type HexDef } from '../map/hexes';
 import { simulate } from '../sim/analyze';
 import { store } from '../state/store';
+import { calculatorButton } from '../ui/calculator';
 import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { formatOhms, resistorBands } from '../ui/format';
@@ -231,7 +232,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: [hex.title, def.title], onHome: nav.toMenu, extra: [mapBtn] }),
+    topbar({ crumbs: [hex.title, def.title], onHome: nav.toMenu, extra: [mapBtn, calculatorButton()] }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -366,7 +367,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('dialog[open]')) return;
     const t = e.target as HTMLElement;
-    if (t.closest('input, textarea')) return;
+    if (t.closest('input, textarea, .calculator')) return;
     if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
       e.preventDefault();
       deleteSelected();

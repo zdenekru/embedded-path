@@ -14,6 +14,7 @@ export const ICONS = {
   menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   trash: icon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   flip: icon('<path d="M7 7h11l-3-3M17 17H6l3 3"/>'),
+  calculator: icon('<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx="0.5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>'),
   power: icon('<path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0"/>'),
   reset: icon('<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
   check: icon('<path d="M5 12l5 5 9-10"/>'),
