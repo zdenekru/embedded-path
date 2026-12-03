@@ -8,9 +8,10 @@ export interface HexDef {
   blurb: string;
   /** All of these must be mastered before this hex is revealed. */
   requires: string[];
-  /** Which development phase brings it to life (only phase 1 is playable now). */
+  /** Which development phase brings it to life. */
   phase: number;
-  playable: boolean;
+  /** Challenge ids, in order; mastering the hex means completing them all. Empty: not built yet. */
+  challenges: string[];
 }
 
 export const HEXES: HexDef[] = [
@@ -22,23 +23,23 @@ export const HEXES: HexDef[] = [
     blurb: 'Battery, resistor, LED. Build your first working circuit without burning anything.',
     requires: [],
     phase: 1,
-    playable: true,
+    challenges: ['first-light-led'],
   },
-  { id: 'measuring', q: 1, r: 0, title: 'Measuring', blurb: 'Meet the multimeter: read voltage and current anywhere in a circuit.', requires: ['first-light'], phase: 2, playable: false },
-  { id: 'series-parallel', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, playable: false },
-  { id: 'switches', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, playable: false },
-  { id: 'divider', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, playable: false },
-  { id: 'capacitors', q: 1, r: 1, title: 'Capacitors', blurb: 'Store charge, watch it drain away over time.', requires: ['measuring', 'series-parallel'], phase: 3, playable: false },
-  { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, playable: false },
-  { id: 'logic', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, playable: false },
-  { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'capacitors'], phase: 5, playable: false },
+  { id: 'measuring', q: 1, r: 0, title: 'Measuring', blurb: 'Meet the multimeter: read voltage and current anywhere in a circuit.', requires: ['first-light'], phase: 1, challenges: ['measure-battery', 'measure-drops', 'measure-current', 'mystery-resistors'] },
+  { id: 'series-parallel', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: [] },
+  { id: 'switches', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: [] },
+  { id: 'divider', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
+  { id: 'capacitors', q: 1, r: 1, title: 'Capacitors', blurb: 'Store charge, watch it drain away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
+  { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: [] },
+  { id: 'logic', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
+  { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'capacitors'], phase: 5, challenges: [] },
 ];
 
 export type HexStatus = 'mastered' | 'available' | 'soon' | 'fog' | 'hidden';
 
 export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexStatus {
   if (mastered(hex.id)) return 'mastered';
-  if (isRevealed(hex, mastered)) return hex.playable ? 'available' : 'soon';
+  if (isRevealed(hex, mastered)) return hex.challenges.length > 0 ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.
   const neighbourRevealed = HEXES.some((o) => o !== hex && isNeighbour(o, hex) && isRevealed(o, mastered));
   return neighbourRevealed ? 'fog' : 'hidden';
@@ -46,6 +47,11 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexSt
 
 function isRevealed(hex: HexDef, mastered: (id: string) => boolean): boolean {
   return hex.requires.every(mastered);
+}
+
+/** The first challenge of a hex not yet completed (or its first, when all are done). */
+export function nextChallenge(hex: HexDef, completed: (id: string) => boolean): string | null {
+  return hex.challenges.find((c) => !completed(c)) ?? hex.challenges[0] ?? null;
 }
 
 export function isNeighbour(a: HexDef, b: HexDef): boolean {

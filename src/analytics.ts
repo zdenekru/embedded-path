@@ -11,7 +11,8 @@
 // Events show up in the GoatCounter dashboard as paths:
 //   embedded-path/challenge-start/<challenge>     a challenge was opened
 //   embedded-path/challenge-complete/<challenge>  all its goals were met (first time only)
-//   embedded-path/led-burnt/<challenge>           an LED burned out
+//   embedded-path/burnt/<led|resistor>/<challenge> a part burned out
+//   embedded-path/fuse-blown/<challenge>          the multimeter's fuse blew
 //   embedded-path/short-circuit/<challenge>       the battery was shorted
 //   embedded-path/night-mode/<on|off>             night mode was toggled
 //   embedded-path/device/<touch|mouse|pen>        which input the player used (once per visit)

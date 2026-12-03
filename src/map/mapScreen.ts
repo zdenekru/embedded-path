@@ -1,31 +1,44 @@
 import type { Screen } from '../challenge/challengeScreen';
+import { CHALLENGES } from '../challenge/challenges';
 import { store } from '../state/store';
 import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
-import { HEXES, HEX_SIZE, hexCenter, hexPoints, hexStatus, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
-  play(hexId: string): void;
+  play(hexId: string, challengeId: string): void;
 }
 
-/** The progress map: a circuit board of hexes, revealed as the player masters them. */
-export function mapScreen(nav: MapNav, justMastered?: string): Screen {
+/**
+ * The progress map: a circuit board of hexes, revealed as the player masters them.
+ * Tap a hex to focus it; tap the focused hex again to play.
+ */
+export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string): Screen {
   const mastered = (id: string): boolean => store.isMastered(id);
   // Hexes that were not visible before the last mastery get a reveal animation.
   const before = (id: string): boolean => id !== justMastered && store.isMastered(id);
-  const fresh = new Set(
-    justMastered
-      ? HEXES.filter((x) => ['available', 'soon'].includes(hexStatus(x, mastered)) && !['available', 'soon'].includes(hexStatus(x, before))).map((x) => x.id)
-      : [],
-  );
+  const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon';
+  const fresh = new Set(justMastered ? HEXES.filter((x) => shown(hexStatus(x, mastered)) && !shown(hexStatus(x, before))).map((x) => x.id) : []);
 
-  let selected: HexDef | null = HEXES.find((x) => hexStatus(x, mastered) === 'available') ?? HEXES[0];
+  let selected: HexDef | null =
+    HEXES.find((x) => x.id === focusHex && hexStatus(x, mastered) !== 'hidden') ??
+    HEXES.find((x) => hexStatus(x, mastered) === 'available') ??
+    HEXES[0];
+
+  // The hex the player last tapped: tapping it again plays. The panel's default selection does not count.
+  let focused: string | null = focusHex ?? null;
 
   const content = s('g');
-  const svg = s('svg', { class: 'map-svg', role: 'group', 'aria-label': 'Progress map' }, mapDefs(), s('rect', { class: 'map-bg', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#pcb-dots)' }), content);
+  const svg = s(
+    'svg',
+    { class: 'map-svg', role: 'group', 'aria-label': 'Progress map' },
+    mapDefs(),
+    s('rect', { class: 'map-bg', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#pcb-dots)' }),
+    content,
+  );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
   const stage = h('div', { class: 'map-stage' }, svg, legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu }), stage);
@@ -35,7 +48,36 @@ export function mapScreen(nav: MapNav, justMastered?: string): Screen {
   const ys = visible.map((x) => hexCenter(x).y);
   const pad = HEX_SIZE * 1.6;
   const bounds = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 };
-  const pz = new PanZoom(svg, bounds, { canStartPan: () => true, minWidth: 300, maxWidth: 3000 });
+  const pz = new PanZoom(svg, bounds, {
+    canStartPan: () => true,
+    onTap: (target) => {
+      const id = target.closest('[data-hex]')?.getAttribute('data-hex');
+      const hex = HEXES.find((x) => x.id === id);
+      if (hex) pick(hex);
+    },
+    minWidth: 300,
+    maxWidth: 3000,
+  });
+
+  const playable = (hex: HexDef): boolean => hex.challenges.length > 0 && ['available', 'mastered'].includes(hexStatus(hex, mastered));
+
+  /** First tap focuses; a tap on the focused hex plays it. */
+  function pick(hex: HexDef): void {
+    if (focused === hex.id && playable(hex)) {
+      play(hex);
+      return;
+    }
+    focused = hex.id;
+    selected = hex;
+    const c = hexCenter(hex);
+    pz.centerOn(c.x, c.y);
+    render();
+  }
+
+  function play(hex: HexDef, challengeId?: string): void {
+    const id = challengeId ?? nextChallenge(hex, store.isCompleted);
+    if (id) nav.play(hex.id, id);
+  }
 
   function render(): void {
     clear(content);
@@ -57,12 +99,13 @@ export function mapScreen(nav: MapNav, justMastered?: string): Screen {
     for (const hex of HEXES) {
       const st = hexStatus(hex, mastered);
       if (st === 'hidden') continue;
-      tiles.append(drawHex(hex, st, selected?.id === hex.id, fresh.has(hex.id), () => {
-        selected = hex;
-        render();
-      }));
+      tiles.append(drawHex(hex, st, selected?.id === hex.id, fresh.has(hex.id), progress(hex), () => pick(hex)));
     }
     renderDetail();
+  }
+
+  function progress(hex: HexDef): [number, number] {
+    return [hex.challenges.filter((c) => store.isCompleted(c)).length, hex.challenges.length];
   }
 
   function renderDetail(): void {
@@ -73,45 +116,61 @@ export function mapScreen(nav: MapNav, justMastered?: string): Screen {
     }
     detail.hidden = false;
     const st = hexStatus(hex, mastered);
-    const parts: (Node | null)[] = [];
+    const parts: Node[] = [];
     if (st === 'fog') {
       parts.push(h('div', { class: 'card-kicker' }, 'Unexplored'), h('h2', {}, '???'), h('p', {}, 'Master the hexes next to it to find out what lies here.'));
     } else {
-      const kicker = { mastered: 'Mastered', available: 'Ready to play', soon: `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
+      const [done, total] = progress(hex);
+      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', soon: `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
       parts.push(h('div', { class: `card-kicker ${st}` }, kicker), h('h2', {}, hex.title), h('p', {}, hex.blurb));
-      if (st === 'available' || (st === 'mastered' && hex.playable)) {
-        const play = iconButton(ICONS.play, st === 'mastered' ? 'Play again' : 'Start', () => nav.play(hex.id), {
-          text: st === 'mastered' ? 'Play again' : 'Start',
-          cls: 'primary',
+      if (playable(hex)) {
+        const list = h('ol', { class: 'challenge-list' });
+        hex.challenges.forEach((id) => {
+          const def = CHALLENGES[id];
+          const doneIt = store.isCompleted(id);
+          const b = h('button', { class: `challenge-item${doneIt ? ' done' : ''}`, type: 'button' }, fragment(doneIt ? ICONS.check : ICONS.circle), h('span', {}, def?.title ?? id));
+          b.addEventListener('click', () => play(hex, id));
+          list.append(h('li', {}, b));
         });
-        parts.push(play);
+        const label = st === 'mastered' ? 'Play again' : done > 0 ? 'Continue' : 'Start';
+        parts.push(list, iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }));
+        parts.push(h('p', { class: 'muted small' }, 'Tip: tap the focused hex again to play.'));
       } else if (st === 'soon') {
         parts.push(h('p', { class: 'muted' }, 'This hex is revealed, but its challenges are not built yet.'));
       }
     }
     const close = iconButton(ICONS.close, 'Close', () => {
       selected = null;
+      focused = null;
       render();
     }, { cls: 'small close' });
-    detail.replaceChildren(close, ...parts.filter((p): p is Node => p !== null));
+    detail.replaceChildren(close, ...parts);
   }
 
   render();
   // Size is known only once attached.
-  requestAnimationFrame(() => pz.fit(bounds, 0));
+  requestAnimationFrame(() => {
+    pz.fit(bounds, 0);
+    if (focusHex && selected) {
+      const c = hexCenter(selected);
+      pz.centerOn(c.x, c.y, 0);
+    }
+  });
 
   return { el, destroy: () => undefined };
 }
 
-function drawHex(hex: HexDef, st: HexStatus, selected: boolean, fresh: boolean, onPick: () => void): SVGGElement {
+function drawHex(hex: HexDef, st: HexStatus, selected: boolean, fresh: boolean, progress: [number, number], onPick: () => void): SVGGElement {
   const c = hexCenter(hex);
-  const label = st === 'fog' ? 'Unexplored hex' : `${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? 'ready to play' : 'coming soon'}`;
+  const label =
+    st === 'fog' ? 'Unexplored hex' : `${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : 'coming soon'}`;
   const g = s('g', {
     class: `hex ${st}${selected ? ' selected' : ''}${fresh ? ' fresh' : ''}`,
     transform: `translate(${c.x} ${c.y})`,
     role: 'button',
     tabindex: 0,
     'aria-label': label,
+    'data-hex': hex.id,
   });
   g.append(
     s('polygon', { class: 'hex-shadow', points: hexPoints(HEX_SIZE - 9), transform: 'translate(3 5)' }),
@@ -122,14 +181,26 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, fresh: boolean, 
     g.append(s('text', { class: 'hex-q', y: 12, 'text-anchor': 'middle' }, '?'));
   } else {
     const words = hex.title.split(' ');
-    const lines = words.length > 1 && hex.title.length > 10 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [hex.title];
+    const lines =
+      words.length > 1 && hex.title.length > 10
+        ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
+        : [hex.title];
     lines.forEach((line, i) => g.append(s('text', { class: 'hex-title', y: (i - (lines.length - 1) / 2) * 17 + 4, 'text-anchor': 'middle' }, line)));
     const badgeY = HEX_SIZE - 30;
     if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
     if (st === 'soon') g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
-    if (st === 'available') g.append(s('circle', { class: 'hex-pulse', r: 5, cy: badgeY - 2 }));
+    if (st === 'available') {
+      const [done, total] = progress;
+      if (total > 1) {
+        // One pip per challenge, filled when completed.
+        for (let i = 0; i < total; i++) {
+          g.append(s('circle', { class: `hex-pip${i < done ? ' done' : ''}`, cx: (i - (total - 1) / 2) * 12, cy: badgeY - 2, r: 4 }));
+        }
+      } else {
+        g.append(s('circle', { class: 'hex-pulse', r: 5, cy: badgeY - 2 }));
+      }
+    }
   }
-  g.addEventListener('click', onPick);
   g.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();

@@ -14,7 +14,7 @@ export function topbar(opts: TopbarOptions): HTMLElement {
   const home = h('button', { class: 'brand', type: 'button', title: 'Main menu' }, 'Embedded Path');
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
-  return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...(opts.extra ?? []), nightButton(), fullscreenButton());
+  return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
 }
 
 export function iconButton(icon: string, label: string, onClick: () => void, opts: { text?: string; cls?: string } = {}): HTMLButtonElement {
@@ -22,6 +22,23 @@ export function iconButton(icon: string, label: string, onClick: () => void, opt
   b.append(fragment(icon));
   if (opts.text) b.append(h('span', {}, opts.text));
   b.addEventListener('click', onClick);
+  return b;
+}
+
+export function soundButton(): HTMLButtonElement {
+  const b = h('button', { class: 'btn icon', type: 'button' });
+  const paint = (): void => {
+    const on = store.get().settings.sound;
+    b.replaceChildren(fragment(on ? ICONS.soundOn : ICONS.soundOff));
+    b.title = on ? 'Mute sounds' : 'Turn sounds on';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', String(on));
+  };
+  paint();
+  b.addEventListener('click', () => {
+    store.setSound(!store.get().settings.sound);
+    paint();
+  });
   return b;
 }
 

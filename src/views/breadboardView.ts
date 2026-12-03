@@ -9,19 +9,22 @@ import {
   type HoleId,
   type Point,
 } from '../circuit/breadboard';
+import type { MeterMode, ProbePos } from '../circuit/meter';
 import { defaultLegs, findFreeSpot, legsValid, occupiedHoles } from '../circuit/rules';
 import { BATTERY_ID, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { LED_MODEL } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
+import { drawLead, drawMeterBody, drawProbe, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
 const BATTERY_BOX = { x: 60, y: 448, w: 180, h: 84 };
 const BATTERY_TERMINALS = { plus: { x: 101, y: 440 }, minus: { x: 141, y: 440 } };
-// Extra room at the bottom keeps the battery clear of the hint bar.
+// Extra room at the bottom keeps the battery (and meter) clear of the hint bar.
 const WORLD = { x: 20, y: 30, w: 620, h: 610 };
+const WORLD_WITH_METER = { x: 20, y: 30, w: 620, h: 690 };
 /** How far above a finger a part from the toolbox floats, in screen pixels. */
 const TOUCH_LIFT_PX = 44;
 
@@ -29,7 +32,8 @@ type Drag =
   | { t: 'part'; id: string; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; legs: [HoleId, HoleId] | null }
   | { t: 'leg'; id: string; leg: 0 | 1; pointerId: number; touch: boolean; start: Point; moved: boolean; legs: [HoleId, HoleId] | null }
   | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point }
-  | { t: 'new'; kind: Exclude<PartKind, 'wire'>; ohms?: number; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null };
+  | { t: 'new'; kind: Exclude<PartKind, 'wire'>; ohms?: number; unmarked?: string; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null }
+  | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos };
 
 interface Preview {
   part: Part;
@@ -45,6 +49,8 @@ export class BreadboardView {
   private readonly partsLayer: SVGGElement;
   private readonly glowLayer: SVGGElement;
   private readonly labelsLayer: SVGGElement;
+  private readonly meterLayer: SVGGElement;
+  private readonly world: typeof WORLD;
   private readonly loupe: HTMLElement;
   private readonly loupeSvg: SVGSVGElement;
   private readonly pz: PanZoom;
@@ -54,7 +60,11 @@ export class BreadboardView {
   private pinnedHole: HoleId | null = null;
   private smoke: { at: Point; until: number }[] = [];
 
-  constructor(private readonly actions: BenchActions) {
+  constructor(
+    private readonly actions: BenchActions,
+    opts: { meter: boolean },
+  ) {
+    this.world = opts.meter ? WORLD_WITH_METER : WORLD;
     this.svg = s('svg', {
       class: 'bb-svg',
       role: 'img',
@@ -65,7 +75,8 @@ export class BreadboardView {
     this.partsLayer = s('g', { class: 'bb-parts' });
     this.glowLayer = s('g', { class: 'bb-glows', 'pointer-events': 'none' });
     this.labelsLayer = s('g', { class: 'bb-labels', 'pointer-events': 'none' });
-    world.append(buildBoard(), this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer);
+    this.meterLayer = s('g', { class: 'bb-meter' });
+    world.append(buildBoard(), this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer, this.meterLayer);
     this.svg.append(buildDefs(), world);
 
     this.loupeSvg = s('svg', { class: 'loupe-svg', 'aria-hidden': 'true' }, s('use', { href: '#bb-world' }));
@@ -84,8 +95,16 @@ export class BreadboardView {
       this.renderHighlights();
     });
 
-    this.pz = new PanZoom(this.svg, WORLD, {
-      canStartPan: () => this.drag === null,
+    this.svg.addEventListener('keydown', (e) => {
+      const dial = (e.target as Element).closest('[data-dial]');
+      if (dial && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        this.actions.setMeterMode(dial.getAttribute('data-dial') as MeterMode);
+      }
+    });
+
+    this.pz = new PanZoom(this.svg, this.world, {
+      canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe]'),
       onPinchStart: () => this.cancelDrag(),
       minWidth: 120,
       maxWidth: 1400,
@@ -93,7 +112,7 @@ export class BreadboardView {
   }
 
   fit(): void {
-    this.pz.fit(WORLD, 0);
+    this.pz.fit(this.world, 0);
   }
 
   zoom(factor: number): void {
@@ -116,11 +135,11 @@ export class BreadboardView {
   }
 
   /** Start dragging a new part out of the parts bin. */
-  beginNewPart(kind: Exclude<PartKind, 'wire'>, ohms: number | undefined, e: PointerEvent, source: HTMLElement): void {
+  beginNewPart(kind: Exclude<PartKind, 'wire'>, ohms: number | undefined, unmarked: string | undefined, e: PointerEvent, source: HTMLElement): void {
     if (!this.state) return;
     const touch = e.pointerType !== 'mouse';
     const start = { x: e.clientX, y: e.clientY };
-    const drag: Drag = { t: 'new', kind, ohms, touch, moved: false, legs: null };
+    const drag: Drag = { t: 'new', kind, ohms, unmarked, touch, moved: false, legs: null };
     this.drag = drag;
     try {
       source.setPointerCapture(e.pointerId);
@@ -159,10 +178,10 @@ export class BreadboardView {
       const state = this.state!;
       if (!drag.moved) {
         const legs = findFreeSpot(state.circuit, kind);
-        if (legs) this.actions.addPart(kind, legs, ohms);
+        if (legs) this.actions.addPart(kind, legs, ohms, unmarked);
         else this.actions.notify('The breadboard is full: remove something first.');
       } else if (drag.legs && legsValid(state.circuit, kind, drag.legs)) {
-        this.actions.addPart(kind, drag.legs, ohms);
+        this.actions.addPart(kind, drag.legs, ohms, unmarked);
       } else {
         if (drag.legs) this.actions.notify('Those holes are taken: drop it somewhere free.');
         this.renderParts();
@@ -191,8 +210,21 @@ export class BreadboardView {
     const start = { x: e.clientX, y: e.clientY };
     const legEl = target.closest('[data-leg]');
     const partEl = target.closest('[data-part-id]');
+    const dialEl = target.closest('[data-dial]');
+    const probeEl = target.closest('[data-probe]');
 
-    if (legEl) {
+    if (dialEl) {
+      this.actions.setMeterMode(dialEl.getAttribute('data-dial') as MeterMode);
+      e.preventDefault();
+      return;
+    }
+    if (probeEl && this.state.meter) {
+      const which = probeEl.getAttribute('data-probe') as 'red' | 'black';
+      const tip = probeTip(this.state.meter[which]);
+      // Keep the grab point under the pointer: the tip stays where it was relative to it.
+      const offset = { x: p.x - tip.x, y: p.y - tip.y };
+      this.drag = { t: 'probe', which, pointerId: e.pointerId, touch, start, offset, moved: false, pos: this.state.meter[which] };
+    } else if (legEl) {
       const id = legEl.getAttribute('data-for')!;
       const leg = Number(legEl.getAttribute('data-leg')) as 0 | 1;
       this.drag = { t: 'leg', id, leg, pointerId: e.pointerId, touch, start, moved: false, legs: null };
@@ -232,7 +264,18 @@ export class BreadboardView {
     if (!drag.moved && Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) < 5) return;
     drag.moved = true;
 
-    if (drag.t === 'part') {
+    if (drag.t === 'probe') {
+      const tip = { x: p.x - drag.offset.x, y: p.y - drag.offset.y };
+      const hole = nearestHole(tip.x, tip.y, 12);
+      const before = 'hole' in drag.pos ? drag.pos.hole : null;
+      drag.pos = hole ? { hole } : { park: tip };
+      // Probes measure live while they slide from hole to hole.
+      if (hole !== before && (hole || before)) this.actions.moveProbe(drag.which, drag.pos);
+      else this.renderParts();
+      if (drag.touch) this.showLoupe(e.clientX, e.clientY, tip);
+      this.renderHighlights();
+      return;
+    } else if (drag.t === 'part') {
       const part = state.circuit.parts.find((x) => x.id === drag.id)!;
       const a0 = holePos(part.legs[0]);
       const b0 = holePos(part.legs[1]);
@@ -265,6 +308,12 @@ export class BreadboardView {
     if (!drag || drag.t === 'new' || e.pointerId !== drag.pointerId || !state) return;
     this.drag = null;
     this.hideLoupe();
+
+    if (drag.t === 'probe') {
+      if (drag.moved) this.actions.moveProbe(drag.which, drag.pos);
+      else this.renderParts();
+      return;
+    }
 
     if (!drag.moved) {
       if (drag.t === 'wire') {
@@ -342,9 +391,10 @@ export class BreadboardView {
     if (!state || !drag || !drag.moved) return null;
     if (drag.t === 'new') {
       if (!drag.legs) return null;
-      const part: Part = { id: '__new', kind: drag.kind, label: '', legs: drag.legs, ohms: drag.ohms };
+      const part: Part = { id: '__new', kind: drag.kind, label: '', legs: drag.legs, ohms: drag.ohms, unmarked: drag.unmarked };
       return { part, valid: legsValid(state.circuit, drag.kind, drag.legs) };
     }
+    if (drag.t === 'probe') return null;
     if (drag.t === 'wire') {
       const to = drag.to ?? drag.from;
       const part: Part = { id: '__wire', kind: 'wire', label: '', legs: [drag.from, to], color: '#2856C4' };
@@ -365,6 +415,7 @@ export class BreadboardView {
     clear(this.labelsLayer);
 
     const preview = this.preview();
+    const drag = this.drag;
     const { circuit, sim } = state;
 
     this.partsLayer.append(drawBattery(sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
@@ -381,7 +432,7 @@ export class BreadboardView {
         invalid: Boolean(isDragged && !preview.valid),
         hot: sim.hotResistors.has(part.id),
         ledCurrent: sim.current.get(part.id) ?? 0,
-        burnt: Boolean(part.burnt) || sim.led.get(part.id) === 'burnt',
+        burnt: Boolean(part.burnt),
       });
       this.partsLayer.append(g);
 
@@ -393,7 +444,8 @@ export class BreadboardView {
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${formatOhms(part.ohms ?? 0)}`, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
+        const value = part.unmarked ? `· ${part.unmarked}` : formatOhms(part.ohms ?? 0);
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${value}`, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
       }
     }
 
@@ -417,6 +469,17 @@ export class BreadboardView {
       const part = circuit.parts.find((p) => p.id === id);
       if (part) this.labelsLayer.append(drawSmoke(midpoint(holePos(part.legs[0]), holePos(part.legs[1])), true));
     }
+
+    clear(this.meterLayer);
+    const meter = state.meter;
+    if (meter) {
+      const posOf = (which: 'red' | 'black'): ProbePos => (drag?.t === 'probe' && drag.which === which ? drag.pos : meter[which]);
+      // Leads run under the meter into its jacks; probes lie on top. The dragged probe is drawn last.
+      const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
+      for (const which of order) this.meterLayer.append(drawLead(which, posOf(which)));
+      this.meterLayer.append(drawMeterBody(meter, sim.meter));
+      for (const which of order) this.meterLayer.append(drawProbe(which, posOf(which), drag?.t === 'probe' && drag.which === which));
+    }
   }
 
   private renderHighlights(): void {
@@ -426,6 +489,7 @@ export class BreadboardView {
     const holes = new Set<HoleId>();
     const drag = this.drag;
     const preview = this.preview();
+    if (drag?.t === 'probe' && 'hole' in drag.pos) holes.add(drag.pos.hole);
     if (drag && preview) {
       const legs = drag.t === 'leg' ? [preview.part.legs[drag.leg]] : preview.part.legs;
       for (const l of legs) holes.add(l);
@@ -561,10 +625,18 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
     if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -29, y: -13, width: 58, height: 26, rx: 12 }));
     if (o.hot) body.append(s('rect', { class: 'res-hot', x: -26, y: -11, width: 52, height: 22, rx: 11 }));
-    body.append(s('rect', { x: -22, y: -8, width: 44, height: 16, rx: 8, fill: 'url(#bb-res)', filter: o.ghost ? null : 'url(#bb-shadow)' }));
-    const bands = resistorBands(part.ohms ?? 100);
-    const xs = [-14, -7.5, -1, 11];
-    bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
+    body.append(s('rect', { class: o.burnt ? 'res-charred' : null, x: -22, y: -8, width: 44, height: 16, rx: 8, fill: o.burnt ? null : 'url(#bb-res)', filter: o.ghost ? null : 'url(#bb-shadow)' }));
+    if (o.burnt) {
+      body.append(s('path', { class: 'led-crack', d: 'M-12 -6 L-6 0 L-9 6 M4 -7 L8 -1 L5 6' }));
+    } else if (part.unmarked) {
+      // Worn-off bands: faint smudges and a pencilled letter.
+      for (const x of [-14, -7.5, -1, 11]) body.append(s('rect', { class: 'res-worn', x, y: -8, width: 4, height: 16 }));
+      body.append(s('text', { class: 'res-letter', x: 0, y: 4, 'text-anchor': 'middle', transform: Math.abs(angle) > 90 ? 'rotate(180)' : null }, part.unmarked));
+    } else {
+      const bands = resistorBands(part.ohms ?? 100);
+      const xs = [-14, -7.5, -1, 11];
+      bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
+    }
     g.append(body);
   } else {
     // LED seen from above: the leads disappear under the rim; the flat side marks the cathode.

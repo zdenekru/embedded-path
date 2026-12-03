@@ -52,12 +52,15 @@ export class SchematicView {
       this.actions.hover(el?.getAttribute('data-part-id') ?? null);
     });
     this.svg.addEventListener('pointerleave', () => this.actions.hover(null));
-    this.svg.addEventListener('click', (e) => {
-      const el = (e.target as Element).closest('[data-part-id]');
-      const id = el?.getAttribute('data-part-id') ?? null;
-      this.actions.select(id === BATTERY_ID ? null : id);
+    this.pz = new PanZoom(this.svg, this.bounds, {
+      canStartPan: () => true,
+      onTap: (target) => {
+        const id = target.closest('[data-part-id]')?.getAttribute('data-part-id') ?? null;
+        this.actions.select(id === BATTERY_ID ? null : id);
+      },
+      minWidth: 150,
+      maxWidth: 3000,
     });
-    this.pz = new PanZoom(this.svg, this.bounds, { canStartPan: () => true, minWidth: 150, maxWidth: 3000 });
   }
 
   fit(): void {
@@ -88,7 +91,7 @@ export class SchematicView {
           id: p.id,
           kind: p.kind === 'led' ? 'led' : 'resistor',
           label: p.label,
-          value: p.kind === 'resistor' ? formatOhms(p.ohms ?? 0) : p.burnt ? 'burnt out' : 'red LED',
+          value: p.burnt ? 'burnt out' : p.kind === 'resistor' ? (p.unmarked ? `? Ω (${p.unmarked})` : formatOhms(p.ohms ?? 0)) : 'red LED',
           nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
           x: X0 + COL_GAP * (i + 1),
           part: p,
@@ -163,7 +166,10 @@ export class SchematicView {
       labels.append(s('text', { class: 'sch-volt', x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
     }
 
-    this.bounds = { x: X0 - 90, y: Y0 - 50, w: maxX - X0 + 90 + 150, h: maxY - Y0 + 110 };
+    // Never zoom in further than a small circuit needs, so a lone battery does not fill the screen.
+    const w = Math.max(maxX - X0 + 240, 560);
+    const h = Math.max(maxY - Y0 + 110, 420);
+    this.bounds = { x: X0 - 90, y: Y0 - 50 - (h - (maxY - Y0 + 110)) / 2, w, h };
     const key = `${nets.length}|${items.length}`;
     if (key !== this.lastLayoutKey) {
       this.lastLayoutKey = key;
@@ -208,6 +214,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
   const current = sim.current.get(it.id) ?? 0;
   if (it.kind === 'resistor') {
     g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else {
     // Triangle points from anode to cathode; firstOnTop means the anode is on top.
     const dir = firstOnTop ? 1 : -1;

@@ -1,4 +1,5 @@
 import type { HoleId } from '../circuit/breadboard';
+import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
 import type { Circuit, PartKind } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
 
@@ -8,15 +9,19 @@ export interface BenchState {
   sim: SimResult;
   selectedId: string | null;
   hoverId: string | null;
+  /** The multimeter, when this challenge has one. */
+  meter: MeterState | null;
 }
 
 /** What the views can ask the workbench to do. */
 export interface BenchActions {
-  addPart(kind: Exclude<PartKind, 'wire'>, legs: [HoleId, HoleId], ohms?: number): void;
+  addPart(kind: Exclude<PartKind, 'wire'>, legs: [HoleId, HoleId], ohms?: number, unmarked?: string): void;
   addWire(a: HoleId, b: HoleId): void;
   moveLegs(id: string, legs: [HoleId, HoleId]): void;
   select(id: string | null): void;
   hover(id: string | null): void;
+  setMeterMode(mode: MeterMode): void;
+  moveProbe(which: 'red' | 'black', pos: ProbePos): void;
   /** Short message for the player, e.g. why a drop did not work. */
   notify(text: string): void;
 }

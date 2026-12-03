@@ -2,15 +2,18 @@
 
 export interface SaveData {
   v: 1;
+  /** Hexes whose challenges are all completed. */
   mastered: string[];
+  /** Completed challenge ids. */
+  completed: string[];
   seenIntro: string[];
-  settings: { night: boolean };
+  settings: { night: boolean; sound: boolean };
 }
 
 const KEY = 'embedded-path/save';
 
 function defaults(): SaveData {
-  return { v: 1, mastered: [], seenIntro: [], settings: { night: false } };
+  return { v: 1, mastered: [], completed: [], seenIntro: [], settings: { night: false, sound: true } };
 }
 
 function load(): SaveData {
@@ -19,11 +22,16 @@ function load(): SaveData {
     if (!raw) return defaults();
     const data = JSON.parse(raw) as Partial<SaveData>;
     if (data.v !== 1) return defaults();
-    return {
+    const merged: SaveData = {
       ...defaults(),
       ...data,
       settings: { ...defaults().settings, ...data.settings },
     };
+    // Saves from before hexes had several challenges: First Light had exactly one.
+    if (merged.mastered.includes('first-light') && !merged.completed.includes('first-light-led')) {
+      merged.completed = [...merged.completed, 'first-light-led'];
+    }
+    return merged;
   } catch {
     return defaults();
   }
@@ -44,7 +52,14 @@ function persist(): void {
 export const store = {
   get: (): Readonly<SaveData> => data,
   isMastered: (hexId: string): boolean => data.mastered.includes(hexId),
-  hasProgress: (): boolean => data.mastered.length > 0 || data.seenIntro.length > 0,
+  isCompleted: (challengeId: string): boolean => data.completed.includes(challengeId),
+  hasProgress: (): boolean => data.mastered.length > 0 || data.completed.length > 0 || data.seenIntro.length > 0,
+  complete(challengeId: string): void {
+    if (!data.completed.includes(challengeId)) {
+      data = { ...data, completed: [...data.completed, challengeId] };
+      persist();
+    }
+  },
   master(hexId: string): void {
     if (!data.mastered.includes(hexId)) {
       data = { ...data, mastered: [...data.mastered, hexId] };
@@ -59,6 +74,10 @@ export const store = {
   },
   setNight(night: boolean): void {
     data = { ...data, settings: { ...data.settings, night } };
+    persist();
+  },
+  setSound(sound: boolean): void {
+    data = { ...data, settings: { ...data.settings, sound } };
     persist();
   },
   reset(): void {

@@ -11,7 +11,9 @@ export interface Part {
   legs: [HoleId, HoleId];
   /** Resistance in ohms (resistors only). */
   ohms?: number;
-  /** A burnt LED no longer conducts. */
+  /** A resistor whose colour bands are worn off, known only by this letter. */
+  unmarked?: string;
+  /** A burnt part no longer conducts. */
   burnt?: boolean;
   /** Insulation colour (wires only). */
   color?: string;

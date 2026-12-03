@@ -1,6 +1,6 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { store } from '../state/store';
-import { fullscreenButton, modal, nightButton } from './chrome';
+import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
 
 export interface MenuNav {
@@ -38,7 +38,7 @@ export function menuScreen(nav: MenuNav): Screen {
       h('h1', {}, 'Embedded Path'),
       h('p', { class: 'tagline' }, 'Learn electronics by building it: from your first LED to programming microcontrollers.'),
       h('div', { class: 'menu-actions' }, play),
-      h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, 'Night mode'), nightButton(), h('span', { class: 'muted' }, 'Fullscreen'), fullscreenButton()),
+      h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, 'Sound'), soundButton(), h('span', { class: 'muted' }, 'Night mode'), nightButton(), h('span', { class: 'muted' }, 'Fullscreen'), fullscreenButton()),
       reset,
     ),
   );

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Circuit, Part } from '../circuit/types';
+import type { MeterState } from '../circuit/meter';
 import { simulate } from './analyze';
 
 const battery = { volts: 9, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
@@ -72,5 +73,64 @@ describe('simulate', () => {
     const r = simulate({ battery, parts: [{ id: 'r1', kind: 'resistor', label: 'R1', ohms: 470, legs: ['c3', 'c7'] }] });
     expect(r.converged).toBe(true);
     expect(r.current.get('r1')).toBeCloseTo(0, 9);
+  });
+});
+
+describe('multimeter', () => {
+  const meter = (mode: MeterState['mode'], red: string | null, black: string | null): MeterState => ({
+    mode,
+    red: red ? { hole: red } : { park: { x: 0, y: 0 } },
+    black: black ? { hole: black } : { park: { x: 0, y: 0 } },
+    fuseBlown: false,
+  });
+
+  it('reads the battery voltage, negative with swapped probes', () => {
+    const c: Circuit = { battery, parts: [] };
+    expect(simulate(c, meter('V', 'bp20', 'bn20')).meter!.text).toBe('9.00');
+    expect(simulate(c, meter('V', 'bn20', 'bp20')).meter!.text).toBe('-9.00');
+  });
+
+  it('shows the voltage split between LED and resistor', () => {
+    const c = ledCircuit(470);
+    const led = simulate(c, meter('V', 'f12', 'f13')).meter!.value!;
+    const res = simulate(c, meter('V', 'h8', 'h12')).meter!.value!;
+    expect(led).toBeCloseTo(2.0, 1);
+    expect(led + res).toBeCloseTo(9, 1);
+  });
+
+  it('measures current in series, and the fuse blows across the battery', () => {
+    const c = ledCircuit(470);
+    c.parts = c.parts.filter((p) => p.id !== 'w2'); // open the return path
+    const r = simulate(c, meter('mA', 'j13', 'bn13'));
+    expect(r.meter!.value! * 1000).toBeCloseTo(14.8, 0);
+    expect(r.led.get('d1')).toBe('lit');
+    const fuse = simulate({ battery, parts: [] }, meter('mA', 'bp20', 'bn20'));
+    expect(fuse.meter!.status).toBe('FUSE');
+    expect(fuse.meter!.fuseJustBlew).toBe(true);
+    expect(fuse.short).toBe(false);
+  });
+
+  it('measures a loose resistor, refuses a powered one, and reads OL when open', () => {
+    const lone: Circuit = { battery, parts: [{ id: 'r', kind: 'resistor', label: 'R1', ohms: 680, legs: ['c3', 'c7'] }] };
+    expect(simulate(lone, meter('ohm', 'b3', 'b7')).meter!.text).toBe('680.0');
+    expect(simulate(ledCircuit(470), meter('ohm', 'h8', 'h12')).meter!.status).toBe('Err');
+    expect(simulate(lone, meter('ohm', 'b3', 'b20')).meter!.status).toBe('OL');
+  });
+});
+
+describe('resistor burnout', () => {
+  it('a small resistor straight across the battery burns out', () => {
+    const r = simulate({
+      battery,
+      parts: [
+        { id: 'r', kind: 'resistor', label: 'R1', ohms: 68, legs: ['c3', 'c7'] },
+        { id: 'w1', kind: 'wire', label: 'W1', legs: ['tp3', 'a3'] },
+        { id: 'w2', kind: 'wire', label: 'W2', legs: ['tn7', 'a7'] },
+        { id: 'w3', kind: 'wire', label: 'W3', legs: ['tp1', 'bp1'] },
+        { id: 'w4', kind: 'wire', label: 'W4', legs: ['tn1', 'bn1'] },
+      ],
+    });
+    expect(r.newlyBurnt).toEqual(['r']);
+    expect(r.current.get('r')).toBe(0);
   });
 });

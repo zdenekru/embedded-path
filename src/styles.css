@@ -558,7 +558,7 @@ p {
   height: 184px;
   padding: 0 16px 16px;
   display: grid;
-  grid-template-columns: 1.25fr 0.9fr 1.25fr;
+  grid-template-columns: 1.25fr 1.25fr 0.9fr;
   gap: 16px;
 }
 
@@ -1617,4 +1617,250 @@ p {
   .challenge-info {
     height: 140px;
   }
+}
+
+/* ===================================================================== multimeter */
+
+.meter-bumper {
+  fill: #e8a33d;
+}
+
+.meter-face {
+  fill: #2b2e33;
+}
+
+.meter-lcd rect {
+  fill: #7d8a72;
+}
+
+.meter-lcd.on rect {
+  fill: #b5c4a4;
+}
+
+[data-theme='night'] .meter-lcd.on rect {
+  fill: #9fd0a6;
+}
+
+.lcd-digits {
+  font: 600 27px var(--mono);
+  fill: #1b2417;
+}
+
+.lcd-unit {
+  font: 600 11px var(--mono);
+  fill: #1b2417;
+}
+
+.lcd-tag {
+  font: 600 8px var(--mono);
+  fill: #33402d;
+  letter-spacing: 0.5px;
+}
+
+.meter-knob {
+  fill: #18191c;
+  stroke: #4a4d52;
+  stroke-width: 2;
+}
+
+.meter-pointer {
+  stroke: #f4efe6;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.dial-pos {
+  cursor: pointer;
+}
+
+.dial-pos:focus {
+  outline: none;
+}
+
+.dial-hit {
+  fill: transparent;
+}
+
+.dial-pos:hover .dial-hit,
+.dial-pos:focus-visible .dial-hit {
+  fill: rgba(255, 255, 255, 0.12);
+}
+
+.dial-pos text {
+  font: 600 11px var(--font);
+  fill: #c9c9c9;
+  pointer-events: none;
+}
+
+.dial-pos.active text {
+  fill: #e8a33d;
+  font-weight: 700;
+}
+
+.jack {
+  stroke-width: 2.5;
+  fill: #0e0e0e;
+}
+
+.jack.black {
+  stroke: #555;
+}
+
+.jack.red {
+  stroke: #c62b1f;
+}
+
+.jack-label {
+  font: 600 7.5px var(--font);
+  fill: #b9b9b9;
+}
+
+.fuse-mark {
+  font: 700 9px var(--font);
+  fill: #ffd2cc;
+  text-transform: uppercase;
+}
+
+.probe {
+  cursor: grab;
+}
+
+.probe.dragging {
+  cursor: grabbing;
+}
+
+.probe-lead {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.probe.red .probe-lead {
+  stroke: #b3261b;
+}
+
+.probe.black .probe-lead {
+  stroke: #1b1b1b;
+}
+
+.probe-needle {
+  stroke: #cfcfcf;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.probe-body {
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.probe.red .probe-body,
+.probe.red .probe-guard {
+  stroke: #d23224;
+}
+
+.probe.black .probe-body,
+.probe.black .probe-guard {
+  stroke: #26272a;
+}
+
+.probe-guard {
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.probe-hit {
+  stroke: transparent;
+  stroke-width: 18;
+  stroke-linecap: round;
+}
+
+.probe-tip {
+  fill: none;
+  stroke: #43be5c;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.probe.dragging .probe-body {
+  filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.4));
+}
+
+.res-charred {
+  fill: #3a2a1e;
+}
+
+.res-worn {
+  fill: rgba(90, 70, 48, 0.22);
+}
+
+.res-letter {
+  font: 700 9px var(--font);
+  fill: #5a4630;
+}
+
+.toolbox.empty .toolbox-title {
+  margin-bottom: 2px;
+}
+
+/* ===================================================================== map: challenges */
+
+.challenge-list {
+  list-style: none;
+  margin: 2px 0 4px;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.challenge-item {
+  width: 100%;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font: 500 14px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.challenge-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.challenge-item svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+
+.challenge-item.done svg {
+  color: var(--good);
+}
+
+.challenge-item:focus-visible {
+  outline: 3px solid var(--accent);
+}
+
+.hex-pip {
+  fill: rgba(255, 255, 255, 0.2);
+  stroke: #43d06a;
+  stroke-width: 1.5;
+}
+
+.hex-pip.done {
+  fill: #43d06a;
+}
+
+p.small {
+  font-size: 12px !important;
 }

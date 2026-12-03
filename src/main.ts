@@ -20,15 +20,16 @@ function toMenu(): void {
   show(menuScreen({ play: () => toMap() }));
 }
 
-function toMap(justMastered?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge }, justMastered));
+function toMap(justMastered?: string, focusHex?: string): void {
+  show(mapScreen({ toMenu, play: toChallenge }, justMastered, focusHex));
 }
 
-function toChallenge(hexId: string): void {
-  const def = CHALLENGES[hexId];
+function toChallenge(hexId: string, challengeId: string): void {
+  const def = CHALLENGES[challengeId];
   const hex = HEXES.find((x) => x.id === hexId);
   if (!def || !hex) return;
-  show(challengeScreen(def, hex.title, { toMenu, toMap }));
+  // Back to the map lands on this hex.
+  show(challengeScreen(def, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
 }
 
 applyTheme();
