@@ -10,8 +10,8 @@ import {
   type Point,
 } from '../circuit/breadboard';
 import type { MeterMode, ProbePos } from '../circuit/meter';
-import { defaultLegs, findFreeSpot, legsValid, occupiedHoles } from '../circuit/rules';
-import { BATTERY_ID, type Part, type PartKind } from '../circuit/types';
+import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles } from '../circuit/rules';
+import { BATTERY_ID, type Component, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { LED_MODEL } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
@@ -28,11 +28,15 @@ const WORLD_WITH_METER = { x: 20, y: 30, w: 620, h: 690 };
 /** How far above a finger a part from the toolbox floats, in screen pixels. */
 const TOUCH_LIFT_PX = 44;
 
+/**
+ * `rot` counts quarter turns clockwise added while dragging (R or Space);
+ * `client` is the last pointer position, so a key press can re-place the part.
+ */
 type Drag =
-  | { t: 'part'; id: string; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; legs: [HoleId, HoleId] | null }
+  | { t: 'part'; id: string; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point; pressed: boolean }
   | { t: 'leg'; id: string; leg: 0 | 1; pointerId: number; touch: boolean; start: Point; moved: boolean; legs: [HoleId, HoleId] | null }
   | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point }
-  | { t: 'new'; kind: Exclude<PartKind, 'wire'>; ohms?: number; unmarked?: string; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null }
+  | { t: 'new'; kind: Component; ohms?: number; unmarked?: string; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point }
   | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos };
 
 interface Preview {
@@ -103,6 +107,8 @@ export class BreadboardView {
       }
     });
 
+    document.addEventListener('keydown', this.onKey, true);
+
     this.pz = new PanZoom(this.svg, this.world, {
       canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe]'),
       onPinchStart: () => this.cancelDrag(),
@@ -113,6 +119,10 @@ export class BreadboardView {
 
   fit(): void {
     this.pz.fit(this.world, 0);
+  }
+
+  destroy(): void {
+    document.removeEventListener('keydown', this.onKey, true);
   }
 
   zoom(factor: number): void {
@@ -135,11 +145,11 @@ export class BreadboardView {
   }
 
   /** Start dragging a new part out of the parts bin. */
-  beginNewPart(kind: Exclude<PartKind, 'wire'>, ohms: number | undefined, unmarked: string | undefined, e: PointerEvent, source: HTMLElement): void {
+  beginNewPart(kind: Component, ohms: number | undefined, unmarked: string | undefined, e: PointerEvent, source: HTMLElement): void {
     if (!this.state) return;
     const touch = e.pointerType !== 'mouse';
     const start = { x: e.clientX, y: e.clientY };
-    const drag: Drag = { t: 'new', kind, ohms, unmarked, touch, moved: false, legs: null };
+    const drag: Drag = { t: 'new', kind, ohms, unmarked, touch, moved: false, legs: null, rot: 0, client: start };
     this.drag = drag;
     try {
       source.setPointerCapture(e.pointerId);
@@ -151,21 +161,8 @@ export class BreadboardView {
       if (ev.pointerId !== e.pointerId || this.drag !== drag) return;
       if (!drag.moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
       drag.moved = true;
-      const r = this.svg.getBoundingClientRect();
-      const lift = touch ? TOUCH_LIFT_PX : 0;
-      const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-      if (!inside) {
-        drag.legs = null;
-        this.hideLoupe();
-      } else {
-        const p = this.pz.toWorld(ev.clientX, ev.clientY - lift);
-        const halfSpan = (kind === 'resistor' ? 4 : 1) * PITCH * 0.5;
-        const hole = nearestHole(p.x - halfSpan, p.y, 16);
-        drag.legs = hole ? defaultLegs(kind, hole) : null;
-        if (touch) this.showLoupe(ev.clientX, ev.clientY - lift, p);
-      }
-      this.renderParts();
-      this.renderHighlights();
+      drag.client = { x: ev.clientX, y: ev.clientY };
+      this.placeNew(drag);
     };
     const end = (ev: PointerEvent): void => {
       if (ev.pointerId !== e.pointerId) return;
@@ -200,6 +197,60 @@ export class BreadboardView {
     source.addEventListener('pointercancel', cancel);
   }
 
+  /** Snap a part from the bin to the holes under the pointer (centred on it). */
+  private placeNew(drag: Extract<Drag, { t: 'new' }>): void {
+    const r = this.svg.getBoundingClientRect();
+    const lift = drag.touch ? TOUCH_LIFT_PX : 0;
+    const { x, y } = drag.client;
+    const inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    if (!inside) {
+      drag.legs = null;
+      this.hideLoupe();
+    } else {
+      const p = this.pz.toWorld(x, y - lift);
+      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.kind] * PITCH, y: 0 }, drag.rot), 16);
+      if (drag.touch) this.showLoupe(x, y - lift, p);
+    }
+    this.renderParts();
+    this.renderHighlights();
+  }
+
+  /** Snap a part being moved: it turns about its middle, which keeps its place under the pointer. */
+  private placePart(drag: Extract<Drag, { t: 'part' }>, part: Part): void {
+    const p = this.pz.toWorld(drag.client.x, drag.client.y);
+    const a0 = holePos(part.legs[0]);
+    const b0 = holePos(part.legs[1]);
+    drag.legs = snapLegs({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, drag.rot), 14);
+  }
+
+  /** R or Space while dragging a part turns it 90° clockwise. */
+  private readonly onKey = (e: KeyboardEvent): void => {
+    const drag = this.drag;
+    if (!drag || (drag.t !== 'part' && drag.t !== 'new') || e.repeat) return;
+    if (e.key !== 'r' && e.key !== 'R' && e.key !== ' ') return;
+    e.preventDefault();
+    e.stopPropagation();
+    drag.rot = (drag.rot + 1) % 4;
+    if (drag.t === 'new') {
+      if (drag.moved) this.placeNew(drag);
+      return;
+    }
+    const part = this.state?.circuit.parts.find((x) => x.id === drag.id);
+    if (!part) return;
+    this.releaseButton(drag);
+    drag.moved = true;
+    this.placePart(drag, part);
+    this.renderParts();
+    this.renderHighlights();
+  };
+
+  /** A push button held down by the pointer lets go once the player starts moving it instead. */
+  private releaseButton(drag: Extract<Drag, { t: 'part' }>): void {
+    if (!drag.pressed) return;
+    drag.pressed = false;
+    this.actions.pressButton(drag.id, false);
+  }
+
   // ---------------------------------------------------------------- input
 
   private readonly onDown = (e: PointerEvent): void => {
@@ -232,8 +283,14 @@ export class BreadboardView {
       const id = partEl.getAttribute('data-part-id')!;
       const part = this.state.circuit.parts.find((x) => x.id === id);
       if (!part) return;
-      const a = holePos(part.legs[0]);
-      this.drag = { t: 'part', id, pointerId: e.pointerId, touch, start, offset: { x: p.x - a.x, y: p.y - a.y }, moved: false, legs: null };
+      const m = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+      // A push button conducts while it is held.
+      const pressed = part.kind === 'button' && !part.burnt;
+      this.drag = { t: 'part', id, pointerId: e.pointerId, touch, start, offset: { x: p.x - m.x, y: p.y - m.y }, moved: false, legs: null, rot: 0, client: start, pressed };
+      this.svg.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      if (pressed) this.actions.pressButton(id, true);
+      return;
     } else {
       const hole = nearestHole(p.x, p.y, touch ? 9 : 8);
       if (!hole) return; // let PanZoom pan
@@ -277,14 +334,9 @@ export class BreadboardView {
       return;
     } else if (drag.t === 'part') {
       const part = state.circuit.parts.find((x) => x.id === drag.id)!;
-      const a0 = holePos(part.legs[0]);
-      const b0 = holePos(part.legs[1]);
-      const a = nearestHole(p.x - drag.offset.x, p.y - drag.offset.y, 14);
-      if (a) {
-        const pa = holePos(a);
-        const b = nearestHole(pa.x + (b0.x - a0.x), pa.y + (b0.y - a0.y), 6);
-        drag.legs = b ? [a, b] : null;
-      } else drag.legs = null;
+      this.releaseButton(drag);
+      drag.client = { x: e.clientX, y: e.clientY };
+      this.placePart(drag, part);
     } else if (drag.t === 'leg') {
       const part = state.circuit.parts.find((x) => x.id === drag.id)!;
       const hole = nearestHole(p.x, p.y, 14);
@@ -323,6 +375,12 @@ export class BreadboardView {
       } else {
         this.pinnedHole = null;
         this.actions.select(drag.id);
+        if (drag.t === 'part') {
+          this.releaseButton(drag);
+          const part = state.circuit.parts.find((x) => x.id === drag.id);
+          // Tapping a slide switch flips it.
+          if (part?.kind === 'switch') this.actions.toggleSwitch(part.id);
+        }
       }
       this.renderParts();
       this.renderHighlights();
@@ -355,6 +413,7 @@ export class BreadboardView {
     if (overHole) {
       if (legOnly && kind === 'led') this.actions.notify('LED legs are short: keep them 1–3 holes apart, in free holes.');
       else if (legOnly && kind === 'resistor') this.actions.notify('Resistor legs reach 3–8 holes apart, into free holes.');
+      else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
     this.renderParts();
@@ -362,6 +421,7 @@ export class BreadboardView {
   }
 
   private cancelDrag(): void {
+    if (this.drag?.t === 'part') this.releaseButton(this.drag);
     this.drag = null;
     this.hideLoupe();
     this.renderParts();
@@ -638,6 +698,30 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
     }
     g.append(body);
+  } else if (part.kind === 'switch' || part.kind === 'button') {
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const len = Math.max(Math.hypot(b.x - a.x, b.y - a.y), PITCH);
+    const body = s('g', { class: `part-body${part.closed ? ' closed' : ''}`, transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    const half = len / 2 + 9;
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -half - 4, y: -17, width: 2 * half + 8, height: 34, rx: 8 }));
+    if (part.kind === 'switch') {
+      // Slide switch: the knob sits on the ON side when closed.
+      body.append(
+        s('rect', { class: 'sw-case', x: -half, y: -12, width: 2 * half, height: 24, rx: 4, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+        s('rect', { class: 'sw-slot', x: -half + 6, y: -5, width: 2 * half - 12, height: 10, rx: 3 }),
+        s('rect', { class: 'sw-knob', x: part.closed ? 0 : -half + 6, y: -7, width: half - 6, height: 14, rx: 2.5 }),
+        s('text', { class: 'sw-text', x: half - 4, y: 10, 'text-anchor': 'end', transform: Math.abs(angle) > 90 ? `rotate(180 ${half / 2} 6)` : null }, part.closed ? 'ON' : ''),
+      );
+    } else {
+      // Tactile push button seen from above: square case, round cap.
+      const side = Math.max(2 * half - 6, 30);
+      body.append(
+        s('rect', { class: 'btn-case', x: -side / 2, y: -side / 2, width: side, height: side, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+        s('circle', { class: 'btn-cap', r: part.closed ? 9 : 10 }),
+      );
+      for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.append(s('circle', { class: 'btn-dot', cx: (cx * side) / 2.9, cy: (cy * side) / 2.9, r: 1.6 }));
+    }
+    g.append(body);
   } else {
     // LED seen from above: the leads disappear under the rim; the flat side marks the cathode.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: m.x, y2: m.y }), s('line', { class: 'lead', x1: m.x, y1: m.y, x2: b.x, y2: b.y }));
@@ -716,6 +800,22 @@ function tag(x: number, y: number, text: string, variant: string): SVGGElement {
     s('rect', { x: x - width / 2, y: y - 10, width, height: 18, rx: 4 }),
     s('text', { x, y: y + 3, 'text-anchor': 'middle' }, text),
   );
+}
+
+/** Turn a vector by quarter turns clockwise (screen y points down). */
+function rotate(v: Point, quarterTurns: number): Point {
+  let r = v;
+  for (let i = 0; i < quarterTurns; i++) r = { x: -r.y, y: r.x };
+  return r;
+}
+
+/** Legs for a part centred at `c` with leg 1 at `span` from leg 0, snapped to holes. */
+function snapLegs(c: Point, span: Point, reach: number): [HoleId, HoleId] | null {
+  const a = nearestHole(c.x - span.x / 2, c.y - span.y / 2, reach);
+  if (!a) return null;
+  const pa = holePos(a);
+  const b = nearestHole(pa.x + span.x, pa.y + span.y, 6);
+  return b ? [a, b] : null;
 }
 
 function midpoint(a: Point, b: Point): Point {

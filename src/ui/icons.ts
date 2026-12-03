@@ -14,6 +14,7 @@ export const ICONS = {
   menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   trash: icon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
   flip: icon('<path d="M7 7h11l-3-3M17 17H6l3 3"/>'),
+  power: icon('<path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0"/>'),
   reset: icon('<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5"/><path d="M4 4v4.5h4.5"/>'),
   check: icon('<path d="M5 12l5 5 9-10"/>'),
   circle: icon('<circle cx="12" cy="12" r="7"/>'),

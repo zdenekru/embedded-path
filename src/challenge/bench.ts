@@ -1,6 +1,6 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
-import type { Circuit, PartKind } from '../circuit/types';
+import type { Circuit, Component } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
 
 /** What both circuit views draw. */
@@ -15,7 +15,11 @@ export interface BenchState {
 
 /** What the views can ask the workbench to do. */
 export interface BenchActions {
-  addPart(kind: Exclude<PartKind, 'wire'>, legs: [HoleId, HoleId], ohms?: number, unmarked?: string): void;
+  addPart(kind: Component, legs: [HoleId, HoleId], ohms?: number, unmarked?: string): void;
+  /** Flip a slide switch. */
+  toggleSwitch(id: string): void;
+  /** Press (down) or release a push button. */
+  pressButton(id: string, down: boolean): void;
   addWire(a: HoleId, b: HoleId): void;
   moveLegs(id: string, legs: [HoleId, HoleId]): void;
   select(id: string | null): void;

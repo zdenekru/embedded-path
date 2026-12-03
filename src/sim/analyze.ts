@@ -30,6 +30,8 @@ export const LED_MODEL = {
 /** A standard ¼ W resistor: gets hot above its rating, burns out at four times it. */
 export const RESISTOR_MAX_W = 0.25;
 export const RESISTOR_BURN_W = 1;
+/** Contact resistance of a closed switch or button. */
+export const SWITCH_OHMS = 0.05;
 /** Battery current above which we call it a short circuit. */
 export const SHORT_A = 1;
 
@@ -215,6 +217,7 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
     else if (p.kind === 'led') elems.push({ kind: 'D', a, b, is: LED_MODEL.is, nvt: LED_MODEL.nvt });
+    else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
   }
 
   if (probeNodes && load && probeNodes[0] !== probeNodes[1]) {
@@ -249,6 +252,8 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
       const i = isBurnt || a === b ? 0 : diodeCurrent(vab, LED_MODEL.is, LED_MODEL.nvt);
       current.set(p.id, i);
       led.set(p.id, ledState(i, vab, isBurnt, a === b));
+    } else if (p.kind === 'switch' || p.kind === 'button') {
+      current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
     }
   }
 

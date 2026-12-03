@@ -1,9 +1,9 @@
 import type { MeterState } from '../circuit/meter';
 import type { Battery, Circuit, Part } from '../circuit/types';
-import { LED_MODEL, type MeterReading, type SimResult } from '../sim/analyze';
+import { LED_MODEL, simulate, type MeterReading, type SimResult } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
-export type ToolItem = { kind: 'resistor'; ohms: number; unmarked?: string } | { kind: 'led' };
+export type ToolItem = { kind: 'resistor'; ohms: number; unmarked?: string } | { kind: 'led' } | { kind: 'switch' } | { kind: 'button' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -408,6 +408,362 @@ export const MYSTERY_RESISTORS: ChallengeDef = {
   },
 };
 
+// ====================================================================== Series & Parallel
+
+const noBurnt: Goal = { id: 'noburnt', label: 'No burnt parts on the board', met: (ctx) => !ctx.circuit.parts.some((p) => p.burnt) };
+const ledCurrent = (ctx: GoalCtx, p: Part): number => ctx.sim.current.get(p.id) ?? 0;
+const isLit = (ctx: GoalCtx, p: Part): boolean => ['lit', 'hot'].includes(ctx.sim.led.get(p.id) ?? '');
+/** LEDs that are lit and within their 20 mA. */
+const safeLeds = (ctx: GoalCtx): Part[] => leds(ctx.circuit).filter((p) => ctx.sim.led.get(p.id) === 'lit');
+const anyHot = (ctx: GoalCtx): boolean => leds(ctx.circuit).some((p) => ctx.sim.led.get(p.id) === 'hot');
+
+/** Feedback that matters in every challenge before anything specific: shorts, smoke, burnt parts. */
+function troubleHint(ctx: GoalCtx): Hint | null {
+  const h = circuitHint(ctx);
+  if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return h;
+  if (ctx.circuit.parts.some((p) => ctx.sim.hotResistors.has(p.id))) return h;
+  return null;
+}
+
+const SERIES_CARD: KnowledgeCard = {
+  title: 'Resistors in series',
+  html: '<p>One after another, the current must pass through <b>each</b> of them, so their resistances add up:</p><p class="formula">R = R<sub>1</sub> + R<sub>2</sub></p><p>Two 220 Ω in series act like one 440 Ω.</p>',
+};
+const PARALLEL_CARD: KnowledgeCard = {
+  title: 'Resistors in parallel',
+  html: '<p>Side by side (both legs in the same two strips), the current has <b>two paths</b>, so more of it flows:</p><p class="formula">1/R = 1/R<sub>1</sub> + 1/R<sub>2</sub></p><p>Two equal resistors in parallel make <b>half</b> the resistance: two 1 kΩ make 500 Ω.</p>',
+};
+
+export const SP_SERIES: ChallengeDef = {
+  id: 'sp-series',
+  title: 'Only 220 Ω on the shelf',
+  brief: 'The parts bin has only 220 Ω resistors, and one alone lets about 32 mA through, which burns an LED. Find a way to light the LED safely anyway.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Series & Parallel',
+    body: 'Real projects rarely have exactly the part you need. Combine resistors to make new values, and run several LEDs from one battery, knowing where the current goes.',
+    tools: ['Several resistors at once', 'More LEDs'],
+    knowledge: ['Resistors in series', 'Resistors in parallel', 'LEDs in series', 'Currents add up'],
+  },
+  success: 'Two 220 Ω in series make 440 Ω: (9 V − 2 V) / 440 Ω ≈ 16 mA. In series, resistances add.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 220 }],
+  goals: [
+    { id: 'lit', label: 'The LED is lit', met: ledLit },
+    { id: 'safe', label: 'LED current at most 20 mA', met: ledSafe },
+    noBurnt,
+  ],
+  knowledge: [
+    SERIES_CARD,
+    {
+      title: 'Same current',
+      html: '<p>Parts in series share <b>one</b> current, like cars on a single-lane road: whatever passes the first resistor must pass the second one too.</p>',
+    },
+    PARALLEL_CARD,
+  ],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (ctx.sim.newlyBurnt.length && resistors(ctx.circuit).length < 2) {
+      return { level: 'bad', text: 'Pop! One 220 Ω lets about 32 mA through: too much. What if the current had to squeeze through two of them, one after another?' };
+    }
+    if (trouble) return trouble;
+    const h = circuitHint(ctx);
+    if (anyHot(ctx) && resistors(ctx.circuit).length >= 2) {
+      return { level: 'warn', text: 'Still too bright. Are the resistors one after the other (in series)? Side by side they let even more current through.' };
+    }
+    return h;
+  },
+};
+
+export const SP_PARALLEL: ChallengeDef = {
+  id: 'sp-parallel',
+  title: 'Brighter with 1 kΩ',
+  brief: 'This time there is only 1 kΩ. One gives a weak 7 mA. Make the LED shine brighter, between 12 and 20 mA, using only 1 kΩ resistors.',
+  success: 'Two 1 kΩ side by side make 500 Ω: about 14 mA. In parallel the current has two paths, so the total resistance drops.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'lit', label: 'The LED is lit', met: ledLit },
+    { id: 'bright', label: 'LED current between 12 and 20 mA', met: (ctx) => safeLeds(ctx).some((p) => ledCurrent(ctx, p) >= 0.012) && !anyHot(ctx) },
+    noBurnt,
+  ],
+  knowledge: [PARALLEL_CARD, SERIES_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const lit = safeLeds(ctx)[0];
+    if (lit && !anyHot(ctx)) {
+      const i = ledCurrent(ctx, lit);
+      if (i >= 0.012) return { level: 'good', text: `${formatAmps(i)}: bright and safe.` };
+      return {
+        level: 'info',
+        text: `${formatAmps(i)}: lit, but dim. More resistors in series would make it dimmer still. How else can two resistors be connected?`,
+      };
+    }
+    if (anyHot(ctx)) return { level: 'warn', text: 'Too bright: three 1 kΩ in parallel make only 333 Ω. Take one out.' };
+    return circuitHint(ctx);
+  },
+};
+
+export const SP_LED_CHAIN: ChallengeDef = {
+  id: 'sp-led-chain',
+  title: 'Two LEDs, one resistor',
+  brief: 'Light two LEDs with a single resistor, both within 20 mA. Hint: each red LED takes about 2 V of the 9.',
+  success: 'In series both LEDs carry the same current, and each takes its 2 V: the resistor gets 9 − 2 − 2 = 5 V. With 330 Ω that is about 15 mA.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'two', label: 'Two LEDs lit', met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 2 },
+    { id: 'safe', label: 'Every LED at most 20 mA', met: (ctx) => safeLeds(ctx).length >= 2 && !anyHot(ctx) },
+    { id: 'one', label: 'Only one resistor on the board', met: (ctx) => resistors(ctx.circuit).length === 1 },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'LEDs in series',
+      html: '<p>Chain LEDs + to −, one after another: each takes about <b>2 V</b>, and the resistor takes the rest.</p><p class="formula">I = (9 V − 2 V − 2 V) / R</p>',
+    },
+    {
+      title: 'Why not side by side?',
+      html: '<p>Two LEDs in parallel on one resistor share its current, but real LEDs are never exactly alike: the one that conducts a bit more grabs most of it. Give each parallel LED its own resistor.</p>',
+    },
+    SERIES_CARD,
+  ],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const n = resistors(ctx.circuit).length;
+    const lit = leds(ctx.circuit).filter((p) => isLit(ctx, p));
+    if (n > 1) return { level: 'info', text: `${n} resistors on the board: this time, use just one for both LEDs.` };
+    if (lit.length >= 2 && anyHot(ctx)) return { level: 'warn', text: 'Both lit, but too bright: 5 V is left for the resistor. Which value gives at most 20 mA?' };
+    if (lit.length >= 2) return { level: 'good', text: `Both LEDs glow at ${formatAmps(ledCurrent(ctx, lit[0]))}.` };
+    if (lit.length === 1) return { level: 'info', text: 'One LED glows. Put the second one in the same loop, + leg towards the first LED’s − leg.' };
+    return circuitHint(ctx);
+  },
+};
+
+export const SP_THREE_LEDS: ChallengeDef = {
+  id: 'sp-three-leds',
+  title: 'Three lights, small battery',
+  brief: 'Light three LEDs, each within 20 mA, while the battery supplies at most 30 mA in total. Currents in parallel branches add up.',
+  success: 'Every branch draws its own current, and the battery supplies the sum. Gentle currents (or LEDs in series) keep the battery happy.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'three', label: 'Three LEDs lit', met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 3 },
+    { id: 'safe', label: 'Every LED at most 20 mA', met: (ctx) => safeLeds(ctx).length >= 3 && !anyHot(ctx) },
+    { id: 'budget', label: 'Battery current at most 30 mA', met: (ctx) => ctx.sim.batteryCurrent <= 0.03 && safeLeds(ctx).length >= 3 },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'Currents add up',
+      html: '<p>Where branches split, the current splits; where they join, it adds up again. The battery supplies the <b>sum</b> of all branches:</p><p class="formula">I<sub>battery</sub> = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub></p><p>This is Kirchhoff’s current law.</p>',
+    },
+    {
+      title: 'Battery budget',
+      html: '<p>A 9 V battery holds roughly 500 mAh: at 30 mA it lasts about 16 hours, at 45 mA only 11.</p>',
+    },
+    PARALLEL_CARD,
+  ],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const lit = leds(ctx.circuit).filter((p) => isLit(ctx, p));
+    const total = formatAmps(Math.max(0, ctx.sim.batteryCurrent));
+    if (anyHot(ctx)) return circuitHint(ctx);
+    if (lit.length >= 3 && ctx.sim.batteryCurrent > 0.03) {
+      return { level: 'warn', text: `All three glow, but the battery supplies ${total}. Each branch adds its share: make each one draw less.` };
+    }
+    if (lit.length >= 3) return { level: 'good', text: `Three LEDs on ${total} in total.` };
+    if (lit.length > 0) return { level: 'info', text: `${lit.length} of 3 lit, battery current ${total}. Add the next one.` };
+    return circuitHint(ctx);
+  },
+};
+
+// ====================================================================== Switches
+
+const controls = (c: Circuit): Part[] => c.parts.filter((p) => (p.kind === 'switch' || p.kind === 'button') && !p.burnt);
+
+/** Whether some LED would be lit with the given switches and buttons closed (and all others open). */
+function litWith(ctx: GoalCtx, closed: ReadonlySet<string>): boolean {
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p));
+  const sim = simulate({ ...ctx.circuit, parts });
+  return leds(ctx.circuit).some((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? ''));
+}
+
+/** Whether the LED follows `rule` for every on/off combination of the board's switches and buttons. */
+function obeys(ctx: GoalCtx, rule: (closed: boolean[]) => boolean): boolean {
+  const cs = controls(ctx.circuit);
+  if (cs.length === 0 || cs.length > 4) return false;
+  for (let mask = 0; mask < 1 << cs.length; mask++) {
+    const state = cs.map((_, i) => Boolean(mask & (1 << i)));
+    const closed = new Set(cs.filter((_, i) => state[i]).map((p) => p.id));
+    if (litWith(ctx, closed) !== rule(state)) return false;
+  }
+  return true;
+}
+
+const SWITCH_CARD: KnowledgeCard = {
+  title: 'Switches',
+  html: '<p>A switch is a gap you can close. <b>Closed</b> (on), it is a plain wire; <b>open</b> (off), nothing flows through it.</p><p>Put it <b>in series</b> with what it controls: it breaks the loop when off.</p>',
+};
+const BUTTON_CARD: KnowledgeCard = {
+  title: 'Push buttons',
+  html: '<p>A push button is a switch that only stays closed while you hold it (<b>momentary</b>). Hold the pointer on it, or select it and hold <b>Space</b>.</p>',
+};
+
+export const SW_LIGHT: ChallengeDef = {
+  id: 'sw-light',
+  title: 'Light switch',
+  brief: 'Build the LED circuit with a slide switch, so that the switch turns the LED on and off. Tap the switch to flip it.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Switches',
+    body: 'A circuit that is always on is not very useful. Switches and buttons let you decide when the current flows, and combined, they already make simple logic.',
+    tools: ['Slide switch (on/off)', 'Push button (on while held)'],
+    knowledge: ['Open and closed', 'Switch in series', 'Momentary buttons', 'OR and AND'],
+  },
+  success: 'The switch opens and closes the loop. Every light switch in your home does exactly this.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'control', label: 'Off: LED dark. On: LED lit', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'switch') && obeys(ctx, (s) => s.every(Boolean)) },
+    { id: 'on', label: 'Turn the light on (safely)', met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'switch' && p.closed) },
+    noBurnt,
+  ],
+  knowledge: [SWITCH_CARD, BUTTON_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const sw = controls(ctx.circuit).find((p) => p.kind === 'switch');
+    if (!sw) return leds(ctx.circuit).length ? { level: 'info', text: 'Now add the slide switch into the loop, so the current has to go through it.' } : circuitHint(ctx);
+    const works = obeys(ctx, (s) => s.every(Boolean));
+    if (works && sw.closed) return { level: 'good', text: 'Click! The switch controls the light.' };
+    if (works) return { level: 'info', text: 'Wired right. Tap the switch to turn the light on.' };
+    if (ledLit(ctx) && !sw.closed) return { level: 'warn', text: 'The LED is lit while the switch is off: the current goes around the switch. Put the switch in the loop, in series.' };
+    if (ledLit(ctx)) return { level: 'info', text: 'Lit. Does it go dark when you switch off? If not, the switch is not in the loop.' };
+    if (!sw.closed) return { level: 'info', text: 'The switch is off, so no current flows. Tap it to turn it on.' };
+    return circuitHint(ctx);
+  },
+};
+
+export const SW_DOORBELL: ChallengeDef = {
+  id: 'sw-doorbell',
+  title: 'Doorbell',
+  brief: 'A push button only conducts while held. Wire it so the LED lights only while you press the button.',
+  success: 'Momentary contact: on only while pressed. Doorbells, keyboards and game controllers all work like this.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'control', label: 'LED lit only while the button is held', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)) },
+    { id: 'press', label: 'Press it: the LED lights (safely)', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'button' && p.closed) },
+    noBurnt,
+  ],
+  knowledge: [BUTTON_CARD, SWITCH_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const btn = controls(ctx.circuit).find((p) => p.kind === 'button');
+    if (!btn) return leds(ctx.circuit).length ? { level: 'info', text: 'Add the push button into the loop.' } : circuitHint(ctx);
+    const works = obeys(ctx, (s) => s.every(Boolean));
+    if (works && btn.closed) return { level: 'good', text: 'Ding-dong! Lit while held.' };
+    if (works) return { level: 'info', text: 'Wired right. Hold the pointer on the button (or select it and hold Space).' };
+    if (ledLit(ctx) && !btn.closed) return { level: 'warn', text: 'The LED is lit without pressing: the current goes around the button. Put it in series.' };
+    return { level: 'info', text: 'Press and hold the button. If the LED stays dark, check the loop: + → resistor → LED → button → −.' };
+  },
+};
+
+export const SW_EITHER: ChallengeDef = {
+  id: 'sw-either',
+  title: 'Front door, back door',
+  brief: 'Two push buttons, one LED. Pressing either button must light it: the front door OR the back door.',
+  success: 'Buttons in parallel give the current two paths: either one closes the loop. That is OR logic.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'two', label: 'Two buttons on the board', met: (ctx) => controls(ctx.circuit).filter((p) => p.kind === 'button').length === 2 },
+    { id: 'or', label: 'Either button lights the LED; none, dark', met: (ctx) => controls(ctx.circuit).length === 2 && obeys(ctx, (s) => s.some(Boolean)) },
+    { id: 'press', label: 'Try it: press a button', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.closed) },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'OR: in parallel',
+      html: '<p>Two switches side by side (both connecting the same two strips) give the current two roads. Closing <b>either</b> one completes the loop.</p><p class="formula">LED = A OR B</p>',
+    },
+    BUTTON_CARD,
+  ],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const n = controls(ctx.circuit).length;
+    if (n < 2) return { level: 'info', text: n === 0 ? 'Build the LED loop with a push button in it, then add a second button.' : 'Now add the second button, so that it can close the loop too.' };
+    if (n > 2) return { level: 'info', text: 'Use exactly two buttons.' };
+    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'good', text: 'Either button works. Press one to see.' };
+    if (obeys(ctx, (s) => s.every(Boolean))) return { level: 'warn', text: 'Right now both buttons must be held: they are one after another (series). Put them side by side instead.' };
+    return { level: 'info', text: 'Each button alone must be able to close the loop: connect both between the same two strips.' };
+  },
+};
+
+export const SW_ARMED: ChallengeDef = {
+  id: 'sw-armed',
+  title: 'Safety switch',
+  brief: 'Like a machine with a safety catch: the LED may light only when the switch is on AND the button is held.',
+  success: 'Switch and button in series: the current has to pass both, so both must be closed. That is AND logic.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'switch' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    {
+      id: 'and',
+      label: 'Lit only with switch on AND button held',
+      met: (ctx) => {
+        const cs = controls(ctx.circuit);
+        return cs.length === 2 && cs.some((p) => p.kind === 'switch') && cs.some((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean));
+      },
+    },
+    { id: 'press', label: 'Try it: arm and press', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).length === 2 && controls(ctx.circuit).every((p) => p.closed) },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'AND: in series',
+      html: '<p>Two switches one after another: the current must pass <b>both</b>, so both have to be closed.</p><p class="formula">LED = A AND B</p>',
+    },
+    SWITCH_CARD,
+    BUTTON_CARD,
+  ],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const cs = controls(ctx.circuit);
+    const sw = cs.find((p) => p.kind === 'switch');
+    const btn = cs.find((p) => p.kind === 'button');
+    if (!sw || !btn) return { level: 'info', text: 'You need one slide switch and one push button in the LED loop.' };
+    if (cs.length > 2) return { level: 'info', text: 'Use exactly one switch and one button.' };
+    if (obeys(ctx, (s) => s.every(Boolean))) {
+      if (!sw.closed) return { level: 'info', text: 'Wired right. Turn the switch on, then hold the button.' };
+      return btn.closed ? { level: 'good', text: 'Armed and pressed: light!' } : { level: 'info', text: 'Armed. Now hold the button.' };
+    }
+    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'warn', text: 'Either one lights it now: they are side by side (parallel). Put them one after another.' };
+    return { level: 'info', text: 'Make the loop pass through the switch and then the button: + → resistor → LED → switch → button → −.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
-  [FIRST_LIGHT, MEASURE_BATTERY, MEASURE_DROPS, MEASURE_CURRENT, MYSTERY_RESISTORS].map((c) => [c.id, c]),
+  [
+    FIRST_LIGHT,
+    MEASURE_BATTERY,
+    MEASURE_DROPS,
+    MEASURE_CURRENT,
+    MYSTERY_RESISTORS,
+    SP_SERIES,
+    SP_PARALLEL,
+    SP_LED_CHAIN,
+    SP_THREE_LEDS,
+    SW_LIGHT,
+    SW_DOORBELL,
+    SW_EITHER,
+    SW_ARMED,
+  ].map((c) => [c.id, c]),
 );

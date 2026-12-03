@@ -22,6 +22,10 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   const before = (id: string): boolean => id !== justMastered && store.isMastered(id);
   const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon';
   const fresh = new Set(justMastered ? HEXES.filter((x) => shown(hexStatus(x, mastered)) && !shown(hexStatus(x, before))).map((x) => x.id) : []);
+  // Newly found "?" hexes pop up only after the named ones have appeared.
+  const freshFog = new Set(
+    justMastered ? HEXES.filter((x) => hexStatus(x, mastered) === 'fog' && hexStatus(x, before) === 'hidden').map((x) => x.id) : [],
+  );
 
   let selected: HexDef | null =
     HEXES.find((x) => x.id === focusHex && hexStatus(x, mastered) !== 'hidden') ??
@@ -99,7 +103,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     for (const hex of HEXES) {
       const st = hexStatus(hex, mastered);
       if (st === 'hidden') continue;
-      tiles.append(drawHex(hex, st, selected?.id === hex.id, fresh.has(hex.id), progress(hex), () => pick(hex)));
+      const reveal = fresh.has(hex.id) ? 'fresh' : freshFog.has(hex.id) ? 'fresh-fog' : '';
+      tiles.append(drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), () => pick(hex)));
     }
     renderDetail();
   }
@@ -160,18 +165,22 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   return { el, destroy: () => undefined };
 }
 
-function drawHex(hex: HexDef, st: HexStatus, selected: boolean, fresh: boolean, progress: [number, number], onPick: () => void): SVGGElement {
+function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], onPick: () => void): SVGGElement {
   const c = hexCenter(hex);
   const label =
     st === 'fog' ? 'Unexplored hex' : `${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : 'coming soon'}`;
-  const g = s('g', {
-    class: `hex ${st}${selected ? ' selected' : ''}${fresh ? ' fresh' : ''}`,
+  let g = s('g', {
+    class: `hex ${st}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
     role: 'button',
     tabindex: 0,
     'aria-label': label,
     'data-hex': hex.id,
   });
+  // The outer group carries the position; the inner one can be scaled by the reveal animation.
+  const outer = g;
+  g = s('g', { class: 'hex-body' });
+  outer.append(g);
   g.append(
     s('polygon', { class: 'hex-shadow', points: hexPoints(HEX_SIZE - 9), transform: 'translate(3 5)' }),
     s('polygon', { class: 'hex-tile', points: hexPoints(HEX_SIZE - 9) }),
@@ -201,13 +210,13 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, fresh: boolean, 
       }
     }
   }
-  g.addEventListener('keydown', (e) => {
+  outer.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       onPick();
     }
   });
-  return g;
+  return outer;
 }
 
 function mapDefs(): SVGDefsElement {

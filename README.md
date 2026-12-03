@@ -1,6 +1,6 @@
 # Embedded Path
 
-A browser game that teaches embedded electronics, from a battery, a resistor and an LED on a breadboard up to microcontrollers. See [docs/PLAN.md](docs/PLAN.md) for the design and phases.
+A browser game that teaches embedded electronics, from a battery, a resistor and an LED on a breadboard up to microcontrollers.
 
 ## Develop
 

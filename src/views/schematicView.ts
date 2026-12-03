@@ -19,7 +19,7 @@ const Y0 = 70;
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -89,9 +89,19 @@ export class SchematicView {
       .forEach((p, i) => {
         items.push({
           id: p.id,
-          kind: p.kind === 'led' ? 'led' : 'resistor',
+          kind: p.kind === 'wire' ? 'resistor' : p.kind,
           label: p.label,
-          value: p.burnt ? 'burnt out' : p.kind === 'resistor' ? (p.unmarked ? `? Ω (${p.unmarked})` : formatOhms(p.ohms ?? 0)) : 'red LED',
+          value: p.burnt
+            ? 'burnt out'
+            : p.kind === 'resistor'
+              ? p.unmarked
+                ? `? Ω (${p.unmarked})`
+                : formatOhms(p.ohms ?? 0)
+              : p.kind === 'led'
+                ? 'red LED'
+                : p.closed
+                  ? 'closed'
+                  : 'open',
           nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
           x: X0 + COL_GAP * (i + 1),
           part: p,
@@ -215,6 +225,29 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
   if (it.kind === 'resistor') {
     g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'switch' || it.kind === 'button') {
+    const closed = Boolean(it.part?.closed);
+    const top = ym - 16;
+    const bottom = ym + 16;
+    g.append(
+      line(yTop, top),
+      line(bottom, yBottom),
+      s('circle', { class: 'sch-contact', cx: x, cy: top, r: 3 }),
+      s('circle', { class: 'sch-contact', cx: x, cy: bottom, r: 3 }),
+    );
+    if (it.kind === 'switch') {
+      // Lever hinged at the bottom contact; open, it swings out to the left.
+      const end = closed ? { x, y: top } : { x: x - 17, y: top + 6 };
+      g.append(s('line', { class: 'sch-line', x1: x, y1: bottom, x2: end.x, y2: end.y }));
+    } else {
+      // Bridge bar pushed onto both contacts by a plunger.
+      const bx = closed ? x : x - 12;
+      g.append(
+        s('line', { class: 'sch-line', x1: bx, y1: top - 4, x2: bx, y2: bottom + 4 }),
+        s('line', { class: 'sch-line', x1: bx - 12, y1: ym, x2: bx, y2: ym }),
+        s('line', { class: 'sch-line', x1: bx - 12, y1: ym - 6, x2: bx - 12, y2: ym + 6 }),
+      );
+    }
   } else {
     // Triangle points from anode to cathode; firstOnTop means the anode is on top.
     const dir = firstOnTop ? 1 : -1;

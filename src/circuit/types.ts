@@ -1,6 +1,9 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'wire';
+export type PartKind = 'resistor' | 'led' | 'wire' | 'switch' | 'button';
+
+/** Parts that come from the parts bin (everything but wires). */
+export type Component = Exclude<PartKind, 'wire'>;
 
 export interface Part {
   id: string;
@@ -15,6 +18,8 @@ export interface Part {
   unmarked?: string;
   /** A burnt part no longer conducts. */
   burnt?: boolean;
+  /** Switch or button contacts are closed (a button only while held). */
+  closed?: boolean;
   /** Insulation colour (wires only). */
   color?: string;
 }

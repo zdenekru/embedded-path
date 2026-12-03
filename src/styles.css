@@ -837,6 +837,54 @@ p {
   fill: #8e1a10;
 }
 
+/* Slide switch and push button */
+.sw-case,
+.btn-case {
+  fill: #2b2b2b;
+  stroke: #111;
+  stroke-width: 1;
+}
+
+.sw-slot {
+  fill: #121212;
+}
+
+.sw-knob {
+  fill: #d8d8d8;
+  stroke: #9a9a9a;
+  stroke-width: 1;
+  transition: x 0.12s ease-out;
+}
+
+.part-body.closed .sw-knob {
+  fill: #f2f2f2;
+}
+
+.sw-text {
+  font: 700 7px var(--mono);
+  fill: #7ed67e;
+  pointer-events: none;
+}
+
+.btn-cap {
+  fill: #c9281c;
+  stroke: #7a150d;
+  stroke-width: 1.5;
+}
+
+.part-body.closed .btn-cap {
+  fill: #a51e14;
+}
+
+.btn-dot {
+  fill: #8a8a8a;
+}
+
+.part.switch,
+.part.button {
+  cursor: pointer;
+}
+
 .led-shine {
   fill: #fff;
   opacity: 0.55;
@@ -986,6 +1034,12 @@ p {
 
 .sch-dot {
   fill: var(--sch-line);
+}
+
+.sch-contact {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2;
 }
 
 .sch-open {
@@ -1184,6 +1238,17 @@ p {
 
 .hex.fresh {
   animation: reveal 0.9s ease-out 0.6s both;
+}
+
+/* Unexplored hexes found by the same mastery pop up after the named ones. */
+.hex.fresh-fog {
+  animation: reveal 0.35s ease-out 1.7s both;
+}
+
+.hex.fresh-fog .hex-body {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 1.7s both;
 }
 
 .map-legend {
@@ -1459,6 +1524,15 @@ p {
 @keyframes draw {
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.3);
+  }
+  to {
+    transform: scale(1);
   }
 }
 

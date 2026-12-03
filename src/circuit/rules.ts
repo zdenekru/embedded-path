@@ -6,7 +6,12 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   resistor: { min: 3 * PITCH - 1, max: 8 * PITCH + 1 },
   led: { min: PITCH - 1, max: 3 * PITCH + 1 },
   wire: { min: PITCH - 1, max: Infinity },
+  switch: { min: PITCH - 1, max: 3 * PITCH + 1 },
+  button: { min: PITCH - 1, max: 3 * PITCH + 1 },
 };
+
+/** How many columns apart a part's legs are when it comes out of the bin. */
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, switch: 2, button: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
@@ -36,7 +41,7 @@ export function legsValid(
 
 /** Default leg positions for a part dropped with its first leg at `hole`. */
 export function defaultLegs(kind: PartKind, hole: HoleId): [HoleId, HoleId] | null {
-  const dCol = kind === 'resistor' ? 4 : 1;
+  const dCol = kind === 'wire' ? 1 : DEFAULT_SPAN_COLS[kind];
   const right = shiftHole(hole, dCol);
   if (right) return [hole, right];
   const left = shiftHole(hole, -dCol);

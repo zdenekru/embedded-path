@@ -31,7 +31,7 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 
 export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -46,6 +46,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     counters.R = circuit.parts.filter((p) => p.kind === 'resistor').length;
     counters.D = circuit.parts.filter((p) => p.kind === 'led').length;
     counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
+    counters.S = circuit.parts.filter((p) => p.kind === 'switch').length;
+    counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
     meter = def.meter ? newMeter() : null;
     burntCount = 0;
     latched.clear();
@@ -59,18 +61,34 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   const actions: BenchActions = {
     addPart(kind, legs, ohms, unmarked) {
-      const label = kind === 'led' ? `D${++counters.D}` : `R${++counters.R}`;
+      const prefix = ({ led: 'D', resistor: 'R', switch: 'S', button: 'PB' } as const)[kind];
+      const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
         part.ohms = ohms;
         if (unmarked) part.unmarked = unmarked;
       }
+      if (kind === 'switch' || kind === 'button') part.closed = false;
       circuit.parts.push(part);
       selectedId = part.id;
       update();
     },
     addWire(a, b) {
       circuit.parts.push({ id: `p${nextId++}`, kind: 'wire', label: `W${++counters.W}`, legs: [a, b], color: wireColor(a, b) });
+      update();
+    },
+    toggleSwitch(id) {
+      const part = circuit.parts.find((p) => p.id === id);
+      if (!part || part.kind !== 'switch') return;
+      part.closed = !part.closed;
+      playClick();
+      update();
+    },
+    pressButton(id, down) {
+      const part = circuit.parts.find((p) => p.id === id);
+      if (!part || part.kind !== 'button' || Boolean(part.closed) === down) return;
+      part.closed = down;
+      if (down) playClick();
       update();
     },
     moveLegs(id, legs) {
@@ -128,15 +146,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const toolbox = buildToolbox(
     def,
     (item, e, btn) => {
-      if (item.kind === 'led') bb.beginNewPart('led', undefined, undefined, e, btn);
-      else bb.beginNewPart('resistor', item.ohms, item.unmarked, e, btn);
+      if (item.kind === 'resistor') bb.beginNewPart('resistor', item.ohms, item.unmarked, e, btn);
+      else bb.beginNewPart(item.kind, undefined, undefined, e, btn);
     },
     (item) => {
       // Keyboard activation: drop the part in the first free spot.
       const legs = findFreeSpot(circuit, item.kind);
       if (!legs) return;
-      if (item.kind === 'led') actions.addPart('led', legs);
-      else actions.addPart('resistor', legs, item.ohms, item.unmarked);
+      if (item.kind === 'resistor') actions.addPart('resistor', legs, item.ohms, item.unmarked);
+      else actions.addPart(item.kind, legs);
     },
   );
   // With a prebuilt board or a meter, the button restarts the whole attempt, not just the board.
@@ -279,9 +297,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
         ? `${part.label} · ${part.unmarked ? `unmarked ${part.unmarked}` : formatOhms(part.ohms ?? 0)}${burnt}`
         : part.kind === 'led'
           ? `${part.label} · red LED${burnt}`
-          : 'Wire';
+          : part.kind === 'switch'
+            ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
+            : part.kind === 'button'
+              ? `${part.label} · push button`
+              : 'Wire';
     const items: HTMLElement[] = [h('span', { class: 'sel-name' }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
+    if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
   }
@@ -349,11 +372,23 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       deleteSelected();
     } else if ((e.key === 'f' || e.key === 'F') && selectedId) {
       flipSelected();
+    } else if (e.key === ' ' && selected()?.kind === 'switch' && !t.closest('button, [role=button]')) {
+      e.preventDefault();
+      if (!e.repeat) actions.toggleSwitch(selectedId!);
+    } else if (e.key === ' ' && selected()?.kind === 'button' && !t.closest('button, [role=button]')) {
+      // Space holds the selected push button down.
+      e.preventDefault();
+      actions.pressButton(selectedId!, true);
     } else if (e.key === 'Escape') {
       actions.select(null);
     }
   };
+  const onKeyUp = (e: KeyboardEvent): void => {
+    if (e.key === ' ' && selected()?.kind === 'button') actions.pressButton(selectedId!, false);
+  };
+  const selected = (): Part | undefined => circuit.parts.find((p) => p.id === selectedId);
   document.addEventListener('keydown', onKey);
+  document.addEventListener('keyup', onKeyUp);
 
   track(`challenge-start/${def.id}`);
   render();
@@ -384,7 +419,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     el,
     destroy() {
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keyup', onKeyUp);
       window.clearTimeout(toastTimer);
+      bb.destroy();
     },
   };
 }
@@ -414,9 +451,10 @@ function buildToolbox(
 ): HTMLElement {
   const list = h('div', { class: 'toolbox-items' });
   for (const item of def.toolbox) {
-    const label = item.kind === 'led' ? 'Red LED' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
+    const label =
+      item.kind === 'led' ? 'Red LED' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
-    btn.append(item.kind === 'led' ? ledIcon() : resistorIcon(item.ohms, item.unmarked), h('span', {}, label));
+    btn.append(toolIcon(item), h('span', {}, label));
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -437,6 +475,30 @@ function buildToolbox(
     def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, 'No parts needed this time.'),
     ...tips,
   );
+}
+
+function toolIcon(item: ToolItem): SVGSVGElement {
+  switch (item.kind) {
+    case 'led':
+      return ledIcon();
+    case 'resistor':
+      return resistorIcon(item.ohms, item.unmarked);
+    case 'switch':
+      return s(
+        'svg',
+        { width: 52, height: 22, viewBox: '0 0 52 22', 'aria-hidden': 'true' },
+        s('line', { x1: 8, y1: 11, x2: 44, y2: 11, stroke: '#9A9A9A', 'stroke-width': 2 }),
+        s('rect', { x: 10, y: 3, width: 32, height: 16, rx: 3, fill: '#2B2B2B' }),
+        s('rect', { x: 14, y: 7, width: 11, height: 8, rx: 1.5, fill: '#D8D8D8' }),
+      );
+    case 'button':
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('rect', { x: 14, y: 1, width: 24, height: 24, rx: 2, fill: '#2B2B2B' }),
+        s('circle', { cx: 26, cy: 13, r: 7.5, fill: '#C9281C' }),
+      );
+  }
 }
 
 function resistorIcon(ohms: number, unmarked?: string): SVGSVGElement {
