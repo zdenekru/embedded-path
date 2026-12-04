@@ -59,7 +59,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   let sim = simulate(circuit, meter);
 
   const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched });
 
   const actions: BenchActions = {
     addPart(spec, legs) {

@@ -101,21 +101,23 @@ describe('Continuity', () => {
   const def = CHALLENGES['ct-broken-wire'];
   const start = (): Part[] => clone(def.initial!);
 
-  it('beeps across a good wire, says Err across the broken one while powered, OL once unpowered', () => {
+  it('starts unplugged: beeps across a good wire, OL across the broken one', () => {
     let sim = simulate({ battery: BATTERY, parts: start() }, ohmMeter('g14', 'g18'));
     expect(sim.meter?.beep).toBe(true);
-    expect(sim.batteryCurrent).toBeLessThan(1e-6); // the LED loop is open
     sim = simulate({ battery: BATTERY, parts: start() }, ohmMeter('g18', 'g22'));
-    expect(sim.meter?.status).toBe('Err');
-    const unpowered = start().filter((p) => p.id !== 'w1');
-    sim = simulate({ battery: BATTERY, parts: unpowered }, ohmMeter('g18', 'g22'));
     expect(sim.meter?.status).toBe('OL');
-    expect(goals(def, unpowered, ohmMeter('g18', 'g22')).found).toBe(true);
+    expect(goals(def, start(), ohmMeter('g18', 'g22')).found).toBe(true);
   });
 
-  it('is fixed by replacing the broken wire', () => {
-    const parts = [...start().filter((p) => p.id !== 'w4'), wire('g18', 'g22')];
-    expect(goals(def, parts).fixed).toBe(true);
+  it('with power plugged in, the broken wire reads Err', () => {
+    const powered = [...start(), wire('bp6', 'j6')];
+    expect(simulate({ battery: BATTERY, parts: powered }, ohmMeter('g18', 'g22')).meter?.status).toBe('Err');
+  });
+
+  it('is fixed by replacing the broken wire and plugging in', () => {
+    const replaced = [...start().filter((p) => p.id !== 'w4'), wire('g18', 'g22')];
+    expect(goals(def, replaced).fixed).toBe(false);
+    expect(goals(def, [...replaced, wire('bp6', 'j6')]).fixed).toBe(true);
   });
 
   it('the hidden short beeps across the LED and removing one chain wire fixes it', () => {

@@ -20,6 +20,8 @@ export interface GoalCtx {
   reading: MeterReading | null;
   /** Parts burnt since the challenge was (re)started. */
   burntCount: number;
+  /** Ids of latched goals already met in this attempt. */
+  latched?: ReadonlySet<string>;
 }
 
 export interface Goal {
@@ -779,12 +781,15 @@ const CONTINUITY_CARD: KnowledgeCard = {
 };
 const POWER_OFF_CARD: KnowledgeCard = {
   title: 'Power off first',
-  html: '<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>Disconnect the supply: here, remove the red wire from the + rail.</p>',
+  html: '<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>That is why this circuit starts unplugged: connect the power only when you have repaired it.</p>',
 };
 
-/** The LED loop of the broken-wire challenge: power wire, resistor, LED, then a chain of jumpers back to −. */
+/**
+ * The LED loop of the broken-wire challenge: resistor, LED, then a chain of jumpers back to −.
+ * It starts unplugged (no wire from the + rail): resistance is only measured without power.
+ */
+const POWER_HOLE = 'j6';
 const DEAD_CIRCUIT: Part[] = [
-  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp6', 'j6'], color: '#C9281C' },
   { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h6', 'h10'], ohms: 470 },
   { id: 'd1', kind: 'led', label: 'D1', legs: ['f10', 'f11'] },
   { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'j14'], color: '#2856C4' },
@@ -797,7 +802,7 @@ const DEAD_CIRCUIT: Part[] = [
 export const CT_BROKEN_WIRE: ChallengeDef = {
   id: 'ct-broken-wire',
   title: 'The dead circuit',
-  brief: 'This LED should glow, but one of the jumper wires is broken inside its insulation: it looks fine and conducts nothing. Find it with the continuity beep, then replace it.',
+  brief: 'This LED circuit never worked: one jumper wire is broken inside its insulation. It looks fine but conducts nothing. The circuit is unplugged, so you can measure safely: find the broken wire with the continuity beep, replace it, then plug in the power (+ rail to column 6).',
   intro: {
     kicker: 'Side hex',
     headline: 'Continuity',
@@ -823,26 +828,28 @@ export const CT_BROKEN_WIRE: ChallengeDef = {
       latch: true,
       met: (ctx) => ohmMode(ctx) && ctx.reading?.status === 'OL' && wires(ctx.circuit).some((w) => w.broken && probesOnStrips(ctx, w.legs[0], w.legs[1])),
     },
-    { id: 'fixed', label: 'Replace it: the LED glows', met: (ctx) => ledSafe(ctx) },
+    { id: 'fixed', label: 'Replace it and plug in the power: the LED glows', met: (ctx) => ledSafe(ctx) },
   ],
   knowledge: [CONTINUITY_CARD, POWER_OFF_CARD, MULTIMETER_CARD],
   hint(ctx) {
     const r = ctx.reading!;
-    if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
-    if (ledSafe(ctx)) return { level: 'good', text: 'The LED glows again: circuit repaired.' };
-    if (r.status === 'FUSE') return meterTrouble(ctx)!;
-    if (!ohmMode(ctx)) return { level: 'info', text: 'Turn the dial to Ω. In this position the meter beeps when its probes are connected.' };
-    if (r.status === 'Err') {
-      return { level: 'warn', text: 'Err: there is voltage across the probes. Power off first: select the red wire on the + rail and remove it (you can put it back later).' };
-    }
     const broken = wires(ctx.circuit).find((w) => w.broken);
+    const found = ctx.latched?.has('found') ?? false;
+    if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
+    if (!broken && !found) {
+      return { level: 'warn', text: 'The broken wire is gone before the meter found it. Press Reset and find it by measuring: across the broken wire the meter shows OL.' };
+    }
+    if (ledSafe(ctx)) return { level: 'good', text: 'The LED glows: circuit repaired.' };
+    if (r.status === 'FUSE') return meterTrouble(ctx)!;
+    if (r.status === 'Err') {
+      return { level: 'warn', text: 'Err: there is voltage across the probes, so resistance cannot be measured. Unplug the power again: remove the wire from the + rail.' };
+    }
+    if (!broken) return { level: 'info', text: `Repaired! Now plug in the power: draw a wire from the + rail (bottom red line) to column 6 (e.g. ${POWER_HOLE}).` };
+    if (!ohmMode(ctx)) return { level: 'info', text: 'Turn the dial to Ω. In this position the meter beeps when its probes are connected.' };
     if (broken && probesOnStrips(ctx, broken.legs[0], broken.legs[1]) && r.status === 'OL') {
       return { level: 'good', text: `OL across ${broken.label}: no connection. That one is broken. Remove it and draw a new wire in its place.` };
     }
     if (r.beep) return { level: 'good', text: 'Beep! Those two points are connected. Try the next wire: one probe in each end’s strip.' };
-    if (!broken) {
-      return { level: 'info', text: 'Broken wire gone. Draw a new one in its place, and put the power wire back on the + rail if you removed it.' };
-    }
     return { level: 'info', text: 'Put one probe in a hole next to one end of a wire, and the other next to its other end (same strips). A good wire beeps.' };
   },
 };
