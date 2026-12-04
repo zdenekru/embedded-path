@@ -5,7 +5,7 @@ import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
-import { HEXES, HEX_SIZE, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -92,6 +92,12 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     for (const hex of HEXES) {
       const st = hexStatus(hex, mastered);
       if (st === 'hidden' || st === 'fog') continue;
+      if (hex.parent) {
+        // A thin trace ties a side hex to its parent.
+        const a = hexCenter(HEXES.find((x) => x.id === hex.parent)!);
+        const b = hexCenter(hex);
+        traces.append(s('line', { class: `trace side${fresh.has(hex.id) ? ' fresh' : ''}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+      }
       for (const req of hex.requires) {
         const from = HEXES.find((x) => x.id === req)!;
         const a = hexCenter(from);
@@ -126,8 +132,12 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       parts.push(h('div', { class: 'card-kicker' }, 'Unexplored'), h('h2', {}, '???'), h('p', {}, 'Master the hexes next to it to find out what lies here.'));
     } else {
       const [done, total] = progress(hex);
-      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', soon: `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
-      parts.push(h('div', { class: `card-kicker ${st}` }, kicker), h('h2', {}, hex.title), h('p', {}, hex.blurb));
+      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
+      parts.push(h('div', { class: `card-kicker ${st}` }, hex.parent ? `Side hex · ${kicker}` : kicker), h('h2', {}, hex.title), h('p', {}, hex.blurb));
+      if (hex.parent) {
+        const parent = HEXES.find((x) => x.id === hex.parent)!;
+        parts.push(h('p', { class: 'muted small' }, `Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`));
+      }
       if (playable(hex)) {
         const list = h('ol', { class: 'challenge-list' });
         hex.challenges.forEach((id) => {
@@ -141,7 +151,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         parts.push(list, iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }));
         parts.push(h('p', { class: 'muted small' }, 'Tip: tap the focused hex again to play.'));
       } else if (st === 'soon') {
-        parts.push(h('p', { class: 'muted' }, 'This hex is revealed, but its challenges are not built yet.'));
+        parts.push(h('p', { class: 'muted' }, hex.parent ? 'Its challenges are not built yet.' : 'This hex is revealed, but its challenges are not built yet.'));
       }
     }
     const close = iconButton(ICONS.close, 'Close', () => {
@@ -167,10 +177,12 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
 function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], onPick: () => void): SVGGElement {
   const c = hexCenter(hex);
+  const side = Boolean(hex.parent);
+  const radius = side ? SIDE_RADIUS : MAIN_RADIUS;
   const label =
-    st === 'fog' ? 'Unexplored hex' : `${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : 'coming soon'}`;
+    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : 'coming soon'}`;
   let g = s('g', {
-    class: `hex ${st}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
+    class: `hex ${st}${side ? ' side' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
     role: 'button',
     tabindex: 0,
@@ -182,22 +194,24 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   g = s('g', { class: 'hex-body' });
   outer.append(g);
   g.append(
-    s('polygon', { class: 'hex-shadow', points: hexPoints(HEX_SIZE - 9), transform: 'translate(3 5)' }),
-    s('polygon', { class: 'hex-tile', points: hexPoints(HEX_SIZE - 9) }),
-    s('polygon', { class: 'hex-inner', points: hexPoints(HEX_SIZE - 19) }),
+    s('polygon', { class: 'hex-shadow', points: hexPoints(radius), transform: side ? 'translate(2 3)' : 'translate(3 5)' }),
+    s('polygon', { class: 'hex-tile', points: hexPoints(radius) }),
+    s('polygon', { class: 'hex-inner', points: hexPoints(radius - (side ? 6 : 10)) }),
   );
   if (st === 'fog') {
     g.append(s('text', { class: 'hex-q', y: 12, 'text-anchor': 'middle' }, '?'));
   } else {
-    const words = hex.title.split(' ');
+    // Small side hexes may also break a long word after its hyphen ("Change-" / "over").
+    const words = side && hex.title.length > 9 && !hex.title.includes(' ') ? hex.title.split(/(?<=-)/) : hex.title.split(' ');
     const lines =
-      words.length > 1 && hex.title.length > 10
-        ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
+      words.length > 1 && hex.title.length > (side ? 6 : 10)
+        ? [words.slice(0, Math.ceil(words.length / 2)).join(words[0].endsWith('-') ? '' : ' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
         : [hex.title];
-    lines.forEach((line, i) => g.append(s('text', { class: 'hex-title', y: (i - (lines.length - 1) / 2) * 17 + 4, 'text-anchor': 'middle' }, line)));
-    const badgeY = HEX_SIZE - 30;
-    if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
-    if (st === 'soon') g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
+    const lineH = side ? 12 : 17;
+    lines.forEach((line, i) => g.append(s('text', { class: 'hex-title', y: (i - (lines.length - 1) / 2) * lineH + (side ? 3 : 4), 'text-anchor': 'middle' }, line)));
+    const badgeY = side ? radius - 12 : HEX_SIZE - 30;
+    if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: side ? `translate(-7 ${badgeY - 9}) scale(0.7)` : `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
+    if (st === 'soon' && !side) g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
     if (st === 'available') {
       const [done, total] = progress;
       if (total > 1) {

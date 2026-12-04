@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { HEXES, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexStatus } from './hexes';
+
+const main = HEXES.filter((x) => !x.parent);
+const sides = HEXES.filter((x) => x.parent);
+
+function segmentDistance(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+describe('hex map layout', () => {
+  it('has unique ids and valid references', () => {
+    const ids = HEXES.map((x) => x.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const x of HEXES) for (const r of [...x.requires, ...(x.parent ? [x.parent] : [])]) expect(ids).toContain(r);
+  });
+
+  it('puts every hex somewhere free', () => {
+    const all = HEXES.map((x) => ({ x, c: hexCenter(x), r: x.parent ? SIDE_RADIUS : MAIN_RADIUS }));
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const d = Math.hypot(all[i].c.x - all[j].c.x, all[i].c.y - all[j].c.y);
+        expect(d, `${all[i].x.id} vs ${all[j].x.id}`).toBeGreaterThan(all[i].r + all[j].r);
+      }
+    }
+  });
+
+  it('keeps side hexes off the traces between main hexes', () => {
+    for (const s of sides) {
+      for (const m of main) {
+        for (const req of m.requires) {
+          const d = segmentDistance(hexCenter(s), hexCenter(m), hexCenter(main.find((x) => x.id === req)!));
+          expect(d, `${s.id} on ${m.id}–${req}`).toBeGreaterThan(SIDE_RADIUS + 6);
+        }
+      }
+    }
+  });
+
+  it('shows side hexes with their parent, as soon, and never needs them', () => {
+    const mastered = new Set(['first-light']);
+    const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, (h) => mastered.has(h));
+    expect(st('led-colours')).toBe('soon'); // parent First Light is revealed
+    expect(st('continuity')).toBe('soon'); // parent Measuring just revealed
+    expect(st('zener')).toBe('hidden'); // Diodes not revealed yet
+    for (const m of main) expect(m.requires.some((r) => sides.some((s) => s.id === r))).toBe(false);
+  });
+});

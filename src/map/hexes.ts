@@ -1,4 +1,7 @@
-/** The progress map. Axial hex coordinates (q, r), pointy-top. */
+/**
+ * The progress map. Main hexes sit on an axial hex grid (q, r), pointy-top, spread apart so that
+ * small optional side hexes fit in the triangular gaps between them.
+ */
 
 export interface HexDef {
   id: string;
@@ -12,9 +15,16 @@ export interface HexDef {
   phase: number;
   /** Challenge ids, in order; mastering the hex means completing them all. Empty: not built yet. */
   challenges: string[];
+  /**
+   * Side hexes only: the main hex they branch off. They are optional (never needed to progress,
+   * worth bonus XP) and appear together with their parent.
+   */
+  parent?: string;
+  /** Side hexes only: which gap around the parent, 0–5 clockwise from lower right. */
+  slot?: number;
 }
 
-export const HEXES: HexDef[] = [
+const MAIN: HexDef[] = [
   {
     id: 'first-light',
     q: 0,
@@ -29,19 +39,66 @@ export const HEXES: HexDef[] = [
   { id: 'series-parallel', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
   { id: 'switches', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
   { id: 'divider', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
-  { id: 'capacitors', q: 1, r: 1, title: 'Capacitors', blurb: 'Store charge, watch it drain away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
+  { id: 'va-curves', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
+  { id: 'diodes', q: 3, r: -1, title: 'Diodes', blurb: 'One-way valves for current: polarity, forward drop, reverse protection, turning AC into DC.', requires: ['va-curves'], phase: 3, challenges: [] },
+  { id: 'rlc', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
+  { id: 'filters', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
   { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: [] },
   { id: 'logic', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
-  { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'capacitors'], phase: 5, challenges: [] },
+  { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
+];
+
+/** Side hexes: [parent, slot, id, title, blurb]. Slots are chosen so no two share a gap or sit on a trace. */
+const SIDES: [string, number, string, string, string][] = [
+  ['first-light', 1, 'led-colours', 'LED Colours', 'Red, green, blue and white LEDs need different voltages: pick a resistor for each.'],
+  ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.'],
+  ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find which holes are connected.'],
+  ['measuring', 3, 'power', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
+  ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.'],
+  ['series-parallel', 2, 'e-series', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
+  ['switches', 1, 'changeover', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.'],
+  ['switches', 2, 'relays', 'Relays', 'A switch flipped by an electromagnet.'],
+  ['divider', 0, 'light-sensor', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.'],
+  ['divider', 3, 'loading', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
+  ['va-curves', 0, 'lamp-curve', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],
+  ['va-curves', 2, 'load-line', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
+  ['diodes', 0, 'zener', 'Zener', 'A diode that breaks down on purpose: a simple voltage regulator.'],
+  ['diodes', 1, 'bridge', 'Bridge', 'Four diodes turn both halves of AC into DC.'],
+  ['diodes', 3, 'flyback', 'Flyback', 'Protect a transistor from a relay coil’s kick.'],
+  ['rlc', 0, 'cap-types', 'Cap Types', 'Ceramic, film, electrolytic: which one where, and why polarity matters.'],
+  ['rlc', 2, 'smd-codes', 'SMD Codes', 'Read the tiny markings on surface-mount resistors and capacitors.'],
+  ['rlc', 5, 'coils', 'Coils', 'Inductors resist changes in current, and store energy in a magnetic field.'],
+  ['filters', 0, 'bode', 'Bode Plot', 'Draw how a filter treats every frequency.'],
+  ['filters', 1, 'resonance', 'Resonance', 'An LC circuit that rings at one frequency.'],
+  ['transistors', 1, 'darlington', 'Darlington', 'Two transistors, one huge gain.'],
+  ['transistors', 2, 'motor-driver', 'Motor Driver', 'Switch a motor on and off safely.'],
+  ['logic', 1, 'flip-flops', 'Flip-Flops', 'Logic that remembers: the first bit of memory.'],
+  ['logic', 2, 'timer-555', '555 Timer', 'The famous chip that blinks, beeps and times.'],
+  ['microcontroller', 0, 'pwm', 'PWM', 'Dim an LED by switching it fast.'],
+  ['microcontroller', 1, 'serial', 'Serial', 'Talk to your computer over a serial line.'],
+];
+
+export const HEXES: HexDef[] = [
+  ...MAIN,
+  ...SIDES.map(([parent, slot, id, title, blurb]): HexDef => {
+    const p = MAIN.find((x) => x.id === parent)!;
+    return { id, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges: [], parent, slot };
+  }),
 ];
 
 export type HexStatus = 'mastered' | 'available' | 'soon' | 'fog' | 'hidden';
 
 export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexStatus {
   if (mastered(hex.id)) return 'mastered';
+  if (hex.parent) {
+    // A side hex shows up with its parent and is never fogged.
+    const parent = HEXES.find((x) => x.id === hex.parent)!;
+    if (!isRevealed(parent, mastered)) return 'hidden';
+    return hex.challenges.length > 0 ? 'available' : 'soon';
+  }
   if (isRevealed(hex, mastered)) return hex.challenges.length > 0 ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.
-  const neighbourRevealed = HEXES.some((o) => o !== hex && isNeighbour(o, hex) && isRevealed(o, mastered));
+  const neighbourRevealed = HEXES.some((o) => o !== hex && !o.parent && isNeighbour(o, hex) && isRevealed(o, mastered));
   return neighbourRevealed ? 'fog' : 'hidden';
 }
 
@@ -61,9 +118,19 @@ export function isNeighbour(a: HexDef, b: HexDef): boolean {
 }
 
 export const HEX_SIZE = 72;
+/** Main hexes are this many hex widths apart, leaving room for side hexes. */
+const SPREAD = 2;
+/** Drawn radius of main and side hexes. */
+export const MAIN_RADIUS = HEX_SIZE - 9;
+export const SIDE_RADIUS = 38;
 
-export function hexCenter(hex: { q: number; r: number }): { x: number; y: number } {
-  return { x: HEX_SIZE * Math.sqrt(3) * (hex.q + hex.r / 2), y: HEX_SIZE * 1.5 * hex.r };
+export function hexCenter(hex: HexDef): { x: number; y: number } {
+  const c = { x: HEX_SIZE * SPREAD * Math.sqrt(3) * (hex.q + hex.r / 2), y: HEX_SIZE * SPREAD * 1.5 * hex.r };
+  if (hex.slot === undefined) return c;
+  // The centre of the triangle between the parent and two of its neighbours.
+  const a = (Math.PI / 180) * (30 + 60 * hex.slot);
+  const d = HEX_SIZE * SPREAD;
+  return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
 }
 
 export function hexPoints(size = HEX_SIZE): string {

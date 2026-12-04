@@ -1236,6 +1236,20 @@ p {
   stroke: rgba(255, 255, 255, 0.4);
 }
 
+.hex.side .hex-title {
+  font-size: 10.5px;
+}
+
+.hex.side.soon .hex-tile {
+  fill: #33403a;
+  stroke-dasharray: 4 3;
+}
+
+.trace.side {
+  stroke-width: 3;
+  opacity: 0.7;
+}
+
 .hex.fresh {
   animation: reveal 0.9s ease-out 0.6s both;
 }
