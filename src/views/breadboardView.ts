@@ -416,6 +416,7 @@ export class BreadboardView {
       if (legOnly && kind === 'led') this.actions.notify('LED legs are short: keep them 1–3 holes apart, in free holes.');
       else if (legOnly && kind === 'resistor') this.actions.notify('Resistor legs reach 3–8 holes apart, into free holes.');
       else if (kind === 'rgb') this.actions.notify('All four RGB LED pins need free holes in one straight row.');
+      else if (kind === 'relay') this.actions.notify('All four relay pins need free holes in one straight row.');
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
@@ -482,7 +483,7 @@ export class BreadboardView {
     const drag = this.drag;
     const { circuit, sim } = state;
 
-    this.partsLayer.append(drawBattery(sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
+    this.partsLayer.append(drawBattery(circuit.battery.volts, sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
 
     // Wires under components, like on a real board.
     const ordered = [...circuit.parts].sort((a, b) => Number(b.kind === 'wire') - Number(a.kind === 'wire'));
@@ -608,11 +609,15 @@ function buildDefs(): SVGDefsElement {
       s('stop', { offset: '1', 'stop-color': '#161616' }),
     ),
     s('radialGradient', { id: 'bb-glow', cx: 0.5, cy: 0.5, r: 0.5 }, stop('0', 'glow-in'), stop('1', 'glow-out')),
-    ...(['green', 'blue'] as const).map((c) =>
+    ...(['yellow', 'green', 'blue'] as const).map((c) =>
       s('radialGradient', { id: `bb-glow-${c}`, cx: 0.5, cy: 0.5, r: 0.5 }, stop('0', `glow-in ${c}`), stop('1', `glow-out ${c}`)),
     ),
-    ...(['green', 'blue'] as const).flatMap((c) => {
-      const [hi, mid, lo, offHi, offMid, offLo] = c === 'green' ? ['#E2FFE6', '#35D35A', '#137A2A', '#8FD09A', '#1F7A33', '#0D3F18'] : ['#E2ECFF', '#3B7DFF', '#123E9E', '#8CA9DD', '#1F4392', '#0C2253'];
+    ...(['yellow', 'green', 'blue'] as const).flatMap((c) => {
+      const [hi, mid, lo, offHi, offMid, offLo] = {
+        yellow: ['#FFFBE0', '#FFD21F', '#A87F00', '#E3D08A', '#9C7F14', '#4F3F06'],
+        green: ['#E2FFE6', '#35D35A', '#137A2A', '#8FD09A', '#1F7A33', '#0D3F18'],
+        blue: ['#E2ECFF', '#3B7DFF', '#123E9E', '#8CA9DD', '#1F4392', '#0C2253'],
+      }[c];
       return [
         s('radialGradient', { id: `bb-led-on-${c}`, cx: 0.38, cy: 0.35, r: 0.7 },
           s('stop', { offset: '0', 'stop-color': hi }), s('stop', { offset: '0.35', 'stop-color': mid }), s('stop', { offset: '1', 'stop-color': lo })),
@@ -741,14 +746,35 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       );
     } else {
       // Tactile push button seen from above: square case, round cap.
-      const side = Math.max(2 * half - 6, 30);
+      // About a 6 mm tactile switch: it covers its own row, not the rows next to it.
+      const side = 32;
       body.append(
         s('rect', { class: 'btn-case', x: -side / 2, y: -side / 2, width: side, height: side, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
-        s('circle', { class: 'btn-cap', r: part.closed ? 9 : 10 }),
+        s('circle', { class: 'btn-cap', r: part.closed ? 8 : 9 }),
       );
       for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.append(s('circle', { class: 'btn-dot', cx: (cx * side) / 2.9, cy: (cy * side) / 2.9, r: 1.6 }));
     }
     g.append(body);
+  } else if (part.kind === 'relay') {
+    // A small sealed signal relay; its pins: coil, coil, COM, NO.
+    const pins = pinsOf(part).map(holePos);
+    const body = s('g', { class: `part-body relay-body${part.closed ? ' closed' : ''}`, transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -43, y: -24, width: 86, height: 48, rx: 6 }));
+    body.append(
+      s('rect', { class: o.burnt ? 'relay-case burnt' : 'relay-case', x: -39, y: -20, width: 78, height: 40, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('text', { class: 'relay-text', x: -33, y: -7 }, 'RELAY 9V'),
+      // Contact window: the lever lies flat when the contact is closed.
+      s('rect', { class: 'relay-window', x: 8, y: -15, width: 26, height: 14, rx: 2 }),
+      s('circle', { class: 'relay-contact', cx: 13, cy: -5, r: 1.6 }),
+      s('circle', { class: 'relay-contact', cx: 29, cy: -5, r: 1.6 }),
+      s('line', { class: 'relay-lever', x1: 13, y1: -5, x2: 29, y2: part.closed ? -5 : -12 }),
+      s('text', { class: 'relay-pins', x: -18, y: 13, 'text-anchor': 'middle' }, 'coil'),
+      s('text', { class: 'relay-pins', x: 9, y: 13, 'text-anchor': 'middle' }, 'COM'),
+      s('text', { class: 'relay-pins', x: 27, y: 13, 'text-anchor': 'middle' }, 'NO'),
+    );
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
   } else if (part.kind === 'rgb') {
     // Diffused 5 mm RGB LED from above, four pins in a row; the longest (second) is the common cathode.
     const pins = pinsOf(part).map(holePos);
@@ -808,7 +834,7 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
   return g;
 }
 
-function drawBattery(short: boolean, highlighted: boolean): SVGGElement {
+function drawBattery(volts: number, short: boolean, highlighted: boolean): SVGGElement {
   const { x, y, w, h: ht } = BATTERY_BOX;
   const g = s('g', { class: `battery${short ? ' short' : ''}${highlighted ? ' hovered' : ''}`, 'data-part-id': BATTERY_ID });
   const plus = holePos('bp2');
@@ -825,7 +851,7 @@ function drawBattery(short: boolean, highlighted: boolean): SVGGElement {
     s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: 'url(#bb-batt)', filter: 'url(#bb-shadow)' }),
     s('rect', { x, y: y + 42, width: w, height: 42, fill: '#C8A23A' }),
     s('rect', { x, y: y + 78, width: w, height: 6, fill: '#9C7C24' }),
-    s('text', { class: 'batt-big', x: x + 16, y: y + 28 }, '9V'),
+    s('text', { class: 'batt-big', x: x + 16, y: y + 28 }, `${volts}V`),
     s('text', { class: 'batt-small', x: x + 16, y: y + 70 }, 'ALKALINE'),
     s('rect', { x: t.plus.x - 9, y: t.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
     s('circle', { cx: t.minus.x, cy: t.minus.y + 2, r: 8, fill: '#B9B9B9', stroke: '#8A8A8A', 'stroke-width': 1.5 }),

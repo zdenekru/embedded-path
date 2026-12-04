@@ -1,8 +1,8 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'wire' | 'switch' | 'button';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'wire' | 'switch' | 'button';
 
-export type LedColor = 'red' | 'green' | 'blue';
+export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
 /** Parts that come from the parts bin (everything but wires). */
 export type Component = Exclude<PartKind, 'wire'>;
@@ -15,6 +15,7 @@ export interface Part {
   /**
    * Holes the two legs sit in. For an LED, legs[0] is the anode (+), legs[1] the cathode (−).
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
+   * A relay likewise: coil, coil, COM, NO.
    */
   legs: [HoleId, HoleId];
   /** Resistance in ohms (resistors only). */
@@ -27,7 +28,7 @@ export interface Part {
   ledColor?: LedColor;
   /** A wire broken inside its insulation: looks fine, conducts nothing. */
   broken?: boolean;
-  /** Switch or button contacts are closed (a button only while held). */
+  /** Switch, button or relay contacts are closed (a button only while held, a relay while its coil pulls). */
   closed?: boolean;
   /** Insulation colour (wires only). */
   color?: string;

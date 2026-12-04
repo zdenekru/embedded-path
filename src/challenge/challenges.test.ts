@@ -14,7 +14,7 @@ const sw = (a: HoleId, b: HoleId, closed = false): Part => ({ id: `s${++n}`, kin
 const btn = (a: HoleId, b: HoleId, closed = false): Part => ({ id: `b${++n}`, kind: 'button', label: 'PB', legs: [a, b], closed });
 
 function goals(def: ChallengeDef, parts: Part[], meter: MeterState | null = null): Record<string, boolean> {
-  const circuit: Circuit = { battery: BATTERY, parts };
+  const circuit: Circuit = { battery: def.battery, parts };
   const sim = simulate(circuit, meter);
   for (const id of sim.newlyBurnt) parts.find((p) => p.id === id)!.burnt = true;
   const ctx: GoalCtx = { sim, circuit, meter, reading: sim.meter, burntCount: sim.newlyBurnt.length };
@@ -159,5 +159,78 @@ describe('RGB LED', () => {
     expect(goals(CHALLENGES['rgb-mix'], yellow).yellow).toBe(true);
     const purple = own().filter((p) => !(p.kind === 'resistor' && p.legs[0] === 'h14'));
     expect(goals(CHALLENGES['rgb-mix'], purple).purple).toBe(true);
+  });
+});
+
+describe('LED Colours', () => {
+  const USB = { volts: 5, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
+  const branch = (c: number, ohms: number, color: 'red' | 'yellow' | 'green' | 'blue'): Part[] => [
+    wire(`bp${c}` as HoleId, `j${c}` as HoleId),
+    res(ohms, `h${c}` as HoleId, `h${c + 4}` as HoleId),
+    { ...led(`f${c + 4}` as HoleId, `f${c + 5}` as HoleId), ledColor: color },
+    wire(`j${c + 5}` as HoleId, `bn${c + 5}` as HoleId),
+  ];
+  const run = (id: string, parts: Part[]): Record<string, boolean> => {
+    const def = CHALLENGES[id];
+    expect(def.battery).toEqual(USB);
+    return goals({ ...def, battery: USB }, parts);
+  };
+
+  it('three colours need different resistors at 5 V', () => {
+    expect(allMet(run('lc-rainbow', [...branch(2, 220, 'red'), ...branch(9, 150, 'green'), ...branch(16, 150, 'blue')]))).toBe(true);
+    const same = run('lc-rainbow', [...branch(2, 220, 'red'), ...branch(9, 220, 'green'), ...branch(16, 220, 'blue')]);
+    expect(same.red && !same.green && !same.blue).toBe(true);
+  });
+
+  it('even traffic light', () => {
+    expect(allMet(run('lc-traffic', [...branch(2, 220, 'red'), ...branch(9, 220, 'yellow'), ...branch(16, 150, 'green')]))).toBe(true);
+    expect(run('lc-traffic', [...branch(2, 150, 'red'), ...branch(9, 220, 'yellow'), ...branch(16, 150, 'green')]).even).toBe(false);
+  });
+});
+
+describe('Relays', () => {
+  const relay = (a: HoleId, b: HoleId): Part => ({ id: `k${++n}`, kind: 'relay', label: 'K', legs: [a, b] });
+  // Relay pins f12 coil, f13 coil, f14 COM, f15 NO; LED on NO.
+  const lamp = (): Part[] => [res(470, 'h15', 'h19'), led('f19', 'f20'), wire('j20', 'bn20'), wire('j13', 'bn13')];
+
+  it('a held button pulls the relay in and its contact lights the LED', () => {
+    const b = btn('g5', 'g7', true);
+    const parts = [relay('f12', 'f15'), wire('bp5', 'j5'), b, wire('h7', 'h12'), wire('j14', 'bp14'), ...lamp()];
+    const r = goals(CHALLENGES['rl-click'], parts);
+    expect(r.through && r.control).toBe(true);
+    // Coil fed straight from +, LED not through the contact: not the task.
+    const bypass = [relay('f12', 'f15'), wire('bp5', 'j5'), btn('g5', 'g7', true), wire('h7', 'h19'), res(470, 'i15', 'i19'), led('f19', 'f20'), wire('j20', 'bn20'), wire('j13', 'bn13')];
+    expect(goals(CHALLENGES['rl-click'], bypass).through).toBe(false);
+  });
+
+  it('the latch holds itself, STOP releases it, and it stays off', () => {
+    const def = CHALLENGES['rl-latch'];
+    const k = relay('f12', 'f15');
+    const stop = sw('g5', 'g7', true);
+    const start = btn('h7', 'h9', false);
+    const parts = [k, stop, start, wire('bp5', 'j5'), wire('i7', 'i14'), wire('i9', 'i12'), wire('g15', 'g12'), ...lamp()];
+    const latched = new Set<string>();
+    const step = (): void => {
+      const circuit: Circuit = { battery: BATTERY, parts };
+      const sim = simulate(circuit);
+      for (const [id, closed] of sim.relays) parts.find((p) => p.id === id)!.closed = closed;
+      const ctx: GoalCtx = { sim, circuit, meter: null, reading: null, burntCount: 0, latched };
+      for (const g of def.goals) if (g.latch && g.met(ctx)) latched.add(g.id);
+    };
+    step();
+    expect(k.closed).toBe(false);
+    start.closed = true;
+    step();
+    expect(k.closed).toBe(true);
+    start.closed = false;
+    step();
+    expect(k.closed).toBe(true); // holds itself
+    stop.closed = false;
+    step();
+    expect(k.closed).toBe(false);
+    stop.closed = true;
+    step();
+    expect(k.closed).toBe(false); // stays off
+    expect([...latched].sort()).toEqual(['hold', 'start', 'stays', 'stop']);
   });
 });

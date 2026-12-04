@@ -9,6 +9,7 @@ export type ToolItem =
   | { kind: 'resistor'; ohms: number; unmarked?: string }
   | { kind: 'led'; ledColor?: LedColor }
   | { kind: 'rgb' }
+  | { kind: 'relay' }
   | { kind: 'switch' }
   | { kind: 'button' };
 
@@ -36,6 +37,8 @@ export interface KnowledgeCard {
   title: string;
   /** Trusted static markup. */
   html: string;
+  /** English Wikipedia article to read more (the part after /wiki/). */
+  wiki: string;
 }
 
 export type HintLevel = 'info' | 'good' | 'warn' | 'bad';
@@ -188,19 +191,19 @@ export const FIRST_LIGHT: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'The breadboard',
+      title: 'The breadboard', wiki: 'Breadboard',
       html: '<p>Inside, metal strips join the holes: each column of <b>a–e</b> is one strip, each column of <b>f–j</b> another. The long <b>+</b> and <b>−</b> rails run the whole length.</p><p>Hover over or tap a hole to see what it is connected to.</p>',
     },
     {
-      title: 'LED polarity',
+      title: 'LED polarity', wiki: 'Light-emitting_diode',
       html: '<p>An LED only lets current flow one way: from the <b>anode (+, long leg)</b> to the <b>cathode (−, flat side of the rim)</b>.</p><p>Put it in backwards and it stays dark. Select it and press <b>Flip</b> to turn it around.</p>',
     },
     {
-      title: "Ohm's law",
+      title: "Ohm's law", wiki: 'Ohm%27s_law',
       html: '<p class="formula">I = (V<sub>battery</sub> − V<sub>LED</sub>) / R</p><p>The resistor takes up the voltage the LED does not need. Bigger R means less current.</p><p>Example: (9 V − 2 V) / 1 kΩ = 7 mA.</p>',
     },
     {
-      title: 'Resistor colours',
+      title: 'Resistor colours', wiki: 'Electronic_color_code',
       html: '<p>Bands 1 and 2 are digits, band 3 is the number of zeros, gold is ±5 %.</p><p class="code-table"><span><i style="background:#1B1B1B"></i>0</span><span><i style="background:#6B3A1E"></i>1</span><span><i style="background:#C62B1F"></i>2</span><span><i style="background:#E8761C"></i>3</span><span><i style="background:#E3B81E"></i>4</span><span><i style="background:#2E8B3A"></i>5</span><span><i style="background:#2856C4"></i>6</span><span><i style="background:#7A3FA8"></i>7</span><span><i style="background:#8C8C8C"></i>8</span><span><i style="background:#F2F2F2"></i>9</span></p><p>Yellow-violet-brown = 4, 7, one zero = 470 Ω.</p>',
     },
   ],
@@ -210,7 +213,7 @@ export const FIRST_LIGHT: ChallengeDef = {
 // ====================================================================== Measuring
 
 const MULTIMETER_CARD: KnowledgeCard = {
-  title: 'The multimeter',
+  title: 'The multimeter', wiki: 'Multimeter',
   html: '<p>Click the dial to choose what to measure: <b>V⎓</b> voltage, <b>Ω</b> resistance, <b>mA</b> current, or <b>OFF</b>.</p><p>Drag the probe tips into breadboard holes. A probe in a hole touches whatever is in that strip.</p>',
 };
 
@@ -242,11 +245,11 @@ export const MEASURE_BATTERY: ChallengeDef = {
   knowledge: [
     MULTIMETER_CARD,
     {
-      title: 'Voltage',
+      title: 'Voltage', wiki: 'Voltage',
       html: '<p>Voltage is a <b>difference</b> between two points, like the height difference between two steps.</p><p>The <b>black</b> probe is the reference (0 V); the meter shows how much higher the <b>red</b> probe is.</p>',
     },
     {
-      title: 'Probe polarity',
+      title: 'Probe polarity', wiki: 'Test_probe',
       html: '<p>Swap the probes and the meter shows the same number with a <b>minus</b> sign: the red point is now lower than the black one.</p><p>Nothing breaks: in V⎓ mode the meter only listens.</p>',
     },
   ],
@@ -287,15 +290,15 @@ export const MEASURE_DROPS: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Measuring across a part',
+      title: 'Measuring across a part', wiki: 'Voltmeter',
       html: '<p>Put one probe on each side of the part: on a breadboard, any hole in the same strip as a leg will do.</p><p>The meter sits <b>beside</b> the part (in parallel), so the circuit keeps working.</p>',
     },
     {
-      title: 'Voltage drops',
+      title: 'Voltage drops', wiki: 'Kirchhoff%27s_circuit_laws',
       html: '<p>Each part in a loop takes a share of the battery voltage. The shares always <b>add up</b> to the supply:</p><p class="formula">9 V = V<sub>LED</sub> + V<sub>R</sub></p><p>This is Kirchhoff’s voltage law.</p>',
     },
     {
-      title: 'Why about 2 V?',
+      title: 'Why about 2 V?', wiki: 'Light-emitting_diode_physics',
       html: '<p>A red LED holds roughly <b>2 V</b> across itself whatever the current. The resistor takes whatever is left over, which is why it decides the current.</p>',
     },
     MULTIMETER_CARD,
@@ -331,15 +334,15 @@ export const MEASURE_CURRENT: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Current flows through',
+      title: 'Current flows through', wiki: 'Ammeter',
       html: '<p>To count current, it has to pass <b>through</b> the meter: open the loop and let the meter close it. This is called <b>in series</b>.</p>',
     },
     {
-      title: 'Never across a battery',
+      title: 'Never across a battery', wiki: 'Fuse_(electrical)',
       html: '<p>In mA mode the meter is almost a plain wire. Across a battery or a part, it makes a short circuit and its <b>fuse</b> blows to protect it.</p>',
     },
     {
-      title: 'Same everywhere',
+      title: 'Same everywhere', wiki: 'Series_and_parallel_circuits',
       html: '<p>In a single loop there is nowhere else for the current to go, so it is the <b>same</b> in every part: battery, resistor, LED and meter.</p>',
     },
     MULTIMETER_CARD,
@@ -384,15 +387,15 @@ export const MYSTERY_RESISTORS: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Measuring resistance',
+      title: 'Measuring resistance', wiki: 'Ohmmeter',
       html: '<p>Set the dial to <b>Ω</b> and touch one probe to each leg. The meter pushes a tiny current through and works out the resistance.</p><p>Only on parts with <b>no power</b> on them: put the resistor on the board by itself.</p>',
     },
     {
-      title: 'OL and Err',
+      title: 'OL and Err', wiki: 'Open-circuit_voltage',
       html: '<p><b>OL</b> (over limit): nothing connects the probes, like an open switch.</p><p><b>Err</b>: there is voltage across the probes, so the reading would be wrong.</p>',
     },
     {
-      title: 'Pick the right one',
+      title: 'Pick the right one', wiki: 'Resistor',
       html: '<p class="formula">I = (9 V − 2 V) / R</p><p>Aim for 5–20 mA: R between about 350 Ω and 1.4 kΩ.</p>',
     },
     MULTIMETER_CARD,
@@ -435,11 +438,11 @@ function troubleHint(ctx: GoalCtx): Hint | null {
 }
 
 const SERIES_CARD: KnowledgeCard = {
-  title: 'Resistors in series',
+  title: 'Resistors in series', wiki: 'Series_and_parallel_circuits',
   html: '<p>One after another, the current must pass through <b>each</b> of them, so their resistances add up:</p><p class="formula">R = R<sub>1</sub> + R<sub>2</sub></p><p>Two 220 Ω in series act like one 440 Ω.</p>',
 };
 const PARALLEL_CARD: KnowledgeCard = {
-  title: 'Resistors in parallel',
+  title: 'Resistors in parallel', wiki: 'Series_and_parallel_circuits',
   html: '<p>Side by side (both legs in the same two strips), the current has <b>two paths</b>, so more of it flows:</p><p class="formula">1/R = 1/R<sub>1</sub> + 1/R<sub>2</sub></p><p>Two equal resistors in parallel make <b>half</b> the resistance: two 1 kΩ make 500 Ω.</p>',
 };
 
@@ -465,7 +468,7 @@ export const SP_SERIES: ChallengeDef = {
   knowledge: [
     SERIES_CARD,
     {
-      title: 'Same current',
+      title: 'Same current', wiki: 'Electric_current',
       html: '<p>Parts in series share <b>one</b> current, like cars on a single-lane road: whatever passes the first resistor must pass the second one too.</p>',
     },
     PARALLEL_CARD,
@@ -529,11 +532,11 @@ export const SP_LED_CHAIN: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'LEDs in series',
+      title: 'LEDs in series', wiki: 'LED_circuit',
       html: '<p>Chain LEDs + to −, one after another: each takes about <b>2 V</b>, and the resistor takes the rest.</p><p class="formula">I = (9 V − 2 V − 2 V) / R</p>',
     },
     {
-      title: 'Why not side by side?',
+      title: 'Why not side by side?', wiki: 'LED_circuit',
       html: '<p>Two LEDs in parallel on one resistor share its current, but real LEDs are never exactly alike: the one that conducts a bit more grabs most of it. Give each parallel LED its own resistor.</p>',
     },
     SERIES_CARD,
@@ -566,11 +569,11 @@ export const SP_THREE_LEDS: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Currents add up',
+      title: 'Currents add up', wiki: 'Kirchhoff%27s_circuit_laws',
       html: '<p>Where branches split, the current splits; where they join, it adds up again. The battery supplies the <b>sum</b> of all branches:</p><p class="formula">I<sub>battery</sub> = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub></p><p>This is Kirchhoff’s current law.</p>',
     },
     {
-      title: 'Battery budget',
+      title: 'Battery budget', wiki: 'Ampere_hour',
       html: '<p>A 9 V battery holds roughly 500 mAh: at 30 mA it lasts about 16 hours, at 45 mA only 11.</p>',
     },
     PARALLEL_CARD,
@@ -596,7 +599,10 @@ const controls = (c: Circuit): Part[] => c.parts.filter((p) => (p.kind === 'swit
 
 /** Whether some LED would be lit with the given switches and buttons closed (and all others open). */
 function litWith(ctx: GoalCtx, closed: ReadonlySet<string>): boolean {
-  const parts = ctx.circuit.parts.map((p) => (p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p));
+  // Relays start released, then settle according to their coils.
+  const parts = ctx.circuit.parts.map((p) =>
+    p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p.kind === 'relay' ? { ...p, closed: false } : p,
+  );
   const sim = simulate({ ...ctx.circuit, parts });
   return leds(ctx.circuit).some((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? ''));
 }
@@ -614,11 +620,11 @@ function obeys(ctx: GoalCtx, rule: (closed: boolean[]) => boolean): boolean {
 }
 
 const SWITCH_CARD: KnowledgeCard = {
-  title: 'Switches',
+  title: 'Switches', wiki: 'Switch',
   html: '<p>A switch is a gap you can close. <b>Closed</b> (on), it is a plain wire; <b>open</b> (off), nothing flows through it.</p><p>Put it <b>in series</b> with what it controls: it breaks the loop when off.</p>',
 };
 const BUTTON_CARD: KnowledgeCard = {
-  title: 'Push buttons',
+  title: 'Push buttons', wiki: 'Push-button',
   html: '<p>A push button is a switch that only stays closed while you hold it (<b>momentary</b>). Hold the pointer on it, or select it and hold <b>Space</b>.</p>',
 };
 
@@ -698,7 +704,7 @@ export const SW_EITHER: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'OR: in parallel',
+      title: 'OR: in parallel', wiki: 'OR_gate',
       html: '<p>Two switches side by side (both connecting the same two strips) give the current two roads. Closing <b>either</b> one completes the loop.</p><p class="formula">LED = A OR B</p>',
     },
     BUTTON_CARD,
@@ -736,7 +742,7 @@ export const SW_ARMED: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'AND: in series',
+      title: 'AND: in series', wiki: 'AND_gate',
       html: '<p>Two switches one after another: the current must pass <b>both</b>, so both have to be closed.</p><p class="formula">LED = A AND B</p>',
     },
     SWITCH_CARD,
@@ -776,11 +782,11 @@ const wires = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'wire');
 const ohmMode = (ctx: GoalCtx): boolean => ctx.meter?.mode === 'ohm';
 
 const CONTINUITY_CARD: KnowledgeCard = {
-  title: 'Continuity beep',
+  title: 'Continuity beep', wiki: 'Continuity_test',
   html: '<p>In the <b>Ω</b> position this meter <b>beeps</b> when the probes see less than about 50 Ω: a connection. <b>OL</b> means no connection at all.</p><p>Electricians call it “beeping out” a wire.</p>',
 };
 const POWER_OFF_CARD: KnowledgeCard = {
-  title: 'Power off first',
+  title: 'Power off first', wiki: 'Ohmmeter',
   html: '<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>That is why this circuit starts unplugged: connect the power only when you have repaired it.</p>',
 };
 
@@ -903,7 +909,7 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Finding a short',
+      title: 'Finding a short', wiki: 'Short_circuit',
       html: '<p>A part that should have resistance but <b>beeps</b> has something connected across it. Then follow every wire from one of its strips until you reach the other.</p>',
     },
     CONTINUITY_CARD,
@@ -942,11 +948,11 @@ const colourSafe = (ctx: GoalCtx, c: LedColor): boolean => rgbState(ctx)?.[c].st
 const colourDark = (ctx: GoalCtx, c: LedColor): boolean => (rgbState(ctx)?.[c].i ?? 0) < LED_MODEL.dimA;
 
 const RGB_CARD: KnowledgeCard = {
-  title: 'Inside an RGB LED',
+  title: 'Inside an RGB LED', wiki: 'Light-emitting_diode#RGB_systems',
   html: '<p>Three LEDs share one milky dome: <b>red, green, blue</b>. They share one leg too, the longest one: the <b>common cathode (−)</b>.</p><p>Pins in a row: <b>R, −, G, B</b>.</p>',
 };
 const VF_CARD: KnowledgeCard = {
-  title: 'Different colours, different volts',
+  title: 'Different colours, different volts', wiki: 'Light-emitting_diode#Colors_and_materials',
   html: '<p>Red needs about <b>2 V</b>, green about <b>2.9 V</b>, blue about <b>3.1 V</b>.</p><p>Share one resistor and red, the easiest path, takes almost all the current. Give <b>each colour its own resistor</b>:</p><p class="formula">R = (9 V − V<sub>LED</sub>) / I</p>',
 };
 
@@ -989,7 +995,7 @@ export const RGB_WHITE: ChallengeDef = {
     { id: 'blue', label: 'Blue glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'blue') },
     noBurnt,
   ],
-  knowledge: [RGB_CARD, VF_CARD, { title: 'Adding light', html: '<p>Light mixes by <b>adding</b>: red + green = yellow, red + blue = purple, green + blue = cyan, all three = white.</p><p>Your screen makes every colour this way.</p>' }],
+  knowledge: [RGB_CARD, VF_CARD, { title: 'Adding light', wiki: 'Additive_color', html: '<p>Light mixes by <b>adding</b>: red + green = yellow, red + blue = purple, green + blue = cyan, all three = white.</p><p>Your screen makes every colour this way.</p>' }],
   hint(ctx) {
     const h = rgbHint(ctx);
     if (h) return h;
@@ -1013,8 +1019,8 @@ export const RGB_MIX: ChallengeDef = {
     noBurnt,
   ],
   knowledge: [
-    { title: 'Adding light', html: '<p>Red + green = <b>yellow</b>. Red + blue = <b>purple</b> (magenta). Green + blue = <b>cyan</b>.</p>' },
-    { title: 'Switch the colours', html: '<p>A slide switch in a colour’s path turns that colour on and off without rewiring. Tap it to flip it.</p>' },
+    { title: 'Adding light', wiki: 'Additive_color', html: '<p>Red + green = <b>yellow</b>. Red + blue = <b>purple</b> (magenta). Green + blue = <b>cyan</b>.</p>' },
+    { title: 'Switch the colours', wiki: 'Switch', html: '<p>A slide switch in a colour’s path turns that colour on and off without rewiring. Tap it to flip it.</p>' },
     VF_CARD,
     RGB_CARD,
   ],
@@ -1026,6 +1032,237 @@ export const RGB_MIX: ChallengeDef = {
     if (y) return { level: 'good', text: 'Yellow! Now purple: red and blue on, green off.' };
     if (p) return { level: 'good', text: 'Purple! Now yellow: red and green on, blue off.' };
     return { level: 'info', text: 'Light exactly two colours: red with green for yellow, red with blue for purple.' };
+  },
+};
+
+// ====================================================================== Side hex: LED Colours
+
+const USB_5V: Battery = { volts: 5, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
+const ledsOf = (c: Circuit, color: LedColor): Part[] => leds(c).filter((p) => (p.ledColor ?? 'red') === color);
+/** Current of the brightest LED of a colour (0 when there is none). */
+const colorCurrent = (ctx: GoalCtx, color: LedColor): number => Math.max(0, ...ledsOf(ctx.circuit, color).map((p) => ctx.sim.current.get(p.id) ?? 0));
+const inRange = (ctx: GoalCtx, color: LedColor, lo: number, hi: number): boolean => {
+  const i = colorCurrent(ctx, color);
+  return i >= lo && i <= hi;
+};
+
+const VF_TABLE_CARD: KnowledgeCard = {
+  title: 'Forward voltage by colour',
+  wiki: 'Light-emitting_diode#Colors_and_materials',
+  html: '<p>The colour comes from the semiconductor, and so does the voltage the LED takes:</p><p class="code-table"><span><i style="background:#E0402E"></i>red 2.0 V</span><span><i style="background:#F2C21B"></i>yellow 2.1 V</span><span><i style="background:#3FBF55"></i>green 2.9 V</span><span><i style="background:#3D7BEA"></i>blue 3.1 V</span></p>',
+};
+const LOW_VOLTAGE_CARD: KnowledgeCard = {
+  title: 'Why 5 V makes it matter',
+  wiki: 'USB#Power',
+  html: '<p>From 9 V, 2 V or 3 V of LED hardly changes what is left for the resistor. From <b>5 V</b> (a USB port) it does:</p><p class="formula">red: (5 − 2.0) / R &nbsp; blue: (5 − 3.1) / R</p><p>Same resistor, very different currents.</p>',
+};
+
+function colourHint(ctx: GoalCtx, want: [LedColor, number, number][]): Hint {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  for (const [color, lo, hi] of want) {
+    const list = ledsOf(ctx.circuit, color);
+    if (list.length === 0) return { level: 'info', text: `Add the ${color} LED, with its own resistor from the + rail.` };
+    const i = colorCurrent(ctx, color);
+    if (i < LED_MODEL.dimA) continue;
+    if (i < lo) return { level: 'info', text: `The ${color} LED gets only ${formatAmps(i)}. It needs a smaller resistor.` };
+    if (i > hi) return { level: 'warn', text: `The ${color} LED gets ${formatAmps(i)}: too much. Use a bigger resistor for it.` };
+  }
+  const dark = want.find(([c]) => colorCurrent(ctx, c) < LED_MODEL.dimA);
+  if (dark) return circuitHint({ ...ctx, circuit: { ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p.kind !== 'led' || (p.ledColor ?? 'red') === dark[0]) } });
+  return { level: 'good', text: want.map(([c]) => `${c} ${formatAmps(colorCurrent(ctx, c))}`).join(', ') + '.' };
+}
+
+export const LC_RAINBOW: ChallengeDef = {
+  id: 'lc-rainbow',
+  title: 'Three colours from USB',
+  brief: 'A 5 V USB supply this time. Light a red, a green and a blue LED, each with its own resistor, each between 12 and 18 mA.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'LED Colours',
+    body: 'Different colours are made from different materials, and each takes a different voltage. On a 9 V battery you barely notice. On the 5 V of a USB port you must pick a resistor for each colour.',
+    tools: ['Red, yellow, green and blue LEDs', '5 V supply'],
+    knowledge: ['Forward voltage by colour', 'One resistor per LED'],
+  },
+  success: 'Red needs a bigger resistor than green and blue, because it leaves more of the 5 V for the resistor: R = (5 V − V_LED) / I.',
+  battery: USB_5V,
+  toolbox: [
+    { kind: 'led', ledColor: 'red' },
+    { kind: 'led', ledColor: 'green' },
+    { kind: 'led', ledColor: 'blue' },
+    { kind: 'resistor', ohms: 100 },
+    { kind: 'resistor', ohms: 150 },
+    { kind: 'resistor', ohms: 220 },
+    { kind: 'resistor', ohms: 330 },
+  ],
+  goals: [
+    { id: 'red', label: 'Red LED 12–18 mA', met: (ctx) => inRange(ctx, 'red', 0.012, 0.018) },
+    { id: 'green', label: 'Green LED 12–18 mA', met: (ctx) => inRange(ctx, 'green', 0.012, 0.018) },
+    { id: 'blue', label: 'Blue LED 12–18 mA', met: (ctx) => inRange(ctx, 'blue', 0.012, 0.018) },
+    noBurnt,
+  ],
+  knowledge: [VF_TABLE_CARD, LOW_VOLTAGE_CARD, { title: "Ohm's law", wiki: 'Ohm%27s_law', html: '<p class="formula">R = (V<sub>supply</sub> − V<sub>LED</sub>) / I</p><p>Green at 15 mA: (5 − 2.9) / 0.015 = 140 Ω, so the nearest value is 150 Ω.</p>' }],
+  hint: (ctx) => colourHint(ctx, [['red', 0.012, 0.018], ['green', 0.012, 0.018], ['blue', 0.012, 0.018]]),
+};
+
+/** Spread between the brightest and the dimmest of the given colours. */
+const spread = (ctx: GoalCtx, colors: LedColor[]): number => {
+  const cur = colors.map((c) => colorCurrent(ctx, c));
+  return Math.max(...cur) - Math.min(...cur);
+};
+
+export const LC_TRAFFIC: ChallengeDef = {
+  id: 'lc-traffic',
+  title: 'Even traffic light',
+  brief: 'Red, yellow and green on 5 V, each 10–20 mA, and evenly bright: no two currents more than 2 mA apart.',
+  success: 'Red and yellow share a resistor value, green needs a smaller one. Matching the currents makes the colours look equally strong.',
+  battery: USB_5V,
+  toolbox: [
+    { kind: 'led', ledColor: 'red' },
+    { kind: 'led', ledColor: 'yellow' },
+    { kind: 'led', ledColor: 'green' },
+    { kind: 'resistor', ohms: 100 },
+    { kind: 'resistor', ohms: 150 },
+    { kind: 'resistor', ohms: 220 },
+    { kind: 'resistor', ohms: 330 },
+  ],
+  goals: [
+    { id: 'lit', label: 'Red, yellow and green all 10–20 mA', met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) },
+    { id: 'even', label: 'Evenly bright: within 2 mA of each other', met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) && spread(ctx, ['red', 'yellow', 'green']) <= 0.002 },
+    noBurnt,
+  ],
+  knowledge: [VF_TABLE_CARD, LOW_VOLTAGE_CARD],
+  hint(ctx) {
+    const h = colourHint(ctx, [['red', 0.01, 0.02], ['yellow', 0.01, 0.02], ['green', 0.01, 0.02]]);
+    if (h.level !== 'good') return h;
+    const d = spread(ctx, ['red', 'yellow', 'green']);
+    if (d > 0.002) return { level: 'info', text: `All lit, but ${formatAmps(d)} apart. Which colour is off? Its voltage is different, so it needs a different resistor.` };
+    return { level: 'good', text: `Even: ${h.text}` };
+  },
+};
+
+// ====================================================================== Side hex: Relays
+
+const relaysOn = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'relay' && !p.burnt);
+const buttonsHeld = (c: Circuit): boolean => c.parts.some((p) => p.kind === 'button' && p.closed);
+/** Whether a lit LED gets its current through a relay contact. */
+const relayClosed = (ctx: GoalCtx, r: Part): boolean => ctx.sim.relays.get(r.id) ?? false;
+const throughContact = (ctx: GoalCtx): boolean => relaysOn(ctx.circuit).some((r) => relayClosed(ctx, r) && Math.abs(ctx.sim.current.get(r.id) ?? 0) > LED_MODEL.litA * 0.9);
+
+const RELAY_CARD: KnowledgeCard = {
+  title: 'How a relay works',
+  wiki: 'Relay',
+  html: '<p>Current through the <b>coil</b> makes an electromagnet; it pulls a lever that closes the contact between <b>COM</b> and <b>NO</b> (normally open). Click!</p><p>Coil and contact are not connected to each other: a small circuit switches a separate one.</p>',
+};
+const RELAY_PINS_CARD: KnowledgeCard = {
+  title: 'This relay',
+  wiki: 'Relay#Pole_and_throw',
+  html: '<p>Pins in a row: <b>coil, coil, COM, NO</b>. The 9 V coil is 400 Ω, so it draws about 22 mA: it pulls in above 15 mA and lets go below 5 mA.</p>',
+};
+
+function relayHint(ctx: GoalCtx): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  if (relaysOn(ctx.circuit).length === 0) return { level: 'info', text: 'Put the relay on the board. Its pins: coil, coil, COM, NO.' };
+  if (ledLit(ctx) && !throughContact(ctx)) {
+    return { level: 'warn', text: 'The LED is lit, but not through the relay contact. Its current must flow from COM to NO.' };
+  }
+  return null;
+}
+
+export const RL_CLICK: ChallengeDef = {
+  id: 'rl-click',
+  title: 'Click!',
+  brief: 'Use a push button to drive the relay coil, and the relay contact (COM to NO) to switch the LED. The LED should glow only while the button is held.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Relays',
+    body: 'A relay is a switch flipped by an electromagnet. A tiny button, or later a microcontroller pin, energises the coil, and the coil closes a separate, stronger contact.',
+    tools: ['9 V relay (coil, coil, COM, NO)'],
+    knowledge: ['Coil and contact', 'Pull-in and drop-out'],
+  },
+  success: 'Button → coil → magnet → contact → LED. Two separate circuits, linked only by magnetism.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'relay' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'through', label: 'The LED’s current flows through the relay contact', latch: true, met: (ctx) => ledSafe(ctx) && throughContact(ctx) },
+    { id: 'control', label: 'LED lit only while the button is held', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && relaysOn(ctx.circuit).length > 0 && obeys(ctx, (s) => s.every(Boolean)) },
+    noBurnt,
+  ],
+  knowledge: [RELAY_CARD, RELAY_PINS_CARD, BUTTON_CARD],
+  hint(ctx) {
+    const h = relayHint(ctx);
+    if (h) return h;
+    const relay = relaysOn(ctx.circuit)[0];
+    if (relayClosed(ctx, relay) && ledSafe(ctx)) return { level: 'good', text: 'Click! The relay pulled in and its contact lights the LED.' };
+    if (relayClosed(ctx, relay)) return { level: 'info', text: 'The relay pulled in (click), but the LED is dark: wire + → COM, NO → resistor → LED → −.' };
+    if (buttonsHeld(ctx.circuit)) {
+      const coil = Math.abs(ctx.sim.current.get(`${relay.id}:coil`) ?? 0);
+      return { level: 'info', text: `Button held, but the coil gets only ${formatAmps(coil)}. Wire + → button → coil → coil → −.` };
+    }
+    return { level: 'info', text: 'Hold the button to test. The coil needs + through the button on one coil pin, − on the other.' };
+  },
+};
+
+export const RL_LATCH: ChallengeDef = {
+  id: 'rl-latch',
+  title: 'Self-holding',
+  brief: 'Build a latch, like a machine’s START button: press START and the LED stays on after you let go, because the relay keeps its own coil powered. A slide switch in the supply is the STOP.',
+  success: 'The relay’s contact feeds its own coil: once pulled in, it holds itself. Only cutting the power (STOP) releases it. Machines and motor starters work like this.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'relay' }, { kind: 'button' }, { kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'start', label: 'Press START: the LED lights', latch: true, met: (ctx) => ledSafe(ctx) && buttonsHeld(ctx.circuit) && throughContact(ctx) },
+    {
+      id: 'hold',
+      label: 'Let go: it stays on',
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('start')) && ledSafe(ctx) && !buttonsHeld(ctx.circuit) && throughContact(ctx),
+    },
+    {
+      id: 'stop',
+      label: 'Switch STOP off: it goes out',
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('hold')) && !ledLit(ctx) && ctx.circuit.parts.some((p) => p.kind === 'switch' && !p.closed),
+    },
+    {
+      id: 'stays',
+      label: 'Switch back on: it stays off until START',
+      latch: true,
+      met: (ctx) =>
+        Boolean(ctx.latched?.has('stop')) &&
+        !ledLit(ctx) &&
+        !buttonsHeld(ctx.circuit) &&
+        ctx.circuit.parts.some((p) => p.kind === 'switch') &&
+        ctx.circuit.parts.filter((p) => p.kind === 'switch').every((p) => p.closed),
+    },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'Holding contact',
+      wiki: 'Latching_relay',
+      html: '<p>Put the relay’s contact <b>in parallel with the START button</b>, feeding the coil. Once pulled in, the contact keeps the coil powered: the relay holds itself.</p><p>+ → STOP switch → COM and button; NO and the button’s other side → coil → −; the LED hangs on NO too.</p>',
+    },
+    RELAY_CARD,
+    RELAY_PINS_CARD,
+  ],
+  hint(ctx) {
+    const h = relayHint(ctx);
+    if (h) return h;
+    const relay = relaysOn(ctx.circuit)[0];
+    const l = ctx.latched ?? new Set<string>();
+    if (!ctx.circuit.parts.some((p) => p.kind === 'switch')) return { level: 'info', text: 'Add the slide switch as STOP: everything gets its + through it.' };
+    if (l.has('stop') && !l.has('stays')) return { level: 'info', text: 'Now switch STOP back on: the LED must stay off until START is pressed again.' };
+    if (l.has('hold') && !l.has('stop')) return { level: 'good', text: 'It holds itself! Now flip the STOP switch off.' };
+    if (l.has('start') && !l.has('hold')) {
+      return relayClosed(ctx, relay) && !buttonsHeld(ctx.circuit)
+        ? { level: 'info', text: 'Held, but the LED is dark: hang the LED (with its resistor) on NO.' }
+        : { level: 'info', text: 'It drops out when you let go. Connect the contact (COM → NO) in parallel with the button, so it feeds the coil itself.' };
+    }
+    if (l.has('stays')) return { level: 'good', text: 'A proper latch: START sets it, STOP resets it.' };
+    if (buttonsHeld(ctx.circuit) && !relayClosed(ctx, relay)) return { level: 'info', text: 'START is held but the relay does not pull in: the button must feed the coil (other coil pin to −).' };
+    return { level: 'info', text: 'Make sure STOP is on, then press START (hold the button).' };
   },
 };
 
@@ -1048,5 +1285,9 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     CT_HIDDEN_SHORT,
     RGB_WHITE,
     RGB_MIX,
+    LC_RAINBOW,
+    LC_TRAFFIC,
+    RL_CLICK,
+    RL_LATCH,
   ].map((c) => [c.id, c]),
 );

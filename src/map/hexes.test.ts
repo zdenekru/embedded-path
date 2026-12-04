@@ -42,7 +42,8 @@ describe('hex map layout', () => {
   it('shows side hexes with their parent, as soon, and never needs them', () => {
     const mastered = new Set(['first-light']);
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, (h) => mastered.has(h));
-    expect(st('led-colours')).toBe('soon'); // parent First Light is revealed
+    expect(st('power')).toBe('soon'); // no challenges yet; parent Measuring is revealed
+    expect(st('led-colours')).toBe('available'); // parent First Light is mastered
     expect(st('continuity')).toBe('locked'); // has challenges; parent Measuring revealed but not mastered
     mastered.add('measuring');
     expect(st('continuity')).toBe('available');

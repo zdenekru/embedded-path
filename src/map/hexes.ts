@@ -50,14 +50,14 @@ const MAIN: HexDef[] = [
 
 /** Side hexes: [parent, slot, id, title, blurb]. Slots are chosen so no two share a gap or sit on a trace. */
 const SIDES: [string, number, string, string, string, string[]?][] = [
-  ['first-light', 1, 'led-colours', 'LED Colours', 'Red, green, blue and white LEDs need different voltages: pick a resistor for each.'],
+  ['first-light', 1, 'led-colours', 'LED Colours', 'Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', ['lc-rainbow', 'lc-traffic']],
   ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
   ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
   ['measuring', 3, 'power', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
   ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.'],
   ['series-parallel', 2, 'e-series', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
   ['switches', 1, 'changeover', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.'],
-  ['switches', 2, 'relays', 'Relays', 'A switch flipped by an electromagnet.'],
+  ['switches', 2, 'relays', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],
   ['divider', 0, 'light-sensor', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.'],
   ['divider', 3, 'loading', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
   ['va-curves', 0, 'lamp-curve', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],

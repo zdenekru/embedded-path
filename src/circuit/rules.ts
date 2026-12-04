@@ -9,9 +9,16 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   switch: { min: PITCH - 1, max: 3 * PITCH + 1 },
   button: { min: PITCH - 1, max: 3 * PITCH + 1 },
   rgb: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
+  relay: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
 };
 
-/** The four pins of an RGB LED (R, common cathode, G, B), evenly between its outer legs; null if they miss the holes. */
+/** Parts with four pins in a row (legs are the outer two). */
+export const isFourPin = (kind: PartKind): boolean => kind === 'rgb' || kind === 'relay';
+
+/**
+ * The four pins of a four-pin part, evenly between its outer legs; null if they miss the holes.
+ * RGB LED: R, common cathode, G, B. Relay: coil, coil, COM, NO.
+ */
 export function rgbPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleId, HoleId] | null {
   const a = holePos(legs[0]);
   const b = holePos(legs[1]);
@@ -26,12 +33,12 @@ export function rgbPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleI
 
 /** Every hole a part's pins sit in. */
 export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
-  if (part.kind === 'rgb') return rgbPins(part.legs) ?? [...part.legs];
+  if (isFourPin(part.kind)) return rgbPins(part.legs) ?? [...part.legs];
   return [...part.legs];
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, switch: 2, button: 2 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, switch: 2, button: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
@@ -56,7 +63,7 @@ export function legsValid(
   const d = distance(a, b);
   const span = LEG_SPAN[kind];
   if (d < span.min || d > span.max) return false;
-  if (kind === 'rgb') {
+  if (isFourPin(kind)) {
     // All four pins must land in free holes, in a straight row.
     const pins = rgbPins([a, b]);
     return pins !== null && pins.every((h) => !taken.has(h));

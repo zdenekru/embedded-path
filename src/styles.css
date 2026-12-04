@@ -917,6 +917,23 @@ p {
   mix-blend-mode: screen;
 }
 
+.glow-in.yellow,
+.glow-out.yellow {
+  stop-color: #ffd23a;
+}
+
+.led-rim.yellow {
+  fill: #8a6a05;
+}
+
+.sch-diode.yellow.lit {
+  fill: #ffd21f;
+}
+
+.sch-arrows.yellow.lit {
+  stroke: #c79a00;
+}
+
 .glow-in.green,
 .glow-out.green {
   stop-color: #3cff6a;
@@ -2215,4 +2232,71 @@ p.small {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 1px 0 #161514;
+}
+
+.knowledge-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wiki-link {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.wiki-link:hover {
+  text-decoration: underline;
+}
+
+/* Relay */
+.relay-case {
+  fill: #2f62b8;
+  stroke: #1d3f7a;
+  stroke-width: 1;
+  opacity: 0.94;
+}
+
+.relay-case.burnt {
+  fill: #3b3530;
+}
+
+.relay-text,
+.relay-pins {
+  font: 700 7.5px var(--mono);
+  fill: #e6eeff;
+  pointer-events: none;
+}
+
+.relay-pins {
+  font-size: 6.5px;
+  fill: #b9cbf0;
+}
+
+.relay-window {
+  fill: #183a75;
+}
+
+.relay-contact {
+  fill: #e8c15a;
+}
+
+.relay-lever {
+  stroke: #e8c15a;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.sch-coil {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2.5;
+}
+
+.sch-coil.on {
+  fill: color-mix(in srgb, var(--sch-paper) 70%, #2f62b8 30%);
 }

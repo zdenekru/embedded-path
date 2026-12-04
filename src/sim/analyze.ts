@@ -29,11 +29,12 @@ export const LED_MODEL = {
 } as const;
 
 /**
- * Diode models per LED colour, all with the same slope: red about 2.0 V, green 2.9 V
+ * Diode models per LED colour, all with the same slope: red about 2.0 V, yellow 2.1 V, green 2.9 V
  * and blue 3.1 V at 15 mA (green and blue are InGaN LEDs).
  */
 export const LED_COLORS: Record<LedColor, { is: number; name: string }> = {
   red: { is: LED_MODEL.is, name: 'red' },
+  yellow: { is: 0.015 / Math.exp(2.1 / LED_MODEL.nvt), name: 'yellow' },
   green: { is: 0.015 / Math.exp(2.9 / LED_MODEL.nvt), name: 'green' },
   blue: { is: 0.015 / Math.exp(3.1 / LED_MODEL.nvt), name: 'blue' },
 };
@@ -67,6 +68,9 @@ export function ledChannels(circuit: Circuit): LedChannel[] {
   }
   return out;
 }
+
+/** A small 9 V signal relay: 400 Ω coil, pulls in at 15 mA, lets go below 5 mA. */
+export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005 } as const;
 
 /** The resistance range beeps below this: continuity. */
 export const CONTINUITY_OHMS = 50;
@@ -114,6 +118,8 @@ export interface SimResult {
   short: boolean;
   /** Parts that burned out in this simulation step (the caller marks them burnt). */
   newlyBurnt: string[];
+  /** Whether each relay's contact is closed now (the caller stores it on the part). */
+  relays: Map<string, boolean>;
   meter: MeterReading | null;
 }
 
@@ -146,10 +152,20 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
     return null;
   };
 
-  let result = solveOnce(circuit, burnt, probes, load());
-  // A burnt part or a blown fuse opens its path, which changes everything else: repeat until stable.
-  for (let pass = 0; pass < 10; pass++) {
+  // Relays keep their state (hysteresis): they only move when the coil current crosses pull-in or drop-out.
+  const relays = new Map(circuit.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
+  let result = solveOnce(circuit, burnt, probes, load(), relays);
+  // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
+  for (let pass = 0; pass < 12; pass++) {
     let changed = false;
+    for (const [id, closed] of relays) {
+      const coil = Math.abs(result.current.get(`${id}:coil`) ?? 0);
+      const next = closed ? coil >= RELAY.dropOutA : coil >= RELAY.pullInA;
+      if (next !== closed) {
+        relays.set(id, next);
+        changed = true;
+      }
+    }
     if (meter?.mode === 'mA' && probes && !fuseBlown && Math.abs(result.probeDiff / METER_SHUNT_OHMS) > METER_FUSE_A) {
       fuseBlown = true;
       fuseJustBlew = true;
@@ -165,11 +181,11 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load());
+    result = solveOnce(circuit, burnt, probes, load(), relays);
   }
 
   const { probeDiff: _diff, ...rest } = result;
-  const out: SimResult = { ...rest, newlyBurnt };
+  const out: SimResult = { ...rest, newlyBurnt, relays };
   if (meter) out.meter = readMeter(meter, result, circuit, burnt, probes, fuseBlown, fuseJustBlew);
   return out;
 }
@@ -209,7 +225,7 @@ function readMeter(
       if (!probes) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       // A voltage already across the probes makes a resistance reading meaningless.
       if (Math.abs(base.probeDiff) > 0.02) return { ...common, status: 'Err', value: null, text: 'Err', unit: '' };
-      const test = solveOnce(circuit, burnt, probes, { i: METER_TEST_A });
+      const test = solveOnce(circuit, burnt, probes, { i: METER_TEST_A }, base.relays);
       const r = (test.probeDiff - base.probeDiff) / METER_TEST_A;
       if (!(r < METER_OL_OHMS)) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       const ohms = Math.max(0, r);
@@ -228,11 +244,18 @@ function digits(x: number): string {
   return x.toFixed(0);
 }
 
-function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes | null, load: MeterLoad): Solved {
+function solveOnce(
+  circuit: Circuit,
+  burnt: ReadonlySet<string>,
+  probes: Probes | null,
+  load: MeterLoad,
+  relays: ReadonlyMap<string, boolean>,
+): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay');
+  const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
   const channels = ledChannels(circuit);
 
   const index = new Map<string, number>();
@@ -251,6 +274,12 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
   for (const p of components) {
     legNodes.set(p.id, [nodeOf(netlist.netOfHole(p.legs[0])), nodeOf(netlist.netOfHole(p.legs[1]))]);
   }
+  // Relay pins: coil, coil, COM, NO.
+  const relayNodes = new Map<string, number[]>();
+  for (const p of relayParts) {
+    const pins = rgbPins(p.legs);
+    if (pins) relayNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
   const chanNodes = new Map(channels.map((ch) => [ch.id, [nodeOf(netlist.netOfHole(ch.anode)), nodeOf(netlist.netOfHole(ch.cathode))] as const]));
   const probeNodes = probes ? [nodeOf(netlist.netOfHole(probes.red)), nodeOf(netlist.netOfHole(probes.black))] : null;
 
@@ -265,6 +294,13 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
+  }
+
+  for (const p of relayParts) {
+    const n = relayNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
+    if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
   }
 
   for (const ch of channels) {
@@ -315,6 +351,15 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
     led.set(ch.id, ledState(i, vab, isBurnt, a === b));
   }
 
+  for (const p of relayParts) {
+    const n = relayNodes.get(p.id);
+    if (!n) continue;
+    const off = burnt.has(p.id);
+    current.set(`${p.id}:coil`, off || n[0] === n[1] ? 0 : (volts(n[0]) - volts(n[1])) / RELAY.coilOhms);
+    // The part's own id carries the contact current, COM → NO.
+    current.set(p.id, !off && relays.get(p.id) && n[2] !== n[3] ? (volts(n[2]) - volts(n[3])) / SWITCH_OHMS : 0);
+  }
+
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
 
   return {
@@ -328,6 +373,7 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
     batteryCurrent,
     short: batteryCurrent > SHORT_A,
     newlyBurnt: [],
+    relays: new Map(relays),
     meter: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,
   };

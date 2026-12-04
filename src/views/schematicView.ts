@@ -1,6 +1,7 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { LED_MODEL, ledChannels } from '../sim/analyze';
+import { rgbPins } from '../circuit/rules';
+import { LED_MODEL, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
 import { PanZoom, type Rect } from './panzoom';
@@ -19,7 +20,7 @@ const Y0 = 70;
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -89,6 +90,7 @@ export class SchematicView {
       },
     ];
     const channels = ledChannels(circuit);
+    let col = 0;
     circuit.parts
       .filter((p) => p.kind !== 'wire')
       .flatMap((p) =>
@@ -96,7 +98,7 @@ export class SchematicView {
           ? channels.filter((ch) => ch.part === p).map((ch) => ({ p, ch }))
           : [{ p, ch: channels.find((c) => c.part === p) }],
       )
-      .forEach(({ p, ch }, i) => {
+      .forEach(({ p, ch }) => {
         if (ch) {
           items.push({
             id: p.id,
@@ -104,7 +106,7 @@ export class SchematicView {
             label: p.kind === 'rgb' ? `${p.label}${ch.color[0].toUpperCase()}` : p.label,
             value: p.burnt ? 'burnt out' : p.kind === 'rgb' ? `RGB · ${ch.color}` : `${ch.color} LED`,
             nets: [nl.netOfHole(ch.anode), nl.netOfHole(ch.cathode)],
-            x: X0 + COL_GAP * (i + 1),
+            x: X0 + COL_GAP * ++col,
             part: p,
             simId: ch.id,
             color: ch.color,
@@ -112,6 +114,17 @@ export class SchematicView {
           return;
         }
         if (p.kind === 'rgb') return;
+        if (p.kind === 'relay') {
+          // A relay is drawn as its coil and its contact, both labelled K1.
+          const pins = rgbPins(p.legs);
+          if (!pins) return;
+          const net = (k: number): string => nl.netOfHole(pins[k]);
+          items.push(
+            { id: p.id, simId: `${p.id}:coil`, kind: 'coil', label: p.label, value: p.burnt ? 'burnt out' : 'coil 400 Ω', nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
+            { id: p.id, simId: p.id, kind: 'switch', label: p.label, value: p.closed ? 'contact closed' : 'contact open', nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
+          );
+          return;
+        }
         items.push({
           id: p.id,
           simId: p.id,
@@ -127,7 +140,7 @@ export class SchematicView {
                   ? 'closed'
                   : 'open',
           nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
-          x: X0 + COL_GAP * (i + 1),
+          x: X0 + COL_GAP * ++col,
           part: p,
         });
       });
@@ -249,6 +262,14 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
   if (it.kind === 'resistor') {
     g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'coil') {
+    const on = Math.abs(current) >= RELAY.pullInA * 0.9;
+    g.append(
+      line(yTop, ym - 22),
+      line(ym + 22, yBottom),
+      s('rect', { class: `sch-coil${on ? ' on' : ''}`, x: x - 13, y: ym - 22, width: 26, height: 44 }),
+      s('line', { class: 'sch-line', x1: x - 13, y1: ym + 22, x2: x + 13, y2: ym - 22 }),
+    );
   } else if (it.kind === 'switch' || it.kind === 'button') {
     const closed = Boolean(it.part?.closed);
     const top = ym - 16;

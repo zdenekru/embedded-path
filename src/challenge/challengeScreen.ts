@@ -32,7 +32,7 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 
 export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -50,6 +50,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
     counters.S = circuit.parts.filter((p) => p.kind === 'switch').length;
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
+    counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
     meter = def.meter ? newMeter() : null;
     burntCount = 0;
     latched.clear();
@@ -64,7 +65,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB', relay: 'K' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
@@ -248,6 +249,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       }
     }
     burntCount += sim.newlyBurnt.length;
+    // Relays remember their contact state between simulations; a moving armature clicks.
+    let relayMoved = false;
+    for (const [id, closed] of sim.relays) {
+      const part = circuit.parts.find((p) => p.id === id);
+      if (part && Boolean(part.closed) !== closed) {
+        part.closed = closed;
+        relayMoved = true;
+      }
+    }
+    if (relayMoved) playClick();
     if (meter && sim.meter?.fuseJustBlew) {
       meter.fuseBlown = true;
       playFuse();
@@ -302,6 +313,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
           ? `${part.label} · ${part.ledColor ?? 'red'} LED${burnt}`
           : part.kind === 'rgb'
             ? `${part.label} · RGB LED${burnt}`
+            : part.kind === 'relay'
+              ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
           : part.kind === 'switch'
             ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
             : part.kind === 'button'
@@ -461,6 +474,8 @@ function buildToolbox(
         ? `${capitalize(item.ledColor ?? 'red')} LED`
         : item.kind === 'rgb'
           ? 'RGB LED'
+          : item.kind === 'relay'
+            ? '9 V relay'
           : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -490,7 +505,7 @@ function capitalize(s: string): string {
   return s[0].toUpperCase() + s.slice(1);
 }
 
-const LED_ICON_COLORS = { red: ['#E0402E', '#B8261A'], green: ['#3FBF55', '#23873A'], blue: ['#3D7BEA', '#2353B0'] } as const;
+const LED_ICON_COLORS = { red: ['#E0402E', '#B8261A'], yellow: ['#F2C21B', '#B58B07'], green: ['#3FBF55', '#23873A'], blue: ['#3D7BEA', '#2353B0'] } as const;
 
 function toolIcon(item: ToolItem): SVGSVGElement {
   switch (item.kind) {
@@ -509,6 +524,14 @@ function toolIcon(item: ToolItem): SVGSVGElement {
       );
     case 'resistor':
       return resistorIcon(item.ohms, item.unmarked);
+    case 'relay':
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('rect', { x: 8, y: 2, width: 36, height: 20, rx: 2, fill: '#2F62B8' }),
+        s('text', { x: 26, y: 15, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 700, fill: '#E6EEFF' }, 'RELAY'),
+        ...[14, 22, 30, 38].map((x) => s('line', { x1: x, y1: 22, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+      );
     case 'switch':
       return s(
         'svg',
@@ -559,12 +582,18 @@ function knowledgeCarousel(def: ChallengeDef): HTMLElement {
   let index = 0;
   const title = h('h3', {});
   const body = h('div', { class: 'knowledge-body' });
+  const wiki = h('a', { class: 'wiki-link', target: '_blank', rel: 'noopener' });
   const dots = h('div', { class: 'dots' });
   const show = (i: number): void => {
     index = (i + def.knowledge.length) % def.knowledge.length;
     const card = def.knowledge[index];
     title.textContent = card.title;
     body.replaceChildren(fragment(card.html));
+    // "Light-emitting_diode#RGB_systems" → "Light-emitting diode"
+    const name = decodeURIComponent(card.wiki.split('#')[0]).replace(/_/g, ' ');
+    wiki.href = `https://en.wikipedia.org/wiki/${card.wiki}`;
+    wiki.textContent = 'Wikipedia ↗';
+    wiki.title = `Read more about ${name} on Wikipedia (opens a new tab)`;
     dots.replaceChildren(...def.knowledge.map((_, k) => h('span', { class: k === index ? 'dot on' : 'dot', 'aria-hidden': 'true' })));
   };
   const prev = iconButton(ICONS.chevronLeft, 'Previous card', () => show(index - 1), { cls: 'small' });
@@ -574,7 +603,7 @@ function knowledgeCarousel(def: ChallengeDef): HTMLElement {
     'div',
     { class: 'card knowledge' },
     h('div', { class: 'card-head' }, h('div', { class: 'card-kicker' }, 'Knowledge'), h('div', { class: 'spacer' }), prev, dots, next),
-    title,
+    h('div', { class: 'knowledge-title' }, title, wiki),
     body,
   );
 }
