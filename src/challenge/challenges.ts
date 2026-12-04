@@ -1204,6 +1204,33 @@ export const RL_CLICK: ChallengeDef = {
   },
 };
 
+/** Common ways to miswire the latch, spotted from the netlist and currents. */
+function latchWiringHint(ctx: GoalCtx, relay: Part): Hint | null {
+  const pins = rgbPins(relay.legs);
+  if (!pins) return null;
+  const net = (i: number): string => ctx.sim.netlist.netOfHole(pins[i]);
+  const [coilA, coilB, com, no] = [net(0), net(1), net(2), net(3)];
+  if (com === coilA || com === coilB) {
+    return {
+      level: 'warn',
+      text: 'COM is wired straight to a coil pin, so the contact sits in the coil’s own path. COM should get + from the STOP switch; NO then feeds the coil top (beside the START button) and the LED.',
+    };
+  }
+  if (no !== coilA && no !== coilB) {
+    return { level: 'info', text: 'The contact does not feed the coil yet: connect NO to the coil pin the START button drives. That is the holding contact.' };
+  }
+  // An LED in the coil's path shares the coil's current: it glows dimly and keeps the relay in.
+  const coil = Math.abs(ctx.sim.current.get(`${relay.id}:coil`) ?? 0);
+  const inSeries = leds(ctx.circuit).some((d) => {
+    const i = ctx.sim.current.get(d.id) ?? 0;
+    return i > LED_MODEL.dimA && Math.abs(i - coil) < 0.0005;
+  });
+  if (inSeries) {
+    return { level: 'warn', text: 'The LED is in series with the coil: they share one current. Hang the LED and its resistor from NO to the − rail, beside the coil, not in its path.' };
+  }
+  return null;
+}
+
 export const RL_LATCH: ChallengeDef = {
   id: 'rl-latch',
   title: 'Self-holding',
@@ -1253,6 +1280,8 @@ export const RL_LATCH: ChallengeDef = {
     const relay = relaysOn(ctx.circuit)[0];
     const l = ctx.latched ?? new Set<string>();
     if (!ctx.circuit.parts.some((p) => p.kind === 'switch')) return { level: 'info', text: 'Add the slide switch as STOP: everything gets its + through it.' };
+    const wiring = latchWiringHint(ctx, relay);
+    if (wiring) return wiring;
     if (l.has('stop') && !l.has('stays')) return { level: 'info', text: 'Now switch STOP back on: the LED must stay off until START is pressed again.' };
     if (l.has('hold') && !l.has('stop')) return { level: 'good', text: 'It holds itself! Now flip the STOP switch off.' };
     if (l.has('start') && !l.has('hold')) {

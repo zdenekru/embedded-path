@@ -234,3 +234,33 @@ describe('Relays', () => {
     expect([...latched].sort()).toEqual(['hold', 'start', 'stays', 'stop']);
   });
 });
+
+describe('Self-holding hints', () => {
+  const relay = (a: HoleId, b: HoleId): Part => ({ id: `k${++n}`, kind: 'relay', label: 'K', legs: [a, b] });
+  const hintFor = (parts: Part[]): string => {
+    const circuit: Circuit = { battery: BATTERY, parts };
+    const sim = simulate(circuit);
+    return CHALLENGES['rl-latch'].hint({ sim, circuit, meter: null, reading: null, burntCount: 0, latched: new Set() }).text;
+  };
+
+  it('spots COM wired to the coil (the player-reported wiring)', () => {
+    // Relay c15–c18: coil 15, coil 16, COM 17, NO 18. COM joined to a coil pin, LED chain in series with the coil.
+    const k = relay('c15', 'c18');
+    k.closed = true;
+    const parts = [
+      k,
+      wire('e15', 'e17'),
+      wire('e16', 'bn16'),
+      wire('e18', 'i18'),
+      res(470, 'h18', 'h22'),
+      led('f23', 'f22'),
+      wire('i23', 'i26'),
+      sw('g26', 'g28', true),
+      wire('j28', 'bp28'),
+      wire('bp5', 'j5'),
+      btn('g5', 'g7'),
+      wire('h7', 'd15'),
+    ];
+    expect(hintFor(parts)).toMatch(/COM is wired straight to a coil pin/);
+  });
+});
