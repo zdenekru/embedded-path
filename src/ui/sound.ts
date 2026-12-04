@@ -92,3 +92,21 @@ export function playClick(): void {
   const t = ac.currentTime + 0.005;
   hiss(ac, t, 0.03, 0.12, 3000);
 }
+
+/** The meter's continuity beep: a short, piercing square tone. */
+export function playBeep(): void {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.005;
+  const osc = ac.createOscillator();
+  osc.type = 'square';
+  osc.frequency.value = 2700;
+  const gain = ac.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(0.05, t + 0.01);
+  gain.gain.setValueAtTime(0.05, t + 0.32);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+  osc.connect(gain).connect(ac.destination);
+  osc.start(t);
+  osc.stop(t + 0.4);
+}

@@ -11,7 +11,7 @@ import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { formatOhms, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
-import { playBurn, playClick, playFuse } from '../ui/sound';
+import { playBeep, playBurn, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
 import { SchematicView } from '../views/schematicView';
 import type { BenchActions, BenchState } from './bench';
@@ -40,12 +40,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   let burntCount = 0;
   const latched = new Set<string>();
   let completedShown = false;
+  let beeping = false;
 
   /** Put the board (and meter) back to how the challenge starts. */
   function restart(): void {
     circuit.parts = (def.initial ?? []).map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
     counters.R = circuit.parts.filter((p) => p.kind === 'resistor').length;
-    counters.D = circuit.parts.filter((p) => p.kind === 'led').length;
+    counters.D = circuit.parts.filter((p) => p.kind === 'led' || p.kind === 'rgb').length;
     counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
     counters.S = circuit.parts.filter((p) => p.kind === 'switch').length;
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
@@ -61,14 +62,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount });
 
   const actions: BenchActions = {
-    addPart(kind, legs, ohms, unmarked) {
-      const prefix = ({ led: 'D', resistor: 'R', switch: 'S', button: 'PB' } as const)[kind];
+    addPart(spec, legs) {
+      const { kind } = spec;
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
-        part.ohms = ohms;
-        if (unmarked) part.unmarked = unmarked;
+        part.ohms = spec.ohms;
+        if (spec.unmarked) part.unmarked = spec.unmarked;
       }
+      if (kind === 'led' && spec.ledColor && spec.ledColor !== 'red') part.ledColor = spec.ledColor;
       if (kind === 'switch' || kind === 'button') part.closed = false;
       circuit.parts.push(part);
       selectedId = part.id;
@@ -146,16 +149,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, zoomControls(bb), toastEl, hintEl);
   const toolbox = buildToolbox(
     def,
-    (item, e, btn) => {
-      if (item.kind === 'resistor') bb.beginNewPart('resistor', item.ohms, item.unmarked, e, btn);
-      else bb.beginNewPart(item.kind, undefined, undefined, e, btn);
-    },
+    (item, e, btn) => bb.beginNewPart(item, e, btn),
     (item) => {
       // Keyboard activation: drop the part in the first free spot.
       const legs = findFreeSpot(circuit, item.kind);
-      if (!legs) return;
-      if (item.kind === 'resistor') actions.addPart('resistor', legs, item.ohms, item.unmarked);
-      else actions.addPart(item.kind, legs);
+      if (legs) actions.addPart(item, legs);
     },
   );
   // With a prebuilt board or a meter, the button restarts the whole attempt, not just the board.
@@ -256,6 +254,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       track(`fuse-blown/${def.id}`);
     }
     render();
+    // The continuity beep sounds when the probes find a connection.
+    const beep = Boolean(sim.meter?.beep);
+    if (beep && !beeping) playBeep();
+    beeping = beep;
     if (sim.newlyBurnt.length) playBurn();
     for (const id of sim.newlyBurnt) bb.puffSmoke(id);
     if (sim.short) trackOnce(`short-circuit/${def.id}`);
@@ -297,7 +299,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       part.kind === 'resistor'
         ? `${part.label} · ${part.unmarked ? `unmarked ${part.unmarked}` : formatOhms(part.ohms ?? 0)}${burnt}`
         : part.kind === 'led'
-          ? `${part.label} · red LED${burnt}`
+          ? `${part.label} · ${part.ledColor ?? 'red'} LED${burnt}`
+          : part.kind === 'rgb'
+            ? `${part.label} · RGB LED${burnt}`
           : part.kind === 'switch'
             ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
             : part.kind === 'button'
@@ -453,7 +457,11 @@ function buildToolbox(
   const list = h('div', { class: 'toolbox-items' });
   for (const item of def.toolbox) {
     const label =
-      item.kind === 'led' ? 'Red LED' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
+      item.kind === 'led'
+        ? `${capitalize(item.ledColor ?? 'red')} LED`
+        : item.kind === 'rgb'
+          ? 'RGB LED'
+          : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
     btn.addEventListener('pointerdown', (e) => {
@@ -478,10 +486,27 @@ function buildToolbox(
   );
 }
 
+function capitalize(s: string): string {
+  return s[0].toUpperCase() + s.slice(1);
+}
+
+const LED_ICON_COLORS = { red: ['#E0402E', '#B8261A'], green: ['#3FBF55', '#23873A'], blue: ['#3D7BEA', '#2353B0'] } as const;
+
 function toolIcon(item: ToolItem): SVGSVGElement {
   switch (item.kind) {
     case 'led':
-      return ledIcon();
+      return ledIcon(item.ledColor ?? 'red');
+    case 'rgb':
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[17, 23, 29, 35].map((x, i) => s('line', { x1: x, y1: 16, x2: x, y2: i === 1 ? 26 : 23, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('rect', { x: 14, y: 14, width: 24, height: 4, rx: 1, fill: '#CFCFCF' }),
+        s('path', { d: 'M16 14 V8 A10 8 0 0 1 36 8 V14 Z', fill: '#EDEDED' }),
+        s('circle', { cx: 21, cy: 9, r: 2.2, fill: '#E0402E' }),
+        s('circle', { cx: 26, cy: 7, r: 2.2, fill: '#3FBF55' }),
+        s('circle', { cx: 31, cy: 9, r: 2.2, fill: '#3D7BEA' }),
+      );
     case 'resistor':
       return resistorIcon(item.ohms, item.unmarked);
     case 'switch':
@@ -518,14 +543,15 @@ function resistorIcon(ohms: number, unmarked?: string): SVGSVGElement {
   return svg;
 }
 
-function ledIcon(): SVGSVGElement {
+function ledIcon(color: keyof typeof LED_ICON_COLORS): SVGSVGElement {
+  const [body, rim] = LED_ICON_COLORS[color];
   return s(
     'svg',
     { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
     s('line', { x1: 21, y1: 16, x2: 21, y2: 26, stroke: '#9A9A9A', 'stroke-width': 2 }),
     s('line', { x1: 31, y1: 16, x2: 31, y2: 22, stroke: '#9A9A9A', 'stroke-width': 2 }),
-    s('rect', { x: 16, y: 14, width: 20, height: 4, rx: 1, fill: '#B8261A' }),
-    s('path', { d: 'M18 14 V8 A8 8 0 0 1 34 8 V14 Z', fill: '#E0402E' }),
+    s('rect', { x: 16, y: 14, width: 20, height: 4, rx: 1, fill: rim }),
+    s('path', { d: 'M18 14 V8 A8 8 0 0 1 34 8 V14 Z', fill: body }),
   );
 }
 

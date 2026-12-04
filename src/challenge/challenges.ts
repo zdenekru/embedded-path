@@ -1,9 +1,16 @@
-import type { MeterState } from '../circuit/meter';
-import type { Battery, Circuit, Part } from '../circuit/types';
+import { stripOf, type HoleId } from '../circuit/breadboard';
+import { probeHole, type MeterState } from '../circuit/meter';
+import { rgbPins } from '../circuit/rules';
+import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
 import { LED_MODEL, simulate, type MeterReading, type SimResult } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
-export type ToolItem = { kind: 'resistor'; ohms: number; unmarked?: string } | { kind: 'led' } | { kind: 'switch' } | { kind: 'button' };
+export type ToolItem =
+  | { kind: 'resistor'; ohms: number; unmarked?: string }
+  | { kind: 'led'; ledColor?: LedColor }
+  | { kind: 'rgb' }
+  | { kind: 'switch' }
+  | { kind: 'button' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -750,6 +757,271 @@ export const SW_ARMED: ChallengeDef = {
   },
 };
 
+// ====================================================================== Side hex: Continuity
+
+/** Whether the two probes sit in the strips of holes a and b (either way round, different strips). */
+function probesOnStrips(ctx: GoalCtx, a: HoleId, b: HoleId): boolean {
+  const m = ctx.meter;
+  if (!m) return false;
+  const red = probeHole(m.red);
+  const black = probeHole(m.black);
+  if (!red || !black) return false;
+  const [sr, sb, sa, sz] = [stripOf(red), stripOf(black), stripOf(a), stripOf(b)];
+  return sa !== sz && ((sr === sa && sb === sz) || (sr === sz && sb === sa));
+}
+
+const wires = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'wire');
+const ohmMode = (ctx: GoalCtx): boolean => ctx.meter?.mode === 'ohm';
+
+const CONTINUITY_CARD: KnowledgeCard = {
+  title: 'Continuity beep',
+  html: '<p>In the <b>Ω</b> position this meter <b>beeps</b> when the probes see less than about 50 Ω: a connection. <b>OL</b> means no connection at all.</p><p>Electricians call it “beeping out” a wire.</p>',
+};
+const POWER_OFF_CARD: KnowledgeCard = {
+  title: 'Power off first',
+  html: '<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>Disconnect the supply: here, remove the red wire from the + rail.</p>',
+};
+
+/** The LED loop of the broken-wire challenge: power wire, resistor, LED, then a chain of jumpers back to −. */
+const DEAD_CIRCUIT: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp6', 'j6'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h6', 'h10'], ohms: 470 },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['f10', 'f11'] },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'j14'], color: '#2856C4' },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['i14', 'i18'], color: '#2E8B3A' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['h18', 'h22'], color: '#E3B81E', broken: true },
+  { id: 'w5', kind: 'wire', label: 'W5', legs: ['j22', 'j25'], color: '#E8761C' },
+  { id: 'w6', kind: 'wire', label: 'W6', legs: ['i25', 'bn25'], color: '#1F1F1F' },
+];
+
+export const CT_BROKEN_WIRE: ChallengeDef = {
+  id: 'ct-broken-wire',
+  title: 'The dead circuit',
+  brief: 'This LED should glow, but one of the jumper wires is broken inside its insulation: it looks fine and conducts nothing. Find it with the continuity beep, then replace it.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Continuity',
+    body: 'Wires break, joints crack, strips wear out. You cannot see it, but the meter can: in the Ω position it beeps when two points are connected.',
+    tools: ['Continuity beep (in the Ω position)'],
+    knowledge: ['Beeping out wires', 'Power off before measuring Ω'],
+  },
+  success: 'Beep, beep, silence: the silent wire was the broken one. Checking continuity is the first thing to do when a circuit that should work does not.',
+  battery: BATTERY,
+  initial: DEAD_CIRCUIT,
+  meter: true,
+  toolbox: [],
+  goals: [
+    {
+      id: 'good',
+      label: 'Beep out a good wire (probes on both its ends)',
+      latch: true,
+      met: (ctx) => ohmMode(ctx) && Boolean(ctx.reading?.beep) && wires(ctx.circuit).some((w) => !w.broken && probesOnStrips(ctx, w.legs[0], w.legs[1])),
+    },
+    {
+      id: 'found',
+      label: 'Find the broken wire: no beep, OL',
+      latch: true,
+      met: (ctx) => ohmMode(ctx) && ctx.reading?.status === 'OL' && wires(ctx.circuit).some((w) => w.broken && probesOnStrips(ctx, w.legs[0], w.legs[1])),
+    },
+    { id: 'fixed', label: 'Replace it: the LED glows', met: (ctx) => ledSafe(ctx) },
+  ],
+  knowledge: [CONTINUITY_CARD, POWER_OFF_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const r = ctx.reading!;
+    if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
+    if (ledSafe(ctx)) return { level: 'good', text: 'The LED glows again: circuit repaired.' };
+    if (r.status === 'FUSE') return meterTrouble(ctx)!;
+    if (!ohmMode(ctx)) return { level: 'info', text: 'Turn the dial to Ω. In this position the meter beeps when its probes are connected.' };
+    if (r.status === 'Err') {
+      return { level: 'warn', text: 'Err: there is voltage across the probes. Power off first: select the red wire on the + rail and remove it (you can put it back later).' };
+    }
+    const broken = wires(ctx.circuit).find((w) => w.broken);
+    if (broken && probesOnStrips(ctx, broken.legs[0], broken.legs[1]) && r.status === 'OL') {
+      return { level: 'good', text: `OL across ${broken.label}: no connection. That one is broken. Remove it and draw a new wire in its place.` };
+    }
+    if (r.beep) return { level: 'good', text: 'Beep! Those two points are connected. Try the next wire: one probe in each end’s strip.' };
+    if (!broken) {
+      return { level: 'info', text: 'Broken wire gone. Draw a new one in its place, and put the power wire back on the + rail if you removed it.' };
+    }
+    return { level: 'info', text: 'Put one probe in a hole next to one end of a wire, and the other next to its other end (same strips). A good wire beeps.' };
+  },
+};
+
+/** An LED loop with a sneaky short across the LED, hidden among decoy wires. */
+const SHORT_CHAIN = ['s1', 's2', 's3'];
+const DECOYS = ['x1', 'x2', 'x3', 'x4'];
+const SNEAKY_SHORT: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp6', 'j6'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h6', 'h10'], ohms: 470 },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['f10', 'f11'] },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  { id: 's1', kind: 'wire', label: 'W3', legs: ['i10', 'a14'], color: '#2856C4' },
+  { id: 's2', kind: 'wire', label: 'W4', legs: ['c14', 'c21'], color: '#E3B81E' },
+  { id: 's3', kind: 'wire', label: 'W5', legs: ['e21', 'g11'], color: '#2E8B3A' },
+  { id: 'x1', kind: 'wire', label: 'W6', legs: ['b4', 'b9'], color: '#2E8B3A' },
+  { id: 'x2', kind: 'wire', label: 'W7', legs: ['d17', 'h17'], color: '#2856C4' },
+  { id: 'x3', kind: 'wire', label: 'W8', legs: ['a24', 'a28'], color: '#E8761C' },
+  { id: 'x4', kind: 'wire', label: 'W9', legs: ['e25', 'i23'], color: '#7A3FA8' },
+];
+
+export const CT_HIDDEN_SHORT: ChallengeDef = {
+  id: 'ct-hidden-short',
+  title: 'The sneaky short',
+  brief: 'The LED stays dark although everything looks right. Measure across the LED: if it beeps, something connects its legs. Find the one wire that does it and remove only that one.',
+  success: 'A short across the LED took all the current around it. Beeping across a part that should not beep is the fastest way to find one.',
+  battery: BATTERY,
+  initial: SNEAKY_SHORT,
+  meter: true,
+  toolbox: [],
+  goals: [
+    {
+      id: 'beep',
+      label: 'Beep across the LED: 0 Ω means a short',
+      latch: true,
+      met: (ctx) => {
+        const d = leds(ctx.circuit)[0];
+        return ohmMode(ctx) && Boolean(ctx.reading?.beep) && Boolean(d) && probesOnStrips(ctx, d.legs[0], d.legs[1]);
+      },
+    },
+    { id: 'lit', label: 'The LED glows', met: (ctx) => ledSafe(ctx) },
+    {
+      id: 'only',
+      label: 'Remove only the one wire causing it',
+      met: (ctx) => {
+        const ids = new Set(ctx.circuit.parts.map((p) => p.id));
+        const missing = SNEAKY_SHORT.filter((p) => !ids.has(p.id)).map((p) => p.id);
+        return missing.length === 1 && SHORT_CHAIN.includes(missing[0]);
+      },
+    },
+  ],
+  knowledge: [
+    {
+      title: 'Finding a short',
+      html: '<p>A part that should have resistance but <b>beeps</b> has something connected across it. Then follow every wire from one of its strips until you reach the other.</p>',
+    },
+    CONTINUITY_CARD,
+    MULTIMETER_CARD,
+  ],
+  hint(ctx) {
+    const r = ctx.reading!;
+    const d = leds(ctx.circuit)[0];
+    const ids = new Set(ctx.circuit.parts.map((p) => p.id));
+    if (DECOYS.some((id) => !ids.has(id)) || ['w1', 'w2', 'r1', 'd1'].some((id) => !ids.has(id))) {
+      return { level: 'warn', text: 'That wire was innocent. Press Reset and remove only the wire that causes the short.' };
+    }
+    if (ledSafe(ctx)) return { level: 'good', text: 'The short is gone and the LED glows.' };
+    if (r.status === 'FUSE') return meterTrouble(ctx)!;
+    if (!ohmMode(ctx)) return { level: 'info', text: 'Set the dial to Ω and measure across the LED: one probe in each of its legs’ strips.' };
+    if (d && probesOnStrips(ctx, d.legs[0], d.legs[1]) && r.beep) {
+      return { level: 'good', text: 'Beep! The LED’s legs are connected to each other. Follow the wires leaving the LED’s strips: one path leads back round.' };
+    }
+    return { level: 'info', text: 'Probes on the LED’s two strips (columns 10 and 11, rows f–j). An LED should not beep.' };
+  },
+};
+
+// ====================================================================== Side hex: RGB LED
+
+const rgbs = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'rgb');
+const COLORS: [LedColor, string][] = [['red', 'r'], ['green', 'g'], ['blue', 'b']];
+/** States of each colour of the first RGB LED on the board. */
+function rgbState(ctx: GoalCtx): Record<LedColor, { state: string; i: number }> | null {
+  const p = rgbs(ctx.circuit)[0];
+  if (!p) return null;
+  return Object.fromEntries(
+    COLORS.map(([c, k]) => [c, { state: ctx.sim.led.get(`${p.id}:${k}`) ?? 'off', i: ctx.sim.current.get(`${p.id}:${k}`) ?? 0 }]),
+  ) as Record<LedColor, { state: string; i: number }>;
+}
+const colourSafe = (ctx: GoalCtx, c: LedColor): boolean => rgbState(ctx)?.[c].state === 'lit';
+const colourDark = (ctx: GoalCtx, c: LedColor): boolean => (rgbState(ctx)?.[c].i ?? 0) < LED_MODEL.dimA;
+
+const RGB_CARD: KnowledgeCard = {
+  title: 'Inside an RGB LED',
+  html: '<p>Three LEDs share one milky dome: <b>red, green, blue</b>. They share one leg too, the longest one: the <b>common cathode (−)</b>.</p><p>Pins in a row: <b>R, −, G, B</b>.</p>',
+};
+const VF_CARD: KnowledgeCard = {
+  title: 'Different colours, different volts',
+  html: '<p>Red needs about <b>2 V</b>, green about <b>2.9 V</b>, blue about <b>3.1 V</b>.</p><p>Share one resistor and red, the easiest path, takes almost all the current. Give <b>each colour its own resistor</b>:</p><p class="formula">R = (9 V − V<sub>LED</sub>) / I</p>',
+};
+
+function rgbHint(ctx: GoalCtx): Hint | null {
+  if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt) || ctx.sim.newlyBurnt.length) return circuitHint(ctx);
+  const st = rgbState(ctx);
+  if (!st) return { level: 'info', text: 'Drag the RGB LED onto the board. Its four pins go into one row: R, −, G, B.' };
+  const hot = COLORS.find(([c]) => st[c].state === 'hot');
+  if (hot) return { level: 'warn', text: `${hot[0][0].toUpperCase()}${hot[0].slice(1)} is over 20 mA (${formatAmps(st[hot[0]].i)}): use a bigger resistor for it.` };
+  // Colour pins tied together share one resistor: red (lowest voltage) takes it all.
+  const pins = rgbPins(rgbs(ctx.circuit)[0].legs);
+  const net = (i: number): string | null => (pins ? ctx.sim.netlist.netOfHole(pins[i]) : null);
+  const shared = pins !== null && (net(0) === net(2) || net(0) === net(3) || net(2) === net(3));
+  if (shared && COLORS.some(([c]) => colourSafe(ctx, c)) && COLORS.some(([c]) => colourDark(ctx, c))) {
+    return { level: 'info', text: 'Two colour pins are connected together, so they share a resistor: the colour with the lowest voltage (red 2 V, then green, then blue) takes all the current. Give each colour its own resistor.' };
+  }
+  if (COLORS.every(([c]) => colourDark(ctx, c))) {
+    return { level: 'info', text: 'Nothing glows yet. The − pin (second) goes to the − rail; each colour pin gets a resistor to the + rail.' };
+  }
+  return null;
+}
+
+export const RGB_WHITE: ChallengeDef = {
+  id: 'rgb-white',
+  title: 'White light',
+  brief: 'Light all three colours of the RGB LED, each safely within 20 mA: together they mix to white.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'RGB LED',
+    body: 'One LED, four legs, millions of colours. Inside are three tiny LEDs, red, green and blue, and mixing their light makes every other colour.',
+    tools: ['RGB LED (common cathode)'],
+    knowledge: ['RGB pinout', 'Forward voltage per colour', 'Additive colour mixing'],
+  },
+  success: 'Red, green and blue light add up to white. Each colour has its own forward voltage, so each gets its own resistor.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'rgb' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'red', label: 'Red glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'red') },
+    { id: 'green', label: 'Green glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'green') },
+    { id: 'blue', label: 'Blue glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'blue') },
+    noBurnt,
+  ],
+  knowledge: [RGB_CARD, VF_CARD, { title: 'Adding light', html: '<p>Light mixes by <b>adding</b>: red + green = yellow, red + blue = purple, green + blue = cyan, all three = white.</p><p>Your screen makes every colour this way.</p>' }],
+  hint(ctx) {
+    const h = rgbHint(ctx);
+    if (h) return h;
+    const st = rgbState(ctx)!;
+    const missing = COLORS.filter(([c]) => st[c].state !== 'lit').map(([c]) => c);
+    if (missing.length === 0) return { level: 'good', text: `White! Red ${formatAmps(st.red.i)}, green ${formatAmps(st.green.i)}, blue ${formatAmps(st.blue.i)}.` };
+    return { level: 'info', text: `Still dark: ${missing.join(', ')}. Each colour pin needs its own path to + through a resistor.` };
+  },
+};
+
+export const RGB_MIX: ChallengeDef = {
+  id: 'rgb-mix',
+  title: 'Yellow and purple',
+  brief: 'Mix two colours: first yellow (red + green, no blue), then purple (red + blue, no green). Rewire between them, or use switches.',
+  success: 'Additive mixing: yellow from red and green, purple from red and blue. Switch colours on and off fast enough and you get every shade in between: that is PWM, later.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'rgb' }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }, { kind: 'switch' }],
+  goals: [
+    { id: 'yellow', label: 'Yellow: red and green on, blue off', latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'green') && colourDark(ctx, 'blue') },
+    { id: 'purple', label: 'Purple: red and blue on, green off', latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'blue') && colourDark(ctx, 'green') },
+    noBurnt,
+  ],
+  knowledge: [
+    { title: 'Adding light', html: '<p>Red + green = <b>yellow</b>. Red + blue = <b>purple</b> (magenta). Green + blue = <b>cyan</b>.</p>' },
+    { title: 'Switch the colours', html: '<p>A slide switch in a colour’s path turns that colour on and off without rewiring. Tap it to flip it.</p>' },
+    VF_CARD,
+    RGB_CARD,
+  ],
+  hint(ctx) {
+    const h = rgbHint(ctx);
+    if (h) return h;
+    const y = colourSafe(ctx, 'red') && colourSafe(ctx, 'green') && colourDark(ctx, 'blue');
+    const p = colourSafe(ctx, 'red') && colourSafe(ctx, 'blue') && colourDark(ctx, 'green');
+    if (y) return { level: 'good', text: 'Yellow! Now purple: red and blue on, green off.' };
+    if (p) return { level: 'good', text: 'Purple! Now yellow: red and green on, blue off.' };
+    return { level: 'info', text: 'Light exactly two colours: red with green for yellow, red with blue for purple.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -765,5 +1037,9 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     SW_DOORBELL,
     SW_EITHER,
     SW_ARMED,
+    CT_BROKEN_WIRE,
+    CT_HIDDEN_SHORT,
+    RGB_WHITE,
+    RGB_MIX,
   ].map((c) => [c.id, c]),
 );

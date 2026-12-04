@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HoleId } from '../circuit/breadboard';
+import { newMeter, type MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
 import { simulate } from '../sim/analyze';
 import { CHALLENGES, type ChallengeDef, type GoalCtx } from './challenges';
@@ -12,11 +13,11 @@ const led = (anode: HoleId, cathode: HoleId): Part => ({ id: `d${++n}`, kind: 'l
 const sw = (a: HoleId, b: HoleId, closed = false): Part => ({ id: `s${++n}`, kind: 'switch', label: 'S', legs: [a, b], closed });
 const btn = (a: HoleId, b: HoleId, closed = false): Part => ({ id: `b${++n}`, kind: 'button', label: 'PB', legs: [a, b], closed });
 
-function goals(def: ChallengeDef, parts: Part[]): Record<string, boolean> {
+function goals(def: ChallengeDef, parts: Part[], meter: MeterState | null = null): Record<string, boolean> {
   const circuit: Circuit = { battery: BATTERY, parts };
-  const sim = simulate(circuit);
+  const sim = simulate(circuit, meter);
   for (const id of sim.newlyBurnt) parts.find((p) => p.id === id)!.burnt = true;
-  const ctx: GoalCtx = { sim, circuit, meter: null, reading: null, burntCount: sim.newlyBurnt.length };
+  const ctx: GoalCtx = { sim, circuit, meter, reading: sim.meter, burntCount: sim.newlyBurnt.length };
   return Object.fromEntries(def.goals.map((g) => [g.id, g.met(ctx)]));
 }
 const allMet = (r: Record<string, boolean>): boolean => Object.values(r).every(Boolean);
@@ -90,5 +91,71 @@ describe('Switches', () => {
     expect(allMet(goals(CHALLENGES['sw-armed'], parts))).toBe(true);
     const parallel = loop([sw('g10', 'g12', true), btn('h10', 'h12')], 'f12');
     expect(goals(CHALLENGES['sw-armed'], parallel).and).toBe(false);
+  });
+});
+
+const clone = (parts: Part[]): Part[] => parts.map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
+const ohmMeter = (red: HoleId, black: HoleId): MeterState => ({ ...newMeter(), mode: 'ohm', red: { hole: red }, black: { hole: black } });
+
+describe('Continuity', () => {
+  const def = CHALLENGES['ct-broken-wire'];
+  const start = (): Part[] => clone(def.initial!);
+
+  it('beeps across a good wire, says Err across the broken one while powered, OL once unpowered', () => {
+    let sim = simulate({ battery: BATTERY, parts: start() }, ohmMeter('g14', 'g18'));
+    expect(sim.meter?.beep).toBe(true);
+    expect(sim.batteryCurrent).toBeLessThan(1e-6); // the LED loop is open
+    sim = simulate({ battery: BATTERY, parts: start() }, ohmMeter('g18', 'g22'));
+    expect(sim.meter?.status).toBe('Err');
+    const unpowered = start().filter((p) => p.id !== 'w1');
+    sim = simulate({ battery: BATTERY, parts: unpowered }, ohmMeter('g18', 'g22'));
+    expect(sim.meter?.status).toBe('OL');
+    expect(goals(def, unpowered, ohmMeter('g18', 'g22')).found).toBe(true);
+  });
+
+  it('is fixed by replacing the broken wire', () => {
+    const parts = [...start().filter((p) => p.id !== 'w4'), wire('g18', 'g22')];
+    expect(goals(def, parts).fixed).toBe(true);
+  });
+
+  it('the hidden short beeps across the LED and removing one chain wire fixes it', () => {
+    const short = CHALLENGES['ct-hidden-short'];
+    expect(goals(short, clone(short.initial!), ohmMeter('g10', 'h11')).beep).toBe(true);
+    const fixed = goals(short, clone(short.initial!).filter((p) => p.id !== 's2'));
+    expect(fixed.lit && fixed.only).toBe(true);
+    expect(goals(short, clone(short.initial!).filter((p) => p.id !== 'x3')).only).toBe(false);
+  });
+});
+
+describe('RGB LED', () => {
+  const rgb = (r: HoleId, b: HoleId): Part => ({ id: `rgb${++n}`, kind: 'rgb', label: 'D', legs: [r, b] });
+  // Pins f12 R, f13 −, f14 G, f15 B.
+  const own = (): Part[] => [
+    rgb('f12', 'f15'),
+    wire('j13', 'bn13'),
+    res(470, 'g12', 'g8'),
+    wire('j8', 'bp8'),
+    res(470, 'h14', 'h18'),
+    wire('j18', 'bp18'),
+    res(470, 'i15', 'i20'),
+    wire('j20', 'bp20'),
+  ];
+
+  it('lights white with a resistor per colour', () => {
+    expect(allMet(goals(CHALLENGES['rgb-white'], own()))).toBe(true);
+  });
+
+  it('a shared resistor lets red hog the current', () => {
+    const shared = [rgb('f12', 'f15'), wire('j13', 'bn13'), wire('g12', 'g14'), wire('h14', 'h15'), res(470, 'i12', 'i8'), wire('j8', 'bp8')];
+    const r = goals(CHALLENGES['rgb-white'], shared);
+    expect(r.red).toBe(true);
+    expect(r.green || r.blue).toBe(false);
+  });
+
+  it('mixes yellow and purple', () => {
+    const yellow = own().filter((p) => !(p.kind === 'resistor' && p.legs[0] === 'i15'));
+    expect(goals(CHALLENGES['rgb-mix'], yellow).yellow).toBe(true);
+    const purple = own().filter((p) => !(p.kind === 'resistor' && p.legs[0] === 'h14'));
+    expect(goals(CHALLENGES['rgb-mix'], purple).purple).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
-import { BATTERY_ID, type Part } from '../circuit/types';
+import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { LED_MODEL } from '../sim/analyze';
+import { LED_MODEL, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
 import { PanZoom, type Rect } from './panzoom';
@@ -26,6 +26,9 @@ interface Item {
   nets: [string, string];
   x: number;
   part?: Part;
+  /** Key into the simulation results (an RGB LED is three items sharing a part). */
+  simId: string;
+  color?: LedColor;
 }
 
 export class SchematicView {
@@ -82,14 +85,37 @@ export class SchematicView {
         value: `${circuit.battery.volts} V`,
         nets: [nl.plus, nl.minus],
         x: X0,
+        simId: BATTERY_ID,
       },
     ];
+    const channels = ledChannels(circuit);
     circuit.parts
       .filter((p) => p.kind !== 'wire')
-      .forEach((p, i) => {
+      .flatMap((p) =>
+        p.kind === 'rgb'
+          ? channels.filter((ch) => ch.part === p).map((ch) => ({ p, ch }))
+          : [{ p, ch: channels.find((c) => c.part === p) }],
+      )
+      .forEach(({ p, ch }, i) => {
+        if (ch) {
+          items.push({
+            id: p.id,
+            kind: 'led',
+            label: p.kind === 'rgb' ? `${p.label}${ch.color[0].toUpperCase()}` : p.label,
+            value: p.burnt ? 'burnt out' : p.kind === 'rgb' ? `RGB · ${ch.color}` : `${ch.color} LED`,
+            nets: [nl.netOfHole(ch.anode), nl.netOfHole(ch.cathode)],
+            x: X0 + COL_GAP * (i + 1),
+            part: p,
+            simId: ch.id,
+            color: ch.color,
+          });
+          return;
+        }
+        if (p.kind === 'rgb') return;
         items.push({
           id: p.id,
-          kind: p.kind === 'wire' ? 'resistor' : p.kind,
+          simId: p.id,
+          kind: p.kind === 'switch' || p.kind === 'button' ? p.kind : 'resistor',
           label: p.label,
           value: p.burnt
             ? 'burnt out'
@@ -97,9 +123,7 @@ export class SchematicView {
               ? p.unmarked
                 ? `? Ω (${p.unmarked})`
                 : formatOhms(p.ohms ?? 0)
-              : p.kind === 'led'
-                ? 'red LED'
-                : p.closed
+              : p.closed
                   ? 'closed'
                   : 'open',
           nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
@@ -221,7 +245,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     return;
   }
 
-  const current = sim.current.get(it.id) ?? 0;
+  const current = sim.current.get(it.simId) ?? 0;
   if (it.kind === 'resistor') {
     g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
@@ -253,14 +277,14 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     const dir = firstOnTop ? 1 : -1;
     const base = ym - 13 * dir;
     const tip = ym + 13 * dir;
-    const status = sim.led.get(it.id);
+    const status = sim.led.get(it.simId);
     const lit = status === 'lit' || status === 'hot' || status === 'dim';
     g.append(
       line(yTop, Math.min(base, tip)),
       line(Math.max(base, tip), yBottom),
-      s('path', { class: `sch-diode${lit ? ' lit' : ''}`, d: `M${x - 15} ${base} H${x + 15} L${x} ${tip} Z` }),
+      s('path', { class: `sch-diode ${it.color ?? 'red'}${lit ? ' lit' : ''}`, d: `M${x - 15} ${base} H${x + 15} L${x} ${tip} Z` }),
       s('line', { class: 'sch-line', x1: x - 15, y1: tip, x2: x + 15, y2: tip }),
-      s('path', { class: `sch-arrows${lit ? ' lit' : ''}`, d: `M${x + 18} ${ym - 6} l12 -9 m-6 0 l6 0 l0 6 M${x + 20} ${ym + 6} l12 -9 m-6 0 l6 0 l0 6` }),
+      s('path', { class: `sch-arrows ${it.color ?? 'red'}${lit ? ' lit' : ''}`, d: `M${x + 18} ${ym - 6} l12 -9 m-6 0 l6 0 l0 6 M${x + 20} ${ym + 6} l12 -9 m-6 0 l6 0 l0 6` }),
     );
     if (status === 'burnt') g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   }

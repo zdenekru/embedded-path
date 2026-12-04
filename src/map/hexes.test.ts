@@ -43,7 +43,9 @@ describe('hex map layout', () => {
     const mastered = new Set(['first-light']);
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, (h) => mastered.has(h));
     expect(st('led-colours')).toBe('soon'); // parent First Light is revealed
-    expect(st('continuity')).toBe('soon'); // parent Measuring just revealed
+    expect(st('continuity')).toBe('locked'); // has challenges; parent Measuring revealed but not mastered
+    mastered.add('measuring');
+    expect(st('continuity')).toBe('available');
     expect(st('zener')).toBe('hidden'); // Diodes not revealed yet
     for (const m of main) expect(m.requires.some((r) => sides.some((s) => s.id === r))).toBe(false);
   });

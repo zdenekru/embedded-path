@@ -49,10 +49,10 @@ const MAIN: HexDef[] = [
 ];
 
 /** Side hexes: [parent, slot, id, title, blurb]. Slots are chosen so no two share a gap or sit on a trace. */
-const SIDES: [string, number, string, string, string][] = [
+const SIDES: [string, number, string, string, string, string[]?][] = [
   ['first-light', 1, 'led-colours', 'LED Colours', 'Red, green, blue and white LEDs need different voltages: pick a resistor for each.'],
-  ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.'],
-  ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find which holes are connected.'],
+  ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
+  ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
   ['measuring', 3, 'power', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
   ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.'],
   ['series-parallel', 2, 'e-series', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
@@ -80,13 +80,14 @@ const SIDES: [string, number, string, string, string][] = [
 
 export const HEXES: HexDef[] = [
   ...MAIN,
-  ...SIDES.map(([parent, slot, id, title, blurb]): HexDef => {
+  ...SIDES.map(([parent, slot, id, title, blurb, challenges = []]): HexDef => {
     const p = MAIN.find((x) => x.id === parent)!;
-    return { id, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges: [], parent, slot };
+    return { id, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges, parent, slot };
   }),
 ];
 
-export type HexStatus = 'mastered' | 'available' | 'soon' | 'fog' | 'hidden';
+/** `locked`: a side hex with challenges, waiting for its parent to be mastered. */
+export type HexStatus = 'mastered' | 'available' | 'locked' | 'soon' | 'fog' | 'hidden';
 
 export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexStatus {
   if (mastered(hex.id)) return 'mastered';
@@ -94,7 +95,8 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexSt
     // A side hex shows up with its parent and is never fogged.
     const parent = HEXES.find((x) => x.id === hex.parent)!;
     if (!isRevealed(parent, mastered)) return 'hidden';
-    return hex.challenges.length > 0 ? 'available' : 'soon';
+    if (hex.challenges.length === 0) return 'soon';
+    return mastered(parent.id) ? 'available' : 'locked';
   }
   if (isRevealed(hex, mastered)) return hex.challenges.length > 0 ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.

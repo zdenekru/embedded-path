@@ -13,7 +13,11 @@ export interface Netlist {
   minus: string;
 }
 
-export function buildNetlist(circuit: Circuit): Netlist {
+/**
+ * `asDesigned` treats broken wires as intact: it is what the board is meant to connect,
+ * which is what the hole highlighter shows (a hidden fault stays hidden).
+ */
+export function buildNetlist(circuit: Circuit, asDesigned = false): Netlist {
   const parent = new Map<string, string>();
 
   const find = (s: string): string => {
@@ -34,7 +38,7 @@ export function buildNetlist(circuit: Circuit): Netlist {
   };
 
   for (const part of circuit.parts) {
-    if (part.kind === 'wire') union(stripOf(part.legs[0]), stripOf(part.legs[1]));
+    if (part.kind === 'wire' && (asDesigned || !part.broken)) union(stripOf(part.legs[0]), stripOf(part.legs[1]));
   }
 
   const netOfHole = (hole: HoleId): string => find(stripOf(hole));

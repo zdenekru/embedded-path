@@ -20,7 +20,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   const mastered = (id: string): boolean => store.isMastered(id);
   // Hexes that were not visible before the last mastery get a reveal animation.
   const before = (id: string): boolean => id !== justMastered && store.isMastered(id);
-  const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon';
+  const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon' || st === 'locked';
   const fresh = new Set(justMastered ? HEXES.filter((x) => shown(hexStatus(x, mastered)) && !shown(hexStatus(x, before))).map((x) => x.id) : []);
   // Newly found "?" hexes pop up only after the named ones have appeared.
   const freshFog = new Set(
@@ -132,7 +132,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       parts.push(h('div', { class: 'card-kicker' }, 'Unexplored'), h('h2', {}, '???'), h('p', {}, 'Master the hexes next to it to find out what lies here.'));
     } else {
       const [done, total] = progress(hex);
-      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
+      const parentTitle = HEXES.find((x) => x.id === hex.parent)?.title ?? '';
+      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', locked: 'Locked', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
       parts.push(h('div', { class: `card-kicker ${st}` }, hex.parent ? `Side hex · ${kicker}` : kicker), h('h2', {}, hex.title), h('p', {}, hex.blurb));
       if (hex.parent) {
         const parent = HEXES.find((x) => x.id === hex.parent)!;
@@ -150,6 +151,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         const label = st === 'mastered' ? 'Play again' : done > 0 ? 'Continue' : 'Start';
         parts.push(list, iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }));
         parts.push(h('p', { class: 'muted small' }, 'Tip: tap the focused hex again to play.'));
+      } else if (st === 'locked') {
+        parts.push(h('p', { class: 'muted' }, `Master ${parentTitle} first to unlock it.`));
       } else if (st === 'soon') {
         parts.push(h('p', { class: 'muted' }, hex.parent ? 'Its challenges are not built yet.' : 'This hex is revealed, but its challenges are not built yet.'));
       }
@@ -180,7 +183,7 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   const side = Boolean(hex.parent);
   const radius = side ? SIDE_RADIUS : MAIN_RADIUS;
   const label =
-    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : 'coming soon'}`;
+    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
   let g = s('g', {
     class: `hex ${st}${side ? ' side' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
@@ -212,6 +215,7 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
     const badgeY = side ? radius - 12 : HEX_SIZE - 30;
     if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: side ? `translate(-7 ${badgeY - 9}) scale(0.7)` : `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
     if (st === 'soon' && !side) g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
+    if (st === 'locked') g.append(s('g', { class: 'hex-lock', transform: `translate(-6 ${badgeY - 8}) scale(0.6)` }, fragment(ICONS.lock)));
     if (st === 'available') {
       const [done, total] = progress;
       if (total > 1) {

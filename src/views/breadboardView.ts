@@ -10,10 +10,11 @@ import {
   type Point,
 } from '../circuit/breadboard';
 import type { MeterMode, ProbePos } from '../circuit/meter';
-import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles } from '../circuit/rules';
-import { BATTERY_ID, type Component, type Part, type PartKind } from '../circuit/types';
-import type { BenchActions, BenchState } from '../challenge/bench';
-import { LED_MODEL } from '../sim/analyze';
+import { buildNetlist } from '../circuit/netlist';
+import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
+import { BATTERY_ID, type LedColor, type Part, type PartKind } from '../circuit/types';
+import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
+import { LED_MODEL, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
 import { drawLead, drawMeterBody, drawProbe, probeTip } from './meterDraw';
@@ -36,7 +37,7 @@ type Drag =
   | { t: 'part'; id: string; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point; pressed: boolean }
   | { t: 'leg'; id: string; leg: 0 | 1; pointerId: number; touch: boolean; start: Point; moved: boolean; legs: [HoleId, HoleId] | null }
   | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point }
-  | { t: 'new'; kind: Component; ohms?: number; unmarked?: string; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point }
+  | { t: 'new'; spec: PartSpec; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point }
   | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos };
 
 interface Preview {
@@ -145,11 +146,12 @@ export class BreadboardView {
   }
 
   /** Start dragging a new part out of the parts bin. */
-  beginNewPart(kind: Component, ohms: number | undefined, unmarked: string | undefined, e: PointerEvent, source: HTMLElement): void {
+  beginNewPart(spec: PartSpec, e: PointerEvent, source: HTMLElement): void {
     if (!this.state) return;
+    const { kind } = spec;
     const touch = e.pointerType !== 'mouse';
     const start = { x: e.clientX, y: e.clientY };
-    const drag: Drag = { t: 'new', kind, ohms, unmarked, touch, moved: false, legs: null, rot: 0, client: start };
+    const drag: Drag = { t: 'new', spec, touch, moved: false, legs: null, rot: 0, client: start };
     this.drag = drag;
     try {
       source.setPointerCapture(e.pointerId);
@@ -175,10 +177,10 @@ export class BreadboardView {
       const state = this.state!;
       if (!drag.moved) {
         const legs = findFreeSpot(state.circuit, kind);
-        if (legs) this.actions.addPart(kind, legs, ohms, unmarked);
+        if (legs) this.actions.addPart(spec, legs);
         else this.actions.notify('The breadboard is full: remove something first.');
       } else if (drag.legs && legsValid(state.circuit, kind, drag.legs)) {
-        this.actions.addPart(kind, drag.legs, ohms, unmarked);
+        this.actions.addPart(spec, drag.legs);
       } else {
         if (drag.legs) this.actions.notify('Those holes are taken: drop it somewhere free.');
         this.renderParts();
@@ -208,7 +210,7 @@ export class BreadboardView {
       this.hideLoupe();
     } else {
       const p = this.pz.toWorld(x, y - lift);
-      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.kind] * PITCH, y: 0 }, drag.rot), 16);
+      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16);
       if (drag.touch) this.showLoupe(x, y - lift, p);
     }
     this.renderParts();
@@ -413,6 +415,7 @@ export class BreadboardView {
     if (overHole) {
       if (legOnly && kind === 'led') this.actions.notify('LED legs are short: keep them 1–3 holes apart, in free holes.');
       else if (legOnly && kind === 'resistor') this.actions.notify('Resistor legs reach 3–8 holes apart, into free holes.');
+      else if (kind === 'rgb') this.actions.notify('All four RGB LED pins need free holes in one straight row.');
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
@@ -451,8 +454,9 @@ export class BreadboardView {
     if (!state || !drag || !drag.moved) return null;
     if (drag.t === 'new') {
       if (!drag.legs) return null;
-      const part: Part = { id: '__new', kind: drag.kind, label: '', legs: drag.legs, ohms: drag.ohms, unmarked: drag.unmarked };
-      return { part, valid: legsValid(state.circuit, drag.kind, drag.legs) };
+      const { kind, ohms, unmarked, ledColor } = drag.spec;
+      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor };
+      return { part, valid: legsValid(state.circuit, kind, drag.legs) };
     }
     if (drag.t === 'probe') return null;
     if (drag.t === 'wire') {
@@ -492,6 +496,7 @@ export class BreadboardView {
         invalid: Boolean(isDragged && !preview.valid),
         hot: sim.hotResistors.has(part.id),
         ledCurrent: sim.current.get(part.id) ?? 0,
+        rgb: rgbCurrents(sim, part.id),
         burnt: Boolean(part.burnt),
       });
       this.partsLayer.append(g);
@@ -499,8 +504,15 @@ export class BreadboardView {
       if (part.kind === 'led' && !isDragged) {
         const i = sim.current.get(part.id) ?? 0;
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        if (i >= LED_MODEL.dimA && !part.burnt) this.glowLayer.append(drawGlow(c, i));
+        if (i >= LED_MODEL.dimA && !part.burnt) this.glowLayer.append(drawGlow(c, i, part.ledColor ?? 'red'));
         if (Math.abs(i) >= LED_MODEL.dimA) this.labelsLayer.append(tag(c.x, c.y - 30, formatAmps(i), i > LED_MODEL.maxA ? 'warn' : ''));
+      }
+      if (part.kind === 'rgb' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const cur = rgbCurrents(sim, part.id);
+        if (!part.burnt && Math.max(...cur) >= LED_MODEL.dimA) this.glowLayer.append(drawMixedGlow(part.id, c, cur));
+        const shown = cur.map((i, k) => (i >= LED_MODEL.dimA ? `${'RGB'[k]} ${(i * 1000).toFixed(1)}` : '')).filter(Boolean);
+        if (shown.length) this.labelsLayer.append(tag(c.x, c.y - 32, `${shown.join(' · ')} mA`, cur.some((i) => i > LED_MODEL.maxA) ? 'warn' : ''));
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -517,7 +529,7 @@ export class BreadboardView {
         );
       } else {
         this.partsLayer.append(
-          drawPart(preview.part, { selected: false, hovered: false, ghost: true, invalid: !preview.valid, hot: false, ledCurrent: 0, burnt: false }),
+          drawPart(preview.part, { selected: false, hovered: false, ghost: true, invalid: !preview.valid, hot: false, ledCurrent: 0, rgb: [0, 0, 0], burnt: false }),
         );
       }
     }
@@ -556,8 +568,9 @@ export class BreadboardView {
     }
     const focus = drag ? null : (this.hoverHole ?? this.pinnedHole);
     if (focus) {
-      const net = state.sim.netlist.netOfHole(focus);
-      for (const hole of state.sim.netlist.holesOnNet(net)) holes.add(hole);
+      // What the board is meant to connect: a hidden broken wire stays hidden (find it with the meter).
+      const nl = buildNetlist(state.circuit, true);
+      for (const hole of nl.holesOnNet(nl.netOfHole(focus))) holes.add(hole);
     }
     const bad = Boolean(preview && !preview.valid);
     for (const hole of holes) {
@@ -595,6 +608,18 @@ function buildDefs(): SVGDefsElement {
       s('stop', { offset: '1', 'stop-color': '#161616' }),
     ),
     s('radialGradient', { id: 'bb-glow', cx: 0.5, cy: 0.5, r: 0.5 }, stop('0', 'glow-in'), stop('1', 'glow-out')),
+    ...(['green', 'blue'] as const).map((c) =>
+      s('radialGradient', { id: `bb-glow-${c}`, cx: 0.5, cy: 0.5, r: 0.5 }, stop('0', `glow-in ${c}`), stop('1', `glow-out ${c}`)),
+    ),
+    ...(['green', 'blue'] as const).flatMap((c) => {
+      const [hi, mid, lo, offHi, offMid, offLo] = c === 'green' ? ['#E2FFE6', '#35D35A', '#137A2A', '#8FD09A', '#1F7A33', '#0D3F18'] : ['#E2ECFF', '#3B7DFF', '#123E9E', '#8CA9DD', '#1F4392', '#0C2253'];
+      return [
+        s('radialGradient', { id: `bb-led-on-${c}`, cx: 0.38, cy: 0.35, r: 0.7 },
+          s('stop', { offset: '0', 'stop-color': hi }), s('stop', { offset: '0.35', 'stop-color': mid }), s('stop', { offset: '1', 'stop-color': lo })),
+        s('radialGradient', { id: `bb-led-off-${c}`, cx: 0.38, cy: 0.35, r: 0.7 },
+          s('stop', { offset: '0', 'stop-color': offHi }), s('stop', { offset: '0.4', 'stop-color': offMid }), s('stop', { offset: '1', 'stop-color': offLo })),
+      ];
+    }),
     s('radialGradient', { id: 'bb-led-on', cx: 0.38, cy: 0.35, r: 0.7 },
       s('stop', { offset: '0', 'stop-color': '#FFE4DC' }),
       s('stop', { offset: '0.35', 'stop-color': '#FF4A35' }),
@@ -656,6 +681,8 @@ interface DrawOpts {
   invalid: boolean;
   hot: boolean;
   ledCurrent: number;
+  /** RGB LEDs: current of the red, green and blue junctions. */
+  rgb: [number, number, number];
   burnt: boolean;
 }
 
@@ -722,14 +749,44 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) body.append(s('circle', { class: 'btn-dot', cx: (cx * side) / 2.9, cy: (cy * side) / 2.9, r: 1.6 }));
     }
     g.append(body);
+  } else if (part.kind === 'rgb') {
+    // Diffused 5 mm RGB LED from above, four pins in a row; the longest (second) is the common cathode.
+    const pins = pinsOf(part).map(holePos);
+    for (let i = 0; i < pins.length - 1; i++) g.append(s('line', { class: 'lead', x1: pins[i].x, y1: pins[i].y, x2: pins[i + 1].x, y2: pins[i + 1].y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 24 }));
+    const [ir, ig, ib] = o.rgb;
+    const k = (i: number): number => Math.min(1, Math.max(0, i / 0.012));
+    const lit = !o.burnt && Math.max(ir, ig, ib) >= LED_MODEL.dimA;
+    const mix = lit ? `rgb(${Math.round(200 + 55 * k(ir))}, ${Math.round(200 + 55 * k(ig))}, ${Math.round(200 + 55 * k(ib))})` : null;
+    const core = lit
+      ? `rgb(${Math.round(255 * Math.max(k(ir), 0.15))}, ${Math.round(255 * Math.max(k(ig), 0.15))}, ${Math.round(255 * Math.max(k(ib), 0.15))})`
+      : null;
+    body.append(
+      s('path', { class: 'rgb-rim', d: 'M 15 -10 A 18 18 0 1 0 15 10 Z', filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('circle', { class: o.burnt ? 'rgb-dome burnt' : 'rgb-dome', r: 14.5, fill: mix }),
+    );
+    if (core) body.append(s('circle', { r: 8, fill: core, opacity: 0.85 }));
+    body.append(s('ellipse', { class: 'led-shine', cx: -5, cy: -5, rx: 4, ry: 3 }));
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-7 -6 L-1 -1 L-3 4 L4 7 M-1 -1 L6 -4' }));
+    g.append(body);
+    // Pin marks: R, −, G, B.
+    const ux = (pins[3].x - pins[0].x) / 54;
+    const uy = (pins[3].y - pins[0].y) / 54;
+    ['R', '−', 'G', 'B'].forEach((t, i) => {
+      g.append(s('text', { class: `rgb-pin pin-${i}`, x: pins[i].x - uy * 26, y: pins[i].y + ux * 26 + 3, 'text-anchor': 'middle' }, t));
+    });
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
   } else {
     // LED seen from above: the leads disappear under the rim; the flat side marks the cathode.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: m.x, y2: m.y }), s('line', { class: 'lead', x1: m.x, y1: m.y, x2: b.x, y2: b.y }));
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
     if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 19 }));
-    const fill = o.burnt ? 'url(#bb-led-burnt)' : o.ledCurrent >= LED_MODEL.dimA ? 'url(#bb-led-on)' : 'url(#bb-led-off)';
+    const sfx = part.ledColor && part.ledColor !== 'red' ? `-${part.ledColor}` : '';
+    const fill = o.burnt ? 'url(#bb-led-burnt)' : o.ledCurrent >= LED_MODEL.dimA ? `url(#bb-led-on${sfx})` : `url(#bb-led-off${sfx})`;
     body.append(
-      s('path', { class: 'led-rim', d: 'M 11 -8.66 A 14 14 0 1 0 11 8.66 Z', filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('path', { class: `led-rim ${part.ledColor ?? 'red'}`, d: 'M 11 -8.66 A 14 14 0 1 0 11 8.66 Z', filter: o.ghost ? null : 'url(#bb-shadow)' }),
       s('circle', { r: 11, fill }),
       s('ellipse', { class: 'led-shine', cx: -4, cy: -4, rx: 3.5, ry: 2.5 }),
     );
@@ -779,9 +836,34 @@ function drawBattery(short: boolean, highlighted: boolean): SVGGElement {
   return g;
 }
 
-function drawGlow(c: Point, current: number): SVGCircleElement {
+function drawGlow(c: Point, current: number, color: LedColor): SVGCircleElement {
   const k = Math.min(1, Math.max(0.12, current / 0.015));
-  return s('circle', { class: 'led-glow', cx: c.x, cy: c.y, r: 24 + 46 * k, fill: 'url(#bb-glow)', opacity: (0.35 + 0.65 * k).toFixed(2) });
+  const fill = color === 'red' ? 'url(#bb-glow)' : `url(#bb-glow-${color})`;
+  return s('circle', { class: `led-glow ${color}`, cx: c.x, cy: c.y, r: 24 + 46 * k, fill, opacity: (0.35 + 0.65 * k).toFixed(2) });
+}
+
+/** One glow in the colour the three junctions mix to (light adds up: all three make white). */
+function drawMixedGlow(id: string, c: Point, cur: [number, number, number]): SVGGElement {
+  const max = Math.max(...cur);
+  const ch = cur.map((i) => Math.round(255 * Math.min(1, i / max)));
+  const color = `rgb(${ch.join(', ')})`;
+  const k = Math.min(1, Math.max(0.12, (cur[0] + cur[1] + cur[2]) / 0.03));
+  const gid = `bb-glow-mix-${id}`;
+  return s(
+    'g',
+    { class: 'led-glow' },
+    s(
+      'radialGradient',
+      { id: gid, cx: 0.5, cy: 0.5, r: 0.5 },
+      s('stop', { offset: '0', 'stop-color': color, 'stop-opacity': 0.75 }),
+      s('stop', { offset: '1', 'stop-color': color, 'stop-opacity': 0 }),
+    ),
+    s('circle', { cx: c.x, cy: c.y, r: 28 + 50 * k, fill: `url(#${gid})`, opacity: (0.4 + 0.6 * k).toFixed(2) }),
+  );
+}
+
+function rgbCurrents(sim: SimResult, id: string): [number, number, number] {
+  return [sim.current.get(`${id}:r`) ?? 0, sim.current.get(`${id}:g`) ?? 0, sim.current.get(`${id}:b`) ?? 0];
 }
 
 function drawSmoke(at: Point, gentle = false): SVGGElement {

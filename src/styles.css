@@ -917,6 +917,63 @@ p {
   mix-blend-mode: screen;
 }
 
+.glow-in.green,
+.glow-out.green {
+  stop-color: #3cff6a;
+}
+
+.glow-in.blue,
+.glow-out.blue {
+  stop-color: #4a8cff;
+}
+
+.led-rim.green {
+  fill: #146b26;
+}
+
+.led-rim.blue {
+  fill: #163f94;
+}
+
+/* RGB LED: milky diffused dome */
+.rgb-rim {
+  fill: #bdbdbd;
+}
+
+.rgb-dome {
+  fill: #ecebe6;
+  stroke: #cfcdc6;
+  stroke-width: 1;
+}
+
+.rgb-dome.burnt {
+  fill: #4a423d;
+}
+
+.rgb-pin {
+  font: 700 9px var(--mono);
+  fill: var(--muted);
+  pointer-events: none;
+}
+
+.rgb-pin.pin-0 {
+  fill: #d23a2a;
+}
+
+.rgb-pin.pin-2 {
+  fill: #23963c;
+}
+
+.rgb-pin.pin-3 {
+  fill: #2f6ae0;
+}
+
+/* Continuity: the meter beeps */
+.lcd-beep {
+  font: 700 11px var(--mono);
+  fill: #1d2418;
+}
+
 .res-hot {
   fill: #ff7a1a;
   opacity: 0.6;
@@ -1024,6 +1081,22 @@ p {
 
 .sch-arrows.lit {
   stroke: #e5281b;
+}
+
+.sch-diode.green.lit {
+  fill: #3fd263;
+}
+
+.sch-arrows.green.lit {
+  stroke: #1f9a3c;
+}
+
+.sch-diode.blue.lit {
+  fill: #4f8dff;
+}
+
+.sch-arrows.blue.lit {
+  stroke: #2559d0;
 }
 
 .sch-burnt {
@@ -1234,6 +1307,19 @@ p {
 
 .hex:hover .hex-inner {
   stroke: rgba(255, 255, 255, 0.4);
+}
+
+.hex.locked .hex-tile {
+  fill: #2e3a34;
+  stroke: #8a9a8e;
+}
+
+.hex.locked .hex-title {
+  fill: #c9d3cb;
+}
+
+.hex-lock {
+  color: #c9d3cb;
 }
 
 .hex.side .hex-title {

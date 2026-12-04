@@ -38,6 +38,8 @@ export function drawMeterBody(meter: MeterState, reading: MeterReading | null): 
       s('text', { class: 'lcd-digits', x: x + 104, y: y + 62, 'text-anchor': 'end' }, reading.text),
       s('text', { class: 'lcd-unit', x: x + 107, y: y + 62 }, reading.unit),
     );
+    // Continuity: the speaker symbol shows while it beeps.
+    if (reading.beep) lcd.append(s('text', { class: 'lcd-beep', x: x + 24, y: y + 46 }, '•)))'));
   }
   g.append(lcd);
 

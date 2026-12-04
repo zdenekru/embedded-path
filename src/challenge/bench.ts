@@ -1,7 +1,15 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
-import type { Circuit, Component } from '../circuit/types';
+import type { Circuit, Component, LedColor } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
+
+/** A part as it comes out of the parts bin. */
+export interface PartSpec {
+  kind: Component;
+  ohms?: number;
+  unmarked?: string;
+  ledColor?: LedColor;
+}
 
 /** What both circuit views draw. */
 export interface BenchState {
@@ -15,7 +23,7 @@ export interface BenchState {
 
 /** What the views can ask the workbench to do. */
 export interface BenchActions {
-  addPart(kind: Component, legs: [HoleId, HoleId], ohms?: number, unmarked?: string): void;
+  addPart(spec: PartSpec, legs: [HoleId, HoleId]): void;
   /** Flip a slide switch. */
   toggleSwitch(id: string): void;
   /** Press (down) or release a push button. */

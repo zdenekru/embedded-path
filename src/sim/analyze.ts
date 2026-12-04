@@ -10,7 +10,8 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import type { Circuit } from '../circuit/types';
+import { rgbPins } from '../circuit/rules';
+import type { Circuit, LedColor, Part } from '../circuit/types';
 import { diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
 
 /** Red 5 mm LED: about 2.0 V at 15 mA. */
@@ -26,6 +27,49 @@ export const LED_MODEL = {
   /** Above this it burns out. */
   burnA: 0.03,
 } as const;
+
+/**
+ * Diode models per LED colour, all with the same slope: red about 2.0 V, green 2.9 V
+ * and blue 3.1 V at 15 mA (green and blue are InGaN LEDs).
+ */
+export const LED_COLORS: Record<LedColor, { is: number; name: string }> = {
+  red: { is: LED_MODEL.is, name: 'red' },
+  green: { is: 0.015 / Math.exp(2.9 / LED_MODEL.nvt), name: 'green' },
+  blue: { is: 0.015 / Math.exp(3.1 / LED_MODEL.nvt), name: 'blue' },
+};
+
+/**
+ * One light-emitting junction: an LED, or one colour of an RGB LED.
+ * Its results are keyed by `id` (the part id for an LED, "<part id>:r|g|b" for an RGB LED).
+ */
+export interface LedChannel {
+  id: string;
+  part: Part;
+  anode: HoleId;
+  cathode: HoleId;
+  color: LedColor;
+}
+
+export function ledChannels(circuit: Circuit): LedChannel[] {
+  const out: LedChannel[] = [];
+  for (const p of circuit.parts) {
+    if (p.kind === 'led') out.push({ id: p.id, part: p, anode: p.legs[0], cathode: p.legs[1], color: p.ledColor ?? 'red' });
+    if (p.kind === 'rgb') {
+      const pins = rgbPins(p.legs);
+      if (!pins) continue;
+      const [r, k, g, b] = pins;
+      out.push(
+        { id: `${p.id}:r`, part: p, anode: r, cathode: k, color: 'red' },
+        { id: `${p.id}:g`, part: p, anode: g, cathode: k, color: 'green' },
+        { id: `${p.id}:b`, part: p, anode: b, cathode: k, color: 'blue' },
+      );
+    }
+  }
+  return out;
+}
+
+/** The resistance range beeps below this: continuity. */
+export const CONTINUITY_OHMS = 50;
 
 /** A standard ¼ W resistor: gets hot above its rating, burns out at four times it. */
 export const RESISTOR_MAX_W = 0.25;
@@ -48,6 +92,8 @@ export interface MeterReading {
   text: string;
   unit: string;
   fuseJustBlew: boolean;
+  /** Resistance range, under 50 Ω: the meter beeps. */
+  beep: boolean;
   /** Nets the probes touch (null when a probe rests on the desk). */
   redNet: string | null;
   blackNet: string | null;
@@ -58,8 +104,9 @@ export interface SimResult {
   netlist: Netlist;
   /** Voltage of every net that has something attached, relative to battery −. */
   netVolts: Map<string, number>;
-  /** Current through each part from legs[0] to legs[1], in amps. */
+  /** Current through each part from legs[0] to legs[1], in amps; for LEDs keyed by channel (see LedChannel). */
   current: Map<string, number>;
+  /** LED state by channel id. */
   led: Map<string, LedState>;
   resistorPower: Map<string, number>;
   hotResistors: Set<string>;
@@ -108,16 +155,14 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
       fuseJustBlew = true;
       changed = true;
     }
-    for (const p of circuit.parts) {
-      if (burnt.has(p.id)) continue;
-      const over =
-        (p.kind === 'led' && (result.current.get(p.id) ?? 0) > LED_MODEL.burnA) ||
-        (p.kind === 'resistor' && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W);
-      if (over) {
-        burnt.add(p.id);
-        newlyBurnt.push(p.id);
-        changed = true;
-      }
+    const over = new Set<string>();
+    for (const ch of ledChannels(circuit)) if ((result.current.get(ch.id) ?? 0) > LED_MODEL.burnA) over.add(ch.part.id);
+    for (const p of circuit.parts) if (p.kind === 'resistor' && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
+    for (const id of over) {
+      if (burnt.has(id)) continue;
+      burnt.add(id);
+      newlyBurnt.push(id);
+      changed = true;
     }
     if (!changed) break;
     result = solveOnce(circuit, burnt, probes, load());
@@ -144,6 +189,7 @@ function readMeter(
   const common = {
     mode: meter.mode,
     fuseJustBlew,
+    beep: false,
     redNet: redHole ? nl.netOfHole(redHole) : null,
     blackNet: blackHole ? nl.netOfHole(blackHole) : null,
   };
@@ -167,7 +213,7 @@ function readMeter(
       const r = (test.probeDiff - base.probeDiff) / METER_TEST_A;
       if (!(r < METER_OL_OHMS)) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       const ohms = Math.max(0, r);
-      if (ohms < 1000) return { ...common, status: 'ok', value: ohms, text: ohms.toFixed(1), unit: 'Ω' };
+      if (ohms < 1000) return { ...common, beep: ohms < CONTINUITY_OHMS, status: 'ok', value: ohms, text: ohms.toFixed(1), unit: 'Ω' };
       if (ohms < 1e6) return { ...common, status: 'ok', value: ohms, text: digits(ohms / 1e3), unit: 'kΩ' };
       return { ...common, status: 'ok', value: ohms, text: digits(ohms / 1e6), unit: 'MΩ' };
     }
@@ -186,7 +232,8 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb');
+  const channels = ledChannels(circuit);
 
   const index = new Map<string, number>();
   const nodeOf = (net: string): number => {
@@ -204,6 +251,7 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
   for (const p of components) {
     legNodes.set(p.id, [nodeOf(netlist.netOfHole(p.legs[0])), nodeOf(netlist.netOfHole(p.legs[1]))]);
   }
+  const chanNodes = new Map(channels.map((ch) => [ch.id, [nodeOf(netlist.netOfHole(ch.anode)), nodeOf(netlist.netOfHole(ch.cathode))] as const]));
   const probeNodes = probes ? [nodeOf(netlist.netOfHole(probes.red)), nodeOf(netlist.netOfHole(probes.black))] : null;
 
   const elems: Elem[] = [];
@@ -216,8 +264,13 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
     const [a, b] = legNodes.get(p.id)!;
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
-    else if (p.kind === 'led') elems.push({ kind: 'D', a, b, is: LED_MODEL.is, nvt: LED_MODEL.nvt });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
+  }
+
+  for (const ch of channels) {
+    const [a, b] = chanNodes.get(ch.id)!;
+    if (a === b || burnt.has(ch.part.id)) continue;
+    elems.push({ kind: 'D', a, b, is: LED_COLORS[ch.color].is, nvt: LED_MODEL.nvt });
   }
 
   if (probeNodes && load && probeNodes[0] !== probeNodes[1]) {
@@ -248,13 +301,18 @@ function solveOnce(circuit: Circuit, burnt: ReadonlySet<string>, probes: Probes 
       current.set(p.id, i);
       resistorPower.set(p.id, power);
       if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
-    } else if (p.kind === 'led') {
-      const i = isBurnt || a === b ? 0 : diodeCurrent(vab, LED_MODEL.is, LED_MODEL.nvt);
-      current.set(p.id, i);
-      led.set(p.id, ledState(i, vab, isBurnt, a === b));
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
     }
+  }
+
+  for (const ch of channels) {
+    const [a, b] = chanNodes.get(ch.id)!;
+    const vab = volts(a) - volts(b);
+    const isBurnt = burnt.has(ch.part.id);
+    const i = isBurnt || a === b ? 0 : diodeCurrent(vab, LED_COLORS[ch.color].is, LED_MODEL.nvt);
+    current.set(ch.id, i);
+    led.set(ch.id, ledState(i, vab, isBurnt, a === b));
   }
 
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
