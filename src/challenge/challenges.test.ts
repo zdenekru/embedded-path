@@ -357,9 +357,15 @@ describe('Power', () => {
     const fresh = (): Part[] => [...base().filter((p) => p.id !== 'r1'), res(100, 'g8', 'g12')];
     expect(goals(def, fresh(), m('V', 'i8', 'i12')).v).toBe(true);
     expect(goals(def, fresh().filter((p) => p.id !== 'w1'), m('mA', 'bp8', 'i8')).i).toBe(true);
-    // A different value in its place is not R1.
+    // Goals in any order: with R1 already swapped for a cool 330 Ω, measuring that still counts.
     const other = [...base().filter((p) => p.id !== 'r1'), res(330, 'g8', 'g12')];
-    expect(goals(def, other, m('V', 'i8', 'i12')).v).toBe(false);
+    const later = goals(def, other, m('V', 'i8', 'i12'));
+    expect(later.v && later.cool).toBe(true);
+    expect(goals(def, other.filter((p) => p.id !== 'w2'), m('mA', 'i12', 'bn12')).i).toBe(true);
+    // Only part of the battery voltage (one of two in series) is not "about 9 V".
+    const pair = [...base().filter((p) => p.id !== 'r1'), res(150, 'g8', 'g10'), res(150, 'h10', 'h12')];
+    expect(goals(def, pair, m('V', 'i8', 'i10')).v).toBe(false);
+    expect(goals(def, pair, m('V', 'i8', 'i12')).v).toBe(false); // across both, but not across one resistor
     expect(goals(def, base()).cool).toBe(false); // 0.8 W in R1
     const swap = (ohms: number[]): Part[] => {
       const parts = base().filter((p) => p.id !== 'r1');

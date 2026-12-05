@@ -1768,6 +1768,9 @@ const heatR1s = (ctx: GoalCtx): Part[] =>
     .filter((p) => p.ohms === 100 && !p.burnt)
     .sort((a, b) => Math.abs(ctx.sim.current.get(b.id) ?? 0) - Math.abs(ctx.sim.current.get(a.id) ?? 0));
 const heatR1 = (ctx: GoalCtx): Part | undefined => heatR1s(ctx)[0];
+/** The resistor the probes are across (V), or that the meter is in series with (mA, at least 10 mA). */
+const measuredAcross = (ctx: GoalCtx): Part | undefined => resistors(ctx.circuit).find((r) => !r.burnt && probesAcross(ctx, r));
+const measuredInSeries = (ctx: GoalCtx): Part | undefined => resistors(ctx.circuit).find((r) => !r.burnt && meterInSeriesWith(ctx, r, 0.01));
 
 /**
  * Whether the meter, on mA, carries the same current as the part: it sits in series with it,
@@ -1805,11 +1808,12 @@ export const PW_HEAT: ChallengeDef = {
   goals: [
     {
       id: 'v',
-      label: 'Voltage across R1',
+      label: 'Voltage across the resistor (about 9 V)',
       latch: true,
-      met: (ctx) => ctx.meter?.mode === 'V' && heatR1s(ctx).some((r) => probesAcross(ctx, r)) && Math.abs(ctx.reading?.value ?? 0) > 1,
+      // Any resistor will do, in any order: across the battery it reads about 9 V whatever its value.
+      met: (ctx) => ctx.meter?.mode === 'V' && measuredAcross(ctx) !== undefined && Math.abs(ctx.reading?.value ?? 0) >= 8.5,
     },
-    { id: 'i', label: 'Current through R1 (meter in series)', latch: true, met: (ctx) => heatR1s(ctx).some((r) => meterInSeriesWith(ctx, r, 0.01)) },
+    { id: 'i', label: 'Current through the resistor (meter in series)', latch: true, met: (ctx) => measuredInSeries(ctx) !== undefined },
     {
       id: 'cool',
       label: 'No resistor over ¼ W, at least 25 mA flowing',
@@ -1825,21 +1829,21 @@ export const PW_HEAT: ChallengeDef = {
     const r1 = heatR1(ctx);
     const reading = ctx.reading ? `${ctx.reading.text} ${ctx.reading.unit}` : '';
     // Measurements first, in whichever order the player makes them.
-    if (ctx.meter?.mode === 'V' && heatR1s(ctx).some((r) => probesAcross(ctx, r))) {
-      return { level: 'good', text: `${reading} across R1.${l.has('i') ? '' : ' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.'}` };
+    const across = ctx.meter?.mode === 'V' ? measuredAcross(ctx) : undefined;
+    if (across) {
+      if (Math.abs(ctx.reading?.value ?? 0) < 8.5) return { level: 'info', text: `${reading} across ${across.label}: not the full battery voltage. Measure a resistor that sits straight across the battery, from + to −.` };
+      return { level: 'good', text: `${reading} across ${across.label}.${l.has('i') ? '' : ' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.'}` };
     }
-    if (heatR1s(ctx).some((r) => meterInSeriesWith(ctx, r, 0.01))) {
+    const inSeries = measuredInSeries(ctx);
+    if (inSeries) {
       const sign = (ctx.reading?.value ?? 0) < 0 ? ' (the minus sign: current enters at black; swap the probes for a positive reading)' : '';
-      return { level: 'good', text: `${reading} through R1${sign}.${l.has('v') ? '' : ' Now the voltage: dial to V, probes on both ends of R1.'}` };
+      return { level: 'good', text: `${reading} through ${inSeries.label}${sign}.${l.has('v') ? '' : ' Now the voltage: dial to V, probes on both ends of the resistor.'}` };
     }
-    if (!r1 && !(l.has('v') && l.has('i'))) {
-      return { level: 'info', text: 'The measurements are about the 100 Ω resistor: put a 100 Ω back between columns 8 and 12, measure it, and swap it afterwards.' };
-    }
-    if (r1 && !(l.has('v') && l.has('i'))) {
+    if (resistors(ctx.circuit).length > 0 && !(l.has('v') && l.has('i'))) {
       const gap = [PW_HEAT_WIRES.feed, PW_HEAT_WIRES.ret].some((w) => !ctx.circuit.parts.some((p) => p.kind === 'wire' && p.legs[0] === w[0] && p.legs[1] === w[1]));
-      if (gap && ctx.meter?.mode !== 'mA') return { level: 'info', text: 'A jumper is out: set the dial to mA and close its gap with the probes, so R1’s current flows through the meter.' };
-      if (gap) return { level: 'info', text: 'Put the probes in the two strips the missing jumper joined, so R1’s current flows through the meter.' };
-      if (!l.has('v')) return { level: 'info', text: 'Measure the voltage across R1 (dial to V, probes on columns 8 and 12) and the current through it (take W1 or W2 out, meter on mA in the gap).' };
+      if (gap && ctx.meter?.mode !== 'mA') return { level: 'info', text: 'A jumper is out: set the dial to mA and close its gap with the probes, so the resistor’s current flows through the meter.' };
+      if (gap) return { level: 'info', text: 'Put the probes in the two strips the missing jumper joined, so the resistor’s current flows through the meter.' };
+      if (!l.has('v')) return { level: 'info', text: 'Measure the voltage across the resistor (dial to V, probes on both of its ends) and the current through it (take W1 or W2 out, meter on mA in the gap).' };
       return { level: 'info', text: 'Now the current: take W1 or W2 out (select it, then Delete) and let the meter, on mA, close the gap.' };
     }
     const top = hottest(ctx);
