@@ -5,6 +5,11 @@
 
 export interface HexDef {
   id: string;
+  /**
+   * Short unique code shown with the title: 2–3 letters for a main hex (TR), the parent's code
+   * and a number for a side hex (TR-1). Never reused or renumbered, so it can be quoted in notes.
+   */
+  code: string;
   q: number;
   r: number;
   title: string;
@@ -27,6 +32,7 @@ export interface HexDef {
 const MAIN: HexDef[] = [
   {
     id: 'first-light',
+    code: 'FL',
     q: 0,
     r: 0,
     title: 'First Light',
@@ -35,54 +41,62 @@ const MAIN: HexDef[] = [
     phase: 1,
     challenges: ['first-light-led'],
   },
-  { id: 'measuring', q: 1, r: 0, title: 'Measuring', blurb: 'Meet the multimeter: read voltage and current anywhere in a circuit.', requires: ['first-light'], phase: 1, challenges: ['measure-battery', 'measure-drops', 'measure-current', 'mystery-resistors'] },
-  { id: 'series-parallel', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
-  { id: 'switches', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
-  { id: 'divider', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
-  { id: 'va-curves', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
-  { id: 'diodes', q: 3, r: -1, title: 'Diodes', blurb: 'One-way valves for current: polarity, forward drop, reverse protection, turning AC into DC.', requires: ['va-curves'], phase: 3, challenges: [] },
-  { id: 'rlc', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
-  { id: 'filters', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
-  { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
-  { id: 'logic', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
-  { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
+  { id: 'measuring', code: 'ME', q: 1, r: 0, title: 'Measuring', blurb: 'Meet the multimeter: read voltage and current anywhere in a circuit.', requires: ['first-light'], phase: 1, challenges: ['measure-battery', 'measure-drops', 'measure-current', 'mystery-resistors'] },
+  { id: 'series-parallel', code: 'SP', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
+  { id: 'switches', code: 'SW', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
+  { id: 'divider', code: 'VD', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
+  { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
+  { id: 'diodes', code: 'DI', q: 3, r: -1, title: 'Diodes', blurb: 'One-way valves for current: polarity, forward drop, reverse protection, turning AC into DC.', requires: ['va-curves'], phase: 3, challenges: [] },
+  { id: 'rlc', code: 'RLC', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
+  { id: 'filters', code: 'FI', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
+  { id: 'transistors', code: 'TR', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
+  { id: 'pnp', code: 'PNP', q: -2, r: 2, title: 'PNP Transistors', blurb: 'The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', requires: ['transistors'], phase: 4, challenges: [] },
+  { id: 'fet', code: 'FET', q: -1, r: 3, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
+  { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
+  { id: 'microcontroller', code: 'MCU', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
 ];
 
-/** Side hexes: [parent, slot, id, title, blurb]. Slots are chosen so no two share a gap or sit on a trace. */
-const SIDES: [string, number, string, string, string, string[]?][] = [
-  ['first-light', 1, 'led-colours', 'LED Colours', 'Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', ['lc-rainbow', 'lc-traffic']],
-  ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
-  ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
-  ['measuring', 3, 'power', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
-  ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.', ['kc-node', 'kc-loop']],
-  ['series-parallel', 2, 'e-series', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
-  ['switches', 1, 'changeover', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.'],
-  ['switches', 2, 'relays', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],
-  ['divider', 0, 'light-sensor', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.'],
-  ['divider', 3, 'loading', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
-  ['va-curves', 0, 'lamp-curve', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],
-  ['va-curves', 2, 'load-line', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
-  ['diodes', 0, 'zener', 'Zener', 'A diode that breaks down on purpose: a simple voltage regulator.'],
-  ['diodes', 1, 'bridge', 'Bridge', 'Four diodes turn both halves of AC into DC.'],
-  ['diodes', 3, 'flyback', 'Flyback', 'Protect a transistor from a relay coil’s kick.'],
-  ['rlc', 0, 'cap-types', 'Cap Types', 'Ceramic, film, electrolytic: which one where, and why polarity matters.'],
-  ['rlc', 2, 'smd-codes', 'SMD Codes', 'Read the tiny markings on surface-mount resistors and capacitors.'],
-  ['rlc', 5, 'coils', 'Coils', 'Inductors resist changes in current, and store energy in a magnetic field.'],
-  ['filters', 0, 'bode', 'Bode Plot', 'Draw how a filter treats every frequency.'],
-  ['filters', 1, 'resonance', 'Resonance', 'An LC circuit that rings at one frequency.'],
-  ['transistors', 1, 'darlington', 'Darlington', 'Two transistors, one huge gain.'],
-  ['transistors', 2, 'motor-driver', 'Motor Driver', 'Switch a motor on and off safely.'],
-  ['logic', 1, 'flip-flops', 'Flip-Flops', 'Logic that remembers: the first bit of memory.'],
-  ['logic', 2, 'timer-555', '555 Timer', 'The famous chip that blinks, beeps and times.'],
-  ['microcontroller', 0, 'pwm', 'PWM', 'Dim an LED by switching it fast.'],
-  ['microcontroller', 1, 'serial', 'Serial', 'Talk to your computer over a serial line.'],
+/** Side hexes: [parent, slot, id, code, title, blurb, challenges]. Slots are chosen so no two share a gap or sit on a trace. */
+const SIDES: [string, number, string, string, string, string, string[]?][] = [
+  ['first-light', 1, 'led-colours', 'FL-1', 'LED Colours', 'Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', ['lc-rainbow', 'lc-traffic']],
+  ['first-light', 2, 'rgb-led', 'FL-2', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
+  ['measuring', 2, 'continuity', 'ME-1', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
+  ['measuring', 3, 'power', 'ME-2', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
+  ['series-parallel', 1, 'kirchhoff', 'SP-1', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.', ['kc-node', 'kc-loop']],
+  ['series-parallel', 2, 'e-series', 'SP-2', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
+  ['switches', 1, 'changeover', 'SW-1', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.'],
+  ['switches', 2, 'relays', 'SW-2', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],
+  ['divider', 0, 'light-sensor', 'VD-1', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.'],
+  ['divider', 3, 'loading', 'VD-2', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
+  ['va-curves', 0, 'lamp-curve', 'VA-1', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],
+  ['va-curves', 2, 'load-line', 'VA-2', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
+  ['diodes', 0, 'zener', 'DI-1', 'Zener', 'A diode that breaks down on purpose: a simple voltage regulator.'],
+  ['diodes', 1, 'bridge', 'DI-2', 'Bridge', 'Four diodes turn both halves of AC into DC.'],
+  ['diodes', 3, 'flyback', 'DI-3', 'Flyback', 'Protect a transistor from a relay coil’s kick.'],
+  ['rlc', 0, 'cap-types', 'RLC-1', 'Cap Types', 'Ceramic, film, electrolytic: which one where, and why polarity matters.'],
+  ['rlc', 2, 'smd-codes', 'RLC-2', 'SMD Codes', 'Read the tiny markings on surface-mount resistors and capacitors.'],
+  ['rlc', 5, 'coils', 'RLC-3', 'Coils', 'Inductors resist changes in current, and store energy in a magnetic field.'],
+  ['filters', 0, 'bode', 'FI-1', 'Bode Plot', 'Draw how a filter treats every frequency.'],
+  ['filters', 1, 'resonance', 'FI-2', 'Resonance', 'An LC circuit that rings at one frequency.'],
+  ['transistors', 1, 'darlington', 'TR-1', 'Darlington', 'Two transistors, one huge gain.'],
+  ['transistors', 2, 'motor-driver', 'TR-2', 'Motor Driver', 'Switch a motor on and off safely.'],
+  ['logic', 1, 'flip-flops', 'LG-1', 'Flip-Flops', 'Logic that remembers: the first bit of memory.'],
+  ['logic', 2, 'timer-555', 'LG-2', '555 Timer', 'The famous chip that blinks, beeps and times.'],
+  ['pnp', 3, 'high-side', 'PNP-1', 'High-Side Switch', 'Switch the + side of a load, so the load keeps its ground.'],
+  ['pnp', 1, 'push-pull', 'PNP-2', 'Push-Pull', 'An NPN and a PNP back to back drive a line hard both up and down.'],
+  ['pnp', 2, 'current-mirror', 'PNP-3', 'Current Mirror', 'Two matched transistors copy a current from one branch into another.'],
+  ['fet', 1, 'logic-level', 'FET-1', 'Logic-Level', 'Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.'],
+  ['fet', 2, 'h-bridge', 'FET-2', 'H-Bridge', 'Four switches spin a motor either way.'],
+  ['fet', 0, 'jfet', 'FET-3', 'JFET', 'The other unipolar transistor: normally on, pinched off by its gate.'],
+  ['microcontroller', 0, 'pwm', 'MCU-1', 'PWM', 'Dim an LED by switching it fast.'],
+  ['microcontroller', 1, 'serial', 'MCU-2', 'Serial', 'Talk to your computer over a serial line.'],
 ];
 
 export const HEXES: HexDef[] = [
   ...MAIN,
-  ...SIDES.map(([parent, slot, id, title, blurb, challenges = []]): HexDef => {
+  ...SIDES.map(([parent, slot, id, code, title, blurb, challenges = []]): HexDef => {
     const p = MAIN.find((x) => x.id === parent)!;
-    return { id, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges, parent, slot };
+    return { id, code, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges, parent, slot };
   }),
 ];
 

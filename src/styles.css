@@ -2336,3 +2336,55 @@ p.small {
 .sch-arrowhead {
   fill: var(--sch-line);
 }
+
+/* Datasheet links: every named part number points to its PDF. */
+.datasheet-link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.datasheet-link::after {
+  content: ' PDF';
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  opacity: 0.75;
+}
+
+.datasheet-link:hover {
+  text-decoration-style: solid;
+}
+
+/* Hex codes: a short unique id per hex, such as TR or SW-1. */
+.hex .hex-code {
+  font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.hex.side .hex-code {
+  font: 700 8px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.code-chip {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  vertical-align: middle;
+  opacity: 0.7;
+}
+
+/* Dev mode (npm run dev only): shortcuts for testing, never in the built game. */
+.btn.dev {
+  border: 1px dashed #c2410c;
+  color: #c2410c;
+}

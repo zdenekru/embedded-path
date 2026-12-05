@@ -5,8 +5,11 @@ import { findFreeSpot } from '../circuit/rules';
 import type { Circuit, Part } from '../circuit/types';
 import { nextChallenge, type HexDef } from '../map/hexes';
 import { simulate } from '../sim/analyze';
+import { PART_NUMBERS } from '../circuit/datasheets';
+import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
 import { calculatorButton } from '../ui/calculator';
+import { datasheetLink, linkPartNumbers } from '../ui/datasheet';
 import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { formatOhms, resistorBands } from '../ui/format';
@@ -220,19 +223,22 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     h(
       'div',
       { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'),
+      h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${hex.code}.${index + 1}`),
       h('h2', {}, def.title),
-      h('p', {}, def.brief),
+      linkPartNumbers(h('p', {}, def.brief)),
     ),
     knowledgeCarousel(def),
     h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Goals'), goalsList),
   );
 
   const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
+  const topExtra = [mapBtn, calculatorButton()];
+  // Dev mode only (npm run dev): finish the challenge without building anything.
+  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: [hex.title, def.title], onHome: nav.toMenu, extra: [mapBtn, calculatorButton()] }),
+    topbar({ crumbs: [`${hex.code} · ${hex.title}`, def.title], onHome: nav.toMenu, extra: topExtra }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -325,6 +331,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
               : 'Wire';
     const items: HTMLElement[] = [h('span', { class: 'sel-name' }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
+    const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
+    if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
     if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
@@ -355,7 +363,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   }
 
   function checkComplete(): void {
-    if (completedShown || !goalStates().every(Boolean)) return;
+    if (!completedShown && goalStates().every(Boolean)) finish();
+  }
+
+  /** Record the challenge as done and show the success dialog. */
+  function finish(): void {
+    if (completedShown) return;
     completedShown = true;
     const wasMastered = store.isMastered(hex.id);
     store.complete(def.id);
@@ -426,7 +439,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
           h(
             'div',
             { class: 'intro-cols' },
-            h('div', {}, h('h3', {}, 'New tools'), h('ul', {}, ...intro.tools.map((t) => h('li', {}, t)))),
+            h('div', {}, h('h3', {}, 'New tools'), linkPartNumbers(h('ul', {}, ...intro.tools.map((t) => h('li', {}, t))))),
             h('div', {}, h('h3', {}, 'New knowledge'), h('ul', {}, ...intro.knowledge.map((t) => h('li', {}, t)))),
           ),
           h('p', { class: 'muted' }, 'Desktop: drag parts, scroll to zoom, drag empty space to pan. Touch: drag parts, pinch to zoom, two fingers to pan.'),
@@ -603,7 +616,7 @@ function knowledgeCarousel(def: ChallengeDef): HTMLElement {
     index = (i + def.knowledge.length) % def.knowledge.length;
     const card = def.knowledge[index];
     title.textContent = card.title;
-    body.replaceChildren(fragment(card.html));
+    body.replaceChildren(linkPartNumbers(fragment(card.html)));
     // "Light-emitting_diode#RGB_systems" → "Light-emitting diode"
     const name = decodeURIComponent(card.wiki.split('#')[0]).replace(/_/g, ' ');
     wiki.href = `https://en.wikipedia.org/wiki/${card.wiki}`;

@@ -18,6 +18,13 @@ describe('hex map layout', () => {
     for (const x of HEXES) for (const r of [...x.requires, ...(x.parent ? [x.parent] : [])]) expect(ids).toContain(r);
   });
 
+  it('gives every hex a unique code: 2–3 letters, or its parent’s code and a number', () => {
+    const codes = HEXES.map((x) => x.code);
+    expect(new Set(codes).size).toBe(codes.length);
+    for (const x of main) expect(x.code).toMatch(/^[A-Z]{2,3}$/);
+    for (const x of sides) expect(x.code).toMatch(new RegExp(`^${HEXES.find((p) => p.id === x.parent)!.code}-\\d+$`));
+  });
+
   it('puts every hex somewhere free', () => {
     const all = HEXES.map((x) => ({ x, c: hexCenter(x), r: x.parent ? SIDE_RADIUS : MAIN_RADIUS }));
     for (let i = 0; i < all.length; i++) {

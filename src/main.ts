@@ -21,7 +21,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, refresh: toMap }, justMastered, focusHex));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {

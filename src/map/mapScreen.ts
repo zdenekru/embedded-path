@@ -1,5 +1,6 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { CHALLENGES } from '../challenge/challenges';
+import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
 import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
@@ -10,6 +11,8 @@ import { HEXES, HEX_SIZE, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexPoints, hexSta
 export interface MapNav {
   toMenu(): void;
   play(hexId: string, challengeId: string): void;
+  /** Rebuild the map, e.g. after a dev-mode shortcut changed progress. */
+  refresh(justMastered?: string, focusHex?: string): void;
 }
 
 /**
@@ -134,7 +137,11 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       const [done, total] = progress(hex);
       const parentTitle = HEXES.find((x) => x.id === hex.parent)?.title ?? '';
       const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', locked: 'Locked', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
-      parts.push(h('div', { class: `card-kicker ${st}` }, hex.parent ? `Side hex · ${kicker}` : kicker), h('h2', {}, hex.title), h('p', {}, hex.blurb));
+      parts.push(
+        h('div', { class: `card-kicker ${st}` }, hex.parent ? `Side hex · ${kicker}` : kicker),
+        h('h2', {}, h('span', { class: 'code-chip', title: 'Hex code' }, hex.code), hex.title),
+        h('p', {}, hex.blurb),
+      );
       if (hex.parent) {
         const parent = HEXES.find((x) => x.id === hex.parent)!;
         parts.push(h('p', { class: 'muted small' }, `Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`));
@@ -156,6 +163,16 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       } else if (st === 'soon') {
         parts.push(h('p', { class: 'muted' }, hex.parent ? 'Its challenges are not built yet.' : 'This hex is revealed, but its challenges are not built yet.'));
       }
+    }
+    if (DEV_MODE && hex.challenges.length > 0 && st !== 'fog' && st !== 'mastered') {
+      // Dev mode only: complete every challenge of this hex at once.
+      parts.push(
+        iconButton(ICONS.check, 'Dev mode: complete all challenges of this hex', () => {
+          for (const id of hex.challenges) store.complete(id);
+          store.master(hex.id);
+          nav.refresh(hex.id, hex.id);
+        }, { text: 'Dev: master hex', cls: 'dev' }),
+      );
     }
     const close = iconButton(ICONS.close, 'Close', () => {
       selected = null;
@@ -183,7 +200,7 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   const side = Boolean(hex.parent);
   const radius = side ? SIDE_RADIUS : MAIN_RADIUS;
   const label =
-    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
+    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
   let g = s('g', {
     class: `hex ${st}${side ? ' side' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
@@ -211,6 +228,8 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
         ? [words.slice(0, Math.ceil(words.length / 2)).join(words[0].endsWith('-') ? '' : ' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
         : [hex.title];
     const lineH = side ? 12 : 17;
+    const titleTop = (-(lines.length - 1) / 2) * lineH + (side ? 3 : 4);
+    g.append(s('text', { class: 'hex-title hex-code', y: titleTop - (side ? 13 : 19), 'text-anchor': 'middle' }, hex.code));
     lines.forEach((line, i) => g.append(s('text', { class: 'hex-title', y: (i - (lines.length - 1) / 2) * lineH + (side ? 3 : 4), 'text-anchor': 'middle' }, line)));
     const badgeY = side ? radius - 12 : HEX_SIZE - 30;
     if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: side ? `translate(-7 ${badgeY - 9}) scale(0.7)` : `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));

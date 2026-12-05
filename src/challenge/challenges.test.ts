@@ -329,3 +329,19 @@ describe('Transistors', () => {
     expect(allMet(goals(CHALLENGES['tr-not'], parts))).toBe(true);
   });
 });
+
+describe('Datasheets', () => {
+  it('every part number named anywhere in the game has a datasheet link', async () => {
+    const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');
+    const { HEXES } = await import('../map/hexes');
+    const texts: string[] = [];
+    for (const def of Object.values(CHALLENGES)) {
+      texts.push(def.title, def.brief, def.success, ...def.knowledge.flatMap((k) => [k.title, k.html]));
+      if (def.intro) texts.push(def.intro.headline, def.intro.body, ...def.intro.tools, ...def.intro.knowledge);
+    }
+    for (const hex of HEXES) texts.push(hex.title, hex.blurb);
+    const named = new Set([...texts.flatMap(partNumbersIn), ...Object.values(PART_NUMBERS)]);
+    expect(named.has('2N3904')).toBe(true);
+    for (const pn of named) expect(DATASHEETS[pn], `${pn} needs a datasheet in DATASHEETS`).toMatch(/^https:\/\/.+\.pdf$/i);
+  });
+});
