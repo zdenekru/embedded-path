@@ -2665,3 +2665,12 @@ p.small {
 .sch-plain-diode.on {
   fill: rgba(46, 139, 58, 0.28);
 }
+
+/* Schematic parts can be dragged around. */
+.sch-svg .sch-item {
+  cursor: grab;
+}
+.sch-svg.dragging,
+.sch-svg.dragging .sch-item {
+  cursor: grabbing;
+}

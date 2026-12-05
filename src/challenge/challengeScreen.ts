@@ -14,7 +14,7 @@ import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { formatOhms, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
-import { playBeep, playBurn, playClick, playFuse } from '../ui/sound';
+import { playBeep, playBurn, playChime, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
 import type { ScopeCapture } from '../views/meterDraw';
 import { SchematicView } from '../views/schematicView';
@@ -183,6 +183,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
             primary: true,
             onClick: () => {
               restart();
+              sch.resetLayout();
               update();
             },
           },
@@ -211,10 +212,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(def.reversible ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
+  // Parts dragged around the schematic go back to where the automatic layout puts them.
+  const autoLayoutBtn = iconButton(ICONS.reset, 'Put every part back in its automatic place', () => sch.resetLayout(), { text: 'Auto layout', cls: 'small' });
   const schPanel = h(
     'section',
     { class: 'panel sch-panel', 'aria-label': 'Schematic' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'live mirror of the breadboard')),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'live mirror of the breadboard'), h('div', { class: 'spacer' }), autoLayoutBtn),
     h('div', { class: 'stage sch-stage' }, sch.el, zoomControls(sch)),
   );
 
@@ -403,6 +406,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   function finish(): void {
     if (completedShown) return;
     completedShown = true;
+    playChime();
     const wasMastered = store.isMastered(hex.id);
     store.complete(def.id);
     track(`challenge-complete/${def.id}`);

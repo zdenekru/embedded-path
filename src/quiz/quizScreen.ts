@@ -6,6 +6,7 @@ import { store } from '../state/store';
 import { calculatorButton } from '../ui/calculator';
 import { iconButton, modal, topbar } from '../ui/chrome';
 import { linkPartNumbers } from '../ui/datasheet';
+import { playChime } from '../ui/sound';
 import { fragment, h } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { QUIZ_BANKS } from './banks';
@@ -122,6 +123,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
   function win(): void {
     const first = !store.isMastered(hex.id);
     store.master(hex.id);
+    playChime();
     window.setTimeout(() => {
       modal(
         [h('div', { class: 'modal-kicker' }, first ? 'Diamond won' : 'Test passed'), h('h2', {}, `${parent.title}: ${hex.code}`), h('p', {}, `Every answer right. You know your way around ${parent.title}.`)],

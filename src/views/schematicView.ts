@@ -11,6 +11,9 @@ import { PanZoom, type Rect } from './panzoom';
  * ordered top to bottom by voltage (battery + on top, − at the bottom),
  * and every part stands vertically between the nets its legs touch.
  * This is always correct for any circuit and shows where the voltage drops.
+ *
+ * The player may drag parts to tidy it up: sideways anywhere, and up or down along their own leads
+ * (a part always spans the nets it connects). The net lines follow the parts.
  */
 
 const LEVEL_GAP = 130;
@@ -19,6 +22,15 @@ const X0 = 110;
 const Y0 = 70;
 /** How far left of a transistor its base lead runs before turning to the base net. */
 const NPN_BASE_DX = 52;
+/** A dragged symbol keeps this far from the nets at the ends of its leads. */
+const LEAD_MIN = 34;
+const SNAP = 10;
+
+/** Where the player put an item: its column, and how far down its span the symbol sits (0–1). */
+interface Placement {
+  x: number;
+  f: number;
+}
 
 interface Item {
   id: string;
@@ -45,6 +57,12 @@ export class SchematicView {
   private readonly pz: PanZoom;
   private lastLayoutKey = '';
   private bounds: Rect = { x: 0, y: 0, w: 600, h: 400 };
+  private state: BenchState | null = null;
+  /** Items the player moved, by itemKey. */
+  private readonly placed = new Map<string, Placement>();
+  /** Where each item was drawn in the last render: its column and the span of its leads. */
+  private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
+  private drag: { pointerId: number; key: string; start: { x: number; y: number }; from: Placement; moved: boolean } | null = null;
 
   constructor(private readonly actions: BenchActions) {
     this.content = s('g');
@@ -62,8 +80,14 @@ export class SchematicView {
       this.actions.hover(el?.getAttribute('data-part-id') ?? null);
     });
     this.svg.addEventListener('pointerleave', () => this.actions.hover(null));
+    this.svg.addEventListener('pointerdown', this.onDragStart);
+    this.svg.addEventListener('pointermove', this.onDragMove);
+    this.svg.addEventListener('pointerup', this.endDrag);
+    this.svg.addEventListener('pointercancel', this.endDrag);
     this.pz = new PanZoom(this.svg, this.bounds, {
-      canStartPan: () => true,
+      // A part under the pointer is dragged instead; empty paper pans.
+      canStartPan: (e) => !(e.target as Element).closest('[data-item]'),
+      onPinchStart: () => this.endDrag(),
       onTap: (target) => {
         const id = target.closest('[data-part-id]')?.getAttribute('data-part-id') ?? null;
         this.actions.select(id === BATTERY_ID ? null : id);
@@ -72,6 +96,46 @@ export class SchematicView {
       maxWidth: 3000,
     });
   }
+
+  /** Forget every part the player moved: back to the automatic layout. */
+  resetLayout(): void {
+    this.placed.clear();
+    this.lastLayoutKey = '';
+    if (this.state) this.render(this.state);
+  }
+
+  private readonly onDragStart = (e: PointerEvent): void => {
+    if (e.button !== 0 || this.drag || this.pz.isGesturing()) return;
+    const el = (e.target as Element).closest('[data-item]');
+    const key = el?.getAttribute('data-item');
+    const g = key ? this.geom.get(key) : undefined;
+    if (!key || !g) return;
+    this.drag = { pointerId: e.pointerId, key, start: this.pz.toWorld(e.clientX, e.clientY), from: { x: g.x, f: g.f }, moved: false };
+    this.svg.setPointerCapture(e.pointerId);
+  };
+
+  private readonly onDragMove = (e: PointerEvent): void => {
+    const d = this.drag;
+    if (!d || e.pointerId !== d.pointerId || !this.state) return;
+    const p = this.pz.toWorld(e.clientX, e.clientY);
+    const dx = p.x - d.start.x;
+    const dy = p.y - d.start.y;
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    d.moved = true;
+    const g = this.geom.get(d.key);
+    const span = g ? g.bottom - g.top : 0;
+    const f = span > 2 * LEAD_MIN ? Math.min(1, Math.max(0, d.from.f + dy / (span - 2 * LEAD_MIN))) : 0.5;
+    this.placed.set(d.key, { x: Math.round((d.from.x + dx) / SNAP) * SNAP, f });
+    this.svg.classList.add('dragging');
+    this.render(this.state);
+  };
+
+  private readonly endDrag = (): void => {
+    if (!this.drag) return;
+    if (this.svg.hasPointerCapture(this.drag.pointerId)) this.svg.releasePointerCapture(this.drag.pointerId);
+    this.drag = null;
+    this.svg.classList.remove('dragging');
+  };
 
   fit(): void {
     this.pz.fit(this.bounds, 0.02);
@@ -82,6 +146,7 @@ export class SchematicView {
   }
 
   render(state: BenchState): void {
+    this.state = state;
     const { circuit, sim } = state;
     const nl = sim.netlist;
     const items: Item[] = [
@@ -193,6 +258,12 @@ export class SchematicView {
         });
       });
 
+    // Parts the player moved keep their column; forget those that left the board.
+    const keys = new Set(items.map(itemKey));
+    for (const k of [...this.placed.keys()]) if (!keys.has(k)) this.placed.delete(k);
+    for (const it of items) it.x = this.placed.get(itemKey(it))?.x ?? it.x;
+    const geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
+
     // Order nets: battery + first, battery − last, everything else by voltage.
     const nets = [...new Set(items.flatMap((it) => (it.baseNet ? [...it.nets, it.baseNet] : it.nets)))];
     const volt = (n: string): number => sim.netVolts.get(n) ?? 0;
@@ -222,25 +293,31 @@ export class SchematicView {
       const y0 = levelY.get(n0)!;
       const y1 = levelY.get(n1)!;
       const highlighted = state.selectedId === it.id || state.hoverId === it.id;
-      const g = s('g', { class: `sch-item${highlighted ? ' highlighted' : ''}`, 'data-part-id': it.id });
+      const key = itemKey(it);
+      const g = s('g', { class: `sch-item${highlighted ? ' highlighted' : ''}`, 'data-part-id': it.id, 'data-item': key });
+      const f = this.placed.get(key)?.f ?? 0.5;
       if (n0 === n1) {
         // Both legs on the same net: draw the part in a loop hanging from the line.
         const top = y0;
         const bottom = y0 + 100;
         g.append(s('path', { class: 'sch-line', d: `M${it.x} ${bottom} H${it.x + 40} V${top}` }));
-        drawSymbol(g, it, top, bottom, true, state);
+        drawSymbol(g, it, top, bottom, true, state, (top + bottom) / 2);
         addTerminal(n0, it.x);
         addTerminal(n0, it.x + 40);
         maxY = Math.max(maxY, bottom + 40);
+        geom.set(key, { x: it.x, top, bottom, f: 0.5 });
       } else {
         const firstOnTop = y0 < y1;
-        drawSymbol(g, it, Math.min(y0, y1), Math.max(y0, y1), firstOnTop, state);
+        const top = Math.min(y0, y1);
+        const bottom = Math.max(y0, y1);
+        drawSymbol(g, it, top, bottom, firstOnTop, state, symbolY(top, bottom, f));
         addTerminal(n0, it.x);
         addTerminal(n1, it.x);
+        geom.set(key, { x: it.x, top, bottom, f });
       }
       if (it.baseNet) {
         // Base lead: left from the symbol, then up or down to the base net.
-        const ym = n0 === n1 ? y0 + 50 : (y0 + y1) / 2;
+        const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
         const yb = levelY.get(it.baseNet)!;
         const bx = it.x - NPN_BASE_DX;
         g.append(s('path', { class: 'sch-line', d: `M${it.x - 14} ${ym} H${bx} V${yb}` }));
@@ -249,13 +326,16 @@ export class SchematicView {
       symbols.append(g);
     }
 
+    this.geom = geom;
     let maxX = X0;
+    let leftX = X0;
     for (const net of nets) {
       const y = levelY.get(net)!;
       const xs = [...new Set(terminals.get(net) ?? [])].sort((a, b) => a - b);
       const minX = xs[0];
       const lastX = xs[xs.length - 1];
       maxX = Math.max(maxX, lastX);
+      leftX = Math.min(leftX, xs[0]);
       if (xs.length === 1) {
         // A net with only one connection is a loose end.
         wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: minX + 22, y2: y }), s('circle', { class: 'sch-open', cx: minX + 26, cy: y, r: 4 }));
@@ -270,9 +350,9 @@ export class SchematicView {
     }
 
     // Never zoom in further than a small circuit needs, so a lone battery does not fill the screen.
-    const w = Math.max(maxX - X0 + 240, 560);
+    const w = Math.max(maxX - leftX + 240, 560);
     const h = Math.max(maxY - Y0 + 110, 420);
-    this.bounds = { x: X0 - 90, y: Y0 - 50 - (h - (maxY - Y0 + 110)) / 2, w, h };
+    this.bounds = { x: leftX - 90, y: Y0 - 50 - (h - (maxY - Y0 + 110)) / 2, w, h };
     const key = `${nets.length}|${items.length}`;
     if (key !== this.lastLayoutKey) {
       this.lastLayoutKey = key;
@@ -281,9 +361,19 @@ export class SchematicView {
   }
 }
 
-function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, firstOnTop: boolean, state: BenchState): void {
+/** Identifies an item across renders (a relay is a coil and a contact; an RGB LED three channels). */
+function itemKey(it: Item): string {
+  return `${it.id}|${it.kind}|${it.label}`;
+}
+
+/** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
+function symbolY(top: number, bottom: number, f: number): number {
+  if (bottom - top <= 2 * LEAD_MIN) return (top + bottom) / 2;
+  return top + LEAD_MIN + (bottom - top - 2 * LEAD_MIN) * f;
+}
+
+function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, firstOnTop: boolean, state: BenchState, ym: number): void {
   const x = it.x;
-  const ym = (yTop + yBottom) / 2;
   const line = (y1: number, y2: number): SVGLineElement => s('line', { class: 'sch-line', x1: x, y1, x2: x, y2 });
   // Generous invisible hit area.
   if (it.kind === 'battery') {

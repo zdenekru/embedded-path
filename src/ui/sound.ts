@@ -110,3 +110,26 @@ export function playBeep(): void {
   osc.start(t);
   osc.stop(t + 0.4);
 }
+
+/** Success: a soft three-note bell, rising (C, E, G). */
+export function playChime(): void {
+  const ac = audio();
+  if (!ac) return;
+  const t = ac.currentTime + 0.02;
+  [1046.5, 1318.5, 1568].forEach((f, i) => {
+    const at = t + i * 0.11;
+    for (const [mult, level] of [[1, 0.16], [2.76, 0.03]] as const) {
+      // A sine with a quieter inharmonic overtone sounds like a small bell.
+      const osc = ac.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = f * mult;
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(level, at + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + (mult === 1 ? 1.1 : 0.4));
+      osc.connect(gain).connect(ac.destination);
+      osc.start(at);
+      osc.stop(at + 1.2);
+    }
+  });
+}
