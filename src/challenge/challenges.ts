@@ -60,6 +60,8 @@ export interface ChallengeDef {
   initial?: Part[];
   /** Whether the multimeter is on the desk. */
   meter?: boolean;
+  /** Hide the current readouts on the board and the schematic: the meter is the only way to know. */
+  hideCurrents?: boolean;
   toolbox: ToolItem[];
   goals: Goal[];
   knowledge: KnowledgeCard[];
@@ -1619,17 +1621,34 @@ export const TR_BASE: ChallengeDef = {
   },
 };
 
-const TR_GAIN_WIRES = { base: ['bp5', 'j5'] as const, coll: ['bp18', 'j18'] as const };
+/**
+ * The gain bench: every transistor lead has its own jumper, so each current can be counted where it
+ * enters or leaves the transistor. Q1: E 10, B 11, C 12. LED: anode 16, cathode 14.
+ */
+const TR_GAIN_WIRES = {
+  emitter: ['j10', 'bn10'] as const,
+  coll: ['j12', 'j14'] as const,
+  base: ['bp5', 'j5'] as const,
+  supply: ['bp20', 'j20'] as const,
+};
 
 export const TR_GAIN: ChallengeDef = {
   id: 'tr-gain',
   title: 'Measure the gain',
-  brief: 'This time the base gets its current through 220 kΩ: little enough that the transistor is not saturated. Measure the base current (in W3) and the collector current (in W2). How many times bigger is it?',
-  success: 'Divide the collector current by the base current: about 150. That is the transistor’s current gain, β (or h_FE on a datasheet). Every 2N3904 differs a little.',
+  brief:
+    'The base gets its current through 220 kΩ: little enough that the transistor is not saturated. Measure the base current (in W3) and the collector current (in W2, the jumper into the collector). How many times bigger is it? Then check the emitter (W1): what comes out there?',
+  success:
+    'Ic ÷ Ib ≈ 150: the transistor’s current gain, β (h_FE on a datasheet; every 2N3904 differs a little). And the emitter carries both: Ie = Ic + Ib. Kirchhoff’s current law holds inside a transistor too.',
   battery: BATTERY,
   meter: true,
+  hideCurrents: true,
   initial: [
-    ...TR_BASE_FIXED,
+    { id: 'q1', kind: 'npn', label: 'Q1', legs: ['f10', 'f12'] },
+    { id: 'w1', kind: 'wire', label: 'W1', legs: [...TR_GAIN_WIRES.emitter], color: '#1F1F1F' },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: [...TR_GAIN_WIRES.coll], color: '#2E8B3A' },
+    { id: 'd1', kind: 'led', label: 'D1', legs: ['g16', 'g14'] },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h16', 'h20'], ohms: 470 },
+    { id: 'w4', kind: 'wire', label: 'W4', legs: [...TR_GAIN_WIRES.supply], color: '#C9281C' },
     { id: 'w3', kind: 'wire', label: 'W3', legs: [...TR_GAIN_WIRES.base], color: '#C9281C' },
     { id: 'r2', kind: 'resistor', label: 'R2', legs: ['h5', 'h11'], ohms: 220000 },
   ],
@@ -1637,19 +1656,34 @@ export const TR_GAIN: ChallengeDef = {
   goals: [
     { id: 'ib', label: 'Base current, in W3', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.base, 1e-6) },
     { id: 'ic', label: 'Collector current, in W2', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.coll, 0.001) },
+    { id: 'ie', label: 'Emitter current, in W1', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.emitter, 0.001) },
   ],
-  knowledge: [NPN_CARD, JUMPER_METER_CARD, SATURATION_CARD],
+  knowledge: [NPN_CARD, JUMPER_METER_CARD, NPN_PINS_CARD, SATURATION_CARD],
   hint(ctx) {
+    const t = designed(TR_GAIN).transistors.get('q1')!;
+    const l = ctx.latched ?? new Set<string>();
+    if (!l.has('ic') && meterReplaces(ctx, TR_GAIN_WIRES.supply, 0.001)) {
+      return {
+        level: 'info',
+        text: `${ctx.reading!.text} ${ctx.reading!.unit} in W4: right, it is the same current, since + → R1 → LED → collector is one series loop. But measure it where it enters the transistor: put W4 back and take out W2.`,
+      };
+    }
     const h = jumperMeterHint(ctx, [
       { id: 'w3', holes: TR_GAIN_WIRES.base, name: 'W3 (base)', goal: 'ib' },
       { id: 'w2', holes: TR_GAIN_WIRES.coll, name: 'W2 (collector)', goal: 'ic' },
+      { id: 'w1', holes: TR_GAIN_WIRES.emitter, name: 'W1 (emitter)', goal: 'ie' },
+      { id: 'w4', holes: TR_GAIN_WIRES.supply, name: 'W4 (supply)', goal: 'ic' },
     ]);
-    const l = ctx.latched ?? new Set<string>();
-    if (l.has('ib') && l.has('ic') && (!h || h.level !== 'good')) {
-      const t = designed(TR_GAIN).transistors.get('q1')!;
-      return { level: 'good', text: `${formatAmps(t.ic)} / ${formatAmps(t.ib)} ≈ ${Math.round(t.ic / t.ib)}: the gain β.` };
+    if (h && h.level === 'good' && meterReplaces(ctx, TR_GAIN_WIRES.emitter, 0.001)) {
+      return { level: 'good', text: `W1 (emitter): ${ctx.reading!.text} ${ctx.reading!.unit}, a touch more than the collector: the base current comes out here too.` };
     }
-    return h ?? { level: 'info', text: 'Measure W3, then W2.' };
+    if (l.has('ib') && l.has('ic') && (!h || h.level !== 'good')) {
+      // Spell out the units: the two readings are in µA and mA.
+      const gain = `${formatAmps(t.ic)} ÷ ${formatAmps(t.ib)} = ${(t.ic * 1e6).toFixed(0)} µA ÷ ${(t.ib * 1e6).toFixed(1)} µA ≈ ${Math.round(t.ic / t.ib)}: the gain β.`;
+      if (!l.has('ie')) return { level: 'good', text: `${gain} Last one: the emitter wire W1.` };
+      return { level: 'good', text: `${gain} The emitter carries ${formatAmps(t.ic + t.ib)}: Ic + Ib.` };
+    }
+    return h ?? { level: 'info', text: 'Measure W3 (base), W2 (collector) and W1 (emitter), one at a time.' };
   },
 };
 

@@ -63,7 +63,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   restart();
   let sim = simulate(circuit, meter);
 
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter });
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents });
   const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched });
 
   const actions: BenchActions = {

@@ -517,19 +517,19 @@ export class BreadboardView {
         const i = sim.current.get(part.id) ?? 0;
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         if (i >= LED_MODEL.dimA && !part.burnt) this.glowLayer.append(drawGlow(c, i, part.ledColor ?? 'red'));
-        if (Math.abs(i) >= LED_MODEL.dimA) this.labelsLayer.append(tag(c.x, c.y - 30, formatAmps(i), i > LED_MODEL.maxA ? 'warn' : ''));
+        if (Math.abs(i) >= LED_MODEL.dimA && !state.hideCurrents) this.labelsLayer.append(tag(c.x, c.y - 30, formatAmps(i), i > LED_MODEL.maxA ? 'warn' : ''));
       }
       if (part.kind === 'rgb' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const cur = rgbCurrents(sim, part.id);
         if (!part.burnt && Math.max(...cur) >= LED_MODEL.dimA) this.glowLayer.append(drawMixedGlow(part.id, c, cur));
         const shown = cur.map((i, k) => (i >= LED_MODEL.dimA ? `${'RGB'[k]} ${(i * 1000).toFixed(1)}` : '')).filter(Boolean);
-        if (shown.length) this.labelsLayer.append(tag(c.x, c.y - 32, `${shown.join(' · ')} mA`, cur.some((i) => i > LED_MODEL.maxA) ? 'warn' : ''));
+        if (shown.length && !state.hideCurrents) this.labelsLayer.append(tag(c.x, c.y - 32, `${shown.join(' · ')} mA`, cur.some((i) => i > LED_MODEL.maxA) ? 'warn' : ''));
       }
       if (part.kind === 'npn' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const t = sim.transistors.get(part.id);
-        if (t && Math.abs(t.ic) >= 1e-5) {
+        if (t && Math.abs(t.ic) >= 1e-5 && !state.hideCurrents) {
           this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(t.ic)} · Ib ${formatAmps(t.ib)}`, t.power > NPN.maxW ? 'warn' : ''));
         }
       }

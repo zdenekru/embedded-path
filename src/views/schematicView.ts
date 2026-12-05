@@ -328,7 +328,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     );
     if (t?.region === 'burnt') g.append(s('path', { class: 'sch-burnt', d: `M${x - 20} ${ym - 14} l28 28 M${x + 8} ${ym - 14} l-28 28` }));
     g.append(s('text', { class: 'sch-label', x: textX, y: ym - 6 }, it.label), s('text', { class: 'sch-value', x: textX, y: ym + 10 }, it.value));
-    if (t && Math.abs(t.ic) >= 1e-5) {
+    if (t && Math.abs(t.ic) >= 1e-5 && !state.hideCurrents) {
       g.append(
         s('text', { class: 'sch-current', x: textX, y: ym + 26 }, `Ic ${formatAmps(t.ic)}`),
         s('text', { class: 'sch-current', x: textX, y: ym + 40 }, `Ib ${formatAmps(t.ib)}`),
@@ -379,7 +379,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     s('text', { class: 'sch-label', x: shownX, y: ym - 6 }, it.label),
     s('text', { class: 'sch-value', x: shownX, y: ym + 10 }, it.value),
   );
-  if (Math.abs(current) >= LED_MODEL.dimA) {
+  if (Math.abs(current) >= LED_MODEL.dimA && !state.hideCurrents) {
     g.append(s('text', { class: `sch-current${Math.abs(current) > LED_MODEL.maxA && it.kind === 'led' ? ' warn' : ''}`, x: shownX, y: ym + 26 }, formatAmps(current)));
   }
 }

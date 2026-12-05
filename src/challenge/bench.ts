@@ -19,6 +19,8 @@ export interface BenchState {
   hoverId: string | null;
   /** The multimeter, when this challenge has one. */
   meter: MeterState | null;
+  /** Measuring challenges: the views do not print currents, so only the meter tells them. */
+  hideCurrents?: boolean;
 }
 
 /** What the views can ask the workbench to do. */

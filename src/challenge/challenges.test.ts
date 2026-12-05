@@ -317,11 +317,22 @@ describe('Transistors', () => {
     expect(withRb(100).noburn).toBe(false);
   });
 
-  it('measures base and collector currents for the gain', () => {
+  it('measures base, collector and emitter currents, each in its own jumper', () => {
     const def = CHALLENGES['tr-gain'];
     const m = (red: string, black: string): MeterState => ({ ...newMeter(), mode: 'mA', red: { hole: red }, black: { hole: black } }) as MeterState;
-    expect(goals(def, def.initial!.filter((p) => p.id !== 'w3').map((p) => ({ ...p })), m('bp5', 'j5')).ib).toBe(true);
-    expect(goals(def, def.initial!.filter((p) => p.id !== 'w2').map((p) => ({ ...p })), m('bp18', 'j18')).ic).toBe(true);
+    const without = (id: string): Part[] => def.initial!.filter((p) => p.id !== id).map((p) => ({ ...p }));
+    const read = (id: string, red: string, black: string): number => simulate({ battery: def.battery, parts: without(id) }, m(red, black)).meter!.value!;
+    expect(goals(def, without('w3'), m('bp5', 'j5')).ib).toBe(true);
+    expect(goals(def, without('w2'), m('i14', 'i12')).ic).toBe(true);
+    expect(goals(def, without('w1'), m('i10', 'bn10')).ie).toBe(true);
+    // The supply wire carries the same current but is not the collector jumper.
+    expect(goals(def, without('w4'), m('bp20', 'i20')).ic).toBe(false);
+    const ib = read('w3', 'bp5', 'j5');
+    const ic = read('w2', 'i14', 'i12');
+    const ie = read('w1', 'i10', 'bn10');
+    expect(ic / ib).toBeGreaterThan(140);
+    expect(ic / ib).toBeLessThan(155);
+    expect(Math.abs(ie - (ic + ib)) / ie).toBeLessThan(0.005);
   });
 
   it('NOT: the button steals the base current', () => {
