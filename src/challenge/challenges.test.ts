@@ -353,6 +353,13 @@ describe('Power', () => {
     expect(goals(def, base().filter((p) => p.id !== 'w1'), m('mA', 'bp8', 'i8')).i).toBe(true);
     expect(goals(def, base().filter((p) => p.id !== 'w1'), m('mA', 'i8', 'bp8')).i).toBe(true);
     expect(goals(def, base(), m('mA', 'bp8', 'bp9')).i).toBe(false); // both probes on one rail
+    // R1 swapped out, then a fresh 100 Ω from the bin put back (elsewhere, even): it still counts.
+    const fresh = (): Part[] => [...base().filter((p) => p.id !== 'r1'), res(100, 'g8', 'g12')];
+    expect(goals(def, fresh(), m('V', 'i8', 'i12')).v).toBe(true);
+    expect(goals(def, fresh().filter((p) => p.id !== 'w1'), m('mA', 'bp8', 'i8')).i).toBe(true);
+    // A different value in its place is not R1.
+    const other = [...base().filter((p) => p.id !== 'r1'), res(330, 'g8', 'g12')];
+    expect(goals(def, other, m('V', 'i8', 'i12')).v).toBe(false);
     expect(goals(def, base()).cool).toBe(false); // 0.8 W in R1
     const swap = (ohms: number[]): Part[] => {
       const parts = base().filter((p) => p.id !== 'r1');

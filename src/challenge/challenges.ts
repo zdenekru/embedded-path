@@ -1758,7 +1758,16 @@ const noneHot = (ctx: GoalCtx): boolean => resistors(ctx.circuit).length > 0 && 
 const healthy = (ctx: GoalCtx): boolean => !ctx.sim.short && !ctx.circuit.parts.some((p) => p.burnt);
 
 const PW_HEAT_WIRES = { feed: ['bp8', 'j8'] as const, ret: ['j12', 'bn12'] as const };
-const heatR1 = (ctx: GoalCtx): Part | undefined => ctx.circuit.parts.find((p) => p.id === 'r1' && !p.burnt);
+/**
+ * "R1" is whichever 100 Ω resistor is on the board, not only the original part: one taken out
+ * and replaced by a fresh 100 Ω from the bin is still the resistor to measure. With several,
+ * the one carrying the most current.
+ */
+const heatR1s = (ctx: GoalCtx): Part[] =>
+  resistors(ctx.circuit)
+    .filter((p) => p.ohms === 100 && !p.burnt)
+    .sort((a, b) => Math.abs(ctx.sim.current.get(b.id) ?? 0) - Math.abs(ctx.sim.current.get(a.id) ?? 0));
+const heatR1 = (ctx: GoalCtx): Part | undefined => heatR1s(ctx)[0];
 
 /**
  * Whether the meter, on mA, carries the same current as the part: it sits in series with it,
@@ -1798,9 +1807,9 @@ export const PW_HEAT: ChallengeDef = {
       id: 'v',
       label: 'Voltage across R1',
       latch: true,
-      met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, heatR1(ctx)) && Math.abs(ctx.reading?.value ?? 0) > 1,
+      met: (ctx) => ctx.meter?.mode === 'V' && heatR1s(ctx).some((r) => probesAcross(ctx, r)) && Math.abs(ctx.reading?.value ?? 0) > 1,
     },
-    { id: 'i', label: 'Current through R1 (meter in series)', latch: true, met: (ctx) => meterInSeriesWith(ctx, heatR1(ctx), 0.01) },
+    { id: 'i', label: 'Current through R1 (meter in series)', latch: true, met: (ctx) => heatR1s(ctx).some((r) => meterInSeriesWith(ctx, r, 0.01)) },
     {
       id: 'cool',
       label: 'No resistor over ¼ W, at least 25 mA flowing',
@@ -1816,12 +1825,15 @@ export const PW_HEAT: ChallengeDef = {
     const r1 = heatR1(ctx);
     const reading = ctx.reading ? `${ctx.reading.text} ${ctx.reading.unit}` : '';
     // Measurements first, in whichever order the player makes them.
-    if (ctx.meter?.mode === 'V' && probesAcross(ctx, r1)) {
+    if (ctx.meter?.mode === 'V' && heatR1s(ctx).some((r) => probesAcross(ctx, r))) {
       return { level: 'good', text: `${reading} across R1.${l.has('i') ? '' : ' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.'}` };
     }
-    if (meterInSeriesWith(ctx, r1, 0.01)) {
+    if (heatR1s(ctx).some((r) => meterInSeriesWith(ctx, r, 0.01))) {
       const sign = (ctx.reading?.value ?? 0) < 0 ? ' (the minus sign: current enters at black; swap the probes for a positive reading)' : '';
       return { level: 'good', text: `${reading} through R1${sign}.${l.has('v') ? '' : ' Now the voltage: dial to V, probes on both ends of R1.'}` };
+    }
+    if (!r1 && !(l.has('v') && l.has('i'))) {
+      return { level: 'info', text: 'The measurements are about the 100 Ω resistor: put a 100 Ω back between columns 8 and 12, measure it, and swap it afterwards.' };
     }
     if (r1 && !(l.has('v') && l.has('i'))) {
       const gap = [PW_HEAT_WIRES.feed, PW_HEAT_WIRES.ret].some((w) => !ctx.circuit.parts.some((p) => p.kind === 'wire' && p.legs[0] === w[0] && p.legs[1] === w[1]));
@@ -1832,7 +1844,7 @@ export const PW_HEAT: ChallengeDef = {
     }
     const top = hottest(ctx);
     const amps = ctx.sim.batteryCurrent;
-    if (r1) {
+    if (r1 && (ctx.sim.resistorPower.get(r1.id) ?? 0) > 0.6) {
       const d = designed(PW_HEAT);
       const p = d.resistorPower.get('r1') ?? 0;
       const i = d.current.get('r1') ?? 0;
