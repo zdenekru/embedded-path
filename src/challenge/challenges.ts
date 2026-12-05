@@ -1977,6 +1977,12 @@ function redOrGreen(ctx: GoalCtx): boolean {
   return !a.hot && !b.hot && ((only(a.colours, 'red') && only(b.colours, 'green')) || (only(a.colours, 'green') && only(b.colours, 'red')));
 }
 
+/** Whether, on the board as it is now, exactly the LEDs of this colour glow safely. */
+function onlyLit(ctx: GoalCtx, colour: LedColor): boolean {
+  const lit = leds(ctx.circuit).filter((p) => isLit(ctx, p));
+  return lit.length > 0 && !anyHot(ctx) && lit.every((p) => (p.ledColor ?? 'red') === colour);
+}
+
 export const CO_CHOOSE: ChallengeDef = {
   id: 'co-choose',
   title: 'Red or green',
@@ -1993,7 +1999,9 @@ export const CO_CHOOSE: ChallengeDef = {
   toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'led', ledColor: 'green' }, { kind: 'resistor', ohms: 470 }],
   goals: [
     { id: 'choose', label: 'One position: only red. The other: only green', met: redOrGreen },
-    { id: 'safe', label: 'An LED glows safely right now', met: ledSafe },
+    // Latched: the player must really flip the switch and see each LED, not just wire it.
+    { id: 'saw-red', label: 'Flip it to light only the red LED', latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'red') },
+    { id: 'saw-green', label: 'Flip it to light only the green LED', latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'green') },
     noBurnt,
   ],
   knowledge: [SPDT_CARD, SWITCH_CARD],
@@ -2004,7 +2012,12 @@ export const CO_CHOOSE: ChallengeDef = {
     const sw = spdts(ctx.circuit)[0];
     if (!sw) return { level: 'info', text: 'Put the change-over switch on the board. Its middle pin is COM; tap the switch to flip whether COM joins A or B.' };
     if (cs.length > 1) return { level: 'info', text: 'One change-over switch is enough: remove the others.' };
-    if (redOrGreen(ctx)) return { level: 'good', text: `COM is on ${sw.closed ? 'B' : 'A'}. Flip it and watch the other LED take over.` };
+    if (redOrGreen(ctx)) {
+      const l = ctx.latched ?? new Set<string>();
+      const todo = !l.has('saw-red') ? 'red' : !l.has('saw-green') ? 'green' : null;
+      if (todo) return { level: 'good', text: `Wired right. Now flip the switch (tap it) until the ${todo} LED glows.` };
+      return { level: 'good', text: `COM is on ${sw.closed ? 'B' : 'A'}. Flip it and watch the other LED take over.` };
+    }
     const a = litColoursWith(ctx, new Set());
     const b = litColoursWith(ctx, new Set([sw.id]));
     if (a.colours.size === 2 || b.colours.size === 2) return { level: 'info', text: 'Both LEDs light in one position: they share a path. Give each LED its own throw: one on A, one on B.' };
@@ -2030,7 +2043,9 @@ export const CO_STAIRS: ChallengeDef = {
   toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
     { id: 'twoway', label: 'Either switch turns the light on or off', met: twoWay },
-    { id: 'on', label: 'Leave the light on (safely)', met: ledSafe },
+    // Latched: the player must really flip the switches and see the light go on and off.
+    { id: 'on', label: 'Switch the light on (safely)', latch: true, met: (ctx) => twoWay(ctx) && ledSafe(ctx) },
+    { id: 'off', label: 'Switch it off again', latch: true, met: (ctx) => twoWay(ctx) && !ledLit(ctx) },
     noBurnt,
   ],
   knowledge: [STAIRS_CARD, SPDT_CARD],
@@ -2041,7 +2056,12 @@ export const CO_STAIRS: ChallengeDef = {
     const n = spdts(ctx.circuit).length;
     if (n < 2) return { level: 'info', text: n ? 'One switch placed: the stairs need a second one at the other end.' : 'Place two change-over switches, one at each end of the board.' };
     if (cs.length > 2) return { level: 'info', text: 'Exactly two change-over switches: remove the extra ones.' };
-    if (twoWay(ctx)) return ledSafe(ctx) ? { level: 'good', text: 'Either switch flips the light. Leave it on to finish.' } : { level: 'info', text: 'Either switch flips the light: now leave it on.' };
+    if (twoWay(ctx)) {
+      const l = ctx.latched ?? new Set<string>();
+      const todo = !l.has('on') ? 'on' : !l.has('off') ? 'off' : null;
+      if (todo) return { level: 'good', text: `Wired right: either switch flips the light. Now flip one to switch it ${todo}.` };
+      return { level: 'good', text: 'Either switch flips the light: try them both, like at each end of the stairs.' };
+    }
     const lit = [0, 1, 2, 3].map((m) => litWith(ctx, new Set(cs.filter((_, i) => m & (1 << i)).map((p) => p.id))));
     if (lit.every((x) => !x)) return { level: 'info', text: 'No position lights the LED yet. + → COM of S1; A to A, B to B between the switches; COM of S2 → resistor → LED → −.' };
     if (lit.every(Boolean)) return { level: 'info', text: 'The LED is on whatever the switches do: something bypasses them. All current must go COM → traveller → COM.' };

@@ -409,7 +409,12 @@ describe('Change-over', () => {
   it('red on A, green on B', () => {
     const def = CHALLENGES['co-choose'];
     const parts = [wire('bp11', 'j11'), spdt('f', 10), res(470, 'g10', 'g6'), led('h6', 'h5'), wire('j5', 'bn5'), res(470, 'g12', 'g16'), green('h16', 'h17'), wire('j17', 'bn17')];
-    expect(allMet(goals(def, parts))).toBe(true);
+    // Wired right, but never flipped: only the red LED has been seen.
+    const onA = goals(def, parts);
+    expect(onA.choose && onA['saw-red'] && !onA['saw-green']).toBe(true);
+    parts[1].closed = true;
+    const onB = goals(def, parts);
+    expect(onB['saw-green'] && !onB['saw-red']).toBe(true);
     // Both LEDs on the same throw: they light together.
     const shared = [wire('bp11', 'j11'), spdt('f', 10), res(470, 'g10', 'g6'), led('h6', 'h5'), wire('j5', 'bn5'), res(470, 'i10', 'i16'), green('h16', 'h17'), wire('j17', 'bn17')];
     expect(goals(def, shared).choose).toBe(false);
@@ -419,7 +424,12 @@ describe('Change-over', () => {
     const def = CHALLENGES['co-stairs'];
     // S1: A 5, COM 6, B 7. S2: A 15, COM 16, B 17. Travellers on the top half: A–A and B–B.
     const stairs = [wire('bp6', 'j6'), spdt('f', 5), spdt('f', 15), wire('a5', 'a15'), wire('b7', 'b17'), wire('g5', 'c5'), wire('g7', 'd7'), wire('g15', 'c15'), wire('g17', 'd17'), res(470, 'h16', 'h22'), led('g22', 'g23'), wire('j23', 'bn23')];
-    expect(allMet(goals(def, stairs))).toBe(true);
+    // Both on A: lit. Flip S2: dark. The latched goals need both moments.
+    const lit = goals(def, stairs);
+    expect(lit.twoway && lit.on && !lit.off).toBe(true);
+    stairs[2].closed = true;
+    const dark = goals(def, stairs);
+    expect(dark.twoway && dark.off && !dark.on).toBe(true);
     const single = [wire('bp6', 'j6'), spdt('f', 5), res(470, 'g5', 'g10'), led('h10', 'h11'), wire('j11', 'bn11')];
     expect(goals(def, single).twoway).toBe(false);
   });
