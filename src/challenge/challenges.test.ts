@@ -264,3 +264,68 @@ describe('Self-holding hints', () => {
     expect(hintFor(parts)).toMatch(/COM is wired straight to a coil pin/);
   });
 });
+
+describe('Kirchhoff', () => {
+  const withMeter = (def: ChallengeDef, without: string, mode: 'mA' | 'V', red: string, black: string): Record<string, boolean> => {
+    const parts = def.initial!.filter((p) => p.id !== without).map((p) => ({ ...p }));
+    const m = { ...newMeter(), mode, red: { hole: red }, black: { hole: black } } as MeterState;
+    return goals(def, parts, m);
+  };
+
+  it('counts each branch with the meter in place of its jumper', () => {
+    const def = CHALLENGES['kc-node'];
+    expect(withMeter(def, 'w1', 'mA', 'bp5', 'j5').main).toBe(true);
+    expect(withMeter(def, 'w2', 'mA', 'j10', 'bn10').a).toBe(true);
+    expect(withMeter(def, 'w3', 'mA', 'j12', 'bn12').b).toBe(true);
+    // With the jumper still in, the meter is shorted out: nothing counts.
+    expect(withMeter(def, 'none', 'mA', 'j10', 'bn10').a).toBe(false);
+  });
+
+  it('measures the drops round the loop', () => {
+    const def = CHALLENGES['kc-loop'];
+    expect(withMeter(def, 'none', 'V', 'h5', 'f9').r1).toBe(true);
+    expect(withMeter(def, 'none', 'V', 'g14', 'g15').d2).toBe(true);
+    expect(withMeter(def, 'none', 'V', 'bp20', 'bn20').battery).toBe(true);
+  });
+});
+
+describe('Transistors', () => {
+  const q = (col: number): Part => ({ id: `q${++n}`, kind: 'npn', label: 'Q', legs: [`f${col}` as HoleId, `f${col + 2}` as HoleId] });
+  /** LED side: + → 470 → LED → C (col 12), E (col 10) → −. */
+  const ledSide = (): Part[] => [q(10), wire('j10', 'bn10'), led('g14', 'g12'), res(470, 'h14', 'h18'), wire('bp18', 'j18')];
+
+  it('a held button switches the LED through the transistor', () => {
+    const held = [...ledSide(), wire('bp3', 'j3'), btn('h3', 'h5', true), res(10000, 'i5', 'i11')];
+    expect(allMet(goals(CHALLENGES['tr-switch'], held))).toBe(true);
+    // Button in series with the LED, transistor unused: not the task.
+    const plain = [q(20), wire('bp5', 'j5'), btn('h5', 'h7', true), res(470, 'i7', 'i11'), led('f11', 'f12'), wire('j12', 'bn12')];
+    expect(goals(CHALLENGES['tr-switch'], plain).through).toBe(false);
+  });
+
+  it('a transistor in backwards barely conducts', () => {
+    const parts = ledSide();
+    parts[0].legs = [parts[0].legs[1], parts[0].legs[0]];
+    parts.push(wire('bp5', 'j5'), res(10000, 'h5', 'h11'));
+    expect(goals(CHALLENGES['tr-switch'], parts).through).toBe(false);
+  });
+
+  it('base resistor: 10 kΩ saturates, 100 kΩ only amplifies, 100 Ω burns it', () => {
+    const def = CHALLENGES['tr-base'];
+    const withRb = (ohms: number): Record<string, boolean> => goals(def, [...def.initial!.map((p) => ({ ...p })), wire('bp5', 'j5'), res(ohms, 'h5', 'h11')]);
+    expect(allMet(withRb(10000))).toBe(true);
+    expect(withRb(100000).full).toBe(false);
+    expect(withRb(100).noburn).toBe(false);
+  });
+
+  it('measures base and collector currents for the gain', () => {
+    const def = CHALLENGES['tr-gain'];
+    const m = (red: string, black: string): MeterState => ({ ...newMeter(), mode: 'mA', red: { hole: red }, black: { hole: black } }) as MeterState;
+    expect(goals(def, def.initial!.filter((p) => p.id !== 'w3').map((p) => ({ ...p })), m('bp5', 'j5')).ib).toBe(true);
+    expect(goals(def, def.initial!.filter((p) => p.id !== 'w2').map((p) => ({ ...p })), m('bp18', 'j18')).ic).toBe(true);
+  });
+
+  it('NOT: the button steals the base current', () => {
+    const parts = [...ledSide(), wire('bp5', 'j5'), res(10000, 'h5', 'h11'), btn('i11', 'i9'), wire('j9', 'bn9')];
+    expect(allMet(goals(CHALLENGES['tr-not'], parts))).toBe(true);
+  });
+});

@@ -32,7 +32,7 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 
 export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -51,6 +51,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     counters.S = circuit.parts.filter((p) => p.kind === 'switch').length;
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
     counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
+    counters.Q = circuit.parts.filter((p) => p.kind === 'npn').length;
     meter = def.meter ? newMeter() : null;
     burntCount = 0;
     latched.clear();
@@ -65,7 +66,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB', relay: 'K' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB', relay: 'K', npn: 'Q' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
@@ -315,6 +316,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
             ? `${part.label} · RGB LED${burnt}`
             : part.kind === 'relay'
               ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
+            : part.kind === 'npn'
+              ? `${part.label} · NPN transistor (E B C)${burnt}`
           : part.kind === 'switch'
             ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
             : part.kind === 'button'
@@ -322,6 +325,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
               : 'Wire';
     const items: HTMLElement[] = [h('span', { class: 'sel-name' }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
+    if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
@@ -337,7 +341,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   function flipSelected(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
-    if (!part || part.kind !== 'led') return;
+    if (!part || (part.kind !== 'led' && part.kind !== 'npn')) return;
     part.legs = [part.legs[1], part.legs[0]];
     update();
   }
@@ -476,6 +480,8 @@ function buildToolbox(
           ? 'RGB LED'
           : item.kind === 'relay'
             ? '9 V relay'
+          : item.kind === 'npn'
+            ? 'NPN transistor'
           : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -531,6 +537,15 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('rect', { x: 8, y: 2, width: 36, height: 20, rx: 2, fill: '#2F62B8' }),
         s('text', { x: 26, y: 15, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 700, fill: '#E6EEFF' }, 'RELAY'),
         ...[14, 22, 30, 38].map((x) => s('line', { x1: x, y1: 22, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+      );
+    case 'npn':
+      // TO-92 package from the front: flat face, three legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[18, 26, 34].map((x) => s('line', { x1: x, y1: 14, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('path', { d: 'M15 15 V7 A11 7 0 0 1 37 7 V15 Z', fill: '#262626' }),
+        s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: '#BDBDBD' }, 'NPN'),
       );
     case 'switch':
       return s(

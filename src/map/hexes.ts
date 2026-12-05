@@ -43,7 +43,7 @@ const MAIN: HexDef[] = [
   { id: 'diodes', q: 3, r: -1, title: 'Diodes', blurb: 'One-way valves for current: polarity, forward drop, reverse protection, turning AC into DC.', requires: ['va-curves'], phase: 3, challenges: [] },
   { id: 'rlc', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: [] },
   { id: 'filters', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
-  { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: [] },
+  { id: 'transistors', q: -1, r: 2, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['switches'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
   { id: 'logic', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
   { id: 'microcontroller', q: 0, r: 3, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
 ];
@@ -54,7 +54,7 @@ const SIDES: [string, number, string, string, string, string[]?][] = [
   ['first-light', 2, 'rgb-led', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
   ['measuring', 2, 'continuity', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
   ['measuring', 3, 'power', 'Power', 'Volts times amps: how many watts does each part turn into heat?'],
-  ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.'],
+  ['series-parallel', 1, 'kirchhoff', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.', ['kc-node', 'kc-loop']],
   ['series-parallel', 2, 'e-series', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.'],
   ['switches', 1, 'changeover', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.'],
   ['switches', 2, 'relays', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],

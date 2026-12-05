@@ -14,7 +14,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LED_MODEL, type SimResult } from '../sim/analyze';
+import { LED_MODEL, NPN, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
 import { drawLead, drawMeterBody, drawProbe, probeTip } from './meterDraw';
@@ -427,6 +427,7 @@ export class BreadboardView {
       else if (legOnly && kind === 'resistor') this.actions.notify('Resistor legs reach 3–8 holes apart, into free holes.');
       else if (kind === 'rgb') this.actions.notify('All four RGB LED pins need free holes in one straight row.');
       else if (kind === 'relay') this.actions.notify('All four relay pins need free holes in one straight row.');
+      else if (kind === 'npn') this.actions.notify('All three transistor pins need free holes side by side in one row.');
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
@@ -524,6 +525,13 @@ export class BreadboardView {
         if (!part.burnt && Math.max(...cur) >= LED_MODEL.dimA) this.glowLayer.append(drawMixedGlow(part.id, c, cur));
         const shown = cur.map((i, k) => (i >= LED_MODEL.dimA ? `${'RGB'[k]} ${(i * 1000).toFixed(1)}` : '')).filter(Boolean);
         if (shown.length) this.labelsLayer.append(tag(c.x, c.y - 32, `${shown.join(' · ')} mA`, cur.some((i) => i > LED_MODEL.maxA) ? 'warn' : ''));
+      }
+      if (part.kind === 'npn' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const t = sim.transistors.get(part.id);
+        if (t && Math.abs(t.ic) >= 1e-5) {
+          this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(t.ic)} · Ib ${formatAmps(t.ib)}`, t.power > NPN.maxW ? 'warn' : ''));
+        }
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -783,6 +791,25 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('text', { class: 'relay-pins', x: 9, y: 11, 'text-anchor': 'middle' }, 'COM'),
       s('text', { class: 'relay-pins', x: 27, y: 11, 'text-anchor': 'middle' }, 'NO'),
     );
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
+  } else if (part.kind === 'npn') {
+    // TO-92 package seen from above: flat face towards the viewer, pins E, B, C left to right.
+    const pins = pinsOf(part).map(holePos);
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -29, y: -18, width: 58, height: 32, rx: 8 }));
+    body.append(
+      s('path', { class: o.burnt ? 'npn-case burnt' : 'npn-case', d: 'M -25 9 L 25 9 L 25 -2 A 25 13 0 0 0 -25 -2 Z', filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('line', { class: 'npn-flat', x1: -24, y1: 9, x2: 24, y2: 9 }),
+    );
+    // Pin letters, kept upright whichever way the part is turned.
+    const flip = Math.abs(angle) > 90;
+    ['E', 'B', 'C'].forEach((t, i) => {
+      const x = (i - 1) * 18;
+      body.append(s('text', { class: 'npn-pin', x, y: -6, 'text-anchor': 'middle', transform: flip ? `rotate(180 ${x} -8.5)` : null }, t));
+    });
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-12 -8 L-6 -2 L-9 5 M6 -9 L10 -3 L7 5' }));
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;

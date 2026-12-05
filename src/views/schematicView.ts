@@ -1,6 +1,6 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins } from '../circuit/rules';
 import { LED_MODEL, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
@@ -17,10 +17,12 @@ const LEVEL_GAP = 130;
 const COL_GAP = 140;
 const X0 = 110;
 const Y0 = 70;
+/** How far left of a transistor its base lead runs before turning to the base net. */
+const NPN_BASE_DX = 52;
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -30,6 +32,8 @@ interface Item {
   /** Key into the simulation results (an RGB LED is three items sharing a part). */
   simId: string;
   color?: LedColor;
+  /** Transistors: the base's net (nets holds collector, emitter). */
+  baseNet?: string;
 }
 
 export class SchematicView {
@@ -125,6 +129,24 @@ export class SchematicView {
           );
           return;
         }
+        if (p.kind === 'npn') {
+          // Drawn between collector and emitter; the base reaches across to its own net.
+          const pins = npnPins(p.legs);
+          if (!pins) return;
+          col++;
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'npn',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : 'NPN',
+            nets: [nl.netOfHole(pins[2]), nl.netOfHole(pins[0])],
+            baseNet: nl.netOfHole(pins[1]),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         items.push({
           id: p.id,
           simId: p.id,
@@ -146,7 +168,7 @@ export class SchematicView {
       });
 
     // Order nets: battery + first, battery − last, everything else by voltage.
-    const nets = [...new Set(items.flatMap((it) => it.nets))];
+    const nets = [...new Set(items.flatMap((it) => (it.baseNet ? [...it.nets, it.baseNet] : it.nets)))];
     const volt = (n: string): number => sim.netVolts.get(n) ?? 0;
     nets.sort((a, b) => {
       const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
@@ -189,6 +211,14 @@ export class SchematicView {
         drawSymbol(g, it, Math.min(y0, y1), Math.max(y0, y1), firstOnTop, state);
         addTerminal(n0, it.x);
         addTerminal(n1, it.x);
+      }
+      if (it.baseNet) {
+        // Base lead: left from the symbol, then up or down to the base net.
+        const ym = n0 === n1 ? y0 + 50 : (y0 + y1) / 2;
+        const yb = levelY.get(it.baseNet)!;
+        const bx = it.x - NPN_BASE_DX;
+        g.append(s('path', { class: 'sch-line', d: `M${it.x - 14} ${ym} H${bx} V${yb}` }));
+        addTerminal(it.baseNet, bx);
       }
       symbols.append(g);
     }
@@ -270,6 +300,41 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('rect', { class: `sch-coil${on ? ' on' : ''}`, x: x - 13, y: ym - 22, width: 26, height: 44 }),
       s('line', { class: 'sch-line', x1: x - 13, y1: ym + 22, x2: x + 13, y2: ym - 22 }),
     );
+  } else if (it.kind === 'npn') {
+    // Collector on firstOnTop's side; the emitter carries the arrow, pointing out.
+    const dir = firstOnTop ? 1 : -1;
+    const yc = ym - 12 * dir;
+    const ye = ym + 12 * dir;
+    const t = sim.transistors.get(it.id);
+    const on = Boolean(t && (t.region === 'active' || t.region === 'saturated'));
+    const ax = x;
+    const ay = ym + 22 * dir;
+    // Arrow on the emitter, near where it leaves the ring, pointing away from the base.
+    const ux = 14 / Math.hypot(14, 10 * dir);
+    const uy = (10 * dir) / Math.hypot(14, 10 * dir);
+    const tipX = x - 14 + 14 * 0.85;
+    const tipY = ye + 10 * dir * 0.85;
+    g.append(
+      s('circle', { class: `sch-npn-ring${on ? ' on' : ''}`, cx: x - 6, cy: ym, r: 24 }),
+      line(yTop, ym - 22),
+      line(ym + 22, yBottom),
+      s('line', { class: 'sch-line thick', x1: x - 14, y1: ym - 14, x2: x - 14, y2: ym + 14 }),
+      s('line', { class: 'sch-line', x1: x - 14, y1: yc, x2: x, y2: ym - 22 * dir }),
+      s('line', { class: 'sch-line', x1: x - 14, y1: ye, x2: ax, y2: ay }),
+      s('path', {
+        class: 'sch-arrowhead',
+        d: `M${tipX} ${tipY} L${tipX - ux * 10 - uy * 5} ${tipY - uy * 10 + ux * 5} L${tipX - ux * 10 + uy * 5} ${tipY - uy * 10 - ux * 5} Z`,
+      }),
+    );
+    if (t?.region === 'burnt') g.append(s('path', { class: 'sch-burnt', d: `M${x - 20} ${ym - 14} l28 28 M${x + 8} ${ym - 14} l-28 28` }));
+    g.append(s('text', { class: 'sch-label', x: textX, y: ym - 6 }, it.label), s('text', { class: 'sch-value', x: textX, y: ym + 10 }, it.value));
+    if (t && Math.abs(t.ic) >= 1e-5) {
+      g.append(
+        s('text', { class: 'sch-current', x: textX, y: ym + 26 }, `Ic ${formatAmps(t.ic)}`),
+        s('text', { class: 'sch-current', x: textX, y: ym + 40 }, `Ib ${formatAmps(t.ib)}`),
+      );
+    }
+    return;
   } else if (it.kind === 'switch' || it.kind === 'button') {
     const closed = Boolean(it.part?.closed);
     const top = ym - 16;

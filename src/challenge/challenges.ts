@@ -1,8 +1,8 @@
 import { stripOf, type HoleId } from '../circuit/breadboard';
 import { probeHole, type MeterState } from '../circuit/meter';
-import { rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
-import { LED_MODEL, simulate, type MeterReading, type SimResult } from '../sim/analyze';
+import { LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
 export type ToolItem =
@@ -10,6 +10,7 @@ export type ToolItem =
   | { kind: 'led'; ledColor?: LedColor }
   | { kind: 'rgb' }
   | { kind: 'relay' }
+  | { kind: 'npn' }
   | { kind: 'switch' }
   | { kind: 'button' };
 
@@ -122,6 +123,9 @@ function circuitHint(ctx: GoalCtx): Hint {
   if (sim.newlyBurnt.length > 0) {
     const part = c.parts.find((p) => p.id === sim.newlyBurnt[0]);
     if (part?.kind === 'resistor') return { level: 'bad', text: `Pfff! ${part.label} burned out: far more than its ¼ W went through it. Remove it.` };
+    if (part?.kind === 'npn') {
+      return { level: 'bad', text: `Pop! ${part.label} burned out. The base is a diode to the emitter: straight on the battery, or through a tiny resistor, it swallows a huge current. Always feed the base through a resistor.` };
+    }
     return { level: 'bad', text: 'Pop! Too much current burned the LED out. Remove it (select it, then Delete) and try a bigger resistor.' };
   }
   const burnt = c.parts.find((p) => p.burnt);
@@ -1295,6 +1299,401 @@ export const RL_LATCH: ChallengeDef = {
   },
 };
 
+// ====================================================================== Meter in place of a jumper
+
+/**
+ * Whether the meter, on a current range, stands in for a jumper taken out of the circuit:
+ * its probes touch the two strips the jumper joined, and current flows through it.
+ */
+function meterReplaces(ctx: GoalCtx, holes: readonly [HoleId, HoleId], minA = 1e-6): boolean {
+  const r = ctx.reading;
+  if (!r || ctx.meter?.mode !== 'mA' || r.status !== 'ok' || !r.redNet || !r.blackNet) return false;
+  const nl = ctx.sim.netlist;
+  const a = nl.netOfHole(holes[0]);
+  const b = nl.netOfHole(holes[1]);
+  return a !== b && ((r.redNet === a && r.blackNet === b) || (r.redNet === b && r.blackNet === a)) && Math.abs(r.value ?? 0) >= minA;
+}
+
+/** The challenge's own circuit, untouched, simulated once: reference values for hints. */
+const designedCache = new Map<string, SimResult>();
+function designed(def: ChallengeDef): SimResult {
+  let sim = designedCache.get(def.id);
+  if (!sim) {
+    sim = simulate({ battery: def.battery, parts: (def.initial ?? []).map((p) => ({ ...p })) });
+    designedCache.set(def.id, sim);
+  }
+  return sim;
+}
+
+/** Hint for "take this jumper out and measure through the meter" tasks. */
+function jumperMeterHint(ctx: GoalCtx, spots: { id: string; holes: readonly [HoleId, HoleId]; name: string; goal: string }[]): Hint | null {
+  const trouble = meterTrouble(ctx);
+  if (trouble) return trouble;
+  const r = ctx.reading!;
+  const here = spots.find((s) => meterReplaces(ctx, s.holes));
+  if (here) {
+    if ((r.value ?? 0) < 0) return { level: 'warn', text: `${r.text} ${r.unit} through the meter in place of ${here.name}: a minus sign means the current enters at black. Swap the probes for a positive reading.` };
+    return { level: 'good', text: `${here.name}: ${r.text} ${r.unit}. Put the jumper back (or move on) and measure the next one.` };
+  }
+  const missing = spots.filter((s) => !ctx.circuit.parts.some((p) => p.id === s.id));
+  if (missing.length > 1) return { level: 'warn', text: `Take out one jumper at a time, so only one gap needs the meter. Put ${missing.slice(1).map((s) => s.name).join(', ')} back (or press Reset).` };
+  if (missing.length === 1) {
+    const s = missing[0];
+    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: `${s.name} is out. Set the dial to mA and close its gap with the probes.` };
+    return { level: 'info', text: `${s.name} is out. Put the probes in its two strips (red on the side towards +), so the current flows through the meter instead.` };
+  }
+  if (ctx.meter?.mode === 'mA' && r.redNet && r.blackNet && r.redNet === r.blackNet) {
+    return { level: 'info', text: 'Both probes are in one strip, so nothing flows through the meter. Take a jumper out first (select it, then Delete) and let the meter bridge its gap.' };
+  }
+  const todo = spots.filter((s) => !ctx.latched?.has(s.goal));
+  if (todo.length) return { level: 'info', text: `To count the current in ${todo[0].name}, take it out (select it, then Delete), set the dial to mA and let the meter close the gap.` };
+  return null;
+}
+
+// ====================================================================== Side hex: Kirchhoff
+
+const KCL_CARD: KnowledgeCard = {
+  title: 'Current law (KCL)',
+  wiki: 'Kirchhoff%27s_circuit_laws#Kirchhoff%27s_current_law',
+  html: '<p>Charge does not pile up in a wire. Whatever flows <b>into</b> a node flows <b>out</b> again:</p><p class="formula">I<sub>in</sub> = I<sub>A</sub> + I<sub>B</sub></p><p>Like water at a fork in a pipe: the branches share the flow.</p>',
+};
+const KVL_CARD: KnowledgeCard = {
+  title: 'Voltage law (KVL)',
+  wiki: 'Kirchhoff%27s_circuit_laws#Kirchhoff%27s_voltage_law',
+  html: '<p>Walk round any closed loop and add up the voltages: the battery lifts you up, each part takes you down, and you end where you started.</p><p class="formula">V<sub>battery</sub> = V<sub>1</sub> + V<sub>2</sub> + V<sub>3</sub> + …</p>',
+};
+const JUMPER_METER_CARD: KnowledgeCard = {
+  title: 'Measuring a branch',
+  wiki: 'Ammeter',
+  html: '<p>To count the current in one wire, take that jumper out and let the meter (on mA) close the gap. The circuit works as before, now through the meter.</p><p>Red probe on the side the current comes from, black where it goes.</p>',
+};
+
+const KC_NODE_WIRES = {
+  main: ['bp5', 'j5'] as const,
+  a: ['j10', 'bn10'] as const,
+  b: ['j12', 'bn12'] as const,
+};
+
+export const KC_NODE: ChallengeDef = {
+  id: 'kc-node',
+  title: 'Into the node',
+  brief: 'One wire (W1) feeds two LED branches. Measure the current in W1, then in each branch’s return wire (W2 and W3). How do they relate?',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Kirchhoff',
+    body: 'Gustav Kirchhoff wrote down two rules in 1845 that every circuit obeys: what flows into a junction flows out, and the voltages round any loop add up to zero. With them you can work out any circuit on paper.',
+    tools: ['Pocket multimeter'],
+    knowledge: ['Current law (KCL)', 'Voltage law (KVL)'],
+  },
+  success: 'The two branch currents add up to the current in the main wire. Current splits at a node, but none of it is lost: that is Kirchhoff’s current law.',
+  battery: BATTERY,
+  meter: true,
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: [...KC_NODE_WIRES.main], color: '#C9281C' },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h9'], ohms: 470 },
+    { id: 'd1', kind: 'led', label: 'D1', legs: ['f9', 'f10'] },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: [...KC_NODE_WIRES.a], color: '#1F1F1F' },
+    { id: 'r2', kind: 'resistor', label: 'R2', legs: ['i5', 'i11'], ohms: 1000 },
+    { id: 'd2', kind: 'led', label: 'D2', legs: ['f11', 'f12'], ledColor: 'yellow' },
+    { id: 'w3', kind: 'wire', label: 'W3', legs: [...KC_NODE_WIRES.b], color: '#1F1F1F' },
+  ],
+  toolbox: [],
+  goals: [
+    { id: 'main', label: 'Current in W1, into the node', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.main, 0.005) },
+    { id: 'a', label: 'Current in branch A (W2, red LED)', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.a, 0.005) },
+    { id: 'b', label: 'Current in branch B (W3, yellow LED)', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.b, 0.002) },
+  ],
+  knowledge: [KCL_CARD, JUMPER_METER_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const h = jumperMeterHint(ctx, [
+      { id: 'w1', holes: KC_NODE_WIRES.main, name: 'W1 (main)', goal: 'main' },
+      { id: 'w2', holes: KC_NODE_WIRES.a, name: 'W2 (branch A)', goal: 'a' },
+      { id: 'w3', holes: KC_NODE_WIRES.b, name: 'W3 (branch B)', goal: 'b' },
+    ]);
+    const l = ctx.latched ?? new Set<string>();
+    if (['main', 'a', 'b'].every((g) => l.has(g)) && (!h || h.level !== 'good')) {
+      const ref = designed(KC_NODE);
+      const ia = ref.current.get('r1') ?? 0;
+      const ib = ref.current.get('r2') ?? 0;
+      return { level: 'good', text: `A ${formatAmps(ia)} + B ${formatAmps(ib)} = ${formatAmps(ia + ib)}, the current in W1. Into the node = out of it.` };
+    }
+    return h ?? { level: 'info', text: 'Measure W1, W2 and W3 one after another.' };
+  },
+};
+
+const KC_LOOP_PARTS = ['r1', 'd1', 'r2', 'd2'] as const;
+
+export const KC_LOOP: ChallengeDef = {
+  id: 'kc-loop',
+  title: 'Round the loop',
+  brief: 'Two resistors and two LEDs in one loop. Measure the voltage across each of the four parts, then across the battery. Add up the four drops.',
+  success: 'The four drops add up to the battery voltage: up by 9 V in the battery, down by 9 V through the parts. That is Kirchhoff’s voltage law.',
+  battery: BATTERY,
+  meter: true,
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h9'], ohms: 220 },
+    { id: 'd1', kind: 'led', label: 'D1', legs: ['f9', 'f10'] },
+    { id: 'r2', kind: 'resistor', label: 'R2', legs: ['h10', 'h14'], ohms: 330 },
+    { id: 'd2', kind: 'led', label: 'D2', legs: ['f14', 'f15'], ledColor: 'green' },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: ['j15', 'bn15'], color: '#1F1F1F' },
+  ],
+  toolbox: [],
+  goals: [
+    ...KC_LOOP_PARTS.map(
+      (id): Goal => ({
+        id,
+        label: `Voltage across ${id.toUpperCase()}`,
+        latch: true,
+        met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === id)) && Math.abs(ctx.reading?.value ?? 0) > 0.5,
+      }),
+    ),
+    {
+      id: 'battery',
+      label: 'Voltage across the battery (+ rail to − rail)',
+      latch: true,
+      met: (ctx) =>
+        ctx.meter?.mode === 'V' &&
+        ((ctx.reading?.redNet === ctx.sim.netlist.plus && ctx.reading?.blackNet === ctx.sim.netlist.minus) ||
+          (ctx.reading?.redNet === ctx.sim.netlist.minus && ctx.reading?.blackNet === ctx.sim.netlist.plus)),
+    },
+  ],
+  knowledge: [KVL_CARD, { title: 'Measuring across a part', wiki: 'Voltmeter', html: '<p>One probe on each side of the part: any hole in the same strip as a leg will do. In V⎓ mode the meter only listens, so nothing changes.</p>' }, MULTIMETER_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx);
+    if (trouble) return trouble;
+    if (!ledLit(ctx)) return { level: 'warn', text: 'The loop is broken. Press Reset to rebuild it.' };
+    if (ctx.meter?.mode !== 'V') return { level: 'info', text: 'Set the dial to V⎓ to measure voltages.' };
+    const l = ctx.latched ?? new Set<string>();
+    const ref = designed(KC_LOOP);
+    const drop = (id: string): number => {
+      const p = KC_LOOP.initial!.find((x) => x.id === id)!;
+      const nl = ref.netlist;
+      return Math.abs((ref.netVolts.get(nl.netOfHole(p.legs[0])) ?? 0) - (ref.netVolts.get(nl.netOfHole(p.legs[1])) ?? 0));
+    };
+    const done = KC_LOOP_PARTS.filter((id) => l.has(id));
+    const r = ctx.reading!;
+    const across = KC_LOOP_PARTS.find((id) => probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === id)));
+    const sum = done.map((id) => `${drop(id).toFixed(2)} V`).join(' + ');
+    const total = done.reduce((s, id) => s + drop(id), 0);
+    if (done.length === 4) {
+      return { level: 'good', text: `${sum} = ${total.toFixed(2)} V. ${l.has('battery') ? 'The same as the battery!' : 'Now measure the battery itself.'}` };
+    }
+    if (across) return { level: 'good', text: `${across.toUpperCase()}: ${Math.abs(r.value ?? 0).toFixed(2)} V. So far ${sum || '0'} = ${total.toFixed(2)} V of the battery’s 9 V.` };
+    return { level: 'info', text: done.length ? `So far ${sum} = ${total.toFixed(2)} V. Measure the rest of the parts.` : 'Put a probe in the strip of each leg of R1 (columns 5 and 9).' };
+  },
+};
+
+// ====================================================================== Transistors
+
+const transistors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'npn' && !p.burnt);
+const tState = (ctx: GoalCtx, p: Part | undefined): TransistorState | undefined => (p ? ctx.sim.transistors.get(p.id) : undefined);
+/** A transistor that carries a lit LED's current through its collector. */
+const ledThroughTransistor = (ctx: GoalCtx): boolean =>
+  ledSafe(ctx) && transistors(ctx.circuit).some((q) => (tState(ctx, q)?.ic ?? 0) >= LED_MODEL.litA * 0.9);
+
+/** Whether pressing every button at once would short the battery. */
+function shortWhenPressed(ctx: GoalCtx): boolean {
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'button' ? { ...p, closed: true } : p));
+  return simulate({ ...ctx.circuit, parts }).short;
+}
+
+const NPN_CARD: KnowledgeCard = {
+  title: 'The NPN transistor',
+  wiki: 'Bipolar_junction_transistor',
+  html: '<p>Three pins: <b>collector</b>, <b>base</b>, <b>emitter</b>. A small current into the base lets a current about <b>150 times</b> bigger flow from collector to emitter.</p><p class="formula">I<sub>C</sub> ≈ β · I<sub>B</sub></p><p>No base current: no collector current. The transistor is a valve worked by a trickle.</p>',
+};
+const NPN_PINS_CARD: KnowledgeCard = {
+  title: 'Which pin is which',
+  wiki: '2N3904',
+  html: '<p>This one is a 2N3904 in a TO-92 case. With the <b>flat face towards you</b>, the pins are <b>E B C</b>, left to right.</p><p>The load (LED and its resistor) goes between + and the <b>collector</b>; the <b>emitter</b> goes to −. Turned around, it barely works: select it and press <b>Flip</b>.</p>',
+};
+const BASE_R_CARD: KnowledgeCard = {
+  title: 'Always a base resistor',
+  wiki: 'Bipolar_junction_transistor#Saturation',
+  html: '<p>Base to emitter is a diode: about <b>0.7 V</b>, then the current shoots up. A resistor sets the base current:</p><p class="formula">I<sub>B</sub> = (9 V − 0.7 V) / R<sub>B</sub></p><p>10 kΩ gives 0.83 mA: plenty to switch 15 mA. Straight on the battery, the transistor burns out.</p>',
+};
+const SATURATION_CARD: KnowledgeCard = {
+  title: 'Switch or amplifier',
+  wiki: 'Bipolar_junction_transistor#Regions_of_operation',
+  html: '<p><b>Active</b>: I<sub>C</sub> = β · I<sub>B</sub>, a bit more base current gives more collector current. That is an amplifier.</p><p><b>Saturated</b>: so much base current that the load gets all it can; C to E is nearly a wire (under 0.3 V). That is a switch, fully on.</p>',
+};
+
+/** Shared transistor feedback: burnt, missing, backwards, LED lit some other way. */
+function npnHint(ctx: GoalCtx): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  const q = transistors(ctx.circuit)[0];
+  if (!q) return { level: 'info', text: 'Put the transistor on the board. With the flat face towards you its pins are E, B, C.' };
+  const t = tState(ctx, q);
+  if (!npnPins(q.legs)) return null;
+  if (t?.region === 'reversed') return { level: 'warn', text: `${q.label} is in backwards: emitter and collector are swapped, and it works only feebly that way. Select it and press Flip.` };
+  if (ledLit(ctx) && (t?.ic ?? 0) < LED_MODEL.litA * 0.9) {
+    return { level: 'warn', text: 'The LED is lit, but its current does not go through the transistor. Wire + → resistor → LED → collector (C); emitter (E) → −.' };
+  }
+  return null;
+}
+
+export const TR_SWITCH: ChallengeDef = {
+  id: 'tr-switch',
+  title: 'A tiny current',
+  brief: 'Let the transistor switch the LED. The LED’s current flows from + through its resistor into the collector, out of the emitter to −. The push button feeds the base through 10 kΩ: a trickle under 1 mA.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Transistors',
+    body: 'The transistor is the invention behind every chip: a valve for current, opened by a much smaller current. Here it lets a feeble push-button signal switch a whole LED, and later a motor, a relay or a speaker.',
+    tools: ['NPN transistor (2N3904)', 'Resistors: 100 Ω to 1 MΩ'],
+    knowledge: ['Collector, base, emitter', 'Current gain β', 'Base resistor', 'Switch or amplifier'],
+  },
+  success: 'Under a milliamp into the base switches over ten into the collector. A microcontroller pin can give only a little current: this is how it drives anything bigger.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'through', label: 'The LED’s current flows through the transistor', latch: true, met: ledThroughTransistor },
+    {
+      id: 'tiny',
+      label: 'Under 1 mA into the base switches over 10 mA',
+      latch: true,
+      met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => { const t = tState(ctx, q); return Boolean(t && t.ib > 1e-6 && t.ib < 0.001 && t.ic > 0.01); }),
+    },
+    {
+      id: 'control',
+      label: 'LED lit only while the button is held',
+      met: (ctx) => transistors(ctx.circuit).length > 0 && controls(ctx.circuit).every((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)),
+    },
+    noBurnt,
+  ],
+  knowledge: [NPN_CARD, NPN_PINS_CARD, BASE_R_CARD, BUTTON_CARD],
+  hint(ctx) {
+    const h = npnHint(ctx);
+    if (h) return h;
+    const q = transistors(ctx.circuit)[0];
+    const t = tState(ctx, q)!;
+    if (buttonsHeld(ctx.circuit)) {
+      if (t.ib < 1e-6) return { level: 'info', text: 'The button is held, but no current reaches the base. Wire + → button → 10 kΩ → base (B, the middle pin).' };
+      if (t.ib >= 0.001) return { level: 'warn', text: `${formatAmps(t.ib)} into the base: more than needed. Use the 10 kΩ for the base, the 470 Ω for the LED.` };
+      if (ledSafe(ctx)) return { level: 'good', text: `${formatAmps(t.ib)} into the base switches ${formatAmps(t.ic)} through the LED: ${Math.round(t.ic / t.ib)} times as much.` };
+      if (t.ic < LED_MODEL.litA) return { level: 'info', text: 'Base current flows, but the collector has nothing to pull: + → 470 Ω → LED (+ leg first) → collector (C), emitter (E) → −.' };
+      return circuitHint(ctx);
+    }
+    if (ledThroughTransistor(ctx)) return { level: 'warn', text: 'The LED is on without the button: the base gets current some other way. Only the button should feed it.' };
+    return { level: 'info', text: 'Build + → 470 Ω → LED → C and E → −, then + → button → 10 kΩ → B. Hold the button to test.' };
+  },
+};
+
+const TR_BASE_FIXED: Part[] = [
+  { id: 'q1', kind: 'npn', label: 'Q1', legs: ['f10', 'f12'] },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j10', 'bn10'], color: '#1F1F1F' },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['g14', 'g12'] },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h14', 'h18'], ohms: 470 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['bp18', 'j18'], color: '#C9281C' },
+];
+
+export const TR_BASE: ChallengeDef = {
+  id: 'tr-base',
+  title: 'Mind the base',
+  brief: 'The LED side is built: + → R1 → D1 → collector, emitter → −. Feed the base (column 11) from + through one of the resistors so the transistor is fully on, saturated, without burning it.',
+  success: '10 kΩ: about 0.8 mA into the base, far more than the 0.1 mA the LED strictly needs. The extra makes sure the transistor is fully on, and C–E drops under 0.3 V.',
+  battery: BATTERY,
+  initial: TR_BASE_FIXED,
+  toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 100000 }, { kind: 'resistor', ohms: 1000000 }],
+  goals: [
+    { id: 'full', label: 'Fully on: saturated, under 0.3 V from C to E', met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => tState(ctx, q)?.region === 'saturated') },
+    { id: 'base', label: 'Base current under 5 mA', met: (ctx) => transistors(ctx.circuit).some((q) => { const t = tState(ctx, q); return Boolean(t && t.ib > 1e-6 && t.ib < 0.005); }) },
+    { id: 'noburn', label: 'Nothing burned out in this attempt', met: (ctx) => ctx.burntCount === 0 },
+  ],
+  knowledge: [BASE_R_CARD, SATURATION_CARD, NPN_CARD],
+  hint(ctx) {
+    if (ctx.burntCount > 0 && !ctx.sim.newlyBurnt.length) return { level: 'warn', text: 'The transistor burned out in this attempt. Press Reset for a fresh one, and work out the base current first: (9 − 0.7) V / R.' };
+    const h = npnHint(ctx);
+    if (h) return h;
+    const t = tState(ctx, transistors(ctx.circuit)[0])!;
+    if (t.ib < 1e-6) return { level: 'info', text: 'No base current yet. Put a resistor from the + rail to column 11 (the base), or wire + to a strip and the resistor from there.' };
+    const vce = t.vce.toFixed(2);
+    if (t.region === 'saturated') return { level: 'good', text: `${formatAmps(t.ib)} into the base: saturated, only ${vce} V from C to E. Fully on.` };
+    if (t.ic < 0.005) return { level: 'info', text: `Only ${formatAmps(t.ib)} into the base, × 150 = ${formatAmps(t.ic)}: the LED barely glows. Use a much smaller base resistor.` };
+    return {
+      level: 'info',
+      text: `${formatAmps(t.ib)} into the base gives ${formatAmps(t.ic)}, but C–E still takes ${vce} V: the transistor is amplifying, not fully on. A bit more base current.`,
+    };
+  },
+};
+
+const TR_GAIN_WIRES = { base: ['bp5', 'j5'] as const, coll: ['bp18', 'j18'] as const };
+
+export const TR_GAIN: ChallengeDef = {
+  id: 'tr-gain',
+  title: 'Measure the gain',
+  brief: 'This time the base gets its current through 220 kΩ: little enough that the transistor is not saturated. Measure the base current (in W3) and the collector current (in W2). How many times bigger is it?',
+  success: 'Divide the collector current by the base current: about 150. That is the transistor’s current gain, β (or h_FE on a datasheet). Every 2N3904 differs a little.',
+  battery: BATTERY,
+  meter: true,
+  initial: [
+    ...TR_BASE_FIXED,
+    { id: 'w3', kind: 'wire', label: 'W3', legs: [...TR_GAIN_WIRES.base], color: '#C9281C' },
+    { id: 'r2', kind: 'resistor', label: 'R2', legs: ['h5', 'h11'], ohms: 220000 },
+  ],
+  toolbox: [],
+  goals: [
+    { id: 'ib', label: 'Base current, in W3', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.base, 1e-6) },
+    { id: 'ic', label: 'Collector current, in W2', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.coll, 0.001) },
+  ],
+  knowledge: [NPN_CARD, JUMPER_METER_CARD, SATURATION_CARD],
+  hint(ctx) {
+    const h = jumperMeterHint(ctx, [
+      { id: 'w3', holes: TR_GAIN_WIRES.base, name: 'W3 (base)', goal: 'ib' },
+      { id: 'w2', holes: TR_GAIN_WIRES.coll, name: 'W2 (collector)', goal: 'ic' },
+    ]);
+    const l = ctx.latched ?? new Set<string>();
+    if (l.has('ib') && l.has('ic') && (!h || h.level !== 'good')) {
+      const t = designed(TR_GAIN).transistors.get('q1')!;
+      return { level: 'good', text: `${formatAmps(t.ic)} / ${formatAmps(t.ib)} ≈ ${Math.round(t.ic / t.ib)}: the gain β.` };
+    }
+    return h ?? { level: 'info', text: 'Measure W3, then W2.' };
+  },
+};
+
+export const TR_NOT: ChallengeDef = {
+  id: 'tr-not',
+  title: 'Upside down',
+  brief: 'Make the LED shine while the button is up, and go out while it is pressed. The transistor still switches the LED. Hint: the button can steal the base current.',
+  success: 'Pressing the button pulls the base to −, so the transistor turns off. Out is the opposite of in: a NOT gate, the simplest piece of logic.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'through', label: 'The LED’s current flows through the transistor', latch: true, met: ledThroughTransistor },
+    {
+      id: 'not',
+      label: 'LED on while the button is up, off while pressed',
+      met: (ctx) => transistors(ctx.circuit).length > 0 && controls(ctx.circuit).length === 1 && controls(ctx.circuit)[0].kind === 'button' && obeys(ctx, (s) => !s[0]),
+    },
+    { id: 'noshort', label: 'No short circuit when pressed', met: (ctx) => controls(ctx.circuit).length > 0 && !shortWhenPressed(ctx) },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'Stealing the base current',
+      wiki: 'Inverter_(logic_gate)',
+      html: '<p>Feed the base from + through 10 kΩ: the transistor is on. Put the button from the <b>base to −</b>: pressed, it gives the base current an easier way out, and the transistor turns off.</p><p>The 10 kΩ keeps the button from shorting + to −.</p>',
+    },
+    NPN_CARD,
+    BASE_R_CARD,
+  ],
+  hint(ctx) {
+    const h = npnHint(ctx);
+    if (h) return h;
+    if (controls(ctx.circuit).length > 0 && shortWhenPressed(ctx)) return { level: 'warn', text: 'Pressing the button would short + to −. Keep the 10 kΩ between + and the base, and the button between the base and −.' };
+    const t = tState(ctx, transistors(ctx.circuit)[0])!;
+    if (buttonsHeld(ctx.circuit)) {
+      if (ledLit(ctx)) return { level: 'info', text: 'Pressed, and the LED is still on. Pressing must pull the base to −: put the button between the base and the − rail.' };
+      return { level: 'good', text: 'Pressed: the base current goes through the button instead, so the LED is off. Let go to check that it comes back.' };
+    }
+    if (ledThroughTransistor(ctx)) return { level: 'good', text: `Button up: ${formatAmps(t.ib)} into the base, LED on. Now press the button.` };
+    if (t.ib < 1e-6) return { level: 'info', text: 'With the button up, the base needs current: + → 10 kΩ → B. And the LED: + → 470 Ω → LED → C, E → −.' };
+    return circuitHint(ctx);
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -1318,5 +1717,11 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     LC_TRAFFIC,
     RL_CLICK,
     RL_LATCH,
+    KC_NODE,
+    KC_LOOP,
+    TR_SWITCH,
+    TR_BASE,
+    TR_GAIN,
+    TR_NOT,
   ].map((c) => [c.id, c]),
 );

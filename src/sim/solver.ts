@@ -9,7 +9,16 @@ export type Elem =
   /** Current source pushing i amps into node a, drawn out of node b. */
   | { kind: 'I'; a: number; b: number; i: number }
   /** Shockley diode, anode a, cathode b: I = is·(exp(V/nvt) − 1). */
-  | { kind: 'D'; a: number; b: number; is: number; nvt: number };
+  | { kind: 'D'; a: number; b: number; is: number; nvt: number }
+  /** NPN bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. */
+  | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number };
+
+/** Collector and base currents (flowing into the transistor) for given junction voltages. */
+export function bjtCurrents(vbe: number, vbc: number, q: { is: number; bf: number; br: number; nvt: number }): { ic: number; ib: number } {
+  const f = q.is * (Math.exp(Math.min(vbe / q.nvt, 700)) - 1);
+  const r = q.is * (Math.exp(Math.min(vbc / q.nvt, 700)) - 1);
+  return { ic: f - r * (1 + 1 / q.br), ib: f / q.bf + r / q.br };
+}
 
 export interface SolveResult {
   /** Node voltages; index with nodeVoltage() to include ground. */
@@ -37,6 +46,9 @@ export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
   const rhs = new Float64Array(n);
   const diodes = elems.filter((e): e is Extract<Elem, { kind: 'D' }> => e.kind === 'D');
   const vdUsed = new Float64Array(diodes.length);
+  const bjts = elems.filter((e): e is Extract<Elem, { kind: 'Q' }> => e.kind === 'Q');
+  /** Junction voltages used for each transistor: [vbe, vbc]. */
+  const vqUsed = new Float64Array(bjts.length * 2);
 
   const addG = (a: number, b: number, g: number): void => {
     if (a >= 0) A[a * n + a] += g;
@@ -49,6 +61,10 @@ export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
   const inject = (node: number, i: number): void => {
     if (node >= 0) rhs[node] += i;
   };
+  /** Adds ∂I(row)/∂v(col) to the matrix, where I(row) is the current leaving node `row` into a device. */
+  const stamp = (row: number, col: number, g: number): void => {
+    if (row >= 0 && col >= 0) A[row * n + col] += g;
+  };
 
   for (let iter = 0; iter < MAX_ITER; iter++) {
     A.fill(0);
@@ -56,12 +72,44 @@ export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
     for (let k = 0; k < n; k++) A[k * n + k] += GMIN;
 
     let d = 0;
+    let q = 0;
     for (const e of elems) {
       if (e.kind === 'G') {
         addG(e.a, e.b, e.g);
       } else if (e.kind === 'I') {
         inject(e.a, e.i);
         inject(e.b, -e.i);
+      } else if (e.kind === 'Q') {
+        const vcrit = e.nvt * Math.log(e.nvt / (Math.SQRT2 * e.is));
+        const vb = nodeVoltage(v, e.b);
+        const rawBe = vb - nodeVoltage(v, e.e);
+        const rawBc = vb - nodeVoltage(v, e.c);
+        const vbe = iter === 0 ? Math.min(rawBe, vcrit) : limitJunction(rawBe, vqUsed[2 * q], e.nvt, vcrit);
+        const vbc = iter === 0 ? Math.min(rawBc, vcrit) : limitJunction(rawBc, vqUsed[2 * q + 1], e.nvt, vcrit);
+        vqUsed[2 * q] = vbe;
+        vqUsed[2 * q + 1] = vbc;
+        const { ic, ib } = bjtCurrents(vbe, vbc, e);
+        const gf = (e.is * Math.exp(Math.min(vbe / e.nvt, 700))) / e.nvt + GMIN;
+        const gr = (e.is * Math.exp(Math.min(vbc / e.nvt, 700))) / e.nvt + GMIN;
+        // Partial derivatives with respect to vbe and vbc.
+        const icBe = gf;
+        const icBc = -gr * (1 + 1 / e.br);
+        const ibBe = gf / e.bf;
+        const ibBc = gr / e.br;
+        // vbe = vb − ve, vbc = vb − vc. Currents into C, B and E (E takes −(ic + ib)).
+        const rows: [number, number, number, number][] = [
+          [e.c, ic, icBe, icBc],
+          [e.b, ib, ibBe, ibBc],
+          [e.e, -(ic + ib), -(icBe + ibBe), -(icBc + ibBc)],
+        ];
+        for (const [node, i0, dBe, dBc] of rows) {
+          if (node < 0) continue;
+          stamp(node, e.b, dBe + dBc);
+          stamp(node, e.e, -dBe);
+          stamp(node, e.c, -dBc);
+          inject(node, -(i0 - dBe * vbe - dBc * vbc));
+        }
+        q++;
       } else {
         const vcrit = e.nvt * Math.log(e.nvt / (Math.SQRT2 * e.is));
         const vdRaw = nodeVoltage(v, e.a) - nodeVoltage(v, e.b);
@@ -91,6 +139,12 @@ export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
       const vd = nodeVoltage(v, e.a) - nodeVoltage(v, e.b);
       if (Math.abs(vd - vdUsed[d]) > 1e-6) diodesSettled = false;
       d++;
+    }
+    q = 0;
+    for (const e of bjts) {
+      const vb = nodeVoltage(v, e.b);
+      if (Math.abs(vb - nodeVoltage(v, e.e) - vqUsed[2 * q]) > 1e-6 || Math.abs(vb - nodeVoltage(v, e.c) - vqUsed[2 * q + 1]) > 1e-6) diodesSettled = false;
+      q++;
     }
     if (iter > 0 && maxDelta < V_TOL && diodesSettled) {
       return { v, converged: true, iterations: iter + 1 };

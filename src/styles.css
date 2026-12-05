@@ -2300,3 +2300,39 @@ p.small {
 .sch-coil.on {
   fill: color-mix(in srgb, var(--sch-paper) 70%, #2f62b8 30%);
 }
+
+/* NPN transistor (TO-92) */
+.npn-case {
+  fill: #262626;
+  stroke: #0e0e0e;
+  stroke-width: 1;
+}
+
+.npn-case.burnt {
+  fill: #3b3530;
+}
+
+.npn-flat {
+  stroke: #4a4a4a;
+  stroke-width: 1.2;
+}
+
+.npn-pin {
+  font: 700 8px var(--mono);
+  fill: #c9c9c9;
+  pointer-events: none;
+}
+
+.sch-npn-ring {
+  fill: none;
+  stroke: var(--sch-line);
+  stroke-width: 2;
+}
+
+.sch-npn-ring.on {
+  fill: color-mix(in srgb, var(--sch-paper) 80%, #e8a33a 20%);
+}
+
+.sch-arrowhead {
+  fill: var(--sch-line);
+}

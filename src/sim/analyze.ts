@@ -10,9 +10,9 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins } from '../circuit/rules';
 import type { Circuit, LedColor, Part } from '../circuit/types';
-import { diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
+import { bjtCurrents, diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
 
 /** Red 5 mm LED: about 2.0 V at 15 mA. */
 export const LED_MODEL = {
@@ -72,6 +72,25 @@ export function ledChannels(circuit: Circuit): LedChannel[] {
 /** A small 9 V signal relay: 400 Ω coil, pulls in at 15 mA, lets go below 5 mA. */
 export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005 } as const;
 
+/**
+ * A small NPN transistor like the 2N3904: gain about 150, 200 mA and 625 mW at most.
+ * It burns out with far too much base current (a base wired straight to the battery), collector
+ * current or heat.
+ */
+export const NPN = { is: 1e-14, bf: 150, br: 4, nvt: 0.02585, maxIc: 0.2, burnIb: 0.05, burnIc: 0.5, maxW: 0.625, burnW: 1.5 } as const;
+
+/** Operating point of a transistor. */
+export interface TransistorState {
+  /** Into the collector, the base; volts collector–emitter and base–emitter. */
+  ic: number;
+  ib: number;
+  vce: number;
+  vbe: number;
+  power: number;
+  /** off: no base current; active: Ic ≈ β·Ib; saturated: fully on, Vce under 0.3 V. */
+  region: 'off' | 'active' | 'saturated' | 'reversed' | 'burnt';
+}
+
 /** The resistance range beeps below this: continuity. */
 export const CONTINUITY_OHMS = 50;
 
@@ -120,6 +139,8 @@ export interface SimResult {
   newlyBurnt: string[];
   /** Whether each relay's contact is closed now (the caller stores it on the part). */
   relays: Map<string, boolean>;
+  /** Transistors by part id. Their collector current is also in `current`, the base current under "<id>:b". */
+  transistors: Map<string, TransistorState>;
   meter: MeterReading | null;
 }
 
@@ -174,6 +195,9 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
     const over = new Set<string>();
     for (const ch of ledChannels(circuit)) if ((result.current.get(ch.id) ?? 0) > LED_MODEL.burnA) over.add(ch.part.id);
     for (const p of circuit.parts) if (p.kind === 'resistor' && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
+    for (const [id, t] of result.transistors) {
+      if (Math.abs(t.ib) > NPN.burnIb || Math.abs(t.ic) > NPN.burnIc || t.power > NPN.burnW) over.add(id);
+    }
     for (const id of over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
@@ -219,6 +243,8 @@ function readMeter(
     case 'mA': {
       if (fuseBlown) return { ...common, status: 'FUSE', value: null, text: 'FUSE', unit: '' };
       const a = probes ? base.probeDiff / METER_SHUNT_OHMS : 0;
+      // Auto-ranging: tiny currents, such as a transistor's base current, read in µA.
+      if (Math.abs(a) < 0.001 && Math.abs(a) >= 1e-7) return { ...common, status: 'ok', value: a, text: digits(a * 1e6), unit: 'µA' };
       return { ...common, status: 'ok', value: a, text: digits(a * 1000), unit: 'mA' };
     }
     case 'ohm': {
@@ -254,8 +280,9 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
+  const npnParts = circuit.parts.filter((p) => p.kind === 'npn');
   const channels = ledChannels(circuit);
 
   const index = new Map<string, number>();
@@ -280,6 +307,12 @@ function solveOnce(
     const pins = rgbPins(p.legs);
     if (pins) relayNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
   }
+  // Transistor pins: emitter, base, collector.
+  const npnNodes = new Map<string, number[]>();
+  for (const p of npnParts) {
+    const pins = npnPins(p.legs);
+    if (pins) npnNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
   const chanNodes = new Map(channels.map((ch) => [ch.id, [nodeOf(netlist.netOfHole(ch.anode)), nodeOf(netlist.netOfHole(ch.cathode))] as const]));
   const probeNodes = probes ? [nodeOf(netlist.netOfHole(probes.red)), nodeOf(netlist.netOfHole(probes.black))] : null;
 
@@ -301,6 +334,12 @@ function solveOnce(
     if (!n || burnt.has(p.id)) continue;
     if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
     if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
+  }
+
+  for (const p of npnParts) {
+    const n = npnNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    elems.push({ kind: 'Q', e: n[0], b: n[1], c: n[2], is: NPN.is, bf: NPN.bf, br: NPN.br, nvt: NPN.nvt });
   }
 
   for (const ch of channels) {
@@ -360,6 +399,24 @@ function solveOnce(
     current.set(p.id, !off && relays.get(p.id) && n[2] !== n[3] ? (volts(n[2]) - volts(n[3])) / SWITCH_OHMS : 0);
   }
 
+  const transistors = new Map<string, TransistorState>();
+  for (const p of npnParts) {
+    const n = npnNodes.get(p.id);
+    if (!n) continue;
+    const [ve, vb, vc] = n.map(volts);
+    const vbe = vb - ve;
+    const vce = vc - ve;
+    if (burnt.has(p.id)) {
+      transistors.set(p.id, { ic: 0, ib: 0, vce, vbe, power: 0, region: 'burnt' });
+    } else {
+      const { ic, ib } = bjtCurrents(vbe, vb - vc, NPN);
+      const region = ib < 1e-6 ? 'off' : ic < 0 || vce < -0.05 ? 'reversed' : vce < 0.3 ? 'saturated' : 'active';
+      transistors.set(p.id, { ic, ib, vce, vbe, power: Math.abs(ic * vce + ib * vbe), region });
+    }
+    current.set(p.id, transistors.get(p.id)!.ic);
+    current.set(`${p.id}:b`, transistors.get(p.id)!.ib);
+  }
+
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
 
   return {
@@ -374,6 +431,7 @@ function solveOnce(
     short: batteryCurrent > SHORT_A,
     newlyBurnt: [],
     relays: new Map(relays),
+    transistors,
     meter: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,
   };

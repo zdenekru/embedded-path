@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'wire' | 'switch' | 'button';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'button';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
@@ -15,7 +15,7 @@ export interface Part {
   /**
    * Holes the two legs sit in. For an LED, legs[0] is the anode (+), legs[1] the cathode (−).
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
-   * A relay likewise: coil, coil, COM, NO.
+   * A relay likewise: coil, coil, COM, NO. An NPN transistor has three: emitter, base, collector.
    */
   legs: [HoleId, HoleId];
   /** Resistance in ohms (resistors only). */
