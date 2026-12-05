@@ -2,6 +2,7 @@ import type { HoleId } from '../circuit/breadboard';
 import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
 import type { Circuit, Component, LedColor } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
+import type { ScopeCapture } from '../views/meterDraw';
 
 /** A part as it comes out of the parts bin. */
 export interface PartSpec {
@@ -21,6 +22,8 @@ export interface BenchState {
   meter: MeterState | null;
   /** Measuring challenges: the views do not print currents, so only the meter tells them. */
   hideCurrents?: boolean;
+  /** Single-shot oscilloscope: the last kick it caught. */
+  capture?: ScopeCapture | null;
 }
 
 /** What the views can ask the workbench to do. */

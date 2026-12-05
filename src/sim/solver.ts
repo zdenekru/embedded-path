@@ -8,10 +8,20 @@ export type Elem =
   | { kind: 'G'; a: number; b: number; g: number }
   /** Current source pushing i amps into node a, drawn out of node b. */
   | { kind: 'I'; a: number; b: number; i: number }
-  /** Shockley diode, anode a, cathode b: I = is·(exp(V/nvt) − 1). */
-  | { kind: 'D'; a: number; b: number; is: number; nvt: number }
+  /**
+   * Shockley diode, anode a, cathode b: I = is·(exp(V/nvt) − 1). With `bz` it is a zener: in
+   * reverse it breaks down, conducting ibz·exp((−V − bz.v)/bz.nvt) back from cathode to anode.
+   */
+  | { kind: 'D'; a: number; b: number; is: number; nvt: number; bz?: Breakdown }
   /** NPN bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. */
   | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number };
+
+/** Zener breakdown: `i` amps flow in reverse at `v` volts, rising e-fold every `nvt` volts more. */
+export interface Breakdown {
+  v: number;
+  i: number;
+  nvt: number;
+}
 
 /** Collector and base currents (flowing into the transistor) for given junction voltages. */
 export function bjtCurrents(vbe: number, vbc: number, q: { is: number; bf: number; br: number; nvt: number }): { ic: number; ib: number } {
@@ -36,8 +46,9 @@ export function nodeVoltage(v: Float64Array, node: number): number {
   return node < 0 ? 0 : v[node];
 }
 
-export function diodeCurrent(vd: number, is: number, nvt: number): number {
-  return is * (Math.exp(Math.min(vd / nvt, 700)) - 1);
+export function diodeCurrent(vd: number, is: number, nvt: number, bz?: Breakdown): number {
+  const forward = is * (Math.exp(Math.min(vd / nvt, 700)) - 1);
+  return bz ? forward - bz.i * Math.exp(Math.min((-vd - bz.v) / bz.nvt, 700)) : forward;
 }
 
 export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
@@ -113,11 +124,27 @@ export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
       } else {
         const vcrit = e.nvt * Math.log(e.nvt / (Math.SQRT2 * e.is));
         const vdRaw = nodeVoltage(v, e.a) - nodeVoltage(v, e.b);
-        const vd = iter === 0 ? Math.min(vdRaw, vcrit) : limitJunction(vdRaw, vdUsed[d], e.nvt, vcrit);
+        let vd: number;
+        if (e.bz && vdRaw < 0) {
+          // Reverse: limit the step into breakdown the same way, on the mirrored junction.
+          const z = e.bz;
+          const zcrit = z.nvt * Math.log(z.nvt / (Math.SQRT2 * z.i));
+          const xRaw = -vdRaw - z.v;
+          const xOld = -vdUsed[d] - z.v;
+          const x = iter === 0 ? Math.min(xRaw, zcrit) : limitJunction(xRaw, xOld, z.nvt, zcrit);
+          vd = -(x + z.v);
+        } else {
+          vd = iter === 0 ? Math.min(vdRaw, vcrit) : limitJunction(vdRaw, vdUsed[d], e.nvt, vcrit);
+        }
         vdUsed[d] = vd;
         const ex = Math.exp(Math.min(vd / e.nvt, 700));
-        const id = e.is * (ex - 1);
-        const gd = (e.is * ex) / e.nvt + GMIN;
+        let id = e.is * (ex - 1);
+        let gd = (e.is * ex) / e.nvt + GMIN;
+        if (e.bz) {
+          const ez = e.bz.i * Math.exp(Math.min((-vd - e.bz.v) / e.bz.nvt, 700));
+          id -= ez;
+          gd += ez / e.bz.nvt;
+        }
         const ieq = id - gd * vd;
         addG(e.a, e.b, gd);
         inject(e.a, -ieq);

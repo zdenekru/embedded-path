@@ -22,7 +22,7 @@ const NPN_BASE_DX = 52;
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -89,7 +89,7 @@ export class SchematicView {
         id: BATTERY_ID,
         kind: 'battery',
         label: 'B1',
-        value: `${circuit.battery.volts} V`,
+        value: circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
         nets: [nl.plus, nl.minus],
         x: X0,
         simId: BATTERY_ID,
@@ -120,6 +120,19 @@ export class SchematicView {
           return;
         }
         if (p.kind === 'rgb') return;
+        if (p.kind === 'diode' || p.kind === 'zener') {
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: p.kind,
+            label: p.label,
+            value: p.burnt ? 'burnt out' : p.kind === 'zener' ? '5.1 V zener' : '1N4001',
+            nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         if (p.kind === 'relay') {
           // A relay is drawn as its coil and its contact, both labelled K1.
           const pins = rgbPins(p.legs);
@@ -284,6 +297,19 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
 
   const textX = x + 26;
   const sim = state.sim;
+  if (it.kind === 'battery' && state.circuit.battery.ac) {
+    // AC source: a circle with a sine in it; no polarity.
+    g.append(
+      line(yTop, ym - 18),
+      line(ym + 18, yBottom),
+      s('circle', { class: 'sch-line', cx: x, cy: ym, r: 18, fill: 'none' }),
+      s('path', { class: 'sch-line', fill: 'none', d: `M${x - 10} ${ym} q5 -10 10 0 t10 0` }),
+      s('text', { class: 'sch-label', x: x - 34, y: ym + 4, 'text-anchor': 'end' }, it.label),
+      s('text', { class: 'sch-value', x: x - 34, y: ym + 20, 'text-anchor': 'end' }, it.value),
+    );
+    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, 'SHORT!'));
+    return;
+  }
   if (it.kind === 'battery') {
     // Long plate = +. firstOnTop means + is on top.
     const pLong = firstOnTop ? ym - 6 : ym + 6;
@@ -348,6 +374,23 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       );
     }
     return;
+  } else if (it.kind === 'diode' || it.kind === 'zener') {
+    // Triangle from anode to cathode, bar at the cathode; a zener's bar has bent wings.
+    const dir = firstOnTop ? 1 : -1;
+    const base = ym - 12 * dir;
+    const tip = ym + 12 * dir;
+    const conducting = Math.abs(sim.diodes.get(it.id)?.i ?? 0) >= 1e-4;
+    g.append(
+      line(yTop, Math.min(base, tip)),
+      line(Math.max(base, tip), yBottom),
+      s('path', { class: `sch-plain-diode${conducting ? ' on' : ''}`, d: `M${x - 13} ${base} H${x + 13} L${x} ${tip} Z` }),
+      s('path', {
+        class: 'sch-line',
+        fill: 'none',
+        d: it.kind === 'zener' ? `M${x - 19} ${tip - 6 * dir} L${x - 13} ${tip} H${x + 13} L${x + 19} ${tip + 6 * dir}` : `M${x - 13} ${tip} H${x + 13}`,
+      }),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'switch' || it.kind === 'button') {
     const closed = it.closed ?? Boolean(it.part?.closed);
     const top = ym - 16;

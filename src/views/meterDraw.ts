@@ -133,3 +133,83 @@ function normalize(p: Point): Point {
 function rad(deg: number): number {
   return (deg * Math.PI) / 180;
 }
+
+/** A kick captured by the scope's single-shot trigger: the level before, the spike, where it settles. */
+export interface ScopeCapture {
+  before: number;
+  kick: number;
+  after: number;
+  tauMs: number;
+}
+
+const SCOPE_SCREEN = { x: METER_BOX.x + 12, y: METER_BOX.y + 14, w: METER_BOX.w - 24, h: 100 };
+const V_STEPS = [0.5, 1, 2, 5, 10, 20, 50, 100];
+
+/**
+ * A very simple one-channel oscilloscope in the meter's place: red probe is the channel, black is
+ * ground. `trace` is one value (DC: a flat line) or samples over two AC periods. In single-shot
+ * mode it shows the last captured kick instead.
+ */
+export function drawScopeBody(trace: number[] | null, opts: { single: boolean; capture: ScopeCapture | null }): SVGGElement {
+  const { x, y, w, h } = METER_BOX;
+  const sc = SCOPE_SCREEN;
+  const g = s('g', { class: 'meter scope' });
+  g.append(
+    s('rect', { class: 'scope-case', x, y, width: w, height: h, rx: 10, filter: 'url(#bb-shadow)' }),
+    s('rect', { class: 'scope-screen', x: sc.x, y: sc.y, width: sc.w, height: sc.h, rx: 3 }),
+  );
+  // Graticule: 4 × 8 divisions, a brighter zero line.
+  const cols = 5;
+  const rows = 8;
+  for (let i = 1; i < cols; i++) g.append(s('line', { class: 'scope-grid', x1: sc.x + (sc.w * i) / cols, y1: sc.y, x2: sc.x + (sc.w * i) / cols, y2: sc.y + sc.h }));
+  for (let i = 1; i < rows; i++) g.append(s('line', { class: `scope-grid${i === rows / 2 ? ' zero' : ''}`, x1: sc.x, y1: sc.y + (sc.h * i) / rows, x2: sc.x + sc.w, y2: sc.y + (sc.h * i) / rows }));
+
+  // What to draw: points (t from 0 to 1, volts).
+  let pts: [number, number][] = [];
+  let timeLabel = '';
+  let status = '';
+  if (opts.single) {
+    timeLabel = '0.5 ms/div';
+    const c = opts.capture;
+    if (c) {
+      // The event at 0.5 ms of a 2.5 ms window; the spike decays with the coil's time constant.
+      const t0 = 0.2;
+      pts.push([0, c.before], [t0, c.before]);
+      for (let k = 0; k <= 60; k++) {
+        const t = t0 + (k / 60) * (1 - t0);
+        const ms = (t - t0) * 2.5;
+        pts.push([t, c.after + (c.kick - c.after) * Math.exp(-ms / Math.max(c.tauMs, 0.004))]);
+      }
+      status = 'CAPTURED';
+    } else {
+      status = 'WAITING';
+      if (trace) pts = [[0, trace[0]], [1, trace[0]]];
+    }
+  } else if (trace) {
+    timeLabel = trace.length > 1 ? '8 ms/div' : 'DC';
+    pts = trace.length > 1 ? trace.map((v, k) => [k / (trace.length - 1), v]) : [[0, trace[0]], [1, trace[0]]];
+  }
+  const peak = Math.max(0.01, ...pts.map(([, v]) => Math.abs(v)));
+  const vDiv = V_STEPS.find((d) => peak <= d * (rows / 2) * 0.95) ?? V_STEPS[V_STEPS.length - 1];
+  const px = (t: number): number => sc.x + t * sc.w;
+  const py = (v: number): number => sc.y + sc.h / 2 - (Math.max(-rows / 2, Math.min(rows / 2, v / vDiv)) * sc.h) / rows;
+  if (pts.length) g.append(s('polyline', { class: 'scope-trace', points: pts.map(([t, v]) => `${px(t).toFixed(1)},${py(v).toFixed(1)}`).join(' ') }));
+
+  const vs = pts.map(([, v]) => v);
+  const fmt = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v) >= 10 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}`;
+  g.append(
+    s('text', { class: 'scope-text', x: sc.x + 3, y: sc.y + 10 }, pts.length ? `${vDiv} V/div` : 'NO SIGNAL'),
+    s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: sc.y + 9, 'text-anchor': 'end' }, timeLabel),
+  );
+  if (status) g.append(s('text', { class: `scope-text${status === 'CAPTURED' ? ' hot' : ''}`, x: sc.x + 3, y: sc.y + sc.h - 4 }, status));
+  if (vs.length) g.append(s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: sc.y + sc.h - 4, 'text-anchor': 'end' }, `${fmt(Math.min(...vs))} … ${fmt(Math.max(...vs))} V`));
+
+  g.append(
+    s('text', { class: 'scope-brand', x: x + w / 2, y: y + 134, 'text-anchor': 'middle' }, opts.single ? 'SCOPE · SINGLE' : 'SCOPE · AUTO'),
+    s('text', { class: 'jack-label', x: JACKS.black.x, y: JACKS.black.y - 12, 'text-anchor': 'middle' }, 'GND'),
+    s('text', { class: 'jack-label', x: JACKS.red.x, y: JACKS.red.y - 12, 'text-anchor': 'middle' }, 'CH1'),
+    s('circle', { class: 'jack black', cx: JACKS.black.x, cy: JACKS.black.y, r: 6.5 }),
+    s('circle', { class: 'jack red', cx: JACKS.red.x, cy: JACKS.red.y, r: 6.5 }),
+  );
+  return g;
+}

@@ -1,4 +1,5 @@
 import { stripOf, type HoleId } from '../circuit/breadboard';
+import type { ScopeCapture } from '../views/meterDraw';
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, rgbPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
@@ -13,7 +14,9 @@ export type ToolItem =
   | { kind: 'npn' }
   | { kind: 'switch' }
   | { kind: 'spdt' }
-  | { kind: 'button' };
+  | { kind: 'button' }
+  | { kind: 'diode' }
+  | { kind: 'zener' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -25,6 +28,8 @@ export interface GoalCtx {
   burntCount: number;
   /** Ids of latched goals already met in this attempt. */
   latched?: ReadonlySet<string>;
+  /** Single-shot scope: the last kick it caught. */
+  capture?: ScopeCapture | null;
 }
 
 export interface Goal {
@@ -65,6 +70,12 @@ export interface ChallengeDef {
   meterStart?: Partial<MeterState>;
   /** Hide the current readouts on the board and the schematic: the meter is the only way to know. */
   hideCurrents?: boolean;
+  /** An oscilloscope on the desk instead of the multimeter (same probes; `meter` must be true). */
+  instrument?: 'scope';
+  /** The scope waits for one event (a coil's kick) and freezes it on screen. */
+  scopeSingle?: boolean;
+  /** The player may swap the source's leads (a button in the top bar of the board). */
+  reversible?: boolean;
   toolbox: ToolItem[];
   goals: Goal[];
   knowledge: KnowledgeCard[];
@@ -2115,6 +2126,610 @@ export const CO_STAIRS: ChallengeDef = {
   },
 };
 
+// ====================================================================== Diodes
+
+/** A voltage with a real minus sign. */
+const signed = (v: number, digits: number): string => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
+const diodes = (c: Circuit, kind: 'diode' | 'zener' = 'diode'): Part[] => c.parts.filter((p) => p.kind === kind && !p.burnt);
+const dState = (ctx: GoalCtx, p: Part): { i: number; v: number; power: number } => ctx.sim.diodes.get(p.id) ?? { i: 0, v: 0, power: 0 };
+const flipped = (p: Part): Part => ({ ...p, legs: [p.legs[1], p.legs[0]] });
+const AC_9V: Battery = { ...BATTERY, ac: { hz: 50 } };
+/** The scope's trace, when its probes sit across `part`. */
+const traceAcross = (ctx: GoalCtx, part: Part | undefined): number[] | null => (part && probesAcross(ctx, part) ? ctx.sim.scope : null);
+const traceAcrossAnyResistor = (ctx: GoalCtx): number[] | null => {
+  for (const r of resistors(ctx.circuit)) {
+    const t = !r.burnt ? traceAcross(ctx, r) : null;
+    if (t) return t;
+  }
+  return null;
+};
+const isSwing = (t: number[] | null): boolean => Boolean(t && Math.min(...t) < -7 && Math.max(...t) > 7);
+
+function diodeHint(ctx: GoalCtx): Hint | null {
+  const { sim, circuit: c } = ctx;
+  if (sim.short) return { level: 'bad', text: 'Short circuit! Something joins + and − with nothing to limit the current. Remove the part or wire causing it.' };
+  const burnt = sim.newlyBurnt.map((id) => c.parts.find((p) => p.id === id)).find((p) => p && (p.kind === 'diode' || p.kind === 'zener'));
+  if (burnt) {
+    return {
+      level: 'bad',
+      text:
+        burnt.kind === 'zener'
+          ? `Pop! ${burnt.label} burned out. A zener needs a resistor in series to limit its current; straight on the battery (or forward across it) it takes amps.`
+          : `Pop! ${burnt.label} burned out: forward, a diode is almost a wire, and straight across a source it takes amps. Something must limit the current.`,
+    };
+  }
+  return null;
+}
+
+const DIODE_CARD: KnowledgeCard = {
+  title: 'A one-way valve',
+  wiki: 'Diode',
+  html: '<p>A diode lets current through in one direction only: from the <b>anode</b> to the <b>cathode</b>, which is marked by the <b>band</b> on the body. Turned around, it blocks.</p><p>Ours is a 1N4001: a rectifier diode good for 1 A and 50 V the wrong way round.</p>',
+};
+const DROP_CARD: KnowledgeCard = {
+  title: 'The 0.7 V toll',
+  wiki: 'P–n_junction',
+  html: '<p>A silicon diode that conducts always takes about <b>0.6–0.7 V</b> for itself, whatever the current (it rises slowly, to about 0.9 V at 1 A).</p><p>So the rest of the circuit gets 0.7 V less: 9 V battery, 8.3 V left for the resistor.</p>',
+};
+const SCOPE_CARD: KnowledgeCard = {
+  title: 'The oscilloscope',
+  wiki: 'Oscilloscope',
+  html: '<p>A multimeter shows one number. An <b>oscilloscope</b> draws the voltage over time: up is +, the middle line is 0 V, time runs to the right.</p><p>CH1 (red) is what you look at, GND (black) is the reference. Ours runs on batteries and floats, so GND may go anywhere. Real bench scopes have GND tied to the mains earth.</p>',
+};
+const AC_CARD: KnowledgeCard = {
+  title: 'Alternating current',
+  wiki: 'Alternating_current',
+  html: '<p>The grey box is a small transformer: <b>AC</b>, 9 V peak, 50 times a second. For half of each cycle the top rail is +, for the other half it is −.</p><p>A DC meter on AC shows the average, close to 0 V: the scope shows what is really going on.</p>',
+};
+
+export const DI_ONEWAY: ChallengeDef = {
+  id: 'di-oneway',
+  title: 'One way only',
+  brief: 'Light the LED through a 1N4001 diode in series. Then turn the diode around (select it, Flip) and watch it block.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Diodes',
+    body: 'A diode is a one-way valve for current. The LED is one too: that is the D in its name. A plain diode just does not glow, so it can do the valve’s job in any circuit, and it takes much more current and reverse voltage.',
+    tools: ['Diode 1N4001 (band = cathode)', 'Oscilloscope (later in this hex)'],
+    knowledge: ['Anode, cathode and the band', 'Forward drop', 'Steering current', 'AC and rectifying'],
+  },
+  success: 'Band towards −: the diode conducts and the LED glows. Turned around, the diode blocks and the whole battery voltage sits across it, but nothing flows.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    {
+      id: 'through',
+      label: 'The LED glows, its current flowing through the diode',
+      latch: true,
+      met: (ctx) => ledSafe(ctx) && diodes(ctx.circuit).some((d) => leds(ctx.circuit).some((l) => isLit(ctx, l) && Math.abs(dState(ctx, d).i - ledCurrent(ctx, l)) < 0.0005)),
+    },
+    {
+      id: 'blocked',
+      label: 'Turn the diode around: the LED goes dark',
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('through')) && !ledLit(ctx) && diodes(ctx.circuit).some((d) => blocksTheLed(ctx, d)),
+    },
+    noBurnt,
+  ],
+  knowledge: [DIODE_CARD, DROP_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx);
+    if (d) return d;
+    const ds = diodes(ctx.circuit);
+    if (ds.length === 0) return { level: 'info', text: 'Build + → resistor → LED → −, with the diode somewhere in the loop. The band on the diode is its cathode: it points towards −.' };
+    if (ds.some((x) => blocksTheLed(ctx, x))) {
+      return ctx.latched?.has('through')
+        ? { level: 'good', text: 'Blocked: the diode is the wrong way round, so the loop is open. That is what diodes are for.' }
+        : { level: 'info', text: 'The diode is in backwards (its band must face −), so it blocks. Select it and press Flip.' };
+    }
+    if (ledSafe(ctx) && ds.every((x) => Math.abs(dState(ctx, x).i) < 1e-4)) return { level: 'info', text: 'The LED glows, but not through the diode. Put the diode in series: in the same loop, one after another.' };
+    if (ledSafe(ctx)) return { level: 'good', text: `Lit through the diode, which takes ${dState(ctx, ds[0]).v.toFixed(2)} V for itself. Now Flip the diode.` };
+    return circuitHint(ctx);
+  },
+};
+
+/** Whether the LED is dark now, but turning this diode around would light it: the diode blocks. */
+function blocksTheLed(ctx: GoalCtx, d: Part): boolean {
+  if (ledLit(ctx) || Math.abs(dState(ctx, d).i) > 1e-5) return false;
+  const sim = simulate({ ...ctx.circuit, parts: ctx.circuit.parts.map((p) => (p === d ? flipped(p) : p)) });
+  return leds(ctx.circuit).some((l) => sim.led.get(l.id) === 'lit' || sim.led.get(l.id) === 'hot');
+}
+
+const DI_DROP_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'd1', kind: 'diode', label: 'D1', legs: ['g5', 'g9'] },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h9', 'h14'], ohms: 1000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j14', 'bn14'], color: '#1F1F1F' },
+];
+const vMode = (ctx: GoalCtx): boolean => ctx.meter?.mode === 'V' && ctx.reading?.status === 'ok';
+const readV = (ctx: GoalCtx): number => Math.abs(ctx.reading?.value ?? 0);
+
+export const DI_DROP: ChallengeDef = {
+  id: 'di-drop',
+  title: 'The 0.7 V toll',
+  brief: 'D1 (a 1N4001) and R1 share the 9 V. Measure the voltage across the diode, then across the resistor. Then flip D1 and measure it again.',
+  success: 'Forward, the diode keeps about 0.7 V and the resistor gets the rest. Backwards, nothing flows, so the resistor drops nothing and the whole 9 V sits across the diode.',
+  battery: BATTERY,
+  initial: DI_DROP_PARTS,
+  meter: true,
+  toolbox: [],
+  goals: [
+    {
+      id: 'diode',
+      label: 'Measure across the conducting diode: about 0.7 V',
+      latch: true,
+      met: (ctx) => vMode(ctx) && diodes(ctx.circuit).some((d) => dState(ctx, d).i > 1e-3 && probesAcross(ctx, d)) && readV(ctx) > 0.55 && readV(ctx) < 0.85,
+    },
+    {
+      id: 'resistor',
+      label: 'Measure across R1: the rest of the 9 V',
+      latch: true,
+      met: (ctx) => vMode(ctx) && resistors(ctx.circuit).some((r) => probesAcross(ctx, r)) && readV(ctx) > 7.9 && readV(ctx) < 8.7,
+    },
+    {
+      id: 'reverse',
+      label: 'Flip D1 and measure it again: the whole battery',
+      latch: true,
+      met: (ctx) => vMode(ctx) && diodes(ctx.circuit).some((d) => Math.abs(dState(ctx, d).i) < 1e-5 && probesAcross(ctx, d)) && readV(ctx) > 8.5,
+    },
+  ],
+  knowledge: [DROP_CARD, DIODE_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (t) return t;
+    const l = ctx.latched ?? new Set<string>();
+    const d1 = diodes(ctx.circuit)[0];
+    if (!ctx.meter || ctx.meter.mode !== 'V') return { level: 'info', text: 'Turn the dial to V, then put the probes on both sides of what you measure.' };
+    if (d1 && probesAcross(ctx, d1)) {
+      if (Math.abs(dState(ctx, d1).i) < 1e-5) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the blocking diode: nothing flows, so R1 drops nothing and the diode gets the whole battery.` };
+      return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the diode. ${l.has('resistor') ? 'Now flip D1 (select it, Flip) and measure again.' : 'Now measure across R1.'}` };
+    }
+    if (resistors(ctx.circuit).some((r) => probesAcross(ctx, r))) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across R1. Add it to the diode’s drop: the battery’s 9 V.` };
+    if (!l.has('diode')) return { level: 'info', text: 'Red probe on the diode’s anode side (column 5), black on its band side (column 9).' };
+    if (!l.has('resistor')) return { level: 'info', text: 'Now R1: probes on columns 9 and 14.' };
+    return { level: 'info', text: 'Select D1 and press Flip, then measure across it again.' };
+  },
+};
+
+const STEER_CARD: KnowledgeCard = {
+  title: 'Steering with diodes',
+  wiki: 'Diode_logic',
+  html: '<p>Join two buttons’ outputs with a wire and each one feeds the other’s LED too. Join them with <b>two diodes</b> instead: current can flow from each button into the shared LED, but never back out into the other button’s side.</p><p>That is an OR gate made of diodes, and how alarm panels light a common ALARM lamp.</p>',
+};
+
+/** Lit LED colours (and whether any is too bright) with the given controls closed. */
+function steerState(ctx: GoalCtx, closed: ReadonlySet<string>): { colours: Set<LedColor>; hot: boolean; diodesOn: Set<string> } {
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p));
+  const sim = simulate({ ...ctx.circuit, parts });
+  const lit = leds(ctx.circuit).filter((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? ''));
+  return {
+    colours: new Set(lit.map((p) => p.ledColor ?? 'red')),
+    hot: lit.some((p) => sim.led.get(p.id) === 'hot') || sim.newlyBurnt.length > 0,
+    diodesOn: new Set(diodes(ctx.circuit).filter((d) => (sim.diodes.get(d.id)?.i ?? 0) > 1e-3).map((d) => d.id)),
+  };
+}
+
+/** DOOR lights yellow, WINDOW lights green, either lights the one red ALARM LED, each through its own diode. */
+function steering(ctx: GoalCtx): { table: boolean; viaDiodes: boolean } {
+  const bs = controls(ctx.circuit);
+  if (bs.length !== 2 || bs.some((p) => p.kind !== 'button') || leds(ctx.circuit).filter((p) => (p.ledColor ?? 'red') === 'red').length !== 1) return { table: false, viaDiodes: false };
+  const none = steerState(ctx, new Set());
+  const a = steerState(ctx, new Set([bs[0].id]));
+  const b = steerState(ctx, new Set([bs[1].id]));
+  const both = steerState(ctx, new Set([bs[0].id, bs[1].id]));
+  const is = (s: Set<LedColor>, want: LedColor[]): boolean => s.size === want.length && want.every((c) => s.has(c));
+  const fits = (x: typeof a, y: typeof a): boolean => is(x.colours, ['yellow', 'red']) && is(y.colours, ['green', 'red']);
+  const table = none.colours.size === 0 && !a.hot && !b.hot && !both.hot && is(both.colours, ['yellow', 'green', 'red']) && (fits(a, b) || fits(b, a));
+  const viaDiodes = table && [...a.diodesOn].some((id) => !b.diodesOn.has(id)) && [...b.diodesOn].some((id) => !a.diodesOn.has(id));
+  return { table, viaDiodes };
+}
+
+export const DI_STEERING: ChallengeDef = {
+  id: 'di-steering',
+  title: 'Alarm panel',
+  brief: 'Two buttons, DOOR and WINDOW. DOOR lights the yellow LED, WINDOW the green one, and either of them also lights the one red ALARM LED. Diodes keep the two buttons apart.',
+  success: 'Each button feeds its own LED directly and the ALARM LED through its own diode. The diodes let current into the shared LED, but never across to the other button’s LED.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'button' }, { kind: 'diode' }, { kind: 'led', ledColor: 'yellow' }, { kind: 'led', ledColor: 'green' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'table', label: 'DOOR: yellow + red. WINDOW: green + red. Neither: dark', met: (ctx) => steering(ctx).table },
+    { id: 'diodes', label: 'Each button reaches the red LED through its own diode', met: (ctx) => steering(ctx).viaDiodes },
+    noBurnt,
+  ],
+  knowledge: [STEER_CARD, DIODE_CARD, BUTTON_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx) ?? troubleHint(ctx);
+    if (d) return d;
+    const bs = controls(ctx.circuit);
+    if (bs.length < 2) return { level: 'info', text: 'Place two push buttons, DOOR and WINDOW, each fed from the + rail.' };
+    if (bs.length > 2 || bs.some((p) => p.kind !== 'button')) return { level: 'info', text: 'Use exactly two push buttons and no other switches.' };
+    if (leds(ctx.circuit).filter((p) => (p.ledColor ?? 'red') === 'red').length !== 1) return { level: 'info', text: 'One red ALARM LED, shared by both buttons.' };
+    const s = steering(ctx);
+    if (s.viaDiodes) return { level: 'good', text: 'Press each button: the alarm lamp follows both, the yellow and green ones stay apart.' };
+    if (s.table) return { level: 'info', text: 'It works, but not through diodes. Feed the red LED from each button through a diode, band towards the red LED.' };
+    const a = steerState(ctx, new Set([bs[0].id]));
+    if (a.colours.has('yellow') && a.colours.has('green')) {
+      return { level: 'warn', text: 'One button lights both yellow and green: the two button outputs are joined. Replace that joining wire with a diode from each button to the red LED.' };
+    }
+    return { level: 'info', text: 'Button → resistor → own LED → −. From each button’s output also a diode (band towards the red LED) to the red LED’s resistor.' };
+  },
+};
+
+const RECTIFIER_CARD: KnowledgeCard = {
+  title: 'Half-wave rectifier',
+  wiki: 'Rectifier',
+  html: '<p>Put one diode in series with the load and only one half of each cycle gets through: the load sees bumps, never a negative voltage. That is <b>rectifying</b>: AC in, (lumpy) DC out.</p><p>Each bump peaks about 0.7 V lower than the source: the diode’s toll.</p>',
+};
+const DI_HALF_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['g5', 'g9'], color: '#2856C4' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h9', 'h14'], ohms: 1000 },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j14', 'bn14'], color: '#1F1F1F' },
+];
+
+export const DI_HALFWAVE: ChallengeDef = {
+  id: 'di-halfwave',
+  title: 'Half a wave',
+  brief: 'The source is now AC from a small transformer. The scope already watches R1: look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.',
+  intro: {
+    kicker: 'New tool',
+    headline: 'The oscilloscope',
+    body: 'A meter gives you one number. A scope draws the voltage as it changes, many times a second. With AC it is the only way to see what is going on.',
+    tools: ['Oscilloscope: CH1 (red) and GND (black)', 'AC source, 9 V peak, 50 Hz'],
+    knowledge: ['Reading the screen: V/div, time/div', 'AC: + and − in turn', 'Half-wave rectifier'],
+  },
+  success: 'One diode passes only the halves that push the right way. The load gets bumps of DC, each about 0.7 V short of the peak. Turned around, it passes only the negative halves.',
+  battery: AC_9V,
+  initial: DI_HALF_PARTS,
+  meter: true,
+  instrument: 'scope',
+  meterStart: { mode: 'V', red: { hole: 'i9' }, black: { hole: 'i14' } },
+  toolbox: [{ kind: 'diode' }],
+  goals: [
+    { id: 'ac', label: 'See the AC across R1: up to +9 V, down to −9 V', latch: true, met: (ctx) => isSwing(traceAcrossAnyResistor(ctx)) },
+    {
+      id: 'half',
+      label: 'A diode in place of W2: only the positive halves are left',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossAnyResistor(ctx);
+        return Boolean(t && diodes(ctx.circuit).length > 0 && Math.min(...t) > -0.3 && Math.max(...t) > 7);
+      },
+    },
+    {
+      id: 'negative',
+      label: 'Turn the diode around: only the negative halves',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossAnyResistor(ctx);
+        return Boolean(t && diodes(ctx.circuit).length > 0 && Math.max(...t) < 0.3 && Math.min(...t) < -7);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [SCOPE_CARD, AC_CARD, RECTIFIER_CARD, DIODE_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx);
+    if (d) return d;
+    const t = traceAcrossAnyResistor(ctx);
+    const l = ctx.latched ?? new Set<string>();
+    if (!t) return { level: 'info', text: 'Put the scope probes on both ends of R1: red on column 9, black on column 14.' };
+    const lo = Math.min(...t);
+    const hi = Math.max(...t);
+    if (isSwing(t)) return { level: l.has('half') ? 'info' : 'good', text: `A full sine, ${signed(hi, 1)} V to ${signed(lo, 1)} V. Now remove W2 (select it, Remove) and put a diode in its place.` };
+    if (lo > -0.3 && hi > 7) return { level: 'good', text: `Only bumps up to ${signed(hi, 1)} V: the diode blocks every negative half. ${l.has('negative') ? '' : 'Now Flip the diode.'}` };
+    if (hi < 0.3 && lo < -7) return { level: 'good', text: `Now only the negative halves, down to ${signed(lo, 1)} V.${l.has('half') ? '' : ' Flip it back to see the positive ones.'}` };
+    return { level: 'info', text: 'R1 gets nothing: is the loop closed? Source + rail → W1 → (W2 or a diode) → R1 → W3 → − rail.' };
+  },
+};
+
+// ====================================================================== Zener
+
+const zeners = (c: Circuit): Part[] => diodes(c, 'zener');
+const ZENER_CARD: KnowledgeCard = {
+  title: 'Zener diode',
+  wiki: 'Zener_diode',
+  html: '<p>Forward, a zener is an ordinary diode (0.7 V). Backwards it blocks, until the voltage reaches its <b>zener voltage</b>: then it conducts, and holds that voltage almost exactly, whatever the current.</p><p>Ours is a BZX55C5V1: 5.1 V, at most 0.5 W.</p>',
+};
+const ZENER_R_CARD: KnowledgeCard = {
+  title: 'The series resistor',
+  wiki: 'Zener_diode#Voltage_shifter',
+  html: '<p>A zener straight on a battery would try to pull the battery down to 5.1 V and burn. A <b>resistor</b> in series takes the difference: (9 − 5.1) V across it, so the current is 3.9 V ÷ R.</p><p>Band (cathode) towards +: the zener works backwards on purpose.</p>',
+};
+
+export const ZN_REG: ChallengeDef = {
+  id: 'zn-reg',
+  title: 'Steady 5 V',
+  brief: 'Make a 5.1 V supply from the 9 V battery: a resistor and the BZX55C5V1 zener, band towards +. Measure the zener’s voltage. Then flip it, and measure again.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Zener',
+    body: 'Most diodes must never break down. A zener is made to: backwards, it conducts at one precise voltage and holds it there. One zener and one resistor make a simple voltage regulator.',
+    tools: ['Zener diode BZX55C5V1 (5.1 V)', 'Multimeter'],
+    knowledge: ['Breakdown on purpose', 'The series resistor', 'Regulating under load'],
+  },
+  success: 'Backwards, the zener holds 5.1 V and the resistor drops the other 3.9 V. Forwards it is just a diode: 0.7 V.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'zener' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    {
+      id: 'reg',
+      label: 'The zener (band to +, through a resistor): the meter across it reads about 5.1 V',
+      latch: true,
+      met: (ctx) => vMode(ctx) && zeners(ctx.circuit).some((z) => dState(ctx, z).i < -1e-3 && probesAcross(ctx, z)) && readV(ctx) > 4.9 && readV(ctx) < 5.3,
+    },
+    {
+      id: 'fwd',
+      label: 'Flip the zener and measure: just 0.7 V forward',
+      latch: true,
+      met: (ctx) => vMode(ctx) && zeners(ctx.circuit).some((z) => dState(ctx, z).i > 1e-3 && probesAcross(ctx, z)) && readV(ctx) > 0.55 && readV(ctx) < 0.95,
+    },
+    noBurnt,
+  ],
+  knowledge: [ZENER_CARD, ZENER_R_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (t) return t;
+    const z = zeners(ctx.circuit)[0];
+    if (!z) return { level: 'info', text: 'Build + rail → resistor → zener → − rail, with the zener’s band (cathode) on the resistor’s side.' };
+    const s = dState(ctx, z);
+    const hot = resistors(ctx.circuit).find((r) => ctx.sim.hotResistors.has(r.id));
+    if (hot) return { level: 'warn', text: `${hot.label} is getting hot: pick a bigger resistor.` };
+    if (s.i < -1e-3) {
+      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the zener, ${formatAmps(-s.i)} through it. Now Flip it and measure again.` };
+      return { level: 'info', text: `The zener holds ${(-s.v).toFixed(2)} V. Measure it: dial to V, probes on both of its legs.` };
+    }
+    if (s.i > 1e-3) {
+      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: `${readV(ctx).toFixed(2)} V: forward, a zener is just a diode.` };
+      return { level: 'info', text: 'The zener is forward (band towards −): measure across it, then flip it.' };
+    }
+    return { level: 'info', text: 'Nothing flows through the zener yet. + rail → resistor → zener → − rail.' };
+  },
+};
+
+const ZN_LOAD_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h10'], ohms: 1000 },
+  { id: 'z1', kind: 'zener', label: 'D1', legs: ['g13', 'g10'] },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j13', 'bn13'], color: '#1F1F1F' },
+];
+const LOAD_CARD: KnowledgeCard = {
+  title: 'Sharing the current',
+  wiki: 'Voltage_regulator#Zener_regulator',
+  html: '<p>The series resistor lets through (9 − 5.1) V ÷ R. The <b>load</b> takes what it needs; the zener takes the rest. If the load wants more than the resistor passes, the zener gets nothing, stops regulating, and the voltage sags.</p><p>So: pick R small enough for the load, but keep the zener under its 0.5 W.</p>',
+};
+/** The zener's node is fed only through one resistor from +, and that resistor carries everything the battery gives. */
+function zenerFeeds(ctx: GoalCtx, z: Part): boolean {
+  const nl = ctx.sim.netlist;
+  const node = nl.netOfHole(z.legs[1]);
+  const feed = resistors(ctx.circuit).filter((r) => !r.burnt && [nl.netOfHole(r.legs[0]), nl.netOfHole(r.legs[1])].sort().join() === [nl.plus, node].sort().join());
+  return feed.length === 1 && Math.abs(ctx.sim.current.get(feed[0].id) ?? 0) >= Math.abs(ctx.sim.batteryCurrent) * 0.97;
+}
+const zenerHolds = (ctx: GoalCtx): Part | undefined =>
+  zeners(ctx.circuit).find((z) => dState(ctx, z).i < -1e-3 && -dState(ctx, z).v > 4.9 && -dState(ctx, z).v < 5.3 && zenerFeeds(ctx, z));
+
+export const ZN_LOAD: ChallengeDef = {
+  id: 'zn-load',
+  title: 'Under load',
+  brief: 'R1 and the zener make 5.1 V at column 10. Power an LED (with its own resistor) from that 5.1 V, and keep the zener regulating: at least 1 mA must still go through it.',
+  success: 'The series resistor feeds both: the LED takes its share, the zener the rest, and as long as the zener gets something, the voltage stays at 5.1 V.',
+  battery: BATTERY,
+  initial: ZN_LOAD_PARTS,
+  meter: true,
+  toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'lit', label: 'An LED glows, fed from the zener’s 5.1 V', met: (ctx) => ledSafe(ctx) && Boolean(zeners(ctx.circuit).find((z) => zenerFeeds(ctx, z))) },
+    { id: 'reg', label: 'The zener still regulates: 1 mA or more through it', met: (ctx) => ledSafe(ctx) && Boolean(zenerHolds(ctx)) },
+    {
+      id: 'measured',
+      label: 'With the LED on, the meter across the zener reads 5.1 V',
+      latch: true,
+      met: (ctx) => {
+        const z = zenerHolds(ctx);
+        return Boolean(z && ledSafe(ctx) && vMode(ctx) && probesAcross(ctx, z) && readV(ctx) > 4.9 && readV(ctx) < 5.3);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [LOAD_CARD, ZENER_R_CARD, ZENER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? diodeHint(ctx) ?? troubleHint(ctx);
+    if (t) return t;
+    const z = zeners(ctx.circuit)[0];
+    if (!z) return { level: 'info', text: 'The zener is gone: put one back, band (cathode) on column 10.' };
+    const s = dState(ctx, z);
+    if (!ledSafe(ctx)) return { level: 'info', text: 'Hang the LED on the 5.1 V node: column 10 → resistor → LED → − rail.' };
+    if (!zenerFeeds(ctx, z)) return { level: 'info', text: 'The LED must take its current from the zener’s node (column 10), all of it coming through one resistor from +.' };
+    if (s.i > -1e-3) {
+      const r1 = resistors(ctx.circuit).find((r) => r.legs.includes('h5' as HoleId));
+      return {
+        level: 'warn',
+        text: `The zener gets ${formatAmps(Math.max(0, -s.i))} and the node sags to ${(-s.v).toFixed(2)} V: ${r1 ? `${ohmsText(r1)} passes only ${formatAmps(3.9 / (r1.ohms ?? 1000))}, and` : ''} the LED wants more. Use a smaller series resistor.`,
+      };
+    }
+    return { level: 'good', text: `5.1 V holds: the LED takes ${formatAmps(ledCurrent(ctx, leds(ctx.circuit).find((l) => isLit(ctx, l))!))}, the zener ${formatAmps(-s.i)}. Check it with the meter.` };
+  },
+};
+
+// ====================================================================== Bridge
+
+const BRIDGE_CARD: KnowledgeCard = {
+  title: 'The bridge',
+  wiki: 'Diode_bridge',
+  html: '<p>Four diodes in a ring. The AC goes into the two corners where a band meets a plain end; the load hangs between the corner with two bands (+) and the one with none (−).</p><p>Whichever way the source pushes, two diodes steer the current through the load the same way. Cost: two diode drops, about 1.4 V.</p>',
+};
+const fullWave = (t: number[] | null): boolean => Boolean(t && Math.min(...t) > -0.3 && Math.max(...t) > 6.5 && t.filter((v) => v > 1).length >= t.length * 0.7);
+const acrossSource = (ctx: GoalCtx): boolean => {
+  const r = ctx.reading;
+  const nl = ctx.sim.netlist;
+  return Boolean(r?.redNet && r.blackNet && [r.redNet, r.blackNet].sort().join() === [nl.plus, nl.minus].sort().join());
+};
+
+export const BR_FULL: ChallengeDef = {
+  id: 'br-full',
+  title: 'Full wave',
+  brief: 'Look at the AC source on the scope. Then build a bridge of four 1N4001 diodes that feeds R1 with both halves of the wave, always the same way round.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Bridge',
+    body: 'One diode throws half of the AC away. Four of them, in a ring called a bridge, flip the negative half over, so the load gets twice as many bumps. Every mains adapter has one.',
+    tools: ['Four 1N4001 diodes', 'Oscilloscope'],
+    knowledge: ['The diode bridge', 'Two drops: 1.4 V', 'Reversed batteries'],
+  },
+  success: 'Two diodes conduct on each half: the load gets every bump, all positive, each about 1.4 V short of the source’s peak.',
+  battery: AC_9V,
+  initial: [{ id: 'r1', kind: 'resistor', label: 'R1', legs: ['c20', 'c25'], ohms: 1000 }],
+  meter: true,
+  instrument: 'scope',
+  meterStart: { mode: 'V', red: { hole: 'bp10' }, black: { hole: 'bn10' } },
+  toolbox: [{ kind: 'diode' }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'source', label: 'Look at the source: probes on the two rails', latch: true, met: (ctx) => acrossSource(ctx) && isSwing(ctx.sim.scope) },
+    { id: 'full', label: 'Across R1: every half-wave, all of them positive', latch: true, met: (ctx) => fullWave(traceAcrossAnyResistor(ctx)) },
+    noBurnt,
+  ],
+  knowledge: [BRIDGE_CARD, SCOPE_CARD, AC_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx);
+    if (d) return d;
+    const l = ctx.latched ?? new Set<string>();
+    if (!l.has('source')) return { level: 'info', text: 'The probes are on the two rails: that is the AC source itself, swinging + and −.' };
+    const t = traceAcrossAnyResistor(ctx);
+    if (!t) return { level: 'info', text: 'Build the bridge, then put the probes across R1: red on its + corner side, black on the − side.' };
+    const lo = Math.min(...t);
+    const hi = Math.max(...t);
+    if (fullWave(t)) return { level: 'good', text: `Every bump, up to ${signed(hi, 1)} V: two drops (about 1.4 V) below the source’s 9 V.` };
+    if (hi < 0.3 && lo < -6.5 && t.filter((v) => v < -1).length >= t.length * 0.7) return { level: 'info', text: 'Full wave, but upside down: swap the probes, or the load’s + and − corners.' };
+    if (lo > -0.3 && hi > 6.5) return { level: 'info', text: 'Only every other bump: one half of the bridge works. Check the other pair of diodes: each AC corner needs one diode going to + and one coming from −.' };
+    if (isSwing(t)) return { level: 'info', text: 'R1 still sees raw AC: it hangs straight on the source. Between the AC and R1 there must be the bridge.' };
+    return { level: 'info', text: 'Each rail feeds a corner: one diode from it to the + corner (band towards +), one from the − corner to it (band towards the rail).' };
+  },
+};
+
+const swapped = (b: Battery): Battery => ({ ...b, plus: b.minus, minus: b.plus });
+const isReversed = (ctx: GoalCtx): boolean => ctx.circuit.battery.plus !== BATTERY.plus;
+/** An LED that glows safely whichever way round the battery is connected. */
+function litBothWays(ctx: GoalCtx): boolean {
+  if (diodes(ctx.circuit).length < 2) return false;
+  const other = simulate({ ...ctx.circuit, battery: swapped(ctx.circuit.battery) });
+  return leds(ctx.circuit).some((l) => ctx.sim.led.get(l.id) === 'lit' && other.led.get(l.id) === 'lit');
+}
+
+export const BR_POLARITY: ChallengeDef = {
+  id: 'br-polarity',
+  title: 'Either way round',
+  brief: 'Put a diode bridge in front of the LED, so it lights whichever way round the battery is connected. Use “Swap battery” above the board to try both ways.',
+  success: 'The bridge sorts the polarity out: whatever comes in, + always reaches the LED’s anode. Many devices protect themselves from a backwards battery like this, at the cost of 1.4 V.',
+  battery: BATTERY,
+  reversible: true,
+  toolbox: [{ kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'both', label: 'The same LED glows with the battery either way round', met: litBothWays },
+    { id: 'fwd', label: 'See it glow the normal way', latch: true, met: (ctx) => litBothWays(ctx) && !isReversed(ctx) },
+    { id: 'rev', label: 'Swap the battery: still glowing', latch: true, met: (ctx) => litBothWays(ctx) && isReversed(ctx) },
+    noBurnt,
+  ],
+  knowledge: [BRIDGE_CARD, DIODE_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx) ?? troubleHint(ctx);
+    if (d) return d;
+    if (litBothWays(ctx)) return { level: 'good', text: `Lit either way. ${isReversed(ctx) ? 'Battery reversed: the other two diodes conduct now.' : 'Press “Swap battery” and watch.'}` };
+    if (ledSafe(ctx)) return { level: 'info', text: 'It glows this way round. Press “Swap battery”: does it still? The bridge needs all four diodes.' };
+    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: 'Build a bridge of four diodes: the rails go to the two AC corners, the LED and its resistor between the + corner (two bands) and the − corner.' };
+    return circuitHint(ctx);
+  },
+};
+
+// ====================================================================== Flyback
+
+const FLYBACK_CARD: KnowledgeCard = {
+  title: 'The coil’s kick',
+  wiki: 'Inductive_kickback',
+  html: '<p>A coil stores energy in its magnetic field and fights any change of its current. Cut the current off and, for a split second, the coil keeps pushing it: through anything, at any voltage. Hundreds of volts arc across the opening contact.</p><p>That spark eats button contacts and kills transistors.</p>',
+};
+const FLYBACK_DIODE_CARD: KnowledgeCard = {
+  title: 'The flyback diode',
+  wiki: 'Flyback_diode',
+  html: '<p>A diode across the coil, <b>band towards +</b>. While the coil is powered, it is reversed and does nothing. When the supply is cut, the coil’s current simply circles through it and dies away at under a volt.</p><p>Backwards, it shorts the supply the moment you press the button.</p>',
+};
+const FB_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'b1', kind: 'button', label: 'PB1', legs: ['g5', 'g8'], closed: false },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['h8', 'h10'], color: '#2856C4' },
+  { id: 'k1', kind: 'relay', label: 'K1', legs: ['f10', 'f13'] },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['j12', 'bp12'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h13', 'h18'], ohms: 470 },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['g18', 'g19'] },
+  { id: 'w5', kind: 'wire', label: 'W5', legs: ['j19', 'bn19'], color: '#1F1F1F' },
+];
+/** A working diode across the relay's coil, band on the + side (pin 1, fed by the button). */
+function flybackFitted(ctx: GoalCtx): boolean {
+  const relay = relaysOn(ctx.circuit)[0];
+  const pins = relay && rgbPins(relay.legs);
+  if (!pins) return false;
+  const nl = ctx.sim.netlist;
+  return diodes(ctx.circuit).some((d) => nl.netOfHole(d.legs[1]) === nl.netOfHole(pins[0]) && nl.netOfHole(d.legs[0]) === nl.netOfHole(pins[1]));
+}
+
+export const FB_KICK: ChallengeDef = {
+  id: 'fb-kick',
+  title: 'Catch the kick',
+  brief: 'The scope watches the relay coil and waits for one event. Press PB1 and let go: catch the coil’s kick. Then fit a 1N4001 across the coil, band towards +, and catch the release again. The relay must still click in.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Flyback',
+    body: 'Coils hate sudden change. Switch a relay off and its coil kicks back with hundreds of volts for a split second. Fast enough to miss with a meter, but a scope in single-shot mode catches it.',
+    tools: ['Scope in single-shot mode', 'Diode 1N4001'],
+    knowledge: ['Why coils kick', 'The flyback diode', 'Single-shot capture'],
+  },
+  success: 'Without the diode, the coil’s current had nowhere to go and the voltage shot up until the contact arced. With it, the current circles through the diode and fades away in a fraction of a millisecond, at under a volt. Every relay driver has one.',
+  battery: BATTERY,
+  initial: FB_PARTS,
+  meter: true,
+  instrument: 'scope',
+  scopeSingle: true,
+  meterStart: { mode: 'V', red: { hole: 'i10' }, black: { hole: 'i11' } },
+  toolbox: [{ kind: 'diode' }],
+  goals: [
+    { id: 'kick', label: 'Press and release PB1: the scope catches a kick of hundreds of volts', latch: true, met: (ctx) => Math.abs(ctx.capture?.kick ?? 0) > 50 },
+    {
+      id: 'tamed',
+      label: 'With a flyback diode: the next release kicks less than 2 V',
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('kick') && ctx.capture && Math.abs(ctx.capture.kick) < 2 && flybackFitted(ctx)),
+    },
+    {
+      id: 'clicks',
+      label: 'With the diode fitted, the relay still pulls in',
+      latch: true,
+      met: (ctx) => flybackFitted(ctx) && buttonsHeld(ctx.circuit) && relaysOn(ctx.circuit).some((r) => relayClosed(ctx, r)),
+    },
+  ],
+  knowledge: [FLYBACK_CARD, FLYBACK_DIODE_CARD, SCOPE_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx);
+    if (d) {
+      return ctx.sim.newlyBurnt.some((id) => ctx.circuit.parts.find((p) => p.id === id)?.kind === 'diode')
+        ? { level: 'bad', text: 'Pop! The diode was in backwards: band towards −, it shorted the coil’s supply the moment the button closed. Remove it and fit a fresh one, band to the button’s side.' }
+        : d;
+    }
+    const burnt = ctx.circuit.parts.find((p) => p.burnt);
+    if (burnt) return { level: 'warn', text: `${burnt.label} is burnt out. Remove it (select it, Delete) and fit a fresh one.` };
+    const c = ctx.capture;
+    const l = ctx.latched ?? new Set<string>();
+    if (!c) return { level: 'info', text: 'Hold PB1 (the relay clicks in), then let go and look at the scope.' };
+    if (Math.abs(c.kick) > 50) {
+      return l.has('tamed')
+        ? { level: 'info', text: `${signed(c.kick, 0)} V again: the diode is missing.` }
+        : { level: 'good', text: `Caught: ${signed(c.kick, 0)} V, from a 9 V circuit! Now fit a diode across the coil (columns 8 to 11 work): band on the button’s side.` };
+    }
+    if (flybackFitted(ctx)) return { level: 'good', text: `Kick tamed: ${signed(c.kick, 2)} V. The coil’s current fades through the diode in about ${c.tauMs.toFixed(2)} ms.` };
+    return { level: 'info', text: 'Press and release PB1 to catch another.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -2150,5 +2765,14 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     ES_LED,
     CO_CHOOSE,
     CO_STAIRS,
+    DI_ONEWAY,
+    DI_DROP,
+    DI_STEERING,
+    DI_HALFWAVE,
+    ZN_REG,
+    ZN_LOAD,
+    BR_FULL,
+    BR_POLARITY,
+    FB_KICK,
   ].map((c) => [c.id, c]),
 );

@@ -456,6 +456,160 @@ describe('Change-over', () => {
   });
 });
 
+describe('Diodes', () => {
+  const dio = (anode: HoleId, cathode: HoleId, kind: 'diode' | 'zener' = 'diode'): Part => ({ id: `x${++n}`, kind, label: 'D', legs: [anode, cathode] });
+  const v = (red: HoleId, black: HoleId): MeterState => ({ ...newMeter(), mode: 'V', red: { hole: red }, black: { hole: black } });
+  /** Goal results with latched goals and an optional scope capture, like the screen does. */
+  function check(def: ChallengeDef, parts: Part[], meter: MeterState | null = null, extra: Partial<GoalCtx> = {}, battery = def.battery): Record<string, boolean> {
+    const circuit: Circuit = { battery, parts };
+    const sim = simulate(circuit, meter);
+    for (const id of sim.newlyBurnt) parts.find((p) => p.id === id)!.burnt = true;
+    const ctx: GoalCtx = { sim, circuit, meter, reading: sim.meter, burntCount: sim.newlyBurnt.length, ...extra };
+    return Object.fromEntries(def.goals.map((g) => [g.id, g.met(ctx)]));
+  }
+  const yellow = (a: HoleId, k: HoleId): Part => ({ ...led(a, k), ledColor: 'yellow' });
+  const green = (a: HoleId, k: HoleId): Part => ({ ...led(a, k), ledColor: 'green' });
+
+  it('one way only: lit through the diode, then blocked when flipped', () => {
+    const def = CHALLENGES['di-oneway'];
+    const d = dio('g9', 'g13');
+    const parts = [wire('bp5', 'j5'), res(470, 'h5', 'h9'), d, led('f13', 'f14'), wire('j14', 'bn14')];
+    expect(check(def, parts).through).toBe(true);
+    d.legs = ['g13', 'g9'];
+    const r = check(def, parts, null, { latched: new Set(['through']) });
+    expect(r.through).toBe(false);
+    expect(r.blocked).toBe(true);
+  });
+
+  it('the 0.7 V toll: diode, resistor, then the reversed diode', () => {
+    const def = CHALLENGES['di-drop'];
+    const parts = clone(def.initial!);
+    expect(check(def, parts, v('i5', 'i9')).diode).toBe(true);
+    expect(check(def, parts, v('i9', 'i14')).resistor).toBe(true);
+    expect(check(def, parts, v('i9', 'i14')).diode).toBe(false);
+    parts[1].legs = ['g9', 'g5'];
+    expect(check(def, parts, v('i9', 'i5')).reverse).toBe(true);
+  });
+
+  it('alarm panel: diodes keep the buttons apart; a plain wire does not', () => {
+    const def = CHALLENGES['di-steering'];
+    const common = (): Part[] => [
+      wire('bp5', 'j5'),
+      btn('g5', 'g7'),
+      btn('h5', 'h8'),
+      res(470, 'i7', 'i12'),
+      yellow('f12', 'f13'),
+      wire('j13', 'bn13'),
+      res(470, 'j8', 'j16'),
+      green('f16', 'f17'),
+      wire('j17', 'bn17'),
+      res(470, 'h10', 'h18'),
+      led('f18', 'f19'),
+      wire('j19', 'bn19'),
+    ];
+    const ok = check(def, [...common(), dio('f7', 'f10'), dio('g8', 'g10')]);
+    expect(ok.table && ok.diodes && ok.noburnt).toBe(true);
+    const joined = check(def, [...common(), wire('f7', 'f10'), wire('g8', 'g10')]);
+    expect(joined.table).toBe(false);
+  });
+
+  it('half a wave on the scope: AC, positive halves, negative halves', () => {
+    const def = CHALLENGES['di-halfwave'];
+    const scope = v('i9', 'i14');
+    const parts = clone(def.initial!);
+    expect(check(def, parts, scope).ac).toBe(true);
+    const d = dio('g5', 'g9');
+    const half = [...parts.filter((p) => p.id !== 'w2'), d];
+    const r = check(def, half, scope);
+    expect(r.half && !r.ac).toBe(true);
+    d.legs = ['g9', 'g5'];
+    expect(check(def, half, scope).negative).toBe(true);
+  });
+
+  it('zener: 5.1 V backwards, 0.7 V forwards', () => {
+    const def = CHALLENGES['zn-reg'];
+    const z = dio('g13', 'g10', 'zener');
+    const parts = [wire('bp5', 'j5'), res(470, 'h5', 'h10'), z, wire('j13', 'bn13')];
+    expect(check(def, parts, v('i10', 'i13')).reg).toBe(true);
+    z.legs = ['g10', 'g13'];
+    const r = check(def, parts, v('i10', 'i13'));
+    expect(r.fwd && !r.reg && r.noburnt).toBe(true);
+    // No resistor: the zener burns.
+    const bare = [wire('bp5', 'j5'), wire('h5', 'h10'), dio('g13', 'g10', 'zener'), wire('j13', 'bn13')];
+    expect(check(def, bare).noburnt).toBe(false);
+  });
+
+  it('zener under load: 1 kΩ starves it, 220 Ω keeps it regulating', () => {
+    const def = CHALLENGES['zn-load'];
+    const load = (): Part[] => [res(330, 'i10', 'i15'), led('f15', 'f16'), wire('j16', 'bn16')];
+    const weak = check(def, [...clone(def.initial!), ...load()]);
+    expect(weak.lit && !weak.reg).toBe(true);
+    const strong = [...clone(def.initial!).map((p) => (p.id === 'r1' ? { ...p, ohms: 220 } : p)), ...load()];
+    const r = check(def, strong, v('j10', 'i13'));
+    expect(r.lit && r.reg && r.measured && r.noburnt).toBe(true);
+    // An LED fed straight from + does not count.
+    const cheat = [...clone(def.initial!).map((p) => (p.id === 'r1' ? { ...p, ohms: 220 } : p)), wire('bp20', 'j20'), res(470, 'i20', 'i25'), led('f25', 'f26'), wire('j26', 'bn26')];
+    expect(check(def, cheat).lit).toBe(false);
+  });
+
+  /** A bridge: AC corners at columns 5 and 9 (fed from the rails), + corner 11, − corner 7. */
+  const bridge = (): Part[] => [wire('bp5', 'j5'), wire('j9', 'bn9'), dio('f5', 'f11'), dio('g9', 'g11'), dio('h7', 'h5'), dio('i7', 'i9')];
+
+  it('full wave from a bridge', () => {
+    const def = CHALLENGES['br-full'];
+    expect(check(def, clone(def.initial!), def.meterStart as MeterState).source).toBe(true);
+    const parts = [...clone(def.initial!), ...bridge(), wire('h11', 'b20'), wire('j7', 'b25')];
+    const r = check(def, parts, v('a20', 'a25'));
+    expect(r.full && r.noburnt).toBe(true);
+    // Only one diode: half-wave, not full.
+    const one = [...clone(def.initial!), wire('bp5', 'j5'), dio('f5', 'f11'), wire('h11', 'b20'), wire('bn25', 'a25')];
+    expect(check(def, one, v('a20', 'b25')).full).toBe(false);
+  });
+
+  it('either way round: the bridge lights the LED both ways', () => {
+    const def = CHALLENGES['br-polarity'];
+    const parts = [...bridge(), wire('h11', 'e20'), res(470, 'c20', 'c25'), led('d25', 'd26'), wire('e26', 'j7')];
+    const fwd = check(def, parts);
+    expect(fwd.both && fwd.fwd && !fwd.rev).toBe(true);
+    const b = def.battery;
+    const rev = check(def, parts, null, {}, { ...b, plus: b.minus, minus: b.plus });
+    expect(rev.both && rev.rev && !rev.fwd).toBe(true);
+    // Without the bridge it lights one way only.
+    const plain = [wire('bp5', 'j5'), res(470, 'h5', 'h10'), led('f10', 'f11'), wire('j11', 'bn11')];
+    expect(check(def, plain).both).toBe(false);
+  });
+
+  it('flyback: a big kick, then a diode tames it and the relay still clicks', () => {
+    const def = CHALLENGES['fb-kick'];
+    const scope = def.meterStart as MeterState;
+    const parts = clone(def.initial!);
+    const relay = parts.find((p) => p.kind === 'relay')!;
+    const button = parts.find((p) => p.kind === 'button')!;
+    button.closed = true;
+    const held = simulate({ battery: def.battery, parts }, scope);
+    relay.coilA = held.current.get('k1:coil');
+    button.closed = false;
+    const kick = simulate({ battery: def.battery, parts }, scope).kicks.get('k1')!;
+    expect(Math.abs(kick.probe!)).toBeGreaterThan(50);
+    expect(check(def, parts, scope, { capture: { before: 9, kick: kick.probe!, after: 0, tauMs: kick.tauMs } }).kick).toBe(true);
+
+    parts.push(dio('h11', 'i8'));
+    const tamed = simulate({ battery: def.battery, parts }, scope).kicks.get('k1')!;
+    expect(Math.abs(tamed.probe!)).toBeLessThan(2);
+    const r = check(def, parts, scope, { latched: new Set(['kick']), capture: { before: 9, kick: tamed.probe!, after: 0, tauMs: tamed.tauMs } });
+    expect(r.tamed).toBe(true);
+    button.closed = true;
+    const h2 = simulate({ battery: def.battery, parts }, scope);
+    relay.closed = h2.relays.get('k1');
+    expect(check(def, parts, scope).clicks).toBe(true);
+
+    // Backwards, the diode shorts the supply when the button closes.
+    const wrong = [...clone(def.initial!), dio('i8', 'h11')];
+    wrong.find((p) => p.kind === 'button')!.closed = true;
+    expect(simulate({ battery: def.battery, parts: wrong }).newlyBurnt.length).toBeGreaterThan(0);
+  });
+});
+
 describe('Datasheets', () => {
   it('every part number named anywhere in the game has a datasheet link', async () => {
     const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');

@@ -12,12 +12,12 @@ import {
 import type { MeterMode, ProbePos } from '../circuit/meter';
 import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
-import { BATTERY_ID, type LedColor, type Part, type PartKind } from '../circuit/types';
+import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LED_MODEL, NPN, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
-import { drawLead, drawMeterBody, drawProbe, probeTip } from './meterDraw';
+import { drawLead, drawMeterBody, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
@@ -67,7 +67,7 @@ export class BreadboardView {
 
   constructor(
     private readonly actions: BenchActions,
-    opts: { meter: boolean },
+    private readonly opts: { meter: boolean; scope?: { single: boolean } },
   ) {
     this.world = opts.meter ? WORLD_WITH_METER : WORLD;
     this.svg = s('svg', {
@@ -495,7 +495,7 @@ export class BreadboardView {
     const drag = this.drag;
     const { circuit, sim } = state;
 
-    this.partsLayer.append(drawBattery(circuit.battery.volts, sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
+    this.partsLayer.append(drawBattery(circuit.battery, sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
 
     // Wires under components, like on a real board.
     const ordered = [...circuit.parts].sort((a, b) => Number(b.kind === 'wire') - Number(a.kind === 'wire'));
@@ -534,6 +534,10 @@ export class BreadboardView {
           this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(t.ic)} · Ib ${formatAmps(t.ib)}`, t.power > NPN.maxW ? 'warn' : ''));
         }
       }
+      if ((part.kind === 'diode' || part.kind === 'zener') && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        this.labelsLayer.append(tag(c.x, c.y + 22, `${part.label} ${part.kind === 'zener' ? '5.1 V' : '1N4001'}`, 'muted'));
+      }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const value = part.unmarked ? `· ${part.unmarked}` : formatOhms(part.ohms ?? 0);
@@ -569,7 +573,7 @@ export class BreadboardView {
       // Leads run under the meter into its jacks; probes lie on top. The dragged probe is drawn last.
       const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
       for (const which of order) this.meterLayer.append(drawLead(which, posOf(which)));
-      this.meterLayer.append(drawMeterBody(meter, sim.meter));
+      this.meterLayer.append(this.opts.scope ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null }) : drawMeterBody(meter, sim.meter));
       for (const which of order) this.meterLayer.append(drawProbe(which, posOf(which), drag?.t === 'probe' && drag.which === which));
     }
   }
@@ -749,6 +753,19 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
     }
     g.append(body);
+  } else if (part.kind === 'diode' || part.kind === 'zener') {
+    // Axial diode: the band marks the cathode (legs[1]). 1N4001: black epoxy, silver band; zener: orange glass, black band.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    const zener = part.kind === 'zener';
+    const half = zener ? 11 : 13;
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -half - 5, y: -11, width: 2 * half + 10, height: 22, rx: 8 }));
+    body.append(
+      s('rect', { class: o.burnt ? 'res-charred' : zener ? 'zener-body' : 'diode-body', x: -half, y: zener ? -5 : -6.5, width: 2 * half, height: zener ? 10 : 13, rx: zener ? 4 : 2.5, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: zener ? 'zener-band' : 'diode-band', x: half - 8, y: zener ? -5 : -6.5, width: 4, height: zener ? 10 : 13 }),
+    );
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-6 -5 L-2 0 L-5 5' }));
+    g.append(body);
   } else if (part.kind === 'switch' || part.kind === 'button') {
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
     const len = Math.max(Math.hypot(b.x - a.x, b.y - a.y), PITCH);
@@ -891,11 +908,13 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
   return g;
 }
 
-function drawBattery(volts: number, short: boolean, highlighted: boolean): SVGGElement {
+function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SVGGElement {
   const { x, y, w, h: ht } = BATTERY_BOX;
+  const volts = battery.volts;
   const g = s('g', { class: `battery${short ? ' short' : ''}${highlighted ? ' hovered' : ''}`, 'data-part-id': BATTERY_ID });
-  const plus = holePos('bp2');
-  const minus = holePos('bn3');
+  // The leads go wherever the battery is plugged in (swapped leads cross over).
+  const plus = holePos(battery.plus);
+  const minus = holePos(battery.minus);
   const t = BATTERY_TERMINALS;
   g.append(
     s('path', { class: 'wire-body', stroke: '#C9281C', d: `M${t.plus.x} ${t.plus.y} C ${t.plus.x} ${t.plus.y - 28}, ${plus.x} ${plus.y + 26}, ${plus.x} ${plus.y}` }),
@@ -904,6 +923,21 @@ function drawBattery(volts: number, short: boolean, highlighted: boolean): SVGGE
     s('circle', { class: 'pin', cx: minus.x, cy: minus.y, r: 2.4 }),
   );
   if (highlighted) g.append(s('rect', { class: 'sel-outline', x: x - 8, y: y - 18, width: w + 16, height: ht + 26, rx: 10 }));
+  if (battery.ac) {
+    // A small mains transformer: grey box, no polarity.
+    g.append(
+      s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#5E646B', filter: 'url(#bb-shadow)' }),
+      s('rect', { x: x + 8, y: y + 40, width: w - 16, height: 36, rx: 3, fill: '#474C52' }),
+      s('text', { class: 'batt-big', x: x + 16, y: y + 28, fill: '#F1F1F1' }, `${volts}V~`),
+      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, `AC ${battery.ac.hz} Hz · peak`),
+      s('rect', { x: t.plus.x - 9, y: t.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('rect', { x: t.minus.x - 9, y: t.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('text', { class: 'batt-pol', x: t.plus.x - 17, y: t.plus.y + 6, 'text-anchor': 'middle' }, '~'),
+      s('text', { class: 'batt-pol', x: t.minus.x + 17, y: t.minus.y + 6, 'text-anchor': 'middle' }, '~'),
+    );
+    if (short) g.append(s('rect', { class: 'short-flash', x: x - 4, y: y - 4, width: w + 8, height: ht + 8, rx: 9 }));
+    return g;
+  }
   g.append(
     s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: 'url(#bb-batt)', filter: 'url(#bb-shadow)' }),
     s('rect', { x, y: y + 42, width: w, height: 42, fill: '#C8A23A' }),

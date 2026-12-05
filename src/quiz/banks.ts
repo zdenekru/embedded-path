@@ -386,10 +386,129 @@ const TR: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Diodes
+
+const DI: QuestionGen[] = [
+  {
+    id: 'di-led-current',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [220, 330, 470, 680]);
+      const ma = ((v - 0.7 - 2) / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A ${v} V battery, a 1N4001 diode (0.7 V), a red LED (2 V) and ${ohms(r)} in one loop. How much current flows?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `The resistor gets what the diode and LED leave: ${v} − 0.7 − 2 = ${nice(v - 2.7)} V. I = ${nice(v - 2.7)} V / ${ohms(r)} ≈ ${nice(ma)} mA.`,
+      };
+    },
+  },
+  {
+    id: 'di-resistor-voltage',
+    make(rng) {
+      const v = pick(rng, [5, 6, 9, 12]);
+      return {
+        kind: 'number',
+        prompt: `A ${v} V battery, a silicon diode the right way round and a resistor in series. What does the meter show across the resistor?`,
+        unit: 'V',
+        answer: v - 0.7,
+        explain: `The conducting diode keeps about 0.7 V: the resistor gets ${v} − 0.7 = ${nice(v - 0.7)} V.`,
+      };
+    },
+  },
+  {
+    id: 'di-zener-r',
+    make(rng) {
+      const v = pick(rng, [9, 12, 15]);
+      const ma = pick(rng, [5, 10, 15, 20]);
+      const r = (v - 5.1) / (ma / 1000);
+      return {
+        kind: 'number',
+        prompt: `A 5.1 V zener on a ${v} V supply should carry ${ma} mA. Which series resistor does it need?`,
+        unit: 'Ω',
+        answer: r,
+        explain: `The resistor takes ${v} − 5.1 = ${nice(v - 5.1)} V. R = ${nice(v - 5.1)} V / ${ma} mA ≈ ${nice(r)} Ω.`,
+      };
+    },
+  },
+  {
+    id: 'di-zener-power',
+    make(rng) {
+      const ma = pick(rng, [10, 20, 30, 40, 60]);
+      const mw = 5.1 * ma;
+      return {
+        kind: 'number',
+        prompt: `A BZX55C5V1 (5.1 V zener) carries ${ma} mA. How much power does it turn into heat?`,
+        unit: 'mW',
+        answer: mw,
+        explain: `P = V × I = 5.1 V × ${ma} mA ≈ ${nice(mw)} mW. Its limit is 500 mW.`,
+      };
+    },
+  },
+  {
+    id: 'di-half-peak',
+    make(rng) {
+      const peak = pick(rng, [6, 9, 12, 15, 24]);
+      return {
+        kind: 'number',
+        prompt: `AC with a ${peak} V peak goes through one silicon diode into a resistor. How high do the bumps on the resistor reach?`,
+        unit: 'V',
+        answer: peak - 0.7,
+        explain: `One diode drop: ${peak} − 0.7 = ${nice(peak - 0.7)} V. And only on every other half-wave.`,
+      };
+    },
+  },
+  {
+    id: 'di-bridge-peak',
+    make(rng) {
+      const peak = pick(rng, [6, 9, 12, 15, 24]);
+      return {
+        kind: 'number',
+        prompt: `AC with a ${peak} V peak feeds a bridge of four silicon diodes and a resistor. What is the peak voltage on the resistor?`,
+        unit: 'V',
+        answer: peak - 1.4,
+        explain: `Two diodes conduct in each half: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, on every half-wave.`,
+      };
+    },
+  },
+  {
+    id: 'di-band',
+    make: (rng) =>
+      choice(rng, 'Which way does a diode let current through?', 'From the anode into the cathode: towards the band', ['From the band towards the plain end', 'Both ways, but more one way', 'Only when the band faces +'], 'The band marks the cathode. Conventional current flows from anode to cathode, in the direction the triangle in the symbol points.'),
+  },
+  {
+    id: 'di-reverse',
+    make: (rng) =>
+      choice(rng, 'A diode is in backwards, in series with a resistor, on 9 V. What does the meter show across the diode?', 'About 9 V: nothing flows, so the resistor drops nothing', ['About 0.7 V', '0 V', 'About 8.3 V'], 'A blocking diode is an open gap. With no current, the resistor drops 0 V, so the whole battery appears across the gap.'),
+  },
+  {
+    id: 'di-flyback',
+    make: (rng) =>
+      choice(rng, 'How does a flyback diode go across a relay coil?', 'Across the coil, band towards the + side', ['Across the coil, band towards −', 'In series with the coil, band towards −', 'Across the switch contact'], 'Band to +: while powered it is reversed and idle. When the current is cut, the coil’s current circles through it. Band to −, it would short the supply.'),
+  },
+  {
+    id: 'di-steering',
+    make: (rng) =>
+      choice(rng, 'Two buttons should both light one shared LED, but each also its own. Why diodes from each button, instead of a wire joining them?', 'A wire joins the buttons: either one would light both own LEDs. Diodes only let current into the shared LED', ['Diodes make the shared LED brighter', 'A wire would short the battery', 'Diodes debounce the buttons'], 'Diodes let current go only one way: from each button into the shared node, never back out to the other button.'),
+  },
+  {
+    id: 'di-zener-load',
+    make: (rng) =>
+      choice(rng, 'A zener regulator: the load suddenly wants more current than the series resistor can pass. What happens?', 'The zener gets nothing, stops regulating, and the voltage sags', ['The zener burns out', 'The voltage rises above the zener voltage', 'The zener takes current from the load'], 'The resistor sets the total. The zener only takes what the load leaves; with nothing left, it is just a blocking diode.'),
+  },
+  {
+    id: 'di-dc-meter',
+    make: (rng) =>
+      choice(rng, 'A DC voltmeter on a 9 V peak, 50 Hz sine (no diode) shows about…', '0 V: the + and − halves average out', ['9 V', '6.4 V', '18 V'], 'A DC meter averages; a symmetric sine averages to zero. To see AC, use a scope (or the meter’s AC range).'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },
   switches: { hexId: 'switches', ask: 4, questions: SW },
+  diodes: { hexId: 'diodes', ask: 5, questions: DI },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
 };

@@ -2595,3 +2595,73 @@ p.small {
   outline-offset: -2px;
   transform: rotate(45deg);
 }
+
+/* Oscilloscope */
+.scope-case {
+  fill: #3b4a5c;
+  stroke: #24303d;
+  stroke-width: 1.5;
+}
+
+.scope-screen {
+  fill: #0d1a14;
+  stroke: #000;
+}
+
+.scope-grid {
+  stroke: #24443a;
+  stroke-width: 0.6;
+}
+
+.scope-grid.zero {
+  stroke: #3b6b5a;
+}
+
+.scope-trace {
+  fill: none;
+  stroke: #6dfc9a;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 2px rgba(109, 252, 154, 0.7));
+}
+
+.scope-text {
+  font: 600 8px var(--mono);
+  fill: #8fd8a8;
+}
+
+.scope-text.hot {
+  fill: #ffcc55;
+}
+
+.scope-brand {
+  font: 700 9px var(--mono);
+  letter-spacing: 0.08em;
+  fill: #cfd9e4;
+}
+
+/* Diodes: 1N4001 (black epoxy, silver band) and a glass zener (orange, black band). */
+.diode-body {
+  fill: #232323;
+}
+.diode-band {
+  fill: #c9c9c9;
+}
+.zener-body {
+  fill: #e08a3c;
+  fill-opacity: 0.88;
+  stroke: #a85e1f;
+  stroke-width: 0.8;
+}
+.zener-band {
+  fill: #1f1f1f;
+}
+.sch-plain-diode {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.sch-plain-diode.on {
+  fill: rgba(46, 139, 58, 0.28);
+}

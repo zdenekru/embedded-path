@@ -16,6 +16,7 @@ import { formatOhms, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
 import { playBeep, playBurn, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
+import type { ScopeCapture } from '../views/meterDraw';
 import { SchematicView } from '../views/schematicView';
 import type { BenchActions, BenchState } from './bench';
 import type { ChallengeDef, GoalCtx, ToolItem } from './challenges';
@@ -44,18 +45,21 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const latched = new Set<string>();
   let completedShown = false;
   let beeping = false;
+  let capture: ScopeCapture | null = null;
 
   /** Put the board (and meter) back to how the challenge starts. */
   function restart(): void {
     circuit.parts = (def.initial ?? []).map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
     counters.R = circuit.parts.filter((p) => p.kind === 'resistor').length;
-    counters.D = circuit.parts.filter((p) => p.kind === 'led' || p.kind === 'rgb').length;
+    counters.D = circuit.parts.filter((p) => p.kind === 'led' || p.kind === 'rgb' || p.kind === 'diode' || p.kind === 'zener').length;
     counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
     counters.S = circuit.parts.filter((p) => p.kind === 'switch' || p.kind === 'spdt').length;
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
     counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
     counters.Q = circuit.parts.filter((p) => p.kind === 'npn').length;
-    meter = def.meter ? { ...newMeter(), ...def.meterStart } : null;
+    meter = def.meter ? { ...newMeter(), ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart } : null;
+    circuit.battery = { ...def.battery };
+    capture = null;
     burntCount = 0;
     latched.clear();
     selectedId = null;
@@ -63,13 +67,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   restart();
   let sim = simulate(circuit, meter);
 
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched });
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture });
 
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
@@ -144,7 +148,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   // ---------------------------------------------------------------- views
 
-  const bb = new BreadboardView(actions, { meter: Boolean(def.meter) });
+  const bb = new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle) } : undefined });
   const sch = new SchematicView(actions);
 
   const selectionBar = h('div', { class: 'selection-bar' });
@@ -188,10 +192,23 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     { text: prebuilt ? 'Reset' : 'Clear', cls: 'small' },
   );
 
+  // Turn the source around: its leads swap rails.
+  const swapBtn = iconButton(
+    ICONS.flip,
+    'Swap the battery leads',
+    () => {
+      const b = circuit.battery;
+      [b.plus, b.minus] = [b.minus, b.plus];
+      playClick();
+      update();
+    },
+    { text: 'Swap battery', cls: 'small' },
+  );
+
   const bbPanel = h(
     'section',
     { class: 'panel bb-panel', 'aria-label': 'Breadboard' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), resetBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(def.reversible ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
   const schPanel = h(
@@ -247,7 +264,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   // ---------------------------------------------------------------- behaviour
 
   function update(): void {
+    const scopeBefore = sim?.scope?.[0] ?? 0;
     sim = simulate(circuit, meter);
+    // Coils remember their current, so the next change can tell whether it was cut off.
+    for (const p of circuit.parts) if (p.kind === 'relay') p.coilA = sim.current.get(`${p.id}:coil`) ?? 0;
+    for (const kick of sim.kicks.values()) {
+      if (kick.probe === null) continue;
+      capture = { before: scopeBefore, kick: kick.probe, after: sim.scope?.[0] ?? 0, tauMs: kick.tauMs };
+      track(`scope-capture/${def.id}`);
+    }
     for (const id of sim.newlyBurnt) {
       const part = circuit.parts.find((p) => p.id === id);
       if (part) {
@@ -324,6 +349,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
               ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
             : part.kind === 'npn'
               ? `${part.label} · NPN transistor (E B C)${burnt}`
+            : part.kind === 'diode'
+              ? `${part.label} · 1N4001 diode (band = cathode)${burnt}`
+            : part.kind === 'zener'
+              ? `${part.label} · 5.1 V zener BZX55C5V1 (band = cathode)${burnt}`
           : part.kind === 'spdt'
             ? `${part.label} · change-over switch, COM to ${part.closed ? 'B' : 'A'}`
           : part.kind === 'switch'
@@ -335,6 +364,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
     if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
+    if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, 'Turn it around: swap anode and cathode (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
     if (part.kind === 'spdt') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Flip to A' : 'Flip to B', cls: 'small' }));
@@ -352,7 +382,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   function flipSelected(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
-    if (!part || (part.kind !== 'led' && part.kind !== 'npn')) return;
+    if (!part || !['led', 'npn', 'diode', 'zener'].includes(part.kind)) return;
     part.legs = [part.legs[1], part.legs[0]];
     update();
   }
@@ -498,6 +528,10 @@ function buildToolbox(
             ? '9 V relay'
           : item.kind === 'npn'
             ? 'NPN transistor'
+          : item.kind === 'diode'
+            ? 'Diode 1N4001'
+          : item.kind === 'zener'
+            ? 'Zener 5.1 V'
           : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -513,7 +547,8 @@ function buildToolbox(
   }
   const tips: HTMLElement[] = [];
   if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Wires:'), ' drag from one hole to another.'));
-  if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Meter:'), ' click the dial, drag the probe tips into holes.'));
+  if (def.instrument === 'scope') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Scope:'), ' drag CH1 (red) to what you want to see, GND (black) to the − rail.'));
+  else if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Meter:'), ' click the dial, drag the probe tips into holes.'));
   return h(
     'aside',
     { class: `toolbox${def.toolbox.length === 0 ? ' empty' : ''}`, 'aria-label': 'Parts bin' },
@@ -580,6 +615,17 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('rect', { x: 10, y: 3, width: 32, height: 16, rx: 3, fill: '#2B2B2B' }),
         s('rect', { x: 14, y: 7, width: 11, height: 8, rx: 1.5, fill: '#D8D8D8' }),
       );
+    case 'diode':
+    case 'zener': {
+      const zener = item.kind === 'zener';
+      return s(
+        'svg',
+        { width: 52, height: 18, viewBox: '0 0 52 18', 'aria-hidden': 'true' },
+        s('line', { x1: 0, y1: 9, x2: 52, y2: 9, stroke: '#9A9A9A', 'stroke-width': 2 }),
+        s('rect', { x: 14, y: zener ? 4 : 3, width: 24, height: zener ? 10 : 12, rx: zener ? 4 : 2, fill: zener ? '#E08A3C' : '#262626', 'fill-opacity': zener ? 0.85 : 1 }),
+        s('rect', { x: 31, y: zener ? 4 : 3, width: 4, height: zener ? 10 : 12, fill: zener ? '#1F1F1F' : '#C8C8C8' }),
+      );
+    }
     case 'button':
       return s(
         'svg',

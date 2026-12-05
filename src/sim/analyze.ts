@@ -69,8 +69,35 @@ export function ledChannels(circuit: Circuit): LedChannel[] {
   return out;
 }
 
-/** A small 9 V signal relay: 400 Ω coil, pulls in at 15 mA, lets go below 5 mA. */
-export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005 } as const;
+/**
+ * A small 9 V signal relay: 400 Ω coil, pulls in at 15 mA, lets go below 5 mA. Its coil is also an
+ * inductor (henries): cut its current off and it kicks back (see `kicks`).
+ */
+export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005, henries: 0.1 } as const;
+
+/** Rectifier diode, 1N4001: about 0.7 V at 10 mA, 0.93 V at 1 A; 1 A average rating. */
+export const DIODE = { is: 8.3e-9, nvt: 0.05, maxA: 1, burnA: 2 } as const;
+
+/** Zener diode, BZX55C5V1: 5.1 V at 5 mA in reverse, 500 mW. Forward it is an ordinary diode. */
+export const ZENER = { is: 8.3e-9, nvt: 0.05, bz: { v: 5.1, i: 0.005, nvt: 0.05 }, maxW: 0.5, burnW: 1 } as const;
+
+/** What a coil's kick does, the moment its current is cut off. */
+export interface Kick {
+  /** Voltage across the coil (pin 1 minus pin 2), limited to what an arcing contact allows. */
+  volts: number;
+  /** The same moment between the probes, when they are in holes. */
+  probe: number | null;
+  /** How fast the coil's current dies away, in milliseconds. */
+  tauMs: number;
+  /** True when something (a diode) gives the current a path: the kick stays small. */
+  clamped: boolean;
+}
+
+/** Above this, the contact that opened arcs over: the kick cannot rise further. */
+export const ARC_VOLTS = 300;
+
+/** Simulated moments over two periods of an AC source. */
+export const AC_SAMPLES = 48;
 
 /**
  * A small NPN transistor like the 2N3904: gain about 150, 200 mA and 625 mW at most.
@@ -142,6 +169,17 @@ export interface SimResult {
   /** Transistors by part id. Their collector current is also in `current`, the base current under "<id>:b". */
   transistors: Map<string, TransistorState>;
   meter: MeterReading | null;
+  /** Diodes and zeners by part id: current anode → cathode, voltage, power. */
+  diodes: Map<string, { i: number; v: number; power: number }>;
+  /** Relays whose coil current was just cut off: the kick (see Kick). */
+  kicks: Map<string, Kick>;
+  /**
+   * What an oscilloscope on the probes would draw: voltage red − black over time. One value for a
+   * DC circuit, AC_SAMPLES values over two periods for an AC source.
+   */
+  scope: number[] | null;
+  /** AC sources: every simulated moment, for goals that look at both half-waves. */
+  ac?: { samples: SimResult[]; source: number[] };
 }
 
 interface Probes {
@@ -158,6 +196,61 @@ interface Solved extends SimResult {
 }
 
 export function simulate(circuit: Circuit, meter: MeterState | null = null): SimResult {
+  return circuit.battery.ac ? simulateAC(circuit, meter) : simulateDC(circuit, meter);
+}
+
+/**
+ * An AC source: the circuit has no memory (no capacitors yet), so every moment is a DC solution at
+ * that moment's source voltage. Averages make the brightness and the meter reading; the scope gets
+ * every moment.
+ */
+function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
+  const { volts } = circuit.battery;
+  const source = Array.from({ length: AC_SAMPLES }, (_, k) => volts * Math.sin((4 * Math.PI * k) / AC_SAMPLES));
+  const run = (c: Circuit): SimResult[] => source.map((v) => simulateDC({ ...c, battery: { ...c.battery, volts: v, ac: undefined } }, meter));
+  let samples = run(circuit);
+  // A part that burns at any moment is burnt for good; the rest of the cycle runs without it.
+  const newlyBurnt = [...new Set(samples.flatMap((s) => s.newlyBurnt))];
+  if (newlyBurnt.length) samples = run({ ...circuit, parts: circuit.parts.map((p) => (newlyBurnt.includes(p.id) ? { ...p, burnt: true } : p)) });
+  const peak = samples[AC_SAMPLES / 8];
+  const avg = (get: (s: SimResult) => number): number => samples.reduce((sum, s) => sum + get(s), 0) / samples.length;
+
+  const current = new Map<string, number>();
+  for (const key of peak.current.keys()) current.set(key, avg((s) => s.current.get(key) ?? 0));
+  const led = new Map<string, LedState>();
+  for (const [key, state] of peak.led) {
+    const i = current.get(key) ?? 0;
+    led.set(key, state === 'burnt' || state === 'shorted' ? state : ledState(i, 0, false, false));
+  }
+  const resistorPower = new Map<string, number>();
+  for (const key of peak.resistorPower.keys()) resistorPower.set(key, avg((s) => s.resistorPower.get(key) ?? 0));
+  const diodes = new Map<string, { i: number; v: number; power: number }>();
+  for (const [key, d] of peak.diodes) diodes.set(key, { i: current.get(key) ?? 0, v: d.v, power: avg((s) => s.diodes.get(key)?.power ?? 0) });
+
+  let reading = peak.meter;
+  if (reading && meter && reading.status === 'ok' && (meter.mode === 'V' || meter.mode === 'mA')) {
+    // A DC meter on AC shows the average.
+    const value = avg((s) => s.meter?.value ?? 0);
+    reading = meter.mode === 'V' ? { ...reading, value, text: digits(value), unit: 'V' } : { ...reading, value, text: digits(value * 1000), unit: 'mA' };
+  }
+  return {
+    ...peak,
+    current,
+    led,
+    resistorPower,
+    hotResistors: new Set([...resistorPower].filter(([, w]) => w > RESISTOR_MAX_W).map(([id]) => id)),
+    diodes,
+    batteryCurrent: avg((s) => Math.abs(s.batteryCurrent)),
+    short: samples.some((s) => s.short),
+    newlyBurnt,
+    meter: reading,
+    kicks: new Map(),
+    scope: meter?.mode === 'V' && samples.every((s) => s.meter?.status === 'ok') ? samples.map((s) => s.meter!.value ?? 0) : null,
+    ac: { samples, source },
+  };
+}
+
+function simulateDC(circuit: Circuit, meter: MeterState | null = null): SimResult {
   const burnt = new Set(circuit.parts.filter((p) => p.burnt).map((p) => p.id));
   const newlyBurnt: string[] = [];
   const red = meter ? probeHole(meter.red) : null;
@@ -198,6 +291,12 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
     for (const [id, t] of result.transistors) {
       if (Math.abs(t.ib) > NPN.burnIb || Math.abs(t.ic) > NPN.burnIc || t.power > NPN.burnW) over.add(id);
     }
+    for (const p of circuit.parts) {
+      const d = result.diodes.get(p.id);
+      if (!d) continue;
+      if (p.kind === 'diode' && Math.abs(d.i) > DIODE.burnA) over.add(p.id);
+      if (p.kind === 'zener' && (d.power > ZENER.burnW || Math.abs(d.i) > DIODE.burnA)) over.add(p.id);
+    }
     for (const id of over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
@@ -209,9 +308,41 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
   }
 
   const { probeDiff: _diff, ...rest } = result;
-  const out: SimResult = { ...rest, newlyBurnt, relays };
+  const out: SimResult = { ...rest, newlyBurnt, relays, kicks: coilKicks(circuit, result, burnt, probes, load(), relays) };
   if (meter) out.meter = readMeter(meter, result, circuit, burnt, probes, fuseBlown, fuseJustBlew);
+  out.scope = meter?.mode === 'V' && out.meter?.status === 'ok' ? [out.meter.value ?? 0] : null;
   return out;
+}
+
+/**
+ * A coil fights any change of its current. When a relay's coil current (remembered on the part as
+ * `coilA`) is suddenly cut off, for a moment the coil keeps pushing it: whatever path the circuit
+ * offers sets the voltage. A diode across the coil carries it at under a volt; with no path the
+ * voltage shoots up until the opened contact arcs over.
+ */
+function coilKicks(circuit: Circuit, now: Solved, burnt: ReadonlySet<string>, probes: Probes | null, load: MeterLoad, relays: ReadonlyMap<string, boolean>): Map<string, Kick> {
+  const kicks = new Map<string, Kick>();
+  for (const p of circuit.parts) {
+    if (p.kind !== 'relay' || burnt.has(p.id)) continue;
+    const before = p.coilA ?? 0;
+    const after = now.current.get(`${p.id}:coil`) ?? 0;
+    if (Math.abs(before) < 0.001 || Math.abs(after) > Math.abs(before) * 0.1) continue;
+    const at = solveOnce(circuit, burnt, probes, load, relays, { id: p.id, amps: before });
+    const pins = rgbPins(p.legs)!;
+    const nl = at.netlist;
+    const v = (at.netVolts.get(nl.netOfHole(pins[0])) ?? 0) - (at.netVolts.get(nl.netOfHole(pins[1])) ?? 0);
+    const clamped = Math.abs(v) < ARC_VOLTS;
+    const scale = clamped ? 1 : ARC_VOLTS / Math.abs(v);
+    // Resistance the coil's current meets: its own winding plus the path outside it.
+    const rPath = RELAY.coilOhms + Math.abs(v * scale) / Math.abs(before);
+    kicks.set(p.id, {
+      volts: v * scale,
+      probe: probes ? at.probeDiff * scale : null,
+      tauMs: (RELAY.henries / rPath) * 1000,
+      clamped,
+    });
+  }
+  return kicks;
 }
 
 function readMeter(
@@ -276,6 +407,8 @@ function solveOnce(
   probes: Probes | null,
   load: MeterLoad,
   relays: ReadonlyMap<string, boolean>,
+  /** A coil whose current was just cut off: it keeps pushing `amps` for a moment. */
+  kick?: { id: string; amps: number },
 ): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
@@ -333,13 +466,18 @@ function solveOnce(
     const [a, b] = legNodes.get(p.id)!;
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
+    else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
+    else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
   }
 
   for (const p of relayParts) {
     const n = relayNodes.get(p.id);
     if (!n || burnt.has(p.id)) continue;
-    if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
+    if (kick?.id === p.id) {
+      // The coil as a current source (pin 1 → through the coil → pin 2), with a stray megohm across it.
+      if (n[0] !== n[1]) elems.push({ kind: 'I', a: n[1], b: n[0], i: kick.amps }, { kind: 'G', a: n[0], b: n[1], g: 1e-6 });
+    } else if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
     if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
   }
 
@@ -379,6 +517,7 @@ function solveOnce(
   const led = new Map<string, LedState>();
   const resistorPower = new Map<string, number>();
   const hotResistors = new Set<string>();
+  const diodes = new Map<string, { i: number; v: number; power: number }>();
 
   for (const p of components) {
     const [a, b] = legNodes.get(p.id)!;
@@ -392,6 +531,11 @@ function solveOnce(
       if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
+    } else if (p.kind === 'diode' || p.kind === 'zener') {
+      const m = p.kind === 'zener' ? ZENER : DIODE;
+      const i = a === b || isBurnt ? 0 : diodeCurrent(vab, m.is, m.nvt, p.kind === 'zener' ? ZENER.bz : undefined);
+      current.set(p.id, i);
+      diodes.set(p.id, { i, v: vab, power: Math.abs(i * vab) });
     }
   }
 
@@ -454,6 +598,9 @@ function solveOnce(
     relays: new Map(relays),
     transistors,
     meter: null,
+    diodes,
+    kicks: new Map(),
+    scope: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,
   };
 }
