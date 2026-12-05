@@ -225,6 +225,16 @@ export class BreadboardView {
     drag.legs = snapLegs({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, drag.rot), 14);
   }
 
+  /**
+   * A press right on a free hole that a jumper merely lies across starts a new wire there,
+   * instead of grabbing the jumper (its ends and the rest of its length still grab it).
+   */
+  private freeHoleUnderWire(partEl: Element, p: Point): boolean {
+    if (!partEl.classList.contains('wire') || !this.state) return false;
+    const hole = nearestHole(p.x, p.y, 5);
+    return hole !== null && !occupiedHoles(this.state.circuit).has(hole);
+  }
+
   /** R or Space while dragging a part turns it 90° clockwise. */
   private readonly onKey = (e: KeyboardEvent): void => {
     const drag = this.drag;
@@ -281,7 +291,7 @@ export class BreadboardView {
       const id = legEl.getAttribute('data-for')!;
       const leg = Number(legEl.getAttribute('data-leg')) as 0 | 1;
       this.drag = { t: 'leg', id, leg, pointerId: e.pointerId, touch, start, moved: false, legs: null };
-    } else if (partEl && partEl.getAttribute('data-part-id') !== BATTERY_ID) {
+    } else if (partEl && partEl.getAttribute('data-part-id') !== BATTERY_ID && !this.freeHoleUnderWire(partEl, p)) {
       const id = partEl.getAttribute('data-part-id')!;
       const part = this.state.circuit.parts.find((x) => x.id === id);
       if (!part) return;
@@ -759,18 +769,19 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     // A small sealed signal relay; its pins: coil, coil, COM, NO.
     const pins = pinsOf(part).map(holePos);
     const body = s('g', { class: `part-body relay-body${part.closed ? ' closed' : ''}`, transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
-    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -43, y: -24, width: 86, height: 48, rx: 6 }));
+    // Kept inside its own row, so wires can still start in the rows next to it.
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -43, y: -18, width: 86, height: 36, rx: 6 }));
     body.append(
-      s('rect', { class: o.burnt ? 'relay-case burnt' : 'relay-case', x: -39, y: -20, width: 78, height: 40, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
-      s('text', { class: 'relay-text', x: -33, y: -7 }, 'RELAY 9V'),
+      s('rect', { class: o.burnt ? 'relay-case burnt' : 'relay-case', x: -39, y: -15, width: 78, height: 30, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('text', { class: 'relay-text', x: -33, y: -4 }, 'RELAY 9V'),
       // Contact window: the lever lies flat when the contact is closed.
-      s('rect', { class: 'relay-window', x: 8, y: -15, width: 26, height: 14, rx: 2 }),
-      s('circle', { class: 'relay-contact', cx: 13, cy: -5, r: 1.6 }),
-      s('circle', { class: 'relay-contact', cx: 29, cy: -5, r: 1.6 }),
-      s('line', { class: 'relay-lever', x1: 13, y1: -5, x2: 29, y2: part.closed ? -5 : -12 }),
-      s('text', { class: 'relay-pins', x: -18, y: 13, 'text-anchor': 'middle' }, 'coil'),
-      s('text', { class: 'relay-pins', x: 9, y: 13, 'text-anchor': 'middle' }, 'COM'),
-      s('text', { class: 'relay-pins', x: 27, y: 13, 'text-anchor': 'middle' }, 'NO'),
+      s('rect', { class: 'relay-window', x: 8, y: -12, width: 26, height: 12, rx: 2 }),
+      s('circle', { class: 'relay-contact', cx: 13, cy: -3, r: 1.6 }),
+      s('circle', { class: 'relay-contact', cx: 29, cy: -3, r: 1.6 }),
+      s('line', { class: 'relay-lever', x1: 13, y1: -3, x2: 29, y2: part.closed ? -3 : -9 }),
+      s('text', { class: 'relay-pins', x: -18, y: 11, 'text-anchor': 'middle' }, 'coil'),
+      s('text', { class: 'relay-pins', x: 9, y: 11, 'text-anchor': 'middle' }, 'COM'),
+      s('text', { class: 'relay-pins', x: 27, y: 11, 'text-anchor': 'middle' }, 'NO'),
     );
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
