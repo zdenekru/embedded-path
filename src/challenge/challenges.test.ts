@@ -348,7 +348,11 @@ describe('Power', () => {
     const def = CHALLENGES['pw-heat'];
     const base = (): Part[] => def.initial!.map((p) => ({ ...p }));
     expect(goals(def, base(), m('V', 'g8', 'g12')).v).toBe(true);
+    // Current counts wherever the meter is in series: after R1 (W2's gap) or before it (W1's gap), either way round.
     expect(goals(def, base().filter((p) => p.id !== 'w2'), m('mA', 'i12', 'bn12')).i).toBe(true);
+    expect(goals(def, base().filter((p) => p.id !== 'w1'), m('mA', 'bp8', 'i8')).i).toBe(true);
+    expect(goals(def, base().filter((p) => p.id !== 'w1'), m('mA', 'i8', 'bp8')).i).toBe(true);
+    expect(goals(def, base(), m('mA', 'bp8', 'bp9')).i).toBe(false); // both probes on one rail
     expect(goals(def, base()).cool).toBe(false); // 0.8 W in R1
     const swap = (ohms: number[]): Part[] => {
       const parts = base().filter((p) => p.id !== 'r1');
@@ -373,16 +377,20 @@ describe('Power', () => {
 });
 
 describe('E-Series', () => {
-  it('builds 400 Ω between strips 6 and 16 from E6 values', () => {
+  it('builds 400 Ω from E6 values and the meter reads it, wherever the probes are', () => {
     const def = CHALLENGES['es-build'];
-    expect(allMet(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16')]))).toBe(true);
-    // 680 ∥ 1k: two resistors and a bridging wire.
-    expect(allMet(goals(def, [res(680, 'b6', 'b13'), res(1000, 'c6', 'c13'), wire('a13', 'a17'), wire('e17', 'e16')]))).toBe(true);
-    expect(goals(def, [res(330, 'b6', 'b10'), res(100, 'c10', 'c16')]).value).toBe(false); // 430 Ω
+    const ohm = (red: string, black: string): MeterState => ({ ...newMeter(), mode: 'ohm', red: { hole: red }, black: { hole: black } }) as MeterState;
+    const clipped = ohm('a6', 'a16');
+    expect(allMet(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16')], clipped))).toBe(true);
+    // 680 ∥ 1k built elsewhere, probes moved onto it (the player-reported case).
+    expect(allMet(goals(def, [res(680, 'g20', 'g26'), res(1000, 'h20', 'h26')], ohm('f20', 'f26')))).toBe(true);
+    // A stray resistor lying elsewhere on the board does not count against the three.
+    expect(allMet(goals(def, [res(680, 'g20', 'g26'), res(1000, 'h20', 'h26'), res(220, 'b2', 'b6'), res(220, 'c2', 'c6')], ohm('f20', 'f26')))).toBe(true);
+    expect(goals(def, [res(330, 'b6', 'b10'), res(100, 'c10', 'c16')], clipped).value).toBe(false); // 430 Ω
     const four = [res(100, 'b6', 'b9'), res(100, 'c9', 'c12'), res(100, 'd12', 'd15'), res(100, 'b15', 'b19'), wire('a19', 'a16')];
-    expect(goals(def, four).value && !goals(def, four).few).toBe(true);
+    expect(goals(def, four, clipped).value && !goals(def, four, clipped).few).toBe(true);
     // Wired to the battery: the ohmmeter reads Err.
-    expect(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16'), wire('bp26', 'e6'), wire('bn28', 'e16')]).value).toBe(false);
+    expect(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16'), wire('bp26', 'e6'), wire('bn28', 'e16')], clipped).value).toBe(false);
   });
 
   it('560 + 22 Ω gives 12 mA; 560 Ω alone is just over', () => {

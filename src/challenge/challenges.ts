@@ -1758,12 +1758,25 @@ const noneHot = (ctx: GoalCtx): boolean => resistors(ctx.circuit).length > 0 && 
 const healthy = (ctx: GoalCtx): boolean => !ctx.sim.short && !ctx.circuit.parts.some((p) => p.burnt);
 
 const PW_HEAT_WIRES = { feed: ['bp8', 'j8'] as const, ret: ['j12', 'bn12'] as const };
+const heatR1 = (ctx: GoalCtx): Part | undefined => ctx.circuit.parts.find((p) => p.id === 'r1' && !p.burnt);
+
+/**
+ * Whether the meter, on mA, carries the same current as the part: it sits in series with it,
+ * wherever in the loop (before or after it, either jumper's gap).
+ */
+function meterInSeriesWith(ctx: GoalCtx, part: Part | undefined, minA = 0.001): boolean {
+  const r = ctx.reading;
+  if (!part || !r || ctx.meter?.mode !== 'mA' || r.status !== 'ok' || !r.redNet || r.redNet === r.blackNet) return false;
+  const i = Math.abs(ctx.sim.current.get(part.id) ?? 0);
+  const m = Math.abs(r.value ?? 0);
+  return i >= minA && Math.abs(m - i) / i < 0.02;
+}
 
 export const PW_HEAT: ChallengeDef = {
   id: 'pw-heat',
   title: 'Too hot to touch',
   brief:
-    'R1 (100 Ω) sits straight across the 9 V battery, and it is getting hot. Measure the voltage across it and the current through it (in W2), and work out its power: P = V × I. Then replace it with resistors that stay under ¼ W but still let at least 25 mA through.',
+    'R1 (100 Ω) sits straight across the 9 V battery, and it is getting hot. Measure the voltage across it and the current through it (meter in series: in place of W1 or W2), and work out its power: P = V × I. Then replace it with resistors that stay under ¼ W but still let at least 25 mA through.',
   intro: {
     kicker: 'Side hex',
     headline: 'Power',
@@ -1785,9 +1798,9 @@ export const PW_HEAT: ChallengeDef = {
       id: 'v',
       label: 'Voltage across R1',
       latch: true,
-      met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r1' && !p.burnt)) && Math.abs(ctx.reading?.value ?? 0) > 1,
+      met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, heatR1(ctx)) && Math.abs(ctx.reading?.value ?? 0) > 1,
     },
-    { id: 'i', label: 'Current through R1, in W2', latch: true, met: (ctx) => ctx.circuit.parts.some((p) => p.id === 'r1') && meterReplaces(ctx, PW_HEAT_WIRES.ret, 0.01) },
+    { id: 'i', label: 'Current through R1 (meter in series)', latch: true, met: (ctx) => meterInSeriesWith(ctx, heatR1(ctx), 0.01) },
     {
       id: 'cool',
       label: 'No resistor over ¼ W, at least 25 mA flowing',
@@ -1800,20 +1813,29 @@ export const PW_HEAT: ChallengeDef = {
     if (trouble) return trouble;
     if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
     const l = ctx.latched ?? new Set<string>();
-    const r1 = designed(PW_HEAT);
-    if (!l.has('v')) {
-      if (ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r1'))) return { level: 'good', text: `${ctx.reading!.text} V across R1.` };
-      return { level: 'info', text: 'First the voltage: dial to V, probes on both ends of R1 (columns 8 and 12).' };
+    const r1 = heatR1(ctx);
+    const reading = ctx.reading ? `${ctx.reading.text} ${ctx.reading.unit}` : '';
+    // Measurements first, in whichever order the player makes them.
+    if (ctx.meter?.mode === 'V' && probesAcross(ctx, r1)) {
+      return { level: 'good', text: `${reading} across R1.${l.has('i') ? '' : ' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.'}` };
     }
-    if (!l.has('i')) {
-      const h = jumperMeterHint(ctx, [{ id: 'w2', holes: PW_HEAT_WIRES.ret, name: 'W2', goal: 'i' }]);
-      if (h) return h;
+    if (meterInSeriesWith(ctx, r1, 0.01)) {
+      const sign = (ctx.reading?.value ?? 0) < 0 ? ' (the minus sign: current enters at black; swap the probes for a positive reading)' : '';
+      return { level: 'good', text: `${reading} through R1${sign}.${l.has('v') ? '' : ' Now the voltage: dial to V, probes on both ends of R1.'}` };
+    }
+    if (r1 && !(l.has('v') && l.has('i'))) {
+      const gap = [PW_HEAT_WIRES.feed, PW_HEAT_WIRES.ret].some((w) => !ctx.circuit.parts.some((p) => p.kind === 'wire' && p.legs[0] === w[0] && p.legs[1] === w[1]));
+      if (gap && ctx.meter?.mode !== 'mA') return { level: 'info', text: 'A jumper is out: set the dial to mA and close its gap with the probes, so R1’s current flows through the meter.' };
+      if (gap) return { level: 'info', text: 'Put the probes in the two strips the missing jumper joined, so R1’s current flows through the meter.' };
+      if (!l.has('v')) return { level: 'info', text: 'Measure the voltage across R1 (dial to V, probes on columns 8 and 12) and the current through it (take W1 or W2 out, meter on mA in the gap).' };
+      return { level: 'info', text: 'Now the current: take W1 or W2 out (select it, then Delete) and let the meter, on mA, close the gap.' };
     }
     const top = hottest(ctx);
     const amps = ctx.sim.batteryCurrent;
-    if (ctx.circuit.parts.some((p) => p.id === 'r1')) {
-      const p = r1.resistorPower.get('r1') ?? 0;
-      const i = r1.current.get('r1') ?? 0;
+    if (r1) {
+      const d = designed(PW_HEAT);
+      const p = d.resistorPower.get('r1') ?? 0;
+      const i = d.current.get('r1') ?? 0;
       return {
         level: 'warn',
         text: `P = ${(p / i).toFixed(2)} V × ${formatAmps(i)} ≈ ${formatWatts(p)}: over three times R1’s ¼ W. Take R1 out and find a cooler way to pass at least 25 mA.`,
@@ -1867,22 +1889,26 @@ const TOLERANCE_CARD: KnowledgeCard = {
 };
 
 const ES_STRIPS = ['a6', 'a16'] as const;
+const inRange400 = (ohms: number | null | undefined): boolean => ohms != null && ohms >= 392 && ohms <= 408;
 
-/** Resistance between two holes, as an ohmmeter clipped on there would read it (null: open or powered). */
-function ohmsBetween(ctx: GoalCtx, a: HoleId, b: HoleId): { status: string; ohms: number | null } {
-  const r = simulate(ctx.circuit, { mode: 'ohm', red: { hole: a }, black: { hole: b }, fuseBlown: false }).meter!;
-  return { status: r.status, ohms: r.status === 'ok' ? r.value : null };
+/** The meter on Ω reads 392–408 Ω, wherever its probes are. */
+const es400 = (ctx: GoalCtx): boolean => ctx.meter?.mode === 'ohm' && ctx.reading?.status === 'ok' && inRange400(ctx.reading.value);
+
+/** Resistors that make up what the meter measures: taking one away changes the reading. */
+function measuredResistors(ctx: GoalCtx): Part[] {
+  if (!ctx.meter || ctx.reading?.status !== 'ok') return [];
+  const base = ctx.reading.value ?? 0;
+  return resistors(ctx.circuit).filter((r) => {
+    const m = simulate({ ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p !== r) }, ctx.meter).meter;
+    return m?.status !== 'ok' || Math.abs((m.value ?? 0) - base) > 0.05;
+  });
 }
-const es400 = (ctx: GoalCtx): boolean => {
-  const r = ohmsBetween(ctx, ...ES_STRIPS);
-  return r.ohms !== null && r.ohms >= 392 && r.ohms <= 408;
-};
 
 export const ES_BUILD: ChallengeDef = {
   id: 'es-build',
   title: '400 Ω from the drawer',
   brief:
-    'The design calls for 400 Ω, but no series makes that value, and the drawer holds only E6 values. Build 400 Ω ±2 % between strip 6 and strip 16 of the top half, with at most three resistors. The meter is already clipped on.',
+    'The design calls for 400 Ω, but no series makes that value, and the drawer holds only E6 values. Build 400 Ω ±2 % out of at most three resistors and measure it. The meter starts clipped on strips 6 and 16 of the top half; build there, or move the probes to your network.',
   intro: {
     kicker: 'Side hex',
     headline: 'E-Series',
@@ -1896,22 +1922,26 @@ export const ES_BUILD: ChallengeDef = {
   meterStart: { mode: 'ohm', red: { hole: ES_STRIPS[0] }, black: { hole: ES_STRIPS[1] } },
   toolbox: [100, 150, 220, 330, 470, 680, 1000].map((ohms) => ({ kind: 'resistor', ohms })),
   goals: [
-    { id: 'value', label: '392–408 Ω between strips 6 and 16', met: es400 },
-    { id: 'few', label: 'At most three resistors on the board', met: (ctx) => es400(ctx) && resistors(ctx.circuit).length <= 3 },
+    { id: 'value', label: 'The meter reads 392–408 Ω', latch: true, met: es400 },
+    { id: 'few', label: '… measured across at most three resistors', latch: true, met: (ctx) => es400(ctx) && measuredResistors(ctx).length <= 3 },
   ],
   knowledge: [E_SERIES_CARD, TOLERANCE_CARD, SERIES_CARD, PARALLEL_CARD],
   hint(ctx) {
     const trouble = meterTrouble(ctx);
-    if (trouble && trouble.level === 'bad') return trouble;
-    const r = ohmsBetween(ctx, ...ES_STRIPS);
+    if (trouble) return trouble.level === 'bad' ? trouble : { level: 'warn', text: 'Err: there is a voltage between the probes. This job needs no battery: keep your resistors away from the + and − rails.' };
+    if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: 'Turn the dial to Ω to measure resistance.' };
+    const r = ctx.reading;
     const n = resistors(ctx.circuit).length;
-    if (r.status === 'Err') return { level: 'warn', text: 'There is a voltage between the strips: this job needs no battery. Keep your resistors away from the + and − rails.' };
-    if (r.ohms === null) return { level: 'info', text: n ? 'Open: nothing joins strip 6 to strip 16 yet. One resistor cannot reach that far: chain them, or bridge with a wire.' : 'Place resistors so that they join strip 6 (red probe) to strip 16 (black probe).' };
-    const ohms = Math.round(r.ohms);
-    if (es400(ctx)) {
-      return n <= 3 ? { level: 'good', text: `${ohms} Ω: within 2 % of 400 Ω.` } : { level: 'info', text: `${ohms} Ω, but with ${n} resistors. Can you do it with three?` };
+    if (!r || r.status !== 'ok') {
+      if (!r?.redNet || !r?.blackNet) return { level: 'info', text: 'Put both probe tips into holes at the two ends of your network.' };
+      return { level: 'info', text: n ? 'OL: nothing joins the two probes’ strips yet. One resistor cannot reach from 6 to 16: chain them, or bridge with a wire.' : 'Place resistors so that they join strip 6 (red probe) to strip 16 (black probe).' };
     }
-    return { level: 'info', text: `${ohms} Ω between the strips: ${ohms < 400 ? 'too little' : 'too much'}. Aim for 392–408 Ω.` };
+    const ohms = Math.round(r.value ?? 0);
+    if (inRange400(r.value)) {
+      const used = measuredResistors(ctx).length;
+      return used <= 3 ? { level: 'good', text: `${ohms} Ω: within 2 % of 400 Ω, with ${used} resistor${used === 1 ? '' : 's'}.` } : { level: 'info', text: `${ohms} Ω, but made of ${used} resistors. Can you do it with three?` };
+    }
+    return { level: 'info', text: `${ohms} Ω between the probes: ${ohms < 400 ? 'too little' : 'too much'}. Aim for 392–408 Ω.` };
   },
 };
 

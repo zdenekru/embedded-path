@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEXES, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexStatus } from './hexes';
+import { HEXES, MAIN_RADIUS, SIDE_RADIUS, challengeCode, hexCenter, hexStatus } from './hexes';
 
 const main = HEXES.filter((x) => !x.parent);
 const sides = HEXES.filter((x) => x.parent);
@@ -23,6 +23,14 @@ describe('hex map layout', () => {
     expect(new Set(codes).size).toBe(codes.length);
     for (const x of main) expect(x.code).toMatch(/^[A-Z]{2,3}$/);
     for (const x of sides) expect(x.code).toMatch(new RegExp(`^${HEXES.find((p) => p.id === x.parent)!.code}-\\d+$`));
+  });
+
+  it('gives every challenge a code unique among all hex and challenge codes', () => {
+    const codes = [...HEXES.map((x) => x.code), ...HEXES.flatMap((x) => x.challenges.map((c) => challengeCode(x, c)))];
+    expect(new Set(codes).size).toBe(codes.length);
+    const power = HEXES.find((x) => x.id === 'power')!;
+    expect(challengeCode(power, 'pw-heat')).toBe('ME-2-1');
+    expect(challengeCode(HEXES.find((x) => x.id === 'transistors')!, 'tr-gain')).toBe('TR-0-3');
   });
 
   it('puts every hex somewhere free', () => {

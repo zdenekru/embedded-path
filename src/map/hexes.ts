@@ -122,6 +122,16 @@ function isRevealed(hex: HexDef, mastered: (id: string) => boolean): boolean {
   return hex.requires.every(mastered);
 }
 
+/**
+ * Unique code of a hex's challenge: the hex code, then the challenge's number (from 1). A side
+ * hex's challenges read ME-2-1, ME-2-2; a main hex counts as number 0 of its family, so its
+ * challenges read TR-0-1, TR-0-2 and never clash with a side hex code such as TR-1.
+ */
+export function challengeCode(hex: HexDef, challengeId: string): string {
+  const n = hex.challenges.indexOf(challengeId) + 1;
+  return hex.parent ? `${hex.code}-${n}` : `${hex.code}-0-${n}`;
+}
+
 /** The first challenge of a hex not yet completed (or its first, when all are done). */
 export function nextChallenge(hex: HexDef, completed: (id: string) => boolean): string | null {
   return hex.challenges.find((c) => !completed(c)) ?? hex.challenges[0] ?? null;

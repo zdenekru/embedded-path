@@ -3,7 +3,7 @@ import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterState } from '../circuit/meter';
 import { findFreeSpot } from '../circuit/rules';
 import type { Circuit, Part } from '../circuit/types';
-import { nextChallenge, type HexDef } from '../map/hexes';
+import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { simulate } from '../sim/analyze';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
@@ -223,7 +223,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     h(
       'div',
       { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${hex.code}.${index + 1}`),
+      h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${challengeCode(hex, def.id)}`),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     ),
@@ -238,7 +238,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: [`${hex.code} · ${hex.title}`, def.title], onHome: nav.toMenu, extra: topExtra }),
+    topbar({ crumbs: [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`], onHome: nav.toMenu, extra: topExtra }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,

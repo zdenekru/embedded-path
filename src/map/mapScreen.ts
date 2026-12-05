@@ -6,7 +6,7 @@ import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
-import { HEXES, HEX_SIZE, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, challengeCode, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -151,7 +151,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         hex.challenges.forEach((id) => {
           const def = CHALLENGES[id];
           const doneIt = store.isCompleted(id);
-          const b = h('button', { class: `challenge-item${doneIt ? ' done' : ''}`, type: 'button' }, fragment(doneIt ? ICONS.check : ICONS.circle), h('span', {}, def?.title ?? id));
+          const b = h('button', { class: `challenge-item${doneIt ? ' done' : ''}`, type: 'button' }, fragment(doneIt ? ICONS.check : ICONS.circle), h('span', { class: 'challenge-code' }, challengeCode(hex, id)), h('span', {}, def?.title ?? id));
           b.addEventListener('click', () => play(hex, id));
           list.append(h('li', {}, b));
         });

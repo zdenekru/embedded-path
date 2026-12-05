@@ -2388,3 +2388,10 @@ p.small {
   border: 1px dashed #c2410c;
   color: #c2410c;
 }
+
+.challenge-code {
+  flex: none;
+  font: 700 0.72em ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
