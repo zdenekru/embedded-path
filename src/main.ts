@@ -4,6 +4,7 @@ import { challengeScreen, type Screen } from './challenge/challengeScreen';
 import { HEXES } from './map/hexes';
 import { mapScreen } from './map/mapScreen';
 import './styles.css';
+import { quizScreen } from './quiz/quizScreen';
 import { menuScreen } from './ui/menuScreen';
 import { applyTheme } from './ui/theme';
 
@@ -21,7 +22,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge, refresh: toMap }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, refresh: toMap }, justMastered, focusHex));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
@@ -30,6 +31,12 @@ function toChallenge(hexId: string, challengeId: string): void {
   if (!def || !hex) return;
   // Back to the map lands on this hex.
   show(challengeScreen(def, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+}
+
+function toQuiz(hexId: string): void {
+  const hex = HEXES.find((x) => x.id === hexId);
+  if (!hex?.quiz) return;
+  show(quizScreen(hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId) }));
 }
 
 applyTheme();

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { HEXES, MAIN_RADIUS, SIDE_RADIUS, challengeCode, hexCenter, hexStatus } from './hexes';
+import { HEXES, challengeCode, hexCenter, hexRadius, hexStatus } from './hexes';
+import { QUIZ_BANKS } from '../quiz/banks';
 
 const main = HEXES.filter((x) => !x.parent);
-const sides = HEXES.filter((x) => x.parent);
+const sides = HEXES.filter((x) => x.parent && !x.quiz);
+const quizzes = HEXES.filter((x) => x.quiz);
 
 function segmentDistance(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
   const dx = b.x - a.x;
@@ -33,8 +35,22 @@ describe('hex map layout', () => {
     expect(challengeCode(HEXES.find((x) => x.id === 'transistors')!, 'tr-gain')).toBe('TR-0-3');
   });
 
+  it('gives every main hex with challenges exactly one test diamond, with a question bank', () => {
+    for (const m of main.filter((x) => x.challenges.length > 0)) {
+      const mine = quizzes.filter((q) => q.parent === m.id);
+      expect(mine.length, m.id).toBe(1);
+      expect(mine[0].code).toBe(`${m.code}-T`);
+      const bank = QUIZ_BANKS[m.id];
+      expect(bank, `${m.id} needs a question bank`).toBeDefined();
+      expect(bank.ask).toBeGreaterThanOrEqual(3);
+      expect(bank.ask).toBeLessThanOrEqual(5);
+      expect(bank.questions.length).toBeGreaterThanOrEqual(bank.ask);
+    }
+    expect(quizzes.every((q) => QUIZ_BANKS[q.parent!])).toBe(true);
+  });
+
   it('puts every hex somewhere free', () => {
-    const all = HEXES.map((x) => ({ x, c: hexCenter(x), r: x.parent ? SIDE_RADIUS : MAIN_RADIUS }));
+    const all = HEXES.map((x) => ({ x, c: hexCenter(x), r: hexRadius(x) }));
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) {
         const d = Math.hypot(all[i].c.x - all[j].c.x, all[i].c.y - all[j].c.y);
@@ -44,11 +60,11 @@ describe('hex map layout', () => {
   });
 
   it('keeps side hexes off the traces between main hexes', () => {
-    for (const s of sides) {
+    for (const s of [...sides, ...quizzes]) {
       for (const m of main) {
         for (const req of m.requires) {
           const d = segmentDistance(hexCenter(s), hexCenter(m), hexCenter(main.find((x) => x.id === req)!));
-          expect(d, `${s.id} on ${m.id}–${req}`).toBeGreaterThan(SIDE_RADIUS + 6);
+          expect(d, `${s.id} on ${m.id}–${req}`).toBeGreaterThan(hexRadius(s) + 6);
         }
       }
     }

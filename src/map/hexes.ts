@@ -27,6 +27,13 @@ export interface HexDef {
   parent?: string;
   /** Side hexes only: which gap around the parent, 0–5 clockwise from lower right. */
   slot?: number;
+  /**
+   * A test diamond: every main hex with challenges has one. Optional, 3–5 random questions on the
+   * parent's theme (src/quiz/banks.ts); mastered only with every answer right.
+   */
+  quiz?: boolean;
+  /** Test diamonds only: which edge of the parent it sits off, 0–5 clockwise from the right. */
+  edge?: number;
 }
 
 const MAIN: HexDef[] = [
@@ -92,8 +99,37 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['microcontroller', 1, 'serial', 'MCU-2', 'Serial', 'Talk to your computer over a serial line.'],
 ];
 
+/**
+ * Test diamonds: [parent, edge]. Code PARENT-T, e.g. FL-T. They sit halfway along an edge of
+ * their parent that carries no trace, since the gaps are taken by side hexes.
+ */
+const QUIZZES: [string, number][] = [
+  ['first-light', 4],
+  ['measuring', 4],
+  ['series-parallel', 2],
+  ['switches', 3],
+  ['transistors', 2],
+];
+
 export const HEXES: HexDef[] = [
   ...MAIN,
+  ...QUIZZES.map(([parent, edge]): HexDef => {
+    const p = MAIN.find((x) => x.id === parent)!;
+    return {
+      id: `${parent}-test`,
+      code: `${p.code}-T`,
+      q: p.q,
+      r: p.r,
+      title: 'Test',
+      blurb: `Show what you learned in ${p.title}: a few questions, some with a calculation, different every try. All right, and the diamond is yours.`,
+      requires: [],
+      phase: p.phase,
+      challenges: [],
+      parent,
+      quiz: true,
+      edge,
+    };
+  }),
   ...SIDES.map(([parent, slot, id, code, title, blurb, challenges = []]): HexDef => {
     const p = MAIN.find((x) => x.id === parent)!;
     return { id, code, q: p.q, r: p.r, title, blurb, requires: [], phase: p.phase, challenges, parent, slot };
@@ -109,13 +145,18 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexSt
     // A side hex shows up with its parent and is never fogged.
     const parent = HEXES.find((x) => x.id === hex.parent)!;
     if (!isRevealed(parent, mastered)) return 'hidden';
-    if (hex.challenges.length === 0) return 'soon';
+    if (!hasContent(hex)) return 'soon';
     return mastered(parent.id) ? 'available' : 'locked';
   }
-  if (isRevealed(hex, mastered)) return hex.challenges.length > 0 ? 'available' : 'soon';
+  if (isRevealed(hex, mastered)) return hasContent(hex) ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.
   const neighbourRevealed = HEXES.some((o) => o !== hex && !o.parent && isNeighbour(o, hex) && isRevealed(o, mastered));
   return neighbourRevealed ? 'fog' : 'hidden';
+}
+
+/** Whether a hex can be played: it has challenges, or it is a test. */
+export function hasContent(hex: HexDef): boolean {
+  return hex.challenges.length > 0 || Boolean(hex.quiz);
 }
 
 function isRevealed(hex: HexDef, mastered: (id: string) => boolean): boolean {
@@ -149,14 +190,31 @@ const SPREAD = 2;
 /** Drawn radius of main and side hexes. */
 export const MAIN_RADIUS = HEX_SIZE - 9;
 export const SIDE_RADIUS = 38;
+/** Test diamonds: corner-to-centre distance. */
+export const QUIZ_RADIUS = 30;
+
+export function hexRadius(hex: HexDef): number {
+  return hex.quiz ? QUIZ_RADIUS : hex.parent ? SIDE_RADIUS : MAIN_RADIUS;
+}
 
 export function hexCenter(hex: HexDef): { x: number; y: number } {
   const c = { x: HEX_SIZE * SPREAD * Math.sqrt(3) * (hex.q + hex.r / 2), y: HEX_SIZE * SPREAD * 1.5 * hex.r };
+  if (hex.edge !== undefined) {
+    // Halfway to where the neighbouring main hex in that direction would be.
+    const a = (Math.PI / 180) * 60 * hex.edge;
+    const d = (HEX_SIZE * SPREAD * Math.sqrt(3)) / 2;
+    return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
+  }
   if (hex.slot === undefined) return c;
   // The centre of the triangle between the parent and two of its neighbours.
   const a = (Math.PI / 180) * (30 + 60 * hex.slot);
   const d = HEX_SIZE * SPREAD;
   return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
+}
+
+/** A diamond: corners up, right, down, left. */
+export function diamondPoints(size: number): string {
+  return `0,${-size} ${size},0 0,${size} ${-size},0`;
 }
 
 export function hexPoints(size = HEX_SIZE): string {

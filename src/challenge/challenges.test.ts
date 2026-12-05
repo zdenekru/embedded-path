@@ -466,6 +466,14 @@ describe('Datasheets', () => {
       if (def.intro) texts.push(def.intro.headline, def.intro.body, ...def.intro.tools, ...def.intro.knowledge);
     }
     for (const hex of HEXES) texts.push(hex.title, hex.blurb);
+    const { QUIZ_BANKS } = await import('../quiz/banks');
+    const { seeded } = await import('../quiz/quiz');
+    for (const bank of Object.values(QUIZ_BANKS)) {
+      for (const gen of bank.questions) {
+        const q = gen.make(seeded(1));
+        texts.push(q.prompt, q.explain, ...(q.kind === 'choice' ? q.options : []));
+      }
+    }
     const named = new Set([...texts.flatMap(partNumbersIn), ...Object.values(PART_NUMBERS)]);
     expect(named.has('2N3904')).toBe(true);
     for (const pn of named) expect(DATASHEETS[pn], `${pn} needs a datasheet in DATASHEETS`).toMatch(/^https:\/\/.+\.pdf$/i);

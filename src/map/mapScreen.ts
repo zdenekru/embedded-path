@@ -1,16 +1,19 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { CHALLENGES } from '../challenge/challenges';
+import { QUIZ_BANKS } from '../quiz/banks';
 import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
 import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
-import { HEXES, HEX_SIZE, challengeCode, MAIN_RADIUS, SIDE_RADIUS, hexCenter, hexPoints, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, challengeCode, diamondPoints, hasContent, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
   play(hexId: string, challengeId: string): void;
+  /** Open a test diamond. */
+  quiz(hexId: string): void;
   /** Rebuild the map, e.g. after a dev-mode shortcut changed progress. */
   refresh(justMastered?: string, focusHex?: string): void;
 }
@@ -66,7 +69,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     maxWidth: 3000,
   });
 
-  const playable = (hex: HexDef): boolean => hex.challenges.length > 0 && ['available', 'mastered'].includes(hexStatus(hex, mastered));
+  const playable = (hex: HexDef): boolean => hasContent(hex) && ['available', 'mastered'].includes(hexStatus(hex, mastered));
 
   /** First tap focuses; a tap on the focused hex plays it. */
   function pick(hex: HexDef): void {
@@ -82,6 +85,10 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
 
   function play(hex: HexDef, challengeId?: string): void {
+    if (hex.quiz) {
+      nav.quiz(hex.id);
+      return;
+    }
     const id = challengeId ?? nextChallenge(hex, store.isCompleted);
     if (id) nav.play(hex.id, id);
   }
@@ -119,6 +126,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
 
   function progress(hex: HexDef): [number, number] {
+    if (hex.quiz) return [store.isMastered(hex.id) ? 1 : 0, 1];
     return [hex.challenges.filter((c) => store.isCompleted(c)).length, hex.challenges.length];
   }
 
@@ -138,7 +146,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       const parentTitle = HEXES.find((x) => x.id === hex.parent)?.title ?? '';
       const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', locked: 'Locked', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
       parts.push(
-        h('div', { class: `card-kicker ${st}` }, hex.parent ? `Side hex · ${kicker}` : kicker),
+        h('div', { class: `card-kicker ${st}` }, hex.quiz ? `Test diamond · ${kicker}` : hex.parent ? `Side hex · ${kicker}` : kicker),
         h('h2', {}, h('span', { class: 'code-chip', title: 'Hex code' }, hex.code), hex.title),
         h('p', {}, hex.blurb),
       );
@@ -146,7 +154,15 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         const parent = HEXES.find((x) => x.id === hex.parent)!;
         parts.push(h('p', { class: 'muted small' }, `Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`));
       }
-      if (playable(hex)) {
+      if (hex.quiz && playable(hex)) {
+        const bank = QUIZ_BANKS[hex.parent!];
+        const label = st === 'mastered' ? 'Take it again' : 'Start the test';
+        parts.push(
+          h('p', { class: 'small' }, `${bank.ask} questions from a bank of ${bank.questions.length}, with fresh numbers every try. All must be right.`),
+          iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }),
+          h('p', { class: 'muted small' }, 'Tip: tap the focused diamond again to start.'),
+        );
+      } else if (playable(hex)) {
         const list = h('ol', { class: 'challenge-list' });
         hex.challenges.forEach((id) => {
           const def = CHALLENGES[id];
@@ -164,7 +180,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         parts.push(h('p', { class: 'muted' }, hex.parent ? 'Its challenges are not built yet.' : 'This hex is revealed, but its challenges are not built yet.'));
       }
     }
-    if (DEV_MODE && hex.challenges.length > 0 && st !== 'fog' && st !== 'mastered') {
+    if (DEV_MODE && hasContent(hex) && st !== 'fog' && st !== 'mastered') {
       // Dev mode only: complete every challenge of this hex at once.
       parts.push(
         iconButton(ICONS.check, 'Dev mode: complete all challenges of this hex', () => {
@@ -198,11 +214,12 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], onPick: () => void): SVGGElement {
   const c = hexCenter(hex);
   const side = Boolean(hex.parent);
-  const radius = side ? SIDE_RADIUS : MAIN_RADIUS;
+  const radius = hexRadius(hex);
+  const shape = hex.quiz ? diamondPoints : hexPoints;
   const label =
-    st === 'fog' ? 'Unexplored hex' : `${side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
+    st === 'fog' ? 'Unexplored hex' : `${hex.quiz ? 'Test diamond ' : side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
   let g = s('g', {
-    class: `hex ${st}${side ? ' side' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
+    class: `hex ${st}${side ? ' side' : ''}${hex.quiz ? ' quiz' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
     role: 'button',
     tabindex: 0,
@@ -214,9 +231,9 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   g = s('g', { class: 'hex-body' });
   outer.append(g);
   g.append(
-    s('polygon', { class: 'hex-shadow', points: hexPoints(radius), transform: side ? 'translate(2 3)' : 'translate(3 5)' }),
-    s('polygon', { class: 'hex-tile', points: hexPoints(radius) }),
-    s('polygon', { class: 'hex-inner', points: hexPoints(radius - (side ? 6 : 10)) }),
+    s('polygon', { class: 'hex-shadow', points: shape(radius), transform: side ? 'translate(2 3)' : 'translate(3 5)' }),
+    s('polygon', { class: 'hex-tile', points: shape(radius) }),
+    s('polygon', { class: 'hex-inner', points: shape(radius - (hex.quiz ? 5 : side ? 6 : 10)) }),
   );
   if (st === 'fog') {
     g.append(s('text', { class: 'hex-q', y: 12, 'text-anchor': 'middle' }, '?'));
@@ -273,5 +290,6 @@ function legend(): HTMLElement {
     item('available', 'Ready'),
     item('soon', 'Coming soon'),
     item('fog', 'Unexplored'),
+    item('quiz', 'Test'),
   );
 }
