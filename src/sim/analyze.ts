@@ -10,7 +10,7 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins, spdtPins } from '../circuit/rules';
 import type { Circuit, LedColor, Part } from '../circuit/types';
 import { bjtCurrents, diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
 
@@ -280,9 +280,10 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
   const npnParts = circuit.parts.filter((p) => p.kind === 'npn');
+  const spdtParts = circuit.parts.filter((p) => p.kind === 'spdt');
   const channels = ledChannels(circuit);
 
   const index = new Map<string, number>();
@@ -313,6 +314,12 @@ function solveOnce(
     const pins = npnPins(p.legs);
     if (pins) npnNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
   }
+  // Change-over switch pins: A, COM, B.
+  const spdtNodes = new Map<string, number[]>();
+  for (const p of spdtParts) {
+    const pins = spdtPins(p.legs);
+    if (pins) spdtNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
   const chanNodes = new Map(channels.map((ch) => [ch.id, [nodeOf(netlist.netOfHole(ch.anode)), nodeOf(netlist.netOfHole(ch.cathode))] as const]));
   const probeNodes = probes ? [nodeOf(netlist.netOfHole(probes.red)), nodeOf(netlist.netOfHole(probes.black))] : null;
 
@@ -334,6 +341,13 @@ function solveOnce(
     if (!n || burnt.has(p.id)) continue;
     if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
     if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
+  }
+
+  for (const p of spdtParts) {
+    const n = spdtNodes.get(p.id);
+    if (!n) continue;
+    const to = p.closed ? n[2] : n[0];
+    if (to !== n[1]) elems.push({ kind: 'G', a: n[1], b: to, g: 1 / SWITCH_OHMS });
   }
 
   for (const p of npnParts) {
@@ -397,6 +411,13 @@ function solveOnce(
     current.set(`${p.id}:coil`, off || n[0] === n[1] ? 0 : (volts(n[0]) - volts(n[1])) / RELAY.coilOhms);
     // The part's own id carries the contact current, COM → NO.
     current.set(p.id, !off && relays.get(p.id) && n[2] !== n[3] ? (volts(n[2]) - volts(n[3])) / SWITCH_OHMS : 0);
+  }
+
+  for (const p of spdtParts) {
+    // Current from COM into whichever throw it touches.
+    const n = spdtNodes.get(p.id);
+    const to = n && (p.closed ? n[2] : n[0]);
+    current.set(p.id, n && to !== undefined && to !== n[1] ? (volts(n[1]) - volts(to)) / SWITCH_OHMS : 0);
   }
 
   const transistors = new Map<string, TransistorState>();

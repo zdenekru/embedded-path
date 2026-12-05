@@ -12,6 +12,7 @@ export type ToolItem =
   | { kind: 'relay' }
   | { kind: 'npn' }
   | { kind: 'switch' }
+  | { kind: 'spdt' }
   | { kind: 'button' };
 
 /** Everything a goal or hint can look at. */
@@ -60,6 +61,8 @@ export interface ChallengeDef {
   initial?: Part[];
   /** Whether the multimeter is on the desk. */
   meter?: boolean;
+  /** How the meter starts: dial position and where the probes are clipped on. */
+  meterStart?: Partial<MeterState>;
   /** Hide the current readouts on the board and the schematic: the meter is the only way to know. */
   hideCurrents?: boolean;
   toolbox: ToolItem[];
@@ -601,13 +604,13 @@ export const SP_THREE_LEDS: ChallengeDef = {
 
 // ====================================================================== Switches
 
-const controls = (c: Circuit): Part[] => c.parts.filter((p) => (p.kind === 'switch' || p.kind === 'button') && !p.burnt);
+const controls = (c: Circuit): Part[] => c.parts.filter((p) => (p.kind === 'switch' || p.kind === 'spdt' || p.kind === 'button') && !p.burnt);
 
 /** Whether some LED would be lit with the given switches and buttons closed (and all others open). */
 function litWith(ctx: GoalCtx, closed: ReadonlySet<string>): boolean {
   // Relays start released, then settle according to their coils.
   const parts = ctx.circuit.parts.map((p) =>
-    p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p.kind === 'relay' ? { ...p, closed: false } : p,
+    p.kind === 'switch' || p.kind === 'spdt' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p.kind === 'relay' ? { ...p, closed: false } : p,
   );
   const sim = simulate({ ...ctx.circuit, parts });
   return leds(ctx.circuit).some((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? ''));
@@ -1728,6 +1731,324 @@ export const TR_NOT: ChallengeDef = {
   },
 };
 
+// ====================================================================== Side hex: Power
+
+const POWER_CARD: KnowledgeCard = {
+  title: 'Power: volts times amps',
+  wiki: 'Electric_power',
+  html: '<p>A part with a voltage across it and a current through it turns energy into heat (or light) at a rate of</p><p class="formula">P = V · I</p><p>For a resistor, with Ohm’s law, also <b>P = I² · R = V² / R</b>. Measured in <b>watts</b>: 1 W = 1000 mW.</p>',
+};
+const RATING_CARD: KnowledgeCard = {
+  title: 'Power rating',
+  wiki: 'Resistor#Power_dissipation',
+  html: '<p>A small through-hole resistor is rated <b>¼ W</b>. Above that it gets hot; far above, it chars and fails open.</p><p>Resistors for more power (½ W, 1 W, 5 W) are physically bigger, so they can get rid of the heat.</p>',
+};
+const SHARE_CARD: KnowledgeCard = {
+  title: 'Sharing the heat',
+  wiki: 'Series_and_parallel_circuits',
+  html: '<p>Equal resistors in <b>series</b> share the voltage; in <b>parallel</b> they share the current. Either way, each one turns only part of the total power into heat.</p><p>Series doubles the resistance, parallel halves it.</p>',
+};
+
+const hottest = (ctx: GoalCtx): { part: Part; w: number } | null =>
+  resistors(ctx.circuit)
+    .filter((p) => !p.burnt)
+    .map((part) => ({ part, w: ctx.sim.resistorPower.get(part.id) ?? 0 }))
+    .sort((a, b) => b.w - a.w)[0] ?? null;
+const noneHot = (ctx: GoalCtx): boolean => resistors(ctx.circuit).length > 0 && !resistors(ctx.circuit).some((p) => ctx.sim.hotResistors.has(p.id));
+const healthy = (ctx: GoalCtx): boolean => !ctx.sim.short && !ctx.circuit.parts.some((p) => p.burnt);
+
+const PW_HEAT_WIRES = { feed: ['bp8', 'j8'] as const, ret: ['j12', 'bn12'] as const };
+
+export const PW_HEAT: ChallengeDef = {
+  id: 'pw-heat',
+  title: 'Too hot to touch',
+  brief:
+    'R1 (100 Ω) sits straight across the 9 V battery, and it is getting hot. Measure the voltage across it and the current through it (in W2), and work out its power: P = V × I. Then replace it with resistors that stay under ¼ W but still let at least 25 mA through.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Power',
+    body: 'Every part that carries a current with a voltage across it turns energy into heat. How much? Volts times amps. Each resistor can shed only so much heat before it cooks.',
+    tools: ['Pocket multimeter', 'Resistors: 100 Ω to 470 Ω'],
+    knowledge: ['P = V × I', 'Power rating: ¼ W'],
+  },
+  success: '9 V × 90 mA ≈ 0.8 W: three times what R1 can take. 330 Ω gives 27 mA and 0.245 W, just under the limit; two 150 Ω in series split the heat too.',
+  battery: BATTERY,
+  meter: true,
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: [...PW_HEAT_WIRES.feed], color: '#C9281C' },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h8', 'h12'], ohms: 100 },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: [...PW_HEAT_WIRES.ret], color: '#1F1F1F' },
+  ],
+  toolbox: [100, 150, 220, 330, 470].map((ohms) => ({ kind: 'resistor', ohms })),
+  goals: [
+    {
+      id: 'v',
+      label: 'Voltage across R1',
+      latch: true,
+      met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r1' && !p.burnt)) && Math.abs(ctx.reading?.value ?? 0) > 1,
+    },
+    { id: 'i', label: 'Current through R1, in W2', latch: true, met: (ctx) => ctx.circuit.parts.some((p) => p.id === 'r1') && meterReplaces(ctx, PW_HEAT_WIRES.ret, 0.01) },
+    {
+      id: 'cool',
+      label: 'No resistor over ¼ W, at least 25 mA flowing',
+      met: (ctx) => healthy(ctx) && noneHot(ctx) && ctx.sim.batteryCurrent >= 0.025,
+    },
+  ],
+  knowledge: [POWER_CARD, RATING_CARD, MULTIMETER_CARD, JUMPER_METER_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx);
+    if (trouble) return trouble;
+    if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
+    const l = ctx.latched ?? new Set<string>();
+    const r1 = designed(PW_HEAT);
+    if (!l.has('v')) {
+      if (ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r1'))) return { level: 'good', text: `${ctx.reading!.text} V across R1.` };
+      return { level: 'info', text: 'First the voltage: dial to V, probes on both ends of R1 (columns 8 and 12).' };
+    }
+    if (!l.has('i')) {
+      const h = jumperMeterHint(ctx, [{ id: 'w2', holes: PW_HEAT_WIRES.ret, name: 'W2', goal: 'i' }]);
+      if (h) return h;
+    }
+    const top = hottest(ctx);
+    const amps = ctx.sim.batteryCurrent;
+    if (ctx.circuit.parts.some((p) => p.id === 'r1')) {
+      const p = r1.resistorPower.get('r1') ?? 0;
+      const i = r1.current.get('r1') ?? 0;
+      return {
+        level: 'warn',
+        text: `P = ${(p / i).toFixed(2)} V × ${formatAmps(i)} ≈ ${formatWatts(p)}: over three times R1’s ¼ W. Take R1 out and find a cooler way to pass at least 25 mA.`,
+      };
+    }
+    if (!top) return { level: 'info', text: 'R1 is out. Put a resistor (or a few) between column 8 and column 12, where R1 was.' };
+    if (amps < 0.025) return { level: 'info', text: `Only ${formatAmps(amps)} flows: cool, but under 25 mA. Less resistance.` };
+    if (ctx.sim.hotResistors.has(top.part.id)) return { level: 'warn', text: `${formatAmps(amps)}, but ${top.part.label} takes ${formatWatts(top.w)}: over ¼ W. Check with P = V² / R before you place it.` };
+    return { level: 'good', text: `${formatAmps(amps)}, and the hottest resistor, ${top.part.label}, takes ${formatWatts(top.w)}: under ¼ W.` };
+  },
+};
+
+export const PW_SHARE: ChallengeDef = {
+  id: 'pw-share',
+  title: 'Share the heat',
+  brief:
+    'A little heater should draw 85–95 mA from the 9 V battery: what 100 Ω does, turning 0.8 W into heat. The drawer has only ¼ W, 100 Ω resistors. Build it so that none of them gets hot.',
+  success: 'Two pairs of 100 Ω in series, side by side: the square is 100 Ω again, but each resistor carries half the current at half the voltage, a quarter of the power: 0.2 W each.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'resistor', ohms: 100 }],
+  goals: [
+    { id: 'draw', label: 'Battery current 85–95 mA', met: (ctx) => healthy(ctx) && ctx.sim.batteryCurrent >= 0.085 && ctx.sim.batteryCurrent <= 0.095 },
+    { id: 'cool', label: 'Every resistor under ¼ W', met: (ctx) => noneHot(ctx) && ctx.sim.batteryCurrent > 0.001 },
+    noBurnt,
+  ],
+  knowledge: [SHARE_CARD, POWER_CARD, RATING_CARD],
+  hint(ctx) {
+    if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
+    const top = hottest(ctx);
+    const amps = ctx.sim.batteryCurrent;
+    if (!top) return { level: 'info', text: 'Start with one 100 Ω from + to −: right current, but watch how hot it gets.' };
+    if (amps < 0.001) return { level: 'info', text: 'No current flows yet: close the loop from + through your resistors to −.' };
+    const hot = ctx.sim.hotResistors.has(top.part.id);
+    const where = amps < 0.085 ? 'too little: less resistance' : amps > 0.095 ? 'too much: more resistance' : 'just right';
+    const heat = hot ? `but ${top.part.label} takes ${formatWatts(top.w)}, over ¼ W` : `and the hottest takes ${formatWatts(top.w)}`;
+    return { level: !hot && where === 'just right' ? 'good' : hot ? 'warn' : 'info', text: `${formatAmps(amps)} (${where}), ${heat}.` };
+  },
+};
+
+// ====================================================================== Side hex: E-Series
+
+const E_SERIES_CARD: KnowledgeCard = {
+  title: 'E-series',
+  wiki: 'E_series_of_preferred_numbers',
+  html: '<p>Resistors come in a fixed set of values per decade. <b>E6</b> (±20 %): 10, 15, 22, 33, 47, 68. <b>E12</b> (±10 %) adds 12, 18, 27, 39, 56, 82. <b>E24</b> (±5 %) has 24.</p><p>Each step is about × 1.21 in E12 (the 12th root of 10), so neighbouring values with their tolerance just touch.</p>',
+};
+const TOLERANCE_CARD: KnowledgeCard = {
+  title: 'Close enough',
+  wiki: 'Engineering_tolerance',
+  html: '<p>A 560 Ω ±5 % resistor can be anything from 532 to 588 Ω. Usually the nearest standard value is fine. When it is not, combine two:</p><p class="formula">series: R = R₁ + R₂ &nbsp; parallel: R = R₁·R₂ / (R₁ + R₂)</p>',
+};
+
+const ES_STRIPS = ['a6', 'a16'] as const;
+
+/** Resistance between two holes, as an ohmmeter clipped on there would read it (null: open or powered). */
+function ohmsBetween(ctx: GoalCtx, a: HoleId, b: HoleId): { status: string; ohms: number | null } {
+  const r = simulate(ctx.circuit, { mode: 'ohm', red: { hole: a }, black: { hole: b }, fuseBlown: false }).meter!;
+  return { status: r.status, ohms: r.status === 'ok' ? r.value : null };
+}
+const es400 = (ctx: GoalCtx): boolean => {
+  const r = ohmsBetween(ctx, ...ES_STRIPS);
+  return r.ohms !== null && r.ohms >= 392 && r.ohms <= 408;
+};
+
+export const ES_BUILD: ChallengeDef = {
+  id: 'es-build',
+  title: '400 Ω from the drawer',
+  brief:
+    'The design calls for 400 Ω, but no series makes that value, and the drawer holds only E6 values. Build 400 Ω ±2 % between strip 6 and strip 16 of the top half, with at most three resistors. The meter is already clipped on.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'E-Series',
+    body: 'Why 47 Ω and not 50? Resistor values follow a series: each step a fixed ratio bigger than the last. Learn the series, and how to build any value in between.',
+    tools: ['Resistors: the E6 series, 100 Ω to 1 kΩ', 'Pocket multimeter on Ω'],
+    knowledge: ['E6, E12, E24', 'Tolerance', 'Combining resistors'],
+  },
+  success: '100 + 150 + 150 = 400 Ω exactly; 680 Ω ∥ 1 kΩ ≈ 405 Ω; 330 Ω + (100 Ω ∥ 220 Ω) ≈ 399 Ω. Any value is a few standard parts away.',
+  battery: BATTERY,
+  meter: true,
+  meterStart: { mode: 'ohm', red: { hole: ES_STRIPS[0] }, black: { hole: ES_STRIPS[1] } },
+  toolbox: [100, 150, 220, 330, 470, 680, 1000].map((ohms) => ({ kind: 'resistor', ohms })),
+  goals: [
+    { id: 'value', label: '392–408 Ω between strips 6 and 16', met: es400 },
+    { id: 'few', label: 'At most three resistors on the board', met: (ctx) => es400(ctx) && resistors(ctx.circuit).length <= 3 },
+  ],
+  knowledge: [E_SERIES_CARD, TOLERANCE_CARD, SERIES_CARD, PARALLEL_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx);
+    if (trouble && trouble.level === 'bad') return trouble;
+    const r = ohmsBetween(ctx, ...ES_STRIPS);
+    const n = resistors(ctx.circuit).length;
+    if (r.status === 'Err') return { level: 'warn', text: 'There is a voltage between the strips: this job needs no battery. Keep your resistors away from the + and − rails.' };
+    if (r.ohms === null) return { level: 'info', text: n ? 'Open: nothing joins strip 6 to strip 16 yet. One resistor cannot reach that far: chain them, or bridge with a wire.' : 'Place resistors so that they join strip 6 (red probe) to strip 16 (black probe).' };
+    const ohms = Math.round(r.ohms);
+    if (es400(ctx)) {
+      return n <= 3 ? { level: 'good', text: `${ohms} Ω: within 2 % of 400 Ω.` } : { level: 'info', text: `${ohms} Ω, but with ${n} resistors. Can you do it with three?` };
+    }
+    return { level: 'info', text: `${ohms} Ω between the strips: ${ohms < 400 ? 'too little' : 'too much'}. Aim for 392–408 Ω.` };
+  },
+};
+
+export const ES_LED: ChallengeDef = {
+  id: 'es-led',
+  title: 'Exactly 12 mA',
+  brief:
+    'A panel needs its red LED at 12 mA, ±0.2 mA, from 9 V. Work out the resistor: (9 V − 2 V) / 12 mA ≈ 583 Ω. That is not a standard value. Get within range by combining the E12 values you have.',
+  success: '560 Ω alone gives 12.5 mA: close, but out. 560 + 22 = 582 Ω lands on 12.0 mA. Precise values cost an extra part; usually the nearest standard one is good enough.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'led' }, ...[22, 47, 100, 470, 560, 680].map((ohms): ToolItem => ({ kind: 'resistor', ohms }))],
+  goals: [
+    {
+      id: 'exact',
+      label: 'LED current 11.8–12.2 mA',
+      met: (ctx) => leds(ctx.circuit).some((p) => { const i = ledCurrent(ctx, p); return i >= 0.0118 && i <= 0.0122; }),
+    },
+    { id: 'one', label: 'Only one LED on the board', met: (ctx) => leds(ctx.circuit).length === 1 },
+    noBurnt,
+  ],
+  knowledge: [TOLERANCE_CARD, E_SERIES_CARD, SERIES_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const d = leds(ctx.circuit).find((p) => isLit(ctx, p));
+    if (!d) return circuitHint(ctx);
+    const i = ledCurrent(ctx, d);
+    const ma = (i * 1000).toFixed(2);
+    if (i > 0.0122) return { level: 'info', text: `${d.label}: ${ma} mA, a bit too much. Add a little resistance.` };
+    if (i < 0.0118) return { level: 'info', text: `${d.label}: ${ma} mA, a bit too little. Take some resistance away.` };
+    return { level: 'good', text: `${d.label}: ${ma} mA. Spot on.` };
+  },
+};
+
+// ====================================================================== Side hex: Change-over
+
+const SPDT_CARD: KnowledgeCard = {
+  title: 'Change-over switch',
+  wiki: 'Switch#Contact_terminology',
+  html: '<p>Three pins: the middle one, <b>COM</b>, is joined either to <b>A</b> or to <b>B</b>, never both. Engineers call it <b>SPDT</b>: single pole, double throw.</p><p>Tap it (or select it and press Space) to flip.</p>',
+};
+const STAIRS_CARD: KnowledgeCard = {
+  title: 'Two-way switching',
+  wiki: 'Multiway_switching',
+  html: '<p>A light on the stairs, a switch at the bottom and one at the top: either flips it. Two wires, the <b>travellers</b>, run between the switches: A to A, B to B.</p><p>Battery + goes into one switch’s COM; the lamp hangs off the other’s.</p>',
+};
+
+const spdts = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'spdt' && !p.burnt);
+/** Colours of the LEDs lit safely (and none hot) with the given switches on B. */
+function litColoursWith(ctx: GoalCtx, closed: ReadonlySet<string>): { colours: Set<LedColor>; hot: boolean } {
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'spdt' || p.kind === 'switch' || p.kind === 'button' ? { ...p, closed: closed.has(p.id) } : p));
+  const sim = simulate({ ...ctx.circuit, parts });
+  const lit = leds(ctx.circuit).filter((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? ''));
+  return { colours: new Set(lit.map((p) => p.ledColor ?? 'red')), hot: leds(ctx.circuit).some((p) => sim.led.get(p.id) === 'hot' || sim.newlyBurnt.includes(p.id)) };
+}
+
+function redOrGreen(ctx: GoalCtx): boolean {
+  const cs = controls(ctx.circuit);
+  if (cs.length !== 1 || cs[0].kind !== 'spdt') return false;
+  const a = litColoursWith(ctx, new Set());
+  const b = litColoursWith(ctx, new Set([cs[0].id]));
+  const only = (s: Set<LedColor>, c: LedColor): boolean => s.size === 1 && s.has(c);
+  return !a.hot && !b.hot && ((only(a.colours, 'red') && only(b.colours, 'green')) || (only(a.colours, 'green') && only(b.colours, 'red')));
+}
+
+export const CO_CHOOSE: ChallengeDef = {
+  id: 'co-choose',
+  title: 'Red or green',
+  brief: 'One change-over switch, two LEDs: in one position only the red LED is lit, in the other only the green one. Never both, never neither.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Change-over',
+    body: 'A switch with three legs does not just break a circuit: it chooses between two. Railway points for current.',
+    tools: ['Change-over switch (A, COM, B)', 'Red and green LEDs'],
+    knowledge: ['COM, A and B', 'Choosing between two circuits', 'Two-way switching'],
+  },
+  success: 'Battery + into COM: A feeds one LED, B the other. Exactly one path is ever closed, so exactly one LED glows.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'led', ledColor: 'green' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'choose', label: 'One position: only red. The other: only green', met: redOrGreen },
+    { id: 'safe', label: 'An LED glows safely right now', met: ledSafe },
+    noBurnt,
+  ],
+  knowledge: [SPDT_CARD, SWITCH_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const cs = controls(ctx.circuit);
+    const sw = spdts(ctx.circuit)[0];
+    if (!sw) return { level: 'info', text: 'Put the change-over switch on the board. Its middle pin is COM; tap the switch to flip whether COM joins A or B.' };
+    if (cs.length > 1) return { level: 'info', text: 'One change-over switch is enough: remove the others.' };
+    if (redOrGreen(ctx)) return { level: 'good', text: `COM is on ${sw.closed ? 'B' : 'A'}. Flip it and watch the other LED take over.` };
+    const a = litColoursWith(ctx, new Set());
+    const b = litColoursWith(ctx, new Set([sw.id]));
+    if (a.colours.size === 2 || b.colours.size === 2) return { level: 'info', text: 'Both LEDs light in one position: they share a path. Give each LED its own throw: one on A, one on B.' };
+    if (a.colours.size === 0 && b.colours.size === 0) return { level: 'info', text: 'Neither position lights anything yet. Battery + → COM (the middle pin); A → resistor → one LED → −; B → resistor → the other LED → −.' };
+    if (a.colours.size === 0 || b.colours.size === 0) return { level: 'info', text: `Only one position lights an LED (COM on ${a.colours.size ? 'A' : 'B'}). Wire the other throw to the other LED.` };
+    return circuitHint(ctx);
+  },
+};
+
+/** Whether flipping either of two change-over switches always toggles the light. */
+function twoWay(ctx: GoalCtx): boolean {
+  const cs = controls(ctx.circuit);
+  if (cs.length !== 2 || cs.some((p) => p.kind !== 'spdt')) return false;
+  return obeys(ctx, (s) => s[0] === s[1]) || obeys(ctx, (s) => s[0] !== s[1]);
+}
+
+export const CO_STAIRS: ChallengeDef = {
+  id: 'co-stairs',
+  title: 'Staircase light',
+  brief: 'Two change-over switches, one at each end of the board, one LED: flipping either switch must turn the light on if it is off, and off if it is on.',
+  success: 'Two travellers between the switches: the light is on when both point the same way. Flip either, and they disagree. Every staircase and long corridor is wired like this.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'twoway', label: 'Either switch turns the light on or off', met: twoWay },
+    { id: 'on', label: 'Leave the light on (safely)', met: ledSafe },
+    noBurnt,
+  ],
+  knowledge: [STAIRS_CARD, SPDT_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const cs = controls(ctx.circuit);
+    const n = spdts(ctx.circuit).length;
+    if (n < 2) return { level: 'info', text: n ? 'One switch placed: the stairs need a second one at the other end.' : 'Place two change-over switches, one at each end of the board.' };
+    if (cs.length > 2) return { level: 'info', text: 'Exactly two change-over switches: remove the extra ones.' };
+    if (twoWay(ctx)) return ledSafe(ctx) ? { level: 'good', text: 'Either switch flips the light. Leave it on to finish.' } : { level: 'info', text: 'Either switch flips the light: now leave it on.' };
+    const lit = [0, 1, 2, 3].map((m) => litWith(ctx, new Set(cs.filter((_, i) => m & (1 << i)).map((p) => p.id))));
+    if (lit.every((x) => !x)) return { level: 'info', text: 'No position lights the LED yet. + → COM of S1; A to A, B to B between the switches; COM of S2 → resistor → LED → −.' };
+    if (lit.every(Boolean)) return { level: 'info', text: 'The LED is on whatever the switches do: something bypasses them. All current must go COM → traveller → COM.' };
+    return { level: 'info', text: 'Some flips do nothing. Join the switches with two travellers, A to A and B to B, and use each switch’s COM for the ends.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -1757,5 +2078,11 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     TR_BASE,
     TR_GAIN,
     TR_NOT,
+    PW_HEAT,
+    PW_SHARE,
+    ES_BUILD,
+    ES_LED,
+    CO_CHOOSE,
+    CO_STAIRS,
   ].map((c) => [c.id, c]),
 );

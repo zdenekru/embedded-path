@@ -1,6 +1,6 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { npnPins, rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins, spdtPins } from '../circuit/rules';
 import { LED_MODEL, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
@@ -32,6 +32,8 @@ interface Item {
   /** Key into the simulation results (an RGB LED is three items sharing a part). */
   simId: string;
   color?: LedColor;
+  /** Overrides the part's own `closed` (each half of a change-over switch). */
+  closed?: boolean;
   /** Transistors: the base's net (nets holds collector, emitter). */
   baseNet?: string;
 }
@@ -126,6 +128,17 @@ export class SchematicView {
           items.push(
             { id: p.id, simId: `${p.id}:coil`, kind: 'coil', label: p.label, value: p.burnt ? 'burnt out' : 'coil 400 Ω', nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
             { id: p.id, simId: p.id, kind: 'switch', label: p.label, value: p.closed ? 'contact closed' : 'contact open', nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
+          );
+          return;
+        }
+        if (p.kind === 'spdt') {
+          // A change-over switch is drawn as its two contacts, COM–A and COM–B, both labelled S1.
+          const pins = spdtPins(p.legs);
+          if (!pins) return;
+          const net = (k: number): string => nl.netOfHole(pins[k]);
+          items.push(
+            { id: p.id, simId: p.closed ? `${p.id}:open` : p.id, kind: 'switch', label: `${p.label} A`, value: p.closed ? 'open' : 'closed', nets: [net(1), net(0)], x: X0 + COL_GAP * ++col, part: p, closed: !p.closed },
+            { id: p.id, simId: p.closed ? p.id : `${p.id}:open`, kind: 'switch', label: `${p.label} B`, value: p.closed ? 'closed' : 'open', nets: [net(1), net(2)], x: X0 + COL_GAP * ++col, part: p, closed: Boolean(p.closed) },
           );
           return;
         }
@@ -336,7 +349,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     }
     return;
   } else if (it.kind === 'switch' || it.kind === 'button') {
-    const closed = Boolean(it.part?.closed);
+    const closed = it.closed ?? Boolean(it.part?.closed);
     const top = ym - 16;
     const bottom = ym + 16;
     g.append(

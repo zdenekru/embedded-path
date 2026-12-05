@@ -49,11 +49,13 @@ describe('hex map layout', () => {
   it('shows side hexes with their parent, as soon, and never needs them', () => {
     const mastered = new Set(['first-light']);
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, (h) => mastered.has(h));
-    expect(st('power')).toBe('soon'); // no challenges yet; parent Measuring is revealed
+    expect(st('light-sensor')).toBe('hidden'); // parent Voltage Divider not revealed yet
     expect(st('led-colours')).toBe('available'); // parent First Light is mastered
     expect(st('continuity')).toBe('locked'); // has challenges; parent Measuring revealed but not mastered
     mastered.add('measuring');
     expect(st('continuity')).toBe('available');
+    mastered.add('series-parallel');
+    expect(st('light-sensor')).toBe('soon'); // no challenges yet; parent Voltage Divider is revealed
     expect(st('zener')).toBe('hidden'); // Diodes not revealed yet
     for (const m of main) expect(m.requires.some((r) => sides.some((s) => s.id === r))).toBe(false);
   });

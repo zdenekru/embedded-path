@@ -51,11 +51,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     counters.R = circuit.parts.filter((p) => p.kind === 'resistor').length;
     counters.D = circuit.parts.filter((p) => p.kind === 'led' || p.kind === 'rgb').length;
     counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
-    counters.S = circuit.parts.filter((p) => p.kind === 'switch').length;
+    counters.S = circuit.parts.filter((p) => p.kind === 'switch' || p.kind === 'spdt').length;
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
     counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
     counters.Q = circuit.parts.filter((p) => p.kind === 'npn').length;
-    meter = def.meter ? newMeter() : null;
+    meter = def.meter ? { ...newMeter(), ...def.meterStart } : null;
     burntCount = 0;
     latched.clear();
     selectedId = null;
@@ -69,7 +69,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', button: 'PB', relay: 'K', npn: 'Q' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
@@ -77,7 +77,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
         if (spec.unmarked) part.unmarked = spec.unmarked;
       }
       if (kind === 'led' && spec.ledColor && spec.ledColor !== 'red') part.ledColor = spec.ledColor;
-      if (kind === 'switch' || kind === 'button') part.closed = false;
+      if (kind === 'switch' || kind === 'spdt' || kind === 'button') part.closed = false;
       circuit.parts.push(part);
       selectedId = part.id;
       update();
@@ -88,7 +88,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     },
     toggleSwitch(id) {
       const part = circuit.parts.find((p) => p.id === id);
-      if (!part || part.kind !== 'switch') return;
+      if (!part || (part.kind !== 'switch' && part.kind !== 'spdt')) return;
       part.closed = !part.closed;
       playClick();
       update();
@@ -324,6 +324,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
               ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
             : part.kind === 'npn'
               ? `${part.label} · NPN transistor (E B C)${burnt}`
+          : part.kind === 'spdt'
+            ? `${part.label} · change-over switch, COM to ${part.closed ? 'B' : 'A'}`
           : part.kind === 'switch'
             ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
             : part.kind === 'button'
@@ -335,6 +337,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
     if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
+    if (part.kind === 'spdt') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Flip to A' : 'Flip to B', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
   }
@@ -407,7 +410,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       deleteSelected();
     } else if ((e.key === 'f' || e.key === 'F') && selectedId) {
       flipSelected();
-    } else if (e.key === ' ' && selected()?.kind === 'switch' && !t.closest('button, [role=button]')) {
+    } else if (e.key === ' ' && (selected()?.kind === 'switch' || selected()?.kind === 'spdt') && !t.closest('button, [role=button]')) {
       e.preventDefault();
       if (!e.repeat) actions.toggleSwitch(selectedId!);
     } else if (e.key === ' ' && selected()?.kind === 'button' && !t.closest('button, [role=button]')) {
@@ -495,7 +498,7 @@ function buildToolbox(
             ? '9 V relay'
           : item.kind === 'npn'
             ? 'NPN transistor'
-          : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
+          : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
     btn.addEventListener('pointerdown', (e) => {
@@ -559,6 +562,15 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         ...[18, 26, 34].map((x) => s('line', { x1: x, y1: 14, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
         s('path', { d: 'M15 15 V7 A11 7 0 0 1 37 7 V15 Z', fill: '#262626' }),
         s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: '#BDBDBD' }, 'NPN'),
+      );
+    case 'spdt':
+      // Three-pin slide switch: the knob joins the middle pin to one side.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[16, 26, 36].map((x) => s('line', { x1: x, y1: 16, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('rect', { x: 8, y: 2, width: 36, height: 16, rx: 3, fill: '#2B2B2B' }),
+        s('rect', { x: 12, y: 6, width: 13, height: 8, rx: 1.5, fill: '#D8D8D8' }),
       );
     case 'switch':
       return s(

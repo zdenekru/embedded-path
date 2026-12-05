@@ -391,7 +391,7 @@ export class BreadboardView {
           this.releaseButton(drag);
           const part = state.circuit.parts.find((x) => x.id === drag.id);
           // Tapping a slide switch flips it.
-          if (part?.kind === 'switch') this.actions.toggleSwitch(part.id);
+          if (part?.kind === 'switch' || part?.kind === 'spdt') this.actions.toggleSwitch(part.id);
         }
       }
       this.renderParts();
@@ -428,6 +428,7 @@ export class BreadboardView {
       else if (kind === 'rgb') this.actions.notify('All four RGB LED pins need free holes in one straight row.');
       else if (kind === 'relay') this.actions.notify('All four relay pins need free holes in one straight row.');
       else if (kind === 'npn') this.actions.notify('All three transistor pins need free holes side by side in one row.');
+      else if (kind === 'spdt') this.actions.notify('All three switch pins need free holes side by side in one row.');
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
@@ -791,6 +792,24 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('text', { class: 'relay-pins', x: 9, y: 11, 'text-anchor': 'middle' }, 'COM'),
       s('text', { class: 'relay-pins', x: 27, y: 11, 'text-anchor': 'middle' }, 'NO'),
     );
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
+  } else if (part.kind === 'spdt') {
+    // Three-pin slide switch (A, COM, B): the knob slides over the pin COM is joined to.
+    const pins = pinsOf(part).map(holePos);
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -33, y: -17, width: 66, height: 34, rx: 8 }));
+    const flip = Math.abs(angle) > 90;
+    body.append(
+      s('rect', { class: 'sw-case', x: -29, y: -12, width: 58, height: 24, rx: 4, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: 'sw-slot', x: -23, y: -5, width: 46, height: 10, rx: 3 }),
+      s('rect', { class: 'sw-knob', x: part.closed ? 1 : -23, y: -7, width: 22, height: 14, rx: 2.5 }),
+    );
+    ['A', 'B'].forEach((t, i) => {
+      const x = i === 0 ? -25 : 25;
+      body.append(s('text', { class: 'sw-text', x, y: 10.5, 'text-anchor': 'middle', transform: flip ? `rotate(180 ${x} 7)` : null }, t));
+    });
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;

@@ -11,10 +11,11 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   rgb: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
   relay: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
   npn: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
+  spdt: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
 };
 
 /** How many pins a part has. Parts with more than two have them in a straight row; legs are the outer two. */
-export const pinCount = (kind: PartKind): number => (kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' ? 3 : 2);
+export const pinCount = (kind: PartKind): number => (kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' ? 3 : 2);
 export const isMultiPin = (kind: PartKind): boolean => pinCount(kind) > 2;
 
 /** `count` pins evenly between two outer legs; null if they miss the holes. */
@@ -40,6 +41,11 @@ export function npnPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleI
   return rowPins(legs, 3) as [HoleId, HoleId, HoleId] | null;
 }
 
+/** The three pins of a change-over switch: A, COM, B. */
+export function spdtPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleId] | null {
+  return rowPins(legs, 3) as [HoleId, HoleId, HoleId] | null;
+}
+
 /** Every hole a part's pins sit in. */
 export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
   if (isMultiPin(part.kind)) return rowPins(part.legs, pinCount(part.kind)) ?? [...part.legs];
@@ -47,7 +53,7 @@ export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, button: 2 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {

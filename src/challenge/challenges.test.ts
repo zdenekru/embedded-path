@@ -341,6 +341,90 @@ describe('Transistors', () => {
   });
 });
 
+describe('Power', () => {
+  const m = (mode: 'V' | 'mA', red: string, black: string): MeterState => ({ ...newMeter(), mode, red: { hole: red }, black: { hole: black } }) as MeterState;
+
+  it('measures R1, then a cooler resistor passes', () => {
+    const def = CHALLENGES['pw-heat'];
+    const base = (): Part[] => def.initial!.map((p) => ({ ...p }));
+    expect(goals(def, base(), m('V', 'g8', 'g12')).v).toBe(true);
+    expect(goals(def, base().filter((p) => p.id !== 'w2'), m('mA', 'i12', 'bn12')).i).toBe(true);
+    expect(goals(def, base()).cool).toBe(false); // 0.8 W in R1
+    const swap = (ohms: number[]): Part[] => {
+      const parts = base().filter((p) => p.id !== 'r1');
+      if (ohms.length === 1) parts.push(res(ohms[0], 'h8', 'h12'));
+      else parts.push(res(ohms[0], 'h8', 'h10'), res(ohms[1], 'g10', 'g12'));
+      return parts;
+    };
+    expect(goals(def, swap([330])).cool).toBe(true);
+    expect(goals(def, swap([470])).cool).toBe(false); // too little current
+    expect(goals(def, swap([150])).cool).toBe(false); // hot
+  });
+
+  it('a 2 × 2 square of 100 Ω shares the heat; two in parallel do not', () => {
+    const def = CHALLENGES['pw-share'];
+    // Two series pairs, side by side between + (col 5) and − (col 15).
+    const square = [wire('bp5', 'j5'), res(100, 'h5', 'h10'), res(100, 'g10', 'g15'), res(100, 'i5', 'i9'), res(100, 'f9', 'f15'), wire('j15', 'bn15')];
+    expect(allMet(goals(def, square))).toBe(true);
+    const one = [wire('bp5', 'j5'), res(100, 'h5', 'h10'), wire('j10', 'bn10')];
+    const r = goals(def, one);
+    expect(r.draw && !r.cool).toBe(true);
+  });
+});
+
+describe('E-Series', () => {
+  it('builds 400 Ω between strips 6 and 16 from E6 values', () => {
+    const def = CHALLENGES['es-build'];
+    expect(allMet(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16')]))).toBe(true);
+    // 680 ∥ 1k: two resistors and a bridging wire.
+    expect(allMet(goals(def, [res(680, 'b6', 'b13'), res(1000, 'c6', 'c13'), wire('a13', 'a17'), wire('e17', 'e16')]))).toBe(true);
+    expect(goals(def, [res(330, 'b6', 'b10'), res(100, 'c10', 'c16')]).value).toBe(false); // 430 Ω
+    const four = [res(100, 'b6', 'b9'), res(100, 'c9', 'c12'), res(100, 'd12', 'd15'), res(100, 'b15', 'b19'), wire('a19', 'a16')];
+    expect(goals(def, four).value && !goals(def, four).few).toBe(true);
+    // Wired to the battery: the ohmmeter reads Err.
+    expect(goals(def, [res(100, 'b6', 'b9'), res(150, 'c9', 'c12'), res(150, 'd12', 'd16'), wire('bp26', 'e6'), wire('bn28', 'e16')]).value).toBe(false);
+  });
+
+  it('560 + 22 Ω gives 12 mA; 560 Ω alone is just over', () => {
+    const def = CHALLENGES['es-led'];
+    const loop = (rs: Part[], end: number): Part[] => [wire('bp5', 'j5'), ...rs, led(`f${end}` as HoleId, `f${end + 1}` as HoleId), wire(`j${end + 1}` as HoleId, `bn${end + 1}` as HoleId)];
+    expect(allMet(goals(def, loop([res(560, 'h5', 'h9'), res(22, 'g9', 'g13')], 13)))).toBe(true);
+    expect(goals(def, loop([res(560, 'h5', 'h9')], 9)).exact).toBe(false);
+  });
+});
+
+describe('Change-over', () => {
+  /** A change-over switch with A, COM, B in columns col, col+1, col+2 of `row`. */
+  const spdt = (row: string, col: number, closed = false): Part => ({ id: `s${++n}`, kind: 'spdt', label: 'S', legs: [`${row}${col}` as HoleId, `${row}${col + 2}` as HoleId], closed });
+  const green = (anode: HoleId, cathode: HoleId): Part => ({ ...led(anode, cathode), ledColor: 'green' });
+
+  it('COM joins A or B, never both', () => {
+    const parts = (closed: boolean): Part[] => [wire('bp6', 'j6'), spdt('f', 5, closed), res(470, 'g5', 'g1'), led('h1', 'h2'), wire('j2', 'bn2')];
+    const a = parts(false);
+    const b = parts(true);
+    expect(['lit', 'hot']).toContain(simulate({ battery: BATTERY, parts: a }).led.get(a[3].id));
+    expect(simulate({ battery: BATTERY, parts: b }).led.get(b[3].id)).toBe('off');
+  });
+
+  it('red on A, green on B', () => {
+    const def = CHALLENGES['co-choose'];
+    const parts = [wire('bp11', 'j11'), spdt('f', 10), res(470, 'g10', 'g6'), led('h6', 'h5'), wire('j5', 'bn5'), res(470, 'g12', 'g16'), green('h16', 'h17'), wire('j17', 'bn17')];
+    expect(allMet(goals(def, parts))).toBe(true);
+    // Both LEDs on the same throw: they light together.
+    const shared = [wire('bp11', 'j11'), spdt('f', 10), res(470, 'g10', 'g6'), led('h6', 'h5'), wire('j5', 'bn5'), res(470, 'i10', 'i16'), green('h16', 'h17'), wire('j17', 'bn17')];
+    expect(goals(def, shared).choose).toBe(false);
+  });
+
+  it('two travellers make a staircase light; one switch alone does not', () => {
+    const def = CHALLENGES['co-stairs'];
+    // S1: A 5, COM 6, B 7. S2: A 15, COM 16, B 17. Travellers on the top half: A–A and B–B.
+    const stairs = [wire('bp6', 'j6'), spdt('f', 5), spdt('f', 15), wire('a5', 'a15'), wire('b7', 'b17'), wire('g5', 'c5'), wire('g7', 'd7'), wire('g15', 'c15'), wire('g17', 'd17'), res(470, 'h16', 'h22'), led('g22', 'g23'), wire('j23', 'bn23')];
+    expect(allMet(goals(def, stairs))).toBe(true);
+    const single = [wire('bp6', 'j6'), spdt('f', 5), res(470, 'g5', 'g10'), led('h10', 'h11'), wire('j11', 'bn11')];
+    expect(goals(def, single).twoway).toBe(false);
+  });
+});
+
 describe('Datasheets', () => {
   it('every part number named anywhere in the game has a datasheet link', async () => {
     const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');
