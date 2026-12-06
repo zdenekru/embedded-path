@@ -8,6 +8,7 @@ import type { ScopeCapture } from '../views/meterDraw';
 export interface PartSpec {
   kind: Component;
   ohms?: number;
+  uf?: number;
   unmarked?: string;
   ledColor?: LedColor;
 }

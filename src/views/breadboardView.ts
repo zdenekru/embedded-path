@@ -534,6 +534,10 @@ export class BreadboardView {
           this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(t.ic)} · Ib ${formatAmps(t.ib)}`, t.power > NPN.maxW ? 'warn' : ''));
         }
       }
+      if (part.kind === 'capacitor' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${part.uf} µF`, 'muted'));
+      }
       if ((part.kind === 'diode' || part.kind === 'zener') && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         this.labelsLayer.append(tag(c.x, c.y + 22, `${part.label} ${part.kind === 'zener' ? '5.1 V' : '1N4001'}`, 'muted'));
@@ -754,6 +758,17 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
     }
     g.append(body);
+  } else if (part.kind === 'capacitor') {
+    // Radial electrolytic seen from above: a blue can, the light stripe (marked −) over the − leg (legs[1]).
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 15 }));
+    body.append(
+      s('circle', { class: o.burnt ? 'res-charred' : 'cap-body', r: 11, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('path', { class: 'cap-stripe', d: 'M4 -10.25 A11 11 0 0 1 4 10.25 Z' }),
+      s('text', { class: 'cap-minus', x: 7.5, y: 3.5, 'text-anchor': 'middle' }, '−'),
+    );
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-6 -6 L0 0 L-4 6' }));
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }), body);
   } else if (part.kind === 'diode' || part.kind === 'zener') {
     // Axial diode: the band marks the cathode (legs[1]). 1N4001: black epoxy, silver band; zener: orange glass, black band.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));

@@ -36,7 +36,7 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 
 export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -57,6 +57,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
     counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
     counters.Q = circuit.parts.filter((p) => p.kind === 'npn').length;
+    counters.C = circuit.parts.filter((p) => p.kind === 'capacitor').length;
     meter = def.meter ? { ...newMeter(), ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart } : null;
     circuit.battery = { ...def.battery };
     capture = null;
@@ -73,13 +74,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
         part.ohms = spec.ohms;
         if (spec.unmarked) part.unmarked = spec.unmarked;
       }
+      if (kind === 'capacitor') part.uf = spec.uf;
       if (kind === 'led' && spec.ledColor && spec.ledColor !== 'red') part.ledColor = spec.ledColor;
       if (kind === 'switch' || kind === 'spdt' || kind === 'button') part.closed = false;
       circuit.parts.push(part);
@@ -354,6 +356,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
               ? `${part.label} · NPN transistor (E B C)${burnt}`
             : part.kind === 'diode'
               ? `${part.label} · 1N4001 diode (band = cathode)${burnt}`
+            : part.kind === 'capacitor'
+              ? `${part.label} · ${part.uf} µF electrolytic (stripe = −)${burnt}`
             : part.kind === 'zener'
               ? `${part.label} · 5.1 V zener BZX55C5V1 (band = cathode)${burnt}`
           : part.kind === 'spdt'
@@ -367,6 +371,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
     if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
+    if (part.kind === 'capacitor') items.push(iconButton(ICONS.flip, 'Turn it around: swap + and − (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, 'Turn it around: swap anode and cathode (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
@@ -385,7 +390,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   function flipSelected(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
-    if (!part || !['led', 'npn', 'diode', 'zener'].includes(part.kind)) return;
+    if (!part || !['led', 'npn', 'diode', 'zener', 'capacitor'].includes(part.kind)) return;
     part.legs = [part.legs[1], part.legs[0]];
     update();
   }
@@ -536,6 +541,8 @@ function buildToolbox(
             ? 'Diode 1N4001'
           : item.kind === 'zener'
             ? 'Zener 5.1 V'
+          : item.kind === 'capacitor'
+            ? `${item.uf} µF`
           : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -630,6 +637,16 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('rect', { x: 31, y: zener ? 4 : 3, width: 4, height: zener ? 10 : 12, fill: zener ? '#1F1F1F' : '#C8C8C8' }),
       );
     }
+    case 'capacitor':
+      // Radial electrolytic from the side: blue can, light stripe on the − side.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('line', { x1: 22, y1: 18, x2: 22, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('line', { x1: 30, y1: 18, x2: 30, y2: 24, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('rect', { x: 17, y: 1, width: 18, height: 18, rx: 3, fill: '#2F55A4' }),
+        s('rect', { x: 29, y: 1, width: 5, height: 18, fill: '#A9BEE8' }),
+      );
     case 'button':
       return s(
         'svg',

@@ -16,7 +16,8 @@ export type ToolItem =
   | { kind: 'spdt' }
   | { kind: 'button' }
   | { kind: 'diode' }
-  | { kind: 'zener' };
+  | { kind: 'zener' }
+  | { kind: 'capacitor'; uf: number };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -2382,14 +2383,14 @@ const DI_HALF_PARTS: Part[] = [
   { id: 'w3', kind: 'wire', label: 'W3', legs: ['j14', 'bn14'], color: '#1F1F1F' },
 ];
 
-export const DI_HALFWAVE: ChallengeDef = {
-  id: 'di-halfwave',
+export const RE_HALFWAVE: ChallengeDef = {
+  id: 're-halfwave',
   title: 'Half a wave',
   brief: 'The source is now AC from a small transformer. Put the scope’s probes across R1 and look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.',
   intro: {
-    kicker: 'New tool',
-    headline: 'The oscilloscope',
-    body: 'A meter gives you one number. A scope draws the voltage as it changes, many times a second. With AC it is the only way to see what is going on.',
+    kicker: 'New hex · new tool',
+    headline: 'Rectifiers',
+    body: 'Mains is AC, but electronics wants DC. Diodes do the sorting, a capacitor fills the gaps. To see any of it you need a new instrument: the oscilloscope. A meter gives you one number; a scope draws the voltage as it changes, many times a second.',
     tools: ['Oscilloscope: CH1 (red) and GND (black)', 'AC source, 9 V peak, 50 Hz'],
     knowledge: ['Reading the screen: V/div, time/div', 'AC: + and − in turn', 'Half-wave rectifier'],
   },
@@ -2744,6 +2745,304 @@ export const FB_KICK: ChallengeDef = {
   },
 };
 
+
+// ====================================================================== Diodes: stack of drops
+
+/** Three or more diodes conducting the same current (in series), and the probes across all of them: their total drop and current. */
+function measuredStack(ctx: GoalCtx): { v: number; i: number } | null {
+  if (!vMode(ctx)) return null;
+  const on = diodes(ctx.circuit).filter((d) => dState(ctx, d).i > 5e-4);
+  for (const d of on) {
+    const i = dState(ctx, d).i;
+    const chain = on.filter((x) => Math.abs(dState(ctx, x).i - i) < i * 0.02);
+    if (chain.length < 3) continue;
+    const v = chain.reduce((sum, x) => sum + dState(ctx, x).v, 0);
+    if (Math.abs(readV(ctx) - v) < 0.05 && v > 1.6 && v < 2.5) return { v, i };
+  }
+  return null;
+}
+
+const STACK_CARD: KnowledgeCard = {
+  title: 'Drops that hardly move',
+  wiki: 'Diode#Voltage_reference',
+  html: '<p>A conducting diode’s drop changes only about 0.06 V for <b>ten times</b> the current. Three in series make a rough voltage reference: about 2 V, almost whatever the resistor.</p><p>A resistor would do the opposite: ten times the current, ten times the voltage.</p>',
+};
+
+export const DI_STACK: ChallengeDef = {
+  id: 'di-stack',
+  title: 'Stack of drops',
+  brief: 'Build + → resistor → three 1N4001 diodes in series → −, and measure across all three diodes: about 2 V. Then change the resistor so ten times less current flows, and measure again.',
+  success: 'Ten times less current, yet the stack’s voltage dropped by only a couple of tenths of a volt. That is why diodes (and LEDs) need a resistor to set their current, and why a string of them makes a cheap voltage reference.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'diode' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 4700 }],
+  goals: [
+    { id: 'big', label: 'With 470 Ω feeding it (about 15 mA): measure across the stack', latch: true, met: (ctx) => (measuredStack(ctx)?.i ?? 0) > 0.01 },
+    { id: 'small', label: 'With 4.7 kΩ (about 1.5 mA): measure it again', latch: true, met: (ctx) => { const m = measuredStack(ctx); return Boolean(m && m.i < 0.003); } },
+    noBurnt,
+  ],
+  knowledge: [STACK_CARD, DROP_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (t) return t;
+    const m = measuredStack(ctx);
+    if (m) return { level: 'good', text: `${m.v.toFixed(2)} V across the stack at ${formatAmps(m.i)}. ${ctx.latched?.has('big') && ctx.latched?.has('small') ? '' : 'Now swap the resistor and measure again.'}` };
+    const on = diodes(ctx.circuit).filter((d) => dState(ctx, d).i > 5e-4);
+    if (on.length >= 3) return { level: 'info', text: 'The diodes conduct. Dial to V, red probe on the first diode’s anode, black on the last one’s band side.' };
+    if (diodes(ctx.circuit).some((d) => blocking(ctx, d))) return { level: 'info', text: 'A diode is in backwards and blocks the chain: every band must point towards −.' };
+    return { level: 'info', text: 'Chain them band to plain end: + → resistor → D → D → D → −, every band towards −.' };
+  },
+};
+
+const blocking = (ctx: GoalCtx, d: Part): boolean => Math.abs(dState(ctx, d).i) < 1e-5 && dState(ctx, d).v < -0.5;
+
+// ====================================================================== Diode Logic
+
+const AND_CARD: KnowledgeCard = {
+  title: 'A diode AND gate',
+  wiki: 'Diode_logic#AND_logic_gate',
+  html: '<p>A resistor pulls the output up to +. Each input hangs on it through a diode, band towards the input. Any input at − pulls the output down to 0.7 V, through its diode. Only when <b>every</b> input is at +, the diodes block and the output stays high: AND.</p><p>The change-over switches are the inputs: COM goes to the diode, A and B to − and +.</p>',
+};
+
+/** Two change-over switches, the LED lit in exactly one of the four positions, each other position pulled down through a diode. */
+function diodeAnd(ctx: GoalCtx): boolean {
+  const cs = controls(ctx.circuit);
+  if (cs.length !== 2 || cs.some((p) => p.kind !== 'spdt')) return false;
+  let litCount = 0;
+  for (let mask = 0; mask < 4; mask++) {
+    const closed = new Set(cs.filter((_, i) => mask & (1 << i)).map((p) => p.id));
+    const parts = ctx.circuit.parts.map((p) => (p.kind === 'spdt' ? { ...p, closed: closed.has(p.id) } : p));
+    const sim = simulate({ ...ctx.circuit, parts });
+    const lit = leds(ctx.circuit).some((l) => ['lit', 'hot'].includes(sim.led.get(l.id) ?? ''));
+    if (lit) litCount++;
+    else if (!diodes(ctx.circuit).some((d) => (sim.diodes.get(d.id)?.i ?? 0) > 5e-4)) return false;
+  }
+  return litCount === 1;
+}
+
+export const DL_AND: ChallengeDef = {
+  id: 'dl-and',
+  title: 'AND from diodes',
+  brief: 'Two change-over switches are the inputs, one LED the output. Make the LED light only in one combination of the two switches (both “on”), with two diodes and a pull-up resistor, not by putting the switches in series.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Diode Logic',
+    body: 'Before transistors were cheap, computers did their logic with diodes and resistors. The alarm panel was already an OR gate; now build an AND.',
+    tools: ['Change-over switches as inputs', 'Diode 1N4001'],
+    knowledge: ['Pull-up resistor', 'Diode AND', 'Diode OR'],
+  },
+  success: 'Any input at − pulls the output down through its diode; only with both at + do the diodes block and the pull-up lights the LED. One resistor and a diode per input: an AND gate.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'spdt' }, { kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'and', label: 'The LED lights in only one of the four switch positions, the others pulled down through a diode', met: diodeAnd },
+    { id: 'on', label: 'Flip the switches: see the LED on', latch: true, met: (ctx) => diodeAnd(ctx) && ledSafe(ctx) },
+    { id: 'off', label: 'Flip one back: the LED goes off', latch: true, met: (ctx) => Boolean(ctx.latched?.has('on')) && diodeAnd(ctx) && !ledLit(ctx) },
+    noBurnt,
+  ],
+  knowledge: [AND_CARD, STEER_CARD, SPDT_CARD],
+  hint(ctx) {
+    const d = diodeHint(ctx) ?? troubleHint(ctx);
+    if (d) return d;
+    const cs = controls(ctx.circuit);
+    if (cs.length < 2) return { level: 'info', text: 'Place two change-over switches: COM (middle) is the input’s output, A to the − rail, B to the + rail.' };
+    if (cs.length > 2 || cs.some((p) => p.kind !== 'spdt')) return { level: 'info', text: 'Exactly two change-over switches, no other switches or buttons.' };
+    if (diodeAnd(ctx)) {
+      const l = ctx.latched ?? new Set<string>();
+      if (!l.has('on')) return { level: 'good', text: 'Wired as an AND. Flip both switches to their “on” side and watch the LED.' };
+      if (!l.has('off')) return { level: 'good', text: 'On! Now flip one switch back.' };
+      return { level: 'good', text: 'An AND gate from two diodes and a resistor.' };
+    }
+    return { level: 'info', text: '+ rail → 1 kΩ → output node → LED → −. From the output node, a diode to each switch’s COM, band towards COM.' };
+  },
+};
+
+// ====================================================================== Rectifiers: capacitors
+
+const caps = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'capacitor' && !p.burnt);
+const rippleOf = (t: number[]): number => Math.max(...t) - Math.min(...t);
+const SMOOTH_CARD: KnowledgeCard = {
+  title: 'A reservoir',
+  wiki: 'Rectifier#Rectifier_output_smoothing',
+  html: '<p>A capacitor across the load fills up at every peak and, while the diode blocks, feeds the load from what it stored. The bumps become a nearly flat DC with a small saw-tooth on top: the <b>ripple</b>.</p>',
+};
+const CAP_CARD: KnowledgeCard = {
+  title: 'Electrolytic capacitors',
+  wiki: 'Electrolytic_capacitor',
+  html: '<p>Big values (µF and more) in a small can, but <b>polarised</b>: the stripe marks the <b>−</b> leg. Backwards, the thin oxide layer breaks down, the can heats up and pops.</p><p>Ours are rated 25 V.</p>',
+};
+const RIPPLE_CARD: KnowledgeCard = {
+  title: 'How big a capacitor?',
+  wiki: 'Ripple_(electrical)',
+  html: '<p>Between peaks the capacitor alone feeds the load: ripple ≈ <b>I ÷ (f × C)</b>. A half-wave rectifier on 50 Hz refills 50 times a second: 10 mA from 100 µF sags 10 mA ÷ (50 × 100 µF) = 2 V. Twice the current, twice the ripple; twice the capacitance, half.</p>',
+};
+const capHint = (ctx: GoalCtx): Hint | null => {
+  const popped = ctx.sim.newlyBurnt.map((id) => ctx.circuit.parts.find((p) => p.id === id)).find((p) => p?.kind === 'capacitor');
+  if (popped) return { level: 'bad', text: `Bang! ${popped.label} went in backwards and popped. The stripe marks −: it goes to the − rail side, the other leg to the diode’s band side.` };
+  const dead = ctx.circuit.parts.find((p) => p.kind === 'capacitor' && p.burnt);
+  if (dead) return { level: 'warn', text: `${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one, stripe to −.` };
+  return null;
+};
+const RE_HALF_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'd1', kind: 'diode', label: 'D1', legs: ['g5', 'g9'] },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h9', 'h14'], ohms: 1000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j14', 'bn14'], color: '#1F1F1F' },
+];
+
+export const RE_SMOOTH: ChallengeDef = {
+  id: 're-smooth',
+  title: 'Fill the gaps',
+  brief: 'A half-wave rectifier feeds R1. Look at its bumps on the scope, then add a capacitor across R1 (stripe to −) so the ripple drops under 0.5 V.',
+  success: 'The capacitor tops up at every peak and carries R1 through the gaps: nearly flat DC, just a small saw-tooth left.',
+  battery: AC_9V,
+  initial: RE_HALF_PARTS,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'capacitor', uf: 10 }, { kind: 'capacitor', uf: 100 }, { kind: 'capacitor', uf: 470 }],
+  goals: [
+    {
+      id: 'bumps',
+      label: 'Look at R1 without a capacitor: bumps',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossAnyResistor(ctx);
+        return Boolean(t && Math.min(...t) > -0.3 && Math.min(...t) < 1 && Math.max(...t) > 7);
+      },
+    },
+    {
+      id: 'smooth',
+      label: 'With a capacitor: ripple under 0.5 V',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossAnyResistor(ctx);
+        return Boolean(t && caps(ctx.circuit).length > 0 && Math.min(...t) > 6 && rippleOf(t) < 0.5);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [SMOOTH_CARD, CAP_CARD, RIPPLE_CARD, SCOPE_CARD],
+  hint(ctx) {
+    const h = capHint(ctx) ?? diodeHint(ctx);
+    if (h) return h;
+    const t = traceAcrossAnyResistor(ctx);
+    if (!t) return { level: 'info', text: 'Put the scope probes across R1: red on column 9, black on column 14.' };
+    const r = rippleOf(t);
+    if (caps(ctx.circuit).length === 0) return { level: 'info', text: `Bumps from 0 to ${signed(Math.max(...t), 1)} V. Add a capacitor: + leg on column 9, − leg (stripe) to the − rail.` };
+    if (r < 0.5) return { level: 'good', text: `Ripple ${r.toFixed(2)} V on ${signed(Math.max(...t), 1)} V: smooth enough.` };
+    return { level: 'info', text: `Ripple ${r.toFixed(2)} V: the capacitor empties too far between peaks. Try a bigger one.` };
+  },
+};
+
+export const RE_LOAD: ChallengeDef = {
+  id: 're-load',
+  title: 'Heavy load',
+  brief: 'R1 is now 220 Ω: it takes four times the current, and the 100 µF capacitor cannot keep up. Get the ripple across R1 under 1 V, without changing R1.',
+  success: 'More current drains the capacitor faster between peaks: the ripple grows with the load. A bigger reservoir (or several in parallel) brings it back down.',
+  battery: AC_9V,
+  initial: [
+    ...RE_HALF_PARTS.map((p) => (p.id === 'r1' ? { ...p, ohms: 220 } : p)),
+    { id: 'c1', kind: 'capacitor', label: 'C1', legs: ['f9', 'f11'], uf: 100 },
+    { id: 'w3', kind: 'wire', label: 'W3', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  ],
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'capacitor', uf: 100 }, { kind: 'capacitor', uf: 470 }, { kind: 'capacitor', uf: 1000 }],
+  goals: [
+    {
+      id: 'sag',
+      label: 'See the big ripple with 100 µF',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossLoad(ctx);
+        return Boolean(t && rippleOf(t) > 2);
+      },
+    },
+    {
+      id: 'fixed',
+      label: 'Ripple across the 220 Ω under 1 V',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcrossLoad(ctx);
+        return Boolean(t && Math.min(...t) > 5 && rippleOf(t) < 1);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [RIPPLE_CARD, SMOOTH_CARD, CAP_CARD],
+  hint(ctx) {
+    const h = capHint(ctx) ?? diodeHint(ctx);
+    if (h) return h;
+    const t = traceAcrossLoad(ctx);
+    if (!t) return { level: 'info', text: 'Put the scope probes across the 220 Ω R1: columns 9 and 14.' };
+    const r = rippleOf(t);
+    if (Math.min(...t) > 5 && r < 1) return { level: 'good', text: `Ripple ${r.toFixed(2)} V: the bigger reservoir holds up under the load.` };
+    const total = caps(ctx.circuit).reduce((sum, c) => sum + (c.uf ?? 0), 0);
+    return { level: 'info', text: `Ripple ${r.toFixed(2)} V with ${total} µF. Ripple ≈ I ÷ (f × C): about 37 mA ÷ 50 Hz ÷ 1 V says you need around 750 µF. Capacitors in parallel add up.` };
+  },
+};
+/** The scope across the 220 Ω load. */
+const traceAcrossLoad = (ctx: GoalCtx): number[] | null => {
+  const r = resistors(ctx.circuit).find((x) => !x.burnt && x.ohms === 220 && probesAcross(ctx, x));
+  return r ? ctx.sim.scope : null;
+};
+
+// ====================================================================== Bench Supply
+
+/** The scope across a zener that is regulating. */
+const traceAcrossZener = (ctx: GoalCtx): number[] | null => {
+  const z = zeners(ctx.circuit).find((x) => probesAcross(ctx, x));
+  return z ? ctx.sim.scope : null;
+};
+const steady5 = (t: number[] | null): boolean => {
+  if (!t) return false;
+  const a = t.map(Math.abs);
+  return Math.min(...a) > 4.9 && Math.max(...a) < 5.35 && rippleOf(t) < 0.15;
+};
+
+export const BS_FIVE: ChallengeDef = {
+  id: 'bs-five',
+  title: 'Steady 5 V from AC',
+  brief: 'Build a little bench supply from the AC: a bridge of four diodes, a capacitor across its output, then a resistor and the BZX55C5V1 zener. The scope across the zener must show a flat 5.1 V: ripple under 0.15 V.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Bench Supply',
+    body: 'Everything from the last few hexes in one circuit: the bridge rectifies, the capacitor smooths, the zener irons out what ripple is left. This is how simple power supplies were built for decades.',
+    tools: ['Diodes 1N4001', 'Electrolytic capacitors', 'Zener BZX55C5V1'],
+    knowledge: ['Rectify, smooth, regulate', 'Ripple through a zener'],
+  },
+  success: 'Rectified, smoothed, regulated: the capacitor turns the bumps into DC with a little ripple, and the zener holds 5.1 V while the ripple lands on the series resistor.',
+  battery: AC_9V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'diode' }, { kind: 'capacitor', uf: 470 }, { kind: 'capacitor', uf: 1000 }, { kind: 'resistor', ohms: 220 }, { kind: 'zener' }],
+  goals: [
+    { id: 'steady', label: 'A flat 5.1 V across the zener: ripple under 0.15 V', latch: true, met: (ctx) => caps(ctx.circuit).length > 0 && diodes(ctx.circuit).length >= 4 && steady5(traceAcrossZener(ctx)) },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'Rectify, smooth, regulate',
+      wiki: 'Power_supply#Linear_power_supply',
+      html: '<p><b>Bridge</b>: AC in, bumps out. <b>Capacitor</b> across the bridge’s + and −: bumps to DC with ripple. <b>Resistor + zener</b> (band to +): the zener holds 5.1 V, the resistor takes the rest, ripple included.</p>',
+    },
+    BRIDGE_CARD,
+    RIPPLE_CARD,
+    ZENER_R_CARD,
+  ],
+  hint(ctx) {
+    const h = capHint(ctx) ?? diodeHint(ctx);
+    if (h) return h;
+    const t = traceAcrossZener(ctx);
+    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: 'Start with the bridge: four diodes, the rails into the two AC corners.' };
+    if (caps(ctx.circuit).length === 0) return { level: 'info', text: 'Now the capacitor, across the bridge’s + corner (two bands) and − corner, stripe to −.' };
+    if (zeners(ctx.circuit).length === 0) return { level: 'info', text: 'Last stage: + corner → 220 Ω → zener (band towards the resistor) → − corner.' };
+    if (!t) return { level: 'info', text: 'Put the scope across the zener.' };
+    if (steady5(t)) return { level: 'good', text: `${signed(Math.min(...t.map(Math.abs)), 2)}–${signed(Math.max(...t.map(Math.abs)), 2)} V: rock steady.` };
+    return { level: 'info', text: `The zener sees ${signed(Math.min(...t), 2)} to ${signed(Math.max(...t), 2)} V. It must be backwards (band to +) and fed through the resistor from the capacitor.` };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -2782,7 +3081,12 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     DI_ONEWAY,
     DI_DROP,
     DI_STEERING,
-    DI_HALFWAVE,
+    DI_STACK,
+    DL_AND,
+    RE_HALFWAVE,
+    RE_SMOOTH,
+    RE_LOAD,
+    BS_FIVE,
     ZN_REG,
     ZN_LOAD,
     BR_FULL,

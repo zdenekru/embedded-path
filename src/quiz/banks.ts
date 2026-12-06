@@ -447,32 +447,6 @@ const DI: QuestionGen[] = [
     },
   },
   {
-    id: 'di-half-peak',
-    make(rng) {
-      const peak = pick(rng, [6, 9, 12, 15, 24]);
-      return {
-        kind: 'number',
-        prompt: `AC with a ${peak} V peak goes through one silicon diode into a resistor. How high do the bumps on the resistor reach?`,
-        unit: 'V',
-        answer: peak - 0.7,
-        explain: `One diode drop: ${peak} − 0.7 = ${nice(peak - 0.7)} V. And only on every other half-wave.`,
-      };
-    },
-  },
-  {
-    id: 'di-bridge-peak',
-    make(rng) {
-      const peak = pick(rng, [6, 9, 12, 15, 24]);
-      return {
-        kind: 'number',
-        prompt: `AC with a ${peak} V peak feeds a bridge of four silicon diodes and a resistor. What is the peak voltage on the resistor?`,
-        unit: 'V',
-        answer: peak - 1.4,
-        explain: `Two diodes conduct in each half: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, on every half-wave.`,
-      };
-    },
-  },
-  {
     id: 'di-band',
     make: (rng) =>
       choice(rng, 'Which way does a diode let current through?', 'From the anode into the cathode: towards the band', ['From the band towards the plain end', 'Both ways, but more one way', 'Only when the band faces +'], 'The band marks the cathode. Conventional current flows from anode to cathode, in the direction the triangle in the symbol points.'),
@@ -498,9 +472,106 @@ const DI: QuestionGen[] = [
       choice(rng, 'A zener regulator: the load suddenly wants more current than the series resistor can pass. What happens?', 'The zener gets nothing, stops regulating, and the voltage sags', ['The zener burns out', 'The voltage rises above the zener voltage', 'The zener takes current from the load'], 'The resistor sets the total. The zener only takes what the load leaves; with nothing left, it is just a blocking diode.'),
   },
   {
-    id: 'di-dc-meter',
+    id: 'di-stack',
+    make(rng) {
+      const k = pick(rng, [2, 3, 4, 5]);
+      return {
+        kind: 'number',
+        prompt: `${k} silicon diodes in series, all conducting a few mA. Roughly what voltage is across the whole string?`,
+        unit: 'V',
+        answer: k * 0.7,
+        tolerance: 0.05,
+        explain: `Each conducting diode takes about 0.7 V: ${k} × 0.7 = ${nice(k * 0.7)} V. It barely changes with the current.`,
+      };
+    },
+  },
+  {
+    id: 'di-and',
+    make: (rng) =>
+      choice(rng, 'A diode AND gate: a resistor pulls the output up to +, each input connects through a diode (band towards the input). One input is at −. The output is…', 'Low, about 0.7 V: that input’s diode pulls it down', ['High: the other input is still at +', 'Exactly half the supply', 'Floating: nothing drives it'], 'Any input at − conducts through its diode and drags the output down. Only with all inputs at + do the diodes block and the pull-up wins.'),
+  },
+];
+
+// ------------------------------------------------------------------ Rectifiers
+
+const RE: QuestionGen[] = [
+  {
+    id: 're-half-peak',
+    make(rng) {
+      const peak = pick(rng, [6, 9, 12, 15, 24]);
+      return {
+        kind: 'number',
+        prompt: `AC with a ${peak} V peak goes through one silicon diode into a resistor. How high do the bumps on the resistor reach?`,
+        unit: 'V',
+        answer: peak - 0.7,
+        explain: `One diode drop: ${peak} − 0.7 = ${nice(peak - 0.7)} V. And only on every other half-wave.`,
+      };
+    },
+  },
+  {
+    id: 're-bridge-peak',
+    make(rng) {
+      const peak = pick(rng, [6, 9, 12, 15, 24]);
+      return {
+        kind: 'number',
+        prompt: `AC with a ${peak} V peak feeds a bridge of four silicon diodes and a resistor. What is the peak voltage on the resistor?`,
+        unit: 'V',
+        answer: peak - 1.4,
+        explain: `Two diodes conduct in each half: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, on every half-wave.`,
+      };
+    },
+  },
+  {
+    id: 're-dc-meter',
     make: (rng) =>
       choice(rng, 'A DC voltmeter on a 9 V peak, 50 Hz sine (no diode) shows about…', '0 V: the + and − halves average out', ['9 V', '6.4 V', '18 V'], 'A DC meter averages; a symmetric sine averages to zero. To see AC, use a scope (or the meter’s AC range).'),
+  },
+  {
+    id: 're-ripple',
+    make(rng) {
+      const ma = pick(rng, [10, 20, 30, 50]);
+      const uf = pick(rng, [220, 470, 1000, 2200]);
+      const v = ma / 1000 / (50 * uf * 1e-6);
+      return {
+        kind: 'number',
+        prompt: `A half-wave rectifier on 50 Hz, a ${uf} µF capacitor, and the load draws ${ma} mA. About how big is the ripple?`,
+        unit: 'V',
+        answer: v,
+        tolerance: 0.05,
+        explain: `Ripple ≈ I ÷ (f × C) = ${ma} mA ÷ (50 Hz × ${uf} µF) ≈ ${nice(v)} V.`,
+      };
+    },
+  },
+  {
+    id: 're-cap-needed',
+    make(rng) {
+      const ma = pick(rng, [20, 40, 50, 100]);
+      const ripple = pick(rng, [0.5, 1, 2]);
+      const uf = (ma / 1000 / (100 * ripple)) * 1e6;
+      return {
+        kind: 'number',
+        prompt: `A bridge rectifier on 50 Hz (so 100 refills a second) feeds ${ma} mA. Which capacitance keeps the ripple to ${ripple} V?`,
+        unit: 'µF',
+        answer: uf,
+        tolerance: 0.05,
+        explain: `C ≈ I ÷ (f × ripple) = ${ma} mA ÷ (100 Hz × ${ripple} V) ≈ ${nice(uf)} µF. Then pick the next bigger standard value.`,
+      };
+    },
+  },
+  {
+    id: 're-full-vs-half',
+    make: (rng) =>
+      choice(rng, 'Same load, same capacitor: you swap a half-wave rectifier for a bridge. The ripple…', 'Halves: the capacitor is refilled twice as often', ['Doubles', 'Stays the same', 'Disappears completely'], 'A bridge passes both halves: 100 refills a second instead of 50, so the capacitor has half as long to sag.'),
+  },
+  {
+    id: 're-polarity',
+    make: (rng) =>
+      choice(rng, 'Where does the stripe of an electrolytic capacitor go in a rectifier?', 'To the − side (the stripe marks the negative leg)', ['To the + side', 'Either way, it does not matter', 'Towards the AC source'], 'Electrolytics are polarised: the stripe is −. Backwards they heat up and can pop.'),
+  },
+  {
+    id: 're-load-ripple',
+    make: (rng) =>
+      choice(rng, 'A smoothed supply: the load suddenly draws three times the current. The ripple becomes…', 'About three times bigger', ['About three times smaller', 'The same', 'Zero'], 'Ripple ≈ I ÷ (f × C): it grows in proportion to the current the capacitor must deliver between refills.'),
   },
 ];
 
@@ -510,5 +581,6 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },
   switches: { hexId: 'switches', ask: 4, questions: SW },
   diodes: { hexId: 'diodes', ask: 5, questions: DI },
+  rectifiers: { hexId: 'rectifiers', ask: 4, questions: RE },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
 };

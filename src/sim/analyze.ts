@@ -98,6 +98,19 @@ export const ARC_VOLTS = 300;
 
 /** Simulated moments over two periods of an AC source. */
 export const AC_SAMPLES = 48;
+/** Time steps per AC period when capacitors make the circuit remember (two periods = AC_SAMPLES). */
+const STEPS_PER_PERIOD = AC_SAMPLES / 2;
+/** At most this many periods to let the capacitors settle before the two recorded ones. */
+const MAX_SETTLE_PERIODS = 60;
+
+/** Electrolytic capacitors: rated voltage; backwards beyond a volt and a half they pop. */
+export const CAPACITOR = { ratedV: 25, reverseV: 1.5 };
+
+/**
+ * Capacitors during a time step (backward Euler): each is a conductance C/dt with a current
+ * source C/dt · v(previous step), by part id. Without it (DC), a capacitor is an open circuit.
+ */
+export type CapState = Map<string, { g: number; v: number }>;
 
 /**
  * A small NPN transistor like the 2N3904: gain about 150, 200 mA and 625 mW at most.
@@ -178,6 +191,8 @@ export interface SimResult {
    * DC circuit, AC_SAMPLES values over two periods for an AC source.
    */
   scope: number[] | null;
+  /** Capacitors: voltage + to − by part id. */
+  caps: Map<string, number>;
   /** AC sources: every simulated moment, for goals that look at both half-waves. */
   ac?: { samples: SimResult[]; source: number[] };
 }
@@ -207,7 +222,8 @@ export function simulate(circuit: Circuit, meter: MeterState | null = null): Sim
 function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
   const { volts } = circuit.battery;
   const source = Array.from({ length: AC_SAMPLES }, (_, k) => volts * Math.sin((4 * Math.PI * k) / AC_SAMPLES));
-  const run = (c: Circuit): SimResult[] => source.map((v) => simulateDC({ ...c, battery: { ...c.battery, volts: v, ac: undefined } }, meter));
+  const at = (c: Circuit, v: number, caps?: CapState): SimResult => simulateDC({ ...c, battery: { ...c.battery, volts: v, ac: undefined } }, meter, caps);
+  const run = (c: Circuit): SimResult[] => (hasCaps(c) ? runTransient(c, volts, circuit.battery.ac!.hz, at) : source.map((v) => at(c, v)));
   let samples = run(circuit);
   // A part that burns at any moment is burnt for good; the rest of the cycle runs without it.
   const newlyBurnt = [...new Set(samples.flatMap((s) => s.newlyBurnt))];
@@ -250,7 +266,33 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
   };
 }
 
-function simulateDC(circuit: Circuit, meter: MeterState | null = null): SimResult {
+const hasCaps = (c: Circuit): boolean => c.parts.some((p) => p.kind === 'capacitor' && !p.burnt);
+
+/**
+ * AC with capacitors: step through time. The capacitors start where a DC solution at the peak
+ * puts them, run whole periods until they settle, then two periods are recorded (AC_SAMPLES).
+ */
+function runTransient(c: Circuit, peakV: number, hz: number, at: (c: Circuit, v: number, caps?: CapState) => SimResult): SimResult[] {
+  const dt = 1 / (hz * STEPS_PER_PERIOD);
+  const capParts = c.parts.filter((p) => p.kind === 'capacitor' && !p.burnt);
+  const start = at(c, peakV);
+  const state: CapState = new Map(capParts.map((p) => [p.id, { g: ((p.uf ?? 0) * 1e-6) / dt, v: start.caps.get(p.id) ?? 0 }]));
+  const step = (k: number): SimResult => {
+    const r = at(c, peakV * Math.sin((2 * Math.PI * k) / STEPS_PER_PERIOD), state);
+    for (const [id, s] of state) s.v = r.caps.get(id) ?? s.v;
+    return r;
+  };
+  for (let period = 0; period < MAX_SETTLE_PERIODS; period++) {
+    const before = [...state.values()].map((s) => s.v);
+    let burnt = false;
+    for (let k = 0; k < STEPS_PER_PERIOD; k++) burnt = step(k).newlyBurnt.length > 0 || burnt;
+    if (burnt) break;
+    if ([...state.values()].every((s, i) => Math.abs(s.v - before[i]) < 0.002)) break;
+  }
+  return Array.from({ length: AC_SAMPLES }, (_, k) => step(k % STEPS_PER_PERIOD));
+}
+
+function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: CapState): SimResult {
   const burnt = new Set(circuit.parts.filter((p) => p.burnt).map((p) => p.id));
   const newlyBurnt: string[] = [];
   const red = meter ? probeHole(meter.red) : null;
@@ -268,7 +310,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null): SimResul
 
   // Relays keep their state (hysteresis): they only move when the coil current crosses pull-in or drop-out.
   const relays = new Map(circuit.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
-  let result = solveOnce(circuit, burnt, probes, load(), relays);
+  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
   for (let pass = 0; pass < 12; pass++) {
     let changed = false;
@@ -297,6 +339,8 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null): SimResul
       if (p.kind === 'diode' && Math.abs(d.i) > DIODE.burnA) over.add(p.id);
       if (p.kind === 'zener' && (d.power > ZENER.burnW || Math.abs(d.i) > DIODE.burnA)) over.add(p.id);
     }
+    // An electrolytic backwards, or over its rating, pops.
+    for (const [id, v] of result.caps) if (v < -CAPACITOR.reverseV || v > CAPACITOR.ratedV) over.add(id);
     for (const id of over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
@@ -304,7 +348,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null): SimResul
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load(), relays);
+    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps);
   }
 
   const { probeDiff: _diff, ...rest } = result;
@@ -409,6 +453,7 @@ function solveOnce(
   relays: ReadonlyMap<string, boolean>,
   /** A coil whose current was just cut off: it keeps pushing `amps` for a moment. */
   kick?: { id: string; amps: number },
+  caps?: CapState,
 ): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
@@ -469,6 +514,10 @@ function solveOnce(
     else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
     else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
+    else if (p.kind === 'capacitor') {
+      const st = caps?.get(p.id);
+      if (st) elems.push({ kind: 'G', a, b, g: st.g }, { kind: 'I', a, b, i: st.g * st.v });
+    }
   }
 
   for (const p of relayParts) {
@@ -518,6 +567,7 @@ function solveOnce(
   const resistorPower = new Map<string, number>();
   const hotResistors = new Set<string>();
   const diodes = new Map<string, { i: number; v: number; power: number }>();
+  const capVolts = new Map<string, number>();
 
   for (const p of components) {
     const [a, b] = legNodes.get(p.id)!;
@@ -536,6 +586,11 @@ function solveOnce(
       const i = a === b || isBurnt ? 0 : diodeCurrent(vab, m.is, m.nvt, p.kind === 'zener' ? ZENER.bz : undefined);
       current.set(p.id, i);
       diodes.set(p.id, { i, v: vab, power: Math.abs(i * vab) });
+    } else if (p.kind === 'capacitor') {
+      const st = caps?.get(p.id);
+      const v = a === b || isBurnt ? 0 : vab;
+      capVolts.set(p.id, v);
+      current.set(p.id, st && !isBurnt && a !== b ? st.g * (vab - st.v) : 0);
     }
   }
 
@@ -599,6 +654,7 @@ function solveOnce(
     transistors,
     meter: null,
     diodes,
+    caps: capVolts,
     kicks: new Map(),
     scope: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,

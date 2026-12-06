@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
@@ -16,9 +16,11 @@ export interface Part {
    * Holes the two legs sit in. For an LED, a diode or a zener, legs[0] is the anode (+), legs[1] the cathode (−).
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
    * A relay likewise: coil, coil, COM, NO. An NPN transistor has three: emitter, base, collector;
-   * a change-over switch (spdt) too: A, COM, B.
+   * a change-over switch (spdt) too: A, COM, B. An electrolytic capacitor: legs[0] is +, legs[1] − (the stripe).
    */
   legs: [HoleId, HoleId];
+  /** Capacitance in microfarads (capacitors only). */
+  uf?: number;
   /** Resistance in ohms (resistors only). */
   ohms?: number;
   /** A resistor whose colour bands are worn off, known only by this letter. */

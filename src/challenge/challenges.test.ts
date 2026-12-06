@@ -525,7 +525,7 @@ describe('Diodes', () => {
   });
 
   it('half a wave on the scope: AC, positive halves, negative halves', () => {
-    const def = CHALLENGES['di-halfwave'];
+    const def = CHALLENGES['re-halfwave'];
     const scope = v('i9', 'i14');
     const parts = clone(def.initial!);
     expect(check(def, parts, scope).ac).toBe(true);
@@ -588,6 +588,76 @@ describe('Diodes', () => {
     // Without the bridge it lights one way only.
     const plain = [wire('bp5', 'j5'), res(470, 'h5', 'h10'), led('f10', 'f11'), wire('j11', 'bn11')];
     expect(check(def, plain).both).toBe(false);
+  });
+
+  it('stack of drops: about 2 V at 15 mA and still close to it at 1.5 mA', () => {
+    const def = CHALLENGES['di-stack'];
+    const feed = res(470, 'h5', 'h10');
+    const parts = [wire('bp5', 'j5'), feed, dio('g10', 'g13'), dio('f13', 'f16'), dio('g16', 'g19'), wire('j19', 'bn19')];
+    const big = check(def, parts, v('i10', 'i19'));
+    expect(big.big && !big.small).toBe(true);
+    feed.ohms = 4700;
+    expect(check(def, parts, v('i10', 'i19')).small).toBe(true);
+    // Measuring only two of the three does not count.
+    expect(check(def, parts, v('i10', 'i16')).small).toBe(false);
+  });
+
+  it('AND from diodes: lit only with both inputs at +; switches in series do not count', () => {
+    const def = CHALLENGES['dl-and'];
+    // S1: A 5 (−), COM 6, B 7 (+). S2: A 10 (−), COM 11, B 12 (+). Pull-up 1 kΩ to node 18, LED to −.
+    const sp = (col: number, closed = false): Part => ({ id: `s${++n}`, kind: 'spdt', label: 'S', legs: [`f${col}` as HoleId, `f${col + 2}` as HoleId], closed });
+    const s1 = sp(5);
+    const s2 = sp(10);
+    const parts = [
+      s1, wire('j5', 'bn5'), wire('j7', 'bp7'),
+      s2, wire('j10', 'bn10'), wire('j12', 'bp12'),
+      wire('bp14', 'j14'), res(1000, 'i14', 'i18'), led('f18', 'f19'), wire('j19', 'bn19'),
+      wire('h6', 'h16'), dio('g18', 'g16'), wire('i11', 'i13'), dio('h18', 'h13'),
+    ];
+    const off = check(def, parts);
+    expect(off.and && !off.on).toBe(true);
+    s1.closed = true;
+    s2.closed = true;
+    expect(check(def, parts).on).toBe(true);
+    s2.closed = false;
+    expect(check(def, parts, null, { latched: new Set(['on']) }).off).toBe(true);
+    // Two switches in series from + to the LED: an AND too, but no diodes.
+    const series = [wire('bp6', 'j6'), sp(5), sp(10), wire('g7', 'g11'), res(1000, 'h12', 'h17'), led('f17', 'f18'), wire('j18', 'bn18')];
+    expect(check(def, series).and).toBe(false);
+  });
+
+  const capP = (uf: number, plus: HoleId, minus: HoleId): Part => ({ id: `c${++n}`, kind: 'capacitor', label: 'C', legs: [plus, minus], uf });
+
+  it('fill the gaps: bumps first, then 470 µF smooths them', () => {
+    const def = CHALLENGES['re-smooth'];
+    const scope = v('i9', 'i14');
+    expect(check(def, clone(def.initial!), scope).bumps).toBe(true);
+    const small = check(def, [...clone(def.initial!), capP(100, 'f9', 'f11'), wire('j11', 'bn11')], scope);
+    expect(small.smooth).toBe(false);
+    const big = check(def, [...clone(def.initial!), capP(470, 'f9', 'f11'), wire('j11', 'bn11')], scope);
+    expect(big.smooth && big.noburnt).toBe(true);
+    // Backwards it pops.
+    expect(check(def, [...clone(def.initial!), capP(470, 'f11', 'f9'), wire('j11', 'bn11')], scope).noburnt).toBe(false);
+  });
+
+  it('heavy load: 100 µF sags, 1000 µF holds', () => {
+    const def = CHALLENGES['re-load'];
+    const scope = v('i9', 'i14');
+    expect(check(def, clone(def.initial!), scope).sag).toBe(true);
+    const parts = clone(def.initial!).map((p) => (p.kind === 'capacitor' ? { ...p, uf: 1000 } : p));
+    expect(check(def, parts, scope).fixed).toBe(true);
+  });
+
+  it('bench supply: bridge, capacitor, resistor and zener give a flat 5.1 V', () => {
+    const def = CHALLENGES['bs-five'];
+    const supply = [
+      ...bridge(), wire('h11', 'c20'), wire('j7', 'c22'),
+      capP(470, 'a20', 'a22'), res(220, 'b20', 'b25'), dio('d22', 'd25', 'zener'),
+    ];
+    const r = check(def, supply, v('e25', 'e22'));
+    expect(r.steady && r.noburnt).toBe(true);
+    // Without the capacitor the zener drops out between the bumps.
+    expect(check(def, supply.filter((p) => p.kind !== 'capacitor'), v('e25', 'e22')).steady).toBe(false);
   });
 
   it('flyback: a big kick, then a diode tames it and the relay still clicks', () => {

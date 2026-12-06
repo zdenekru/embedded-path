@@ -2697,3 +2697,23 @@ p.small {
 .probe.black .probe-plug {
   fill: #2a2a2a;
 }
+
+/* Electrolytic capacitor: blue can, light stripe marked − on the − side. */
+.cap-body {
+  fill: #2f55a4;
+  stroke: #1d3a78;
+  stroke-width: 1;
+}
+.cap-stripe {
+  fill: #a9bee8;
+}
+.cap-minus {
+  font: 700 10px var(--mono);
+  fill: #1d3a78;
+  pointer-events: none;
+}
+.sch-cap-plate {
+  stroke: var(--sch-line);
+  stroke-width: 3;
+  fill: none;
+}

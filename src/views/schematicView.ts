@@ -35,7 +35,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -207,13 +207,13 @@ export class SchematicView {
           return;
         }
         if (p.kind === 'rgb') return;
-        if (p.kind === 'diode' || p.kind === 'zener') {
+        if (p.kind === 'diode' || p.kind === 'zener' || p.kind === 'capacitor') {
           items.push({
             id: p.id,
             simId: p.id,
             kind: p.kind,
             label: p.label,
-            value: p.burnt ? 'burnt out' : p.kind === 'zener' ? '5.1 V zener' : '1N4001',
+            value: p.burnt ? 'burnt out' : p.kind === 'capacitor' ? `${p.uf} µF` : p.kind === 'zener' ? '5.1 V zener' : '1N4001',
             nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
             part: p,
@@ -357,22 +357,29 @@ export class SchematicView {
     let leftX = X0;
     for (const net of nets) {
       const y = levelY.get(net)!;
+      // Count connections, not positions: two parts dragged into one column still join here.
+      const connections = (terminals.get(net) ?? []).length;
       const xs = [...new Set(terminals.get(net) ?? [])].sort((a, b) => a - b);
       const minX = xs[0];
       const lastX = xs[xs.length - 1];
       maxX = Math.max(maxX, lastX);
       leftX = Math.min(leftX, xs[0]);
-      if (xs.length === 1) {
+      if (connections === 1) {
         // A net with only one connection is a loose end.
         wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: minX + 22, y2: y }), s('circle', { class: 'sch-open', cx: minX + 26, cy: y, r: 4 }));
       } else {
         wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: lastX, y2: y }));
         // A wide invisible strip to grab the net by.
-        wires.append(s('line', { class: 'sch-net-hit', 'data-net': net, x1: minX, y1: y, x2: lastX, y2: y }));
-        for (const x of xs.slice(1, -1)) wires.append(s('circle', { class: 'sch-dot', cx: x, cy: y, r: 4 }));
+        wires.append(s('line', { class: 'sch-net-hit', 'data-net': net, x1: minX - 12, y1: y, x2: lastX + 12, y2: y }));
+        // A dot wherever three or more ends meet: leads at this x, plus the line going left and right.
+        const all = terminals.get(net) ?? [];
+        for (const x of xs) {
+          const degree = all.filter((v) => v === x).length + (x > minX ? 1 : 0) + (x < lastX ? 1 : 0);
+          if (degree >= 3) wires.append(s('circle', { class: 'sch-dot', cx: x, cy: y, r: 4 }));
+        }
       }
       // A loose end has no meaningful voltage: label only nets that connect something.
-      if (xs.length === 1 && net !== nl.plus && net !== nl.minus) continue;
+      if (connections === 1 && net !== nl.plus && net !== nl.minus) continue;
       const name = net === nl.minus ? '0 V' : formatVolts(volt(net));
       labels.append(s('text', { class: 'sch-volt', 'data-net': net, x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
     }
@@ -492,6 +499,19 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       );
     }
     return;
+  } else if (it.kind === 'capacitor') {
+    // Polarised capacitor: straight plate +, curved plate −; firstOnTop means + is on top.
+    const dir = firstOnTop ? 1 : -1;
+    const yPlus = ym - 5 * dir;
+    const yMinus = ym + 5 * dir;
+    g.append(
+      line(yTop, Math.min(yPlus, yMinus)),
+      line(Math.max(yPlus, yMinus), yBottom),
+      s('line', { class: 'sch-cap-plate', x1: x - 16, y1: yPlus, x2: x + 16, y2: yPlus }),
+      s('path', { class: 'sch-cap-plate', d: `M${x - 16} ${yMinus + 5 * dir} Q${x} ${yMinus - 3 * dir} ${x + 16} ${yMinus + 5 * dir}` }),
+      s('text', { class: 'sch-pol', x: x - 24, y: yPlus - 4 * dir + (dir > 0 ? 0 : 10) }, '+'),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'diode' || it.kind === 'zener') {
     // Triangle from anode to cathode, bar at the cathode; a zener's bar has bent wings.
     const dir = firstOnTop ? 1 : -1;
