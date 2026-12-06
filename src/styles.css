@@ -2674,3 +2674,14 @@ p.small {
 .sch-svg.dragging .sch-item {
   cursor: grabbing;
 }
+.sch-net-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: ns-resize;
+}
+.sch-volt[data-net] {
+  cursor: ns-resize;
+}
+.sch-svg.dragging .sch-net-hit {
+  cursor: grabbing;
+}

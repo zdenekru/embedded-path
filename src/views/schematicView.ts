@@ -13,7 +13,8 @@ import { PanZoom, type Rect } from './panzoom';
  * This is always correct for any circuit and shows where the voltage drops.
  *
  * The player may drag parts to tidy it up: sideways anywhere, and up or down along their own leads
- * (a part always spans the nets it connects). The net lines follow the parts.
+ * (a part always spans the nets it connects). Net lines can be dragged up and down; the parts'
+ * leads stretch to follow. Nothing here changes the circuit: that is the breadboard's job.
  */
 
 const LEVEL_GAP = 130;
@@ -60,9 +61,15 @@ export class SchematicView {
   private state: BenchState | null = null;
   /** Items the player moved, by itemKey. */
   private readonly placed = new Map<string, Placement>();
+  /** Nets the player moved: their y. */
+  private readonly netY = new Map<string, number>();
+  private levelY = new Map<string, number>();
   /** Where each item was drawn in the last render: its column and the span of its leads. */
   private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
-  private drag: { pointerId: number; key: string; start: { x: number; y: number }; from: Placement; moved: boolean } | null = null;
+  private drag:
+    | { what: 'item'; pointerId: number; key: string; start: { x: number; y: number }; from: Placement; moved: boolean }
+    | { what: 'net'; pointerId: number; net: string; start: { x: number; y: number }; fromY: number; moved: boolean }
+    | null = null;
 
   constructor(private readonly actions: BenchActions) {
     this.content = s('g');
@@ -86,7 +93,7 @@ export class SchematicView {
     this.svg.addEventListener('pointercancel', this.endDrag);
     this.pz = new PanZoom(this.svg, this.bounds, {
       // A part under the pointer is dragged instead; empty paper pans.
-      canStartPan: (e) => !(e.target as Element).closest('[data-item]'),
+      canStartPan: (e) => !(e.target as Element).closest('[data-item], [data-net]'),
       onPinchStart: () => this.endDrag(),
       onTap: (target) => {
         const id = target.closest('[data-part-id]')?.getAttribute('data-part-id') ?? null;
@@ -100,17 +107,26 @@ export class SchematicView {
   /** Forget every part the player moved: back to the automatic layout. */
   resetLayout(): void {
     this.placed.clear();
+    this.netY.clear();
     this.lastLayoutKey = '';
     if (this.state) this.render(this.state);
   }
 
   private readonly onDragStart = (e: PointerEvent): void => {
     if (e.button !== 0 || this.drag || this.pz.isGesturing()) return;
+    const start = this.pz.toWorld(e.clientX, e.clientY);
+    const netEl = (e.target as Element).closest('[data-net]');
+    const net = netEl?.getAttribute('data-net');
+    if (net && this.levelY.has(net)) {
+      this.drag = { what: 'net', pointerId: e.pointerId, net, start, fromY: this.levelY.get(net)!, moved: false };
+      this.svg.setPointerCapture(e.pointerId);
+      return;
+    }
     const el = (e.target as Element).closest('[data-item]');
     const key = el?.getAttribute('data-item');
     const g = key ? this.geom.get(key) : undefined;
     if (!key || !g) return;
-    this.drag = { pointerId: e.pointerId, key, start: this.pz.toWorld(e.clientX, e.clientY), from: { x: g.x, f: g.f }, moved: false };
+    this.drag = { what: 'item', pointerId: e.pointerId, key, start, from: { x: g.x, f: g.f }, moved: false };
     this.svg.setPointerCapture(e.pointerId);
   };
 
@@ -122,6 +138,12 @@ export class SchematicView {
     const dy = p.y - d.start.y;
     if (!d.moved && Math.hypot(dx, dy) < 4) return;
     d.moved = true;
+    this.svg.classList.add('dragging');
+    if (d.what === 'net') {
+      this.netY.set(d.net, Math.round((d.fromY + dy) / SNAP) * SNAP);
+      this.render(this.state);
+      return;
+    }
     const g = this.geom.get(d.key);
     const span = g ? g.bottom - g.top : 0;
     const f = span > 2 * LEAD_MIN ? Math.min(1, Math.max(0, d.from.f + dy / (span - 2 * LEAD_MIN))) : 0.5;
@@ -271,7 +293,10 @@ export class SchematicView {
       const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
       return rank(a) - rank(b) || volt(b) - volt(a) || a.localeCompare(b);
     });
-    const levelY = new Map(nets.map((n, i) => [n, Y0 + i * LEVEL_GAP]));
+    // Nets the player moved keep their height; the rest stay on the automatic ladder.
+    for (const n of [...this.netY.keys()]) if (!nets.includes(n)) this.netY.delete(n);
+    const levelY = new Map(nets.map((n, i) => [n, this.netY.get(n) ?? Y0 + i * LEVEL_GAP]));
+    this.levelY = levelY;
 
     clear(this.content);
     const wires = s('g', { class: 'sch-wires' });
@@ -287,7 +312,8 @@ export class SchematicView {
       terminals.set(net, list);
     };
 
-    let maxY = Y0 + (nets.length - 1) * LEVEL_GAP;
+    let maxY = Math.max(Y0, ...levelY.values());
+    const minY = Math.min(Y0, ...levelY.values());
     for (const it of items) {
       const [n0, n1] = it.nets;
       const y0 = levelY.get(n0)!;
@@ -341,18 +367,20 @@ export class SchematicView {
         wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: minX + 22, y2: y }), s('circle', { class: 'sch-open', cx: minX + 26, cy: y, r: 4 }));
       } else {
         wires.append(s('line', { class: 'sch-line', x1: minX, y1: y, x2: lastX, y2: y }));
+        // A wide invisible strip to grab the net by.
+        wires.append(s('line', { class: 'sch-net-hit', 'data-net': net, x1: minX, y1: y, x2: lastX, y2: y }));
         for (const x of xs.slice(1, -1)) wires.append(s('circle', { class: 'sch-dot', cx: x, cy: y, r: 4 }));
       }
       // A loose end has no meaningful voltage: label only nets that connect something.
       if (xs.length === 1 && net !== nl.plus && net !== nl.minus) continue;
       const name = net === nl.minus ? '0 V' : formatVolts(volt(net));
-      labels.append(s('text', { class: 'sch-volt', x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
+      labels.append(s('text', { class: 'sch-volt', 'data-net': net, x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
     }
 
     // Never zoom in further than a small circuit needs, so a lone battery does not fill the screen.
     const w = Math.max(maxX - leftX + 240, 560);
-    const h = Math.max(maxY - Y0 + 110, 420);
-    this.bounds = { x: leftX - 90, y: Y0 - 50 - (h - (maxY - Y0 + 110)) / 2, w, h };
+    const h = Math.max(maxY - minY + 110, 420);
+    this.bounds = { x: leftX - 90, y: minY - 50 - (h - (maxY - minY + 110)) / 2, w, h };
     const key = `${nets.length}|${items.length}`;
     if (key !== this.lastLayoutKey) {
       this.lastLayoutKey = key;
