@@ -22,3 +22,10 @@ npm run build      # typecheck + production build into dist/
 | `src/map/` | Hex progress map |
 | `src/ui/` | Menu, top bar, dialogs, theme |
 | `src/analytics.ts` | Anonymous play statistics (GoatCounter, live site only) |
+
+## License
+
+Embedded Path is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- **Free** for any non-commercial use: playing, learning, teaching in schools, hobby projects, research, charities and public bodies. You may read, change and share the code under the same terms.
+- **Commercial use** (selling it, using it in a paid product or course, or inside a company for its business) needs a separate license. Ask for one by [opening an issue](https://github.com/zdenekru/embedded-path/issues) or through [my GitHub profile](https://github.com/zdenekru).
