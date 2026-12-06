@@ -1,5 +1,7 @@
 # Embedded Path
 
+![Embedded Path](public/thumbnail.png)
+
 A browser game that teaches embedded electronics, from a battery, a resistor and an LED on a breadboard up to microcontrollers.
 
 ## Develop
