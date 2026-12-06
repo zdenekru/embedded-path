@@ -17,7 +17,7 @@ import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LED_MODEL, NPN, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
-import { drawLead, drawMeterBody, drawProbe, drawScopeBody, probeTip } from './meterDraw';
+import { drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
@@ -574,6 +574,7 @@ export class BreadboardView {
       const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
       for (const which of order) this.meterLayer.append(drawLead(which, posOf(which)));
       this.meterLayer.append(this.opts.scope ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null }) : drawMeterBody(meter, sim.meter));
+      for (const which of order) this.meterLayer.append(drawPlug(which));
       for (const which of order) this.meterLayer.append(drawProbe(which, posOf(which), drag?.t === 'probe' && drag.which === which));
     }
   }

@@ -87,16 +87,36 @@ export function drawMeterBody(meter: MeterState, reading: MeterReading | null): 
   return g;
 }
 
-/** A probe's lead, from its handle to the meter's jack (drawn under the meter). */
+/**
+ * A probe's lead, from its handle round the side of the instrument (whichever is nearer) to the
+ * case's bottom edge below its jack. Drawn under the instrument; drawPlug finishes it into the jack.
+ */
 export function drawLead(which: 'red' | 'black', pos: ProbePos): SVGGElement {
   const back = add(probeTip(pos), DIR, 58);
   const jack = JACKS[which];
+  const bottom = METER_BOX.y + METER_BOX.h + 4;
+  const left = back.x < METER_BOX.x + METER_BOX.w / 2;
+  // Beside the case, below it, so the lead never passes behind it.
+  const side = { x: left ? METER_BOX.x - 22 : METER_BOX.x + METER_BOX.w + 22, y: bottom + 26 };
   const c1 = add(back, DIR, 50);
-  const c2 = { x: jack.x, y: jack.y + 90 };
+  const d =
+    `M${back.x} ${back.y} C ${c1.x} ${c1.y}, ${side.x} ${Math.min(c1.y, side.y - 40)}, ${side.x} ${side.y}` +
+    ` C ${side.x} ${side.y + 30}, ${jack.x} ${bottom + 40}, ${jack.x} ${bottom}`;
+  return s('g', { class: `probe ${which}`, 'pointer-events': 'none' }, s('path', { class: 'probe-lead', d }));
+}
+
+/**
+ * The end of a lead plugged into its jack, drawn over the instrument: the cable comes up from
+ * under the case's bottom edge (where the lead underneath leaves off) into a plug in the jack.
+ */
+export function drawPlug(which: 'red' | 'black'): SVGGElement {
+  const jack = JACKS[which];
+  const bottom = METER_BOX.y + METER_BOX.h + 4;
   return s(
     'g',
     { class: `probe ${which}`, 'pointer-events': 'none' },
-    s('path', { class: 'probe-lead', d: `M${back.x} ${back.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${jack.x} ${jack.y}` }),
+    s('path', { class: 'probe-lead', d: `M${jack.x} ${bottom} V${jack.y}` }),
+    s('circle', { class: 'probe-plug', cx: jack.x, cy: jack.y, r: 5 }),
   );
 }
 

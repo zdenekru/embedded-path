@@ -2324,6 +2324,14 @@ function steering(ctx: GoalCtx): { table: boolean; viaDiodes: boolean } {
   return { table, viaDiodes };
 }
 
+/** One button held right now, on a correctly steered board, lighting its own LED (this colour) and the ALARM. */
+function pressedShows(ctx: GoalCtx, colour: LedColor): boolean {
+  const held = controls(ctx.circuit).filter((p) => p.kind === 'button' && p.closed);
+  if (held.length !== 1 || !steering(ctx).viaDiodes || anyHot(ctx)) return false;
+  const lit = new Set(leds(ctx.circuit).filter((p) => isLit(ctx, p)).map((p) => p.ledColor ?? 'red'));
+  return lit.size === 2 && lit.has(colour) && lit.has('red');
+}
+
 export const DI_STEERING: ChallengeDef = {
   id: 'di-steering',
   title: 'Alarm panel',
@@ -2334,6 +2342,9 @@ export const DI_STEERING: ChallengeDef = {
   goals: [
     { id: 'table', label: 'DOOR: yellow + red. WINDOW: green + red. Neither: dark', met: (ctx) => steering(ctx).table },
     { id: 'diodes', label: 'Each button reaches the red LED through its own diode', met: (ctx) => steering(ctx).viaDiodes },
+    // Latched: wiring it right is not enough, the player must press each button and watch.
+    { id: 'door', label: 'Press DOOR: yellow and ALARM light up', latch: true, met: (ctx) => pressedShows(ctx, 'yellow') },
+    { id: 'window', label: 'Press WINDOW: green and ALARM light up', latch: true, met: (ctx) => pressedShows(ctx, 'green') },
     noBurnt,
   ],
   knowledge: [STEER_CARD, DIODE_CARD, BUTTON_CARD],
@@ -2345,7 +2356,11 @@ export const DI_STEERING: ChallengeDef = {
     if (bs.length > 2 || bs.some((p) => p.kind !== 'button')) return { level: 'info', text: 'Use exactly two push buttons and no other switches.' };
     if (leds(ctx.circuit).filter((p) => (p.ledColor ?? 'red') === 'red').length !== 1) return { level: 'info', text: 'One red ALARM LED, shared by both buttons.' };
     const s = steering(ctx);
-    if (s.viaDiodes) return { level: 'good', text: 'Press each button: the alarm lamp follows both, the yellow and green ones stay apart.' };
+    if (s.viaDiodes) {
+      const l = ctx.latched ?? new Set<string>();
+      const todo = !l.has('door') ? 'DOOR (the yellow one)' : !l.has('window') ? 'WINDOW (the green one)' : null;
+      return { level: 'good', text: todo ? `Wired right. Now hold ${todo} and watch the ALARM light up with it.` : 'The alarm lamp follows both buttons; yellow and green stay apart.' };
+    }
     if (s.table) return { level: 'info', text: 'It works, but not through diodes. Feed the red LED from each button through a diode, band towards the red LED.' };
     const a = steerState(ctx, new Set([bs[0].id]));
     if (a.colours.has('yellow') && a.colours.has('green')) {
@@ -2370,7 +2385,7 @@ const DI_HALF_PARTS: Part[] = [
 export const DI_HALFWAVE: ChallengeDef = {
   id: 'di-halfwave',
   title: 'Half a wave',
-  brief: 'The source is now AC from a small transformer. The scope already watches R1: look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.',
+  brief: 'The source is now AC from a small transformer. Put the scope’s probes across R1 and look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.',
   intro: {
     kicker: 'New tool',
     headline: 'The oscilloscope',
@@ -2383,7 +2398,6 @@ export const DI_HALFWAVE: ChallengeDef = {
   initial: DI_HALF_PARTS,
   meter: true,
   instrument: 'scope',
-  meterStart: { mode: 'V', red: { hole: 'i9' }, black: { hole: 'i14' } },
   toolbox: [{ kind: 'diode' }],
   goals: [
     { id: 'ac', label: 'See the AC across R1: up to +9 V, down to −9 V', latch: true, met: (ctx) => isSwing(traceAcrossAnyResistor(ctx)) },

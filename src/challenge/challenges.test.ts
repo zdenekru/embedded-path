@@ -507,8 +507,19 @@ describe('Diodes', () => {
       led('f18', 'f19'),
       wire('j19', 'bn19'),
     ];
-    const ok = check(def, [...common(), dio('f7', 'f10'), dio('g8', 'g10')]);
+    const board = [...common(), dio('f7', 'f10'), dio('g8', 'g10')];
+    const ok = check(def, board);
     expect(ok.table && ok.diodes && ok.noburnt).toBe(true);
+    // Wired right but nothing pressed: not done yet.
+    expect(ok.door || ok.window).toBe(false);
+    // Hold DOOR (g5–g7, yellow), then WINDOW (h5–h8, green).
+    board[1].closed = true;
+    const door = check(def, board);
+    expect(door.door && !door.window).toBe(true);
+    board[1].closed = false;
+    board[2].closed = true;
+    const win = check(def, board);
+    expect(win.window && !win.door).toBe(true);
     const joined = check(def, [...common(), wire('f7', 'f10'), wire('g8', 'g10')]);
     expect(joined.table).toBe(false);
   });

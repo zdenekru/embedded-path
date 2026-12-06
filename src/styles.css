@@ -2685,3 +2685,15 @@ p.small {
 .sch-svg.dragging .sch-net-hit {
   cursor: grabbing;
 }
+
+/* Banana plugs in the instrument's jacks. */
+.probe-plug {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1;
+}
+.probe.red .probe-plug {
+  fill: #d23224;
+}
+.probe.black .probe-plug {
+  fill: #2a2a2a;
+}
