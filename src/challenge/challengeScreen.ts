@@ -20,6 +20,7 @@ import type { ScopeCapture } from '../views/meterDraw';
 import { SchematicView } from '../views/schematicView';
 import type { BenchActions, BenchState } from './bench';
 import type { ChallengeDef, GoalCtx, ToolItem } from './challenges';
+import { INSTRUMENT_NAMES, sandboxDef, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
   toMenu(): void;
@@ -34,7 +35,15 @@ export interface Screen {
 
 const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9E9E9'];
 
-export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
+/** Opens the screen as the sandbox: no goals, a choice of instrument and source, the build kept. */
+export interface SandboxSetup {
+  kit: SandboxKit;
+  saved: SandboxSave | null;
+}
+
+export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: ChallengeNav, sandbox?: SandboxSetup): Screen {
+  let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
+  if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
   const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0 };
   let nextId = 1;
@@ -50,22 +59,36 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   /** Put the board (and meter) back to how the challenge starts. */
   function restart(): void {
     circuit.parts = (def.initial ?? []).map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
-    counters.R = circuit.parts.filter((p) => p.kind === 'resistor').length;
-    counters.D = circuit.parts.filter((p) => p.kind === 'led' || p.kind === 'rgb' || p.kind === 'diode' || p.kind === 'zener').length;
-    counters.W = circuit.parts.filter((p) => p.kind === 'wire').length;
-    counters.S = circuit.parts.filter((p) => p.kind === 'switch' || p.kind === 'spdt').length;
-    counters.PB = circuit.parts.filter((p) => p.kind === 'button').length;
-    counters.K = circuit.parts.filter((p) => p.kind === 'relay').length;
-    counters.Q = circuit.parts.filter((p) => p.kind === 'npn').length;
-    counters.C = circuit.parts.filter((p) => p.kind === 'capacitor').length;
-    meter = def.meter ? { ...newMeter(), ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart } : null;
-    circuit.battery = { ...def.battery };
+    recount();
+    meter = freshMeter();
+    // The sandbox keeps its source (DC or AC, either way round) when the board is cleared.
+    circuit.battery = sandbox ? { ...circuit.battery } : { ...def.battery };
     capture = null;
     burntCount = 0;
     latched.clear();
     selectedId = null;
   }
+  /** New parts get the next free number after the highest label of their kind. */
+  function recount(): void {
+    for (const key of Object.keys(counters) as (keyof typeof counters)[]) counters[key] = 0;
+    for (const p of circuit.parts) {
+      const m = /^([A-Z]+)(\d+)$/.exec(p.label);
+      if (m && m[1] in counters) counters[m[1] as keyof typeof counters] = Math.max(counters[m[1] as keyof typeof counters], Number(m[2]));
+      const n = /^p(\d+)$/.exec(p.id);
+      if (n) nextId = Math.max(nextId, Number(n[1]) + 1);
+    }
+  }
+  function freshMeter(): MeterState | null {
+    return def.meter ? { ...newMeter(), ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart } : null;
+  }
   restart();
+  if (sandbox?.saved) {
+    circuit.battery = { ...sandbox.saved.battery };
+    circuit.parts = sandbox.saved.parts.map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
+    // The saved board may have an AC source the player can no longer pick (after a progress reset).
+    if (!sandbox.kit.ac) circuit.battery.ac = undefined;
+    recount();
+  }
   let sim = simulate(circuit, meter);
 
   const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture });
@@ -150,25 +173,29 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   // ---------------------------------------------------------------- views
 
-  const bb = new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle) } : undefined });
+  const newBreadboard = (): BreadboardView =>
+    new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle) } : undefined });
+  let bb = newBreadboard();
   const sch = new SchematicView(actions);
 
   const selectionBar = h('div', { class: 'selection-bar' });
   const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
 
-  const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, zoomControls(bb), toastEl, hintEl);
-  const toolbox = buildToolbox(
-    def,
-    (item, e, btn) => bb.beginNewPart(item, e, btn),
-    (item) => {
-      // Keyboard activation: drop the part in the first free spot.
-      const legs = findFreeSpot(circuit, item.kind);
-      if (legs) actions.addPart(item, legs);
-    },
-  );
+  const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, zoomControls({ zoom: (f) => bb.zoom(f), fit: () => bb.fit() }), toastEl, hintEl);
+  const makeToolbox = (): HTMLElement =>
+    buildToolbox(
+      def,
+      (item, e, btn) => bb.beginNewPart(item, e, btn),
+      (item) => {
+        // Keyboard activation: drop the part in the first free spot.
+        const legs = findFreeSpot(circuit, item.kind);
+        if (legs) actions.addPart(item, legs);
+      },
+    );
+  let toolbox = makeToolbox();
   // With a prebuilt board or a meter, the button restarts the whole attempt, not just the board.
-  const prebuilt = (def.initial ?? []).length > 0 || Boolean(def.meter);
+  const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter));
   const resetBtn = iconButton(
     ICONS.reset,
     prebuilt ? 'Reset this challenge' : 'Clear the breadboard',
@@ -176,7 +203,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
       modal(
         [
           h('h2', {}, prebuilt ? 'Reset this challenge?' : 'Clear the breadboard?'),
-          h('p', {}, prebuilt ? 'The board, the meter and your progress on this attempt go back to the start.' : 'All parts and wires will be removed. The battery stays.'),
+          h('p', {}, prebuilt ? 'The board, the meter and your progress on this attempt go back to the start.' : sandbox ? 'All parts and wires will be removed. The source and the instrument stay.' : 'All parts and wires will be removed. The battery stays.'),
         ],
         [
           { label: 'Cancel', onClick: () => undefined },
@@ -211,7 +238,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   const bbPanel = h(
     'section',
     { class: 'panel bb-panel', 'aria-label': 'Breadboard' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(def.reversible ? [swapBtn] : []), resetBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
   // Parts dragged around the schematic go back to where the automatic layout puts them.
@@ -236,31 +263,97 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
 
   // ---------------------------------------------------------------- footer
 
-  const index = hex.challenges.indexOf(def.id);
-  const total = hex.challenges.length;
+  const index = hex ? hex.challenges.indexOf(def.id) : 0;
+  const total = hex ? hex.challenges.length : 0;
   const goalsList = h('ul', { class: 'goals' });
-  const footer = h(
-    'footer',
-    { class: 'challenge-info' },
-    h(
-      'div',
-      { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${challengeCode(hex, def.id)}`),
-      h('h2', {}, def.title),
-      linkPartNumbers(h('p', {}, def.brief)),
-    ),
-    knowledgeCarousel(def),
-    h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Goals'), goalsList),
-  );
+  const footer = sandbox
+    ? h(
+        'footer',
+        { class: 'challenge-info sandbox-info' },
+        h(
+          'div',
+          { class: 'card brief' },
+          h('div', { class: 'card-kicker' }, 'Free build'),
+          h('h2', {}, def.title),
+          h('p', {}, def.brief),
+          h('p', { class: 'muted' }, `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} challenges. Every challenge you finish can add more.`),
+        ),
+        deskCard(),
+      )
+    : h(
+        'footer',
+        { class: 'challenge-info' },
+        h(
+          'div',
+          { class: 'card brief' },
+          h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${challengeCode(hex!, def.id)}`),
+          h('h2', {}, def.title),
+          linkPartNumbers(h('p', {}, def.brief)),
+        ),
+        knowledgeCarousel(def),
+        h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Goals'), goalsList),
+      );
+
+  /** Sandbox: which instrument is on the desk and what powers the board. */
+  function deskCard(): HTMLElement {
+    const kit = sandbox!.kit;
+    const group = <T extends string>(name: string, options: [T, string][], current: () => T, pick: (v: T) => void): HTMLElement => {
+      const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': name });
+      const paint = (): void => {
+        for (const b of row.children) b.setAttribute('aria-checked', String(b.getAttribute('data-value') === current()));
+      };
+      for (const [value, label] of options) {
+        const b = h('button', { class: 'seg-btn', type: 'button', role: 'radio', 'data-value': value }, label);
+        b.addEventListener('click', () => {
+          pick(value);
+          paint();
+        });
+        row.append(b);
+      }
+      paint();
+      return h('div', { class: 'desk-row' }, h('div', { class: 'desk-label' }, name), row);
+    };
+    const rows = [group('Instrument', kit.instruments.map((i) => [i, INSTRUMENT_NAMES[i]]), () => instrument, setInstrument)];
+    if (kit.ac) {
+      rows.push(
+        group<'dc' | 'ac'>('Source', [['dc', '9 V battery'], ['ac', '9 V AC, 50 Hz']], () => (circuit.battery.ac ? 'ac' : 'dc'), (v) => {
+          circuit.battery.ac = v === 'ac' ? { hz: 50 } : undefined;
+          capture = null;
+          playClick();
+          update();
+        }),
+      );
+    }
+    return h('div', { class: 'card desk' }, h('div', { class: 'card-kicker' }, 'On the desk'), ...rows);
+  }
+
+  /** Sandbox: put another instrument on the desk (the board stays as it is). */
+  function setInstrument(next: SandboxInstrument): void {
+    if (!sandbox || next === instrument) return;
+    instrument = next;
+    def = sandboxDef(sandbox.kit, instrument);
+    meter = freshMeter();
+    capture = null;
+    const old = bb;
+    bb = newBreadboard();
+    old.el.replaceWith(bb.el);
+    old.destroy();
+    const oldToolbox = toolbox;
+    toolbox = makeToolbox();
+    oldToolbox.replaceWith(toolbox);
+    playClick();
+    update();
+    requestAnimationFrame(() => bb.fit());
+  }
 
   const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
   const topExtra = [mapBtn, calculatorButton()];
   // Dev mode only (npm run dev): finish the challenge without building anything.
-  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
+  if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`], onHome: nav.toMenu, extra: topExtra }),
+    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Sandbox'], onHome: nav.toMenu, extra: topExtra }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -309,6 +402,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
     if (sim.newlyBurnt.length) playBurn();
     for (const id of sim.newlyBurnt) bb.puffSmoke(id);
     if (sim.short) trackOnce(`short-circuit/${def.id}`);
+    if (sandbox) saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument });
     checkComplete();
   }
 
@@ -404,12 +498,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef, nav: ChallengeNa
   }
 
   function checkComplete(): void {
-    if (!completedShown && goalStates().every(Boolean)) finish();
+    if (!completedShown && !sandbox && goalStates().every(Boolean)) finish();
   }
 
   /** Record the challenge as done and show the success dialog. */
   function finish(): void {
-    if (completedShown) return;
+    if (completedShown || !hex) return;
     completedShown = true;
     playChime();
     const wasMastered = store.isMastered(hex.id);

@@ -7,6 +7,7 @@ import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
+import { encounteredChallenges } from '../challenge/sandbox';
 import { HEXES, HEX_SIZE, challengeCode, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
@@ -14,6 +15,8 @@ export interface MapNav {
   play(hexId: string, challengeId: string): void;
   /** Open a test diamond. */
   quiz(hexId: string): void;
+  /** Open the sandbox. */
+  sandbox(): void;
   /** Rebuild the map, e.g. after a dev-mode shortcut changed progress. */
   refresh(justMastered?: string, focusHex?: string): void;
 }
@@ -50,7 +53,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
-  const stage = h('div', { class: 'map-stage' }, svg, progressBadge(), legend(), detail);
+  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox)), legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu }), stage);
 
   const visible = HEXES.filter((x) => hexStatus(x, mastered) !== 'hidden');
@@ -334,4 +337,22 @@ function legend(): HTMLElement {
     item('quiz', 'Test'),
     h('li', {}, fragment(CROWN_ICON), 'All done'),
   );
+}
+
+/** The sandbox: open once the player has finished at least one challenge. */
+function sandboxButton(open: () => void): HTMLButtonElement {
+  const unlocked = encounteredChallenges(store.isCompleted, store.isMastered).length > 0;
+  const b = h(
+    'button',
+    {
+      class: 'map-sandbox',
+      type: 'button',
+      disabled: !unlocked,
+      title: unlocked ? 'A free breadboard with every part and tool you have met so far' : 'Finish a challenge to open the sandbox',
+    },
+    fragment(unlocked ? ICONS.sandbox : ICONS.lock),
+    h('span', {}, 'Sandbox'),
+  );
+  b.addEventListener('click', open);
+  return b;
 }

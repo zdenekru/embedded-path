@@ -1,4 +1,5 @@
 import type { Screen } from '../challenge/challengeScreen';
+import { clearSandbox } from '../challenge/sandbox';
 import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
@@ -14,13 +15,14 @@ export function menuScreen(nav: MenuNav): Screen {
 
   const reset = h('button', { class: 'btn ghost', type: 'button', hidden: !hasProgress }, 'Reset progress');
   reset.addEventListener('click', () => {
-    modal([h('h2', {}, 'Reset all progress?'), h('p', {}, 'Mastered hexes will be forgotten. Your night mode setting stays.')], [
+    modal([h('h2', {}, 'Reset all progress?'), h('p', {}, 'Mastered hexes and the sandbox board will be forgotten. Your night mode setting stays.')], [
       { label: 'Cancel', onClick: () => undefined },
       {
         label: 'Reset',
         primary: true,
         onClick: () => {
           store.reset();
+          clearSandbox();
           reset.hidden = true;
           play.textContent = 'Start';
         },

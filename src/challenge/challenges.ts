@@ -83,7 +83,7 @@ export interface ChallengeDef {
   hint(ctx: GoalCtx): Hint;
 }
 
-const BATTERY: Battery = { volts: 9, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
+export const BATTERY: Battery = { volts: 9, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
 
 const leds = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'led');
 const resistors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'resistor');

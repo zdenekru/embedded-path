@@ -1776,9 +1776,10 @@ p {
     left: 12px;
   }
 
-  .map-progress {
+  .map-corner {
     top: 12px;
     left: 12px;
+    flex-direction: row;
   }
 
   .intro-cols {
@@ -2759,10 +2760,16 @@ p.small {
 }
 
 /* Top left of the map: how much of the game is done. */
-.map-progress {
+.map-corner {
   position: absolute;
   top: 16px;
   left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.map-progress {
   min-width: 112px;
   padding: 10px 14px 12px;
   background: var(--surface);
@@ -2792,4 +2799,72 @@ p.small {
 .map-progress-fill {
   height: 100%;
   background: #f2c230;
+}
+
+/* ===================================================================== sandbox */
+
+.map-sandbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: #fff;
+  font: 600 0.95rem/1 var(--font);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.map-sandbox:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.map-sandbox:disabled {
+  background: var(--surface);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.map-sandbox svg {
+  width: 18px;
+  height: 18px;
+}
+
+.sandbox-info {
+  grid-template-columns: 1.4fr 1fr;
+}
+.sandbox-info .brief p.muted {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.desk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+.desk-label {
+  width: 78px;
+  flex: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.seg-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: 500 0.85rem/1.1 var(--font);
+  cursor: pointer;
+}
+.seg-btn[aria-checked='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
 }

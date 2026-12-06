@@ -1,5 +1,7 @@
 import './analytics';
 import { CHALLENGES } from './challenge/challenges';
+import { encounteredChallenges, loadSandbox, sandboxKit } from './challenge/sandbox';
+import { store } from './state/store';
 import { challengeScreen, type Screen } from './challenge/challengeScreen';
 import { HEXES } from './map/hexes';
 import { mapScreen } from './map/mapScreen';
@@ -22,7 +24,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, refresh: toMap }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, refresh: toMap }, justMastered, focusHex));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
@@ -31,6 +33,12 @@ function toChallenge(hexId: string, challengeId: string): void {
   if (!def || !hex) return;
   // Back to the map lands on this hex.
   show(challengeScreen(def, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+}
+
+/** The free bench: every part and instrument met so far. */
+function toSandbox(): void {
+  const kit = sandboxKit(encounteredChallenges(store.isCompleted, store.isMastered));
+  show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, { kit, saved: loadSandbox() }));
 }
 
 function toQuiz(hexId: string): void {

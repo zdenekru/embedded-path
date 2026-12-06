@@ -25,6 +25,8 @@ export const ICONS = {
   info: icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   warning: icon('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>'),
   lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  // A shovel in a pile of sand.
+  sandbox: icon('<path d="M3 20h18M5 20c1.5-4 4-6 7-6s5.5 2 7 6"/><path d="M15 15 19 4M17.5 3.5l3 1"/>'),
   play: icon('<path d="M7 4l13 8-13 8V4z"/>'),
   soundOn: icon('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
   soundOff: icon('<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
