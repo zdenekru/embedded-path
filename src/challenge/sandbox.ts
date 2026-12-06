@@ -25,6 +25,8 @@ export interface SandboxSave {
   battery: Battery;
   parts: Part[];
   instrument: SandboxInstrument;
+  /** Breadboards side by side; 1 when missing. */
+  boards?: number;
 }
 
 /** Challenges the player has met: completed ones, and every challenge of a mastered hex. */

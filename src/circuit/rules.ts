@@ -1,4 +1,4 @@
-import { PITCH, distance, holePos, isHole, nearestHole, parseHole, shiftHole, ROWS, holeId, type HoleId } from './breadboard';
+import { COLS, MAX_BOARDS, PITCH, distance, holePos, isHole, nearestHole, parseHole, shiftHole, ROWS, holeId, type HoleId } from './breadboard';
 import type { Circuit, Part, PartKind } from './types';
 
 /** How far apart (in world units) a part's legs may be. */
@@ -27,7 +27,7 @@ export function rowPins(legs: readonly [HoleId, HoleId], count: number): HoleId[
   const b = holePos(legs[1]);
   const pins: HoleId[] = [];
   for (let i = 0; i < count; i++) {
-    const hole = nearestHole(a.x + ((b.x - a.x) * i) / (count - 1), a.y + ((b.y - a.y) * i) / (count - 1), 3);
+    const hole = nearestHole(a.x + ((b.x - a.x) * i) / (count - 1), a.y + ((b.y - a.y) * i) / (count - 1), 3, MAX_BOARDS);
     if (!hole) return null;
     pins.push(hole);
   }
@@ -76,6 +76,9 @@ export function legsValid(
 ): legs is readonly [HoleId, HoleId] {
   const [a, b] = legs;
   if (!a || !b || !isHole(a) || !isHole(b) || a === b) return false;
+  // Only on boards that are there.
+  const lastCol = COLS * (circuit.boards ?? 1);
+  if (parseHole(a)!.col > lastCol || parseHole(b)!.col > lastCol) return false;
   const taken = occupiedHoles(circuit, ignorePartId);
   if (taken.has(a) || taken.has(b)) return false;
   const d = distance(a, b);

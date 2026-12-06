@@ -4,11 +4,17 @@
  * Layout (top to bottom): top power rails (+, −), terminal rows a–e,
  * centre channel, terminal rows f–j, bottom power rails (−, +).
  * Holes a–e in one column form one strip, as do f–j; each rail row is a single strip.
+ *
+ * The sandbox can put more boards to the right. Their columns carry on the numbering
+ * (board 2 has columns 31–60), and each board has its own rails ("TP2", "BN2", ...).
  */
 
 export type HoleId = string;
 
+/** Columns on one board. */
 export const COLS = 30;
+/** Boards side by side at most (sandbox). */
+export const MAX_BOARDS = 3;
 export const PITCH = 18;
 const X0 = 63;
 
@@ -37,6 +43,13 @@ const LOWER_ROWS: readonly Row[] = ['f', 'g', 'h', 'i', 'j'];
 
 /** The board's outline in world (SVG) units. */
 export const BOARD = { x: 36, y: 48, w: 588, h: 372 } as const;
+/** From one board to the next, in world units. */
+export const BOARD_STEP = BOARD.w + 36;
+
+/** Which board (0, 1, ...) a column is on. */
+export function boardOf(col: number): number {
+  return Math.floor((col - 1) / COLS);
+}
 
 export interface Point {
   x: number;
@@ -47,13 +60,13 @@ export function holeId(row: Row, col: number): HoleId {
   return `${row}${col}`;
 }
 
-const HOLE_RE = /^(tp|tn|bn|bp|[a-j])(\d{1,2})$/;
+const HOLE_RE = /^(tp|tn|bn|bp|[a-j])(\d{1,3})$/;
 
 export function parseHole(id: HoleId): { row: Row; col: number } | null {
   const m = HOLE_RE.exec(id);
   if (!m) return null;
   const col = Number(m[2]);
-  if (col < 1 || col > COLS) return null;
+  if (col < 1 || col > COLS * MAX_BOARDS) return null;
   return { row: m[1] as Row, col };
 }
 
@@ -62,7 +75,7 @@ export function isHole(id: HoleId): boolean {
 }
 
 export function colX(col: number): number {
-  return X0 + (col - 1) * PITCH;
+  return X0 + boardOf(col) * BOARD_STEP + ((col - 1) % COLS) * PITCH;
 }
 
 export function holePos(id: HoleId): Point {
@@ -75,26 +88,33 @@ export function holePos(id: HoleId): Point {
 export function stripOf(id: HoleId): string {
   const p = parseHole(id);
   if (!p) throw new Error(`Not a breadboard hole: ${id}`);
-  if (RAIL_ROWS.includes(p.row)) return p.row.toUpperCase();
+  if (RAIL_ROWS.includes(p.row)) {
+    const board = boardOf(p.col);
+    return p.row.toUpperCase() + (board > 0 ? String(board + 1) : '');
+  }
   return (UPPER_ROWS.includes(p.row) ? 'T' : 'B') + p.col;
 }
 
 export function stripHoles(strip: string): HoleId[] {
-  if (/^(TP|TN|BN|BP)$/.test(strip)) {
-    const row = strip.toLowerCase() as Row;
-    return range(1, COLS).map((c) => holeId(row, c));
+  const rail = /^(TP|TN|BN|BP)(\d?)$/.exec(strip);
+  if (rail) {
+    const row = rail[1].toLowerCase() as Row;
+    const first = (Number(rail[2] || 1) - 1) * COLS + 1;
+    return range(first, first + COLS - 1).map((c) => holeId(row, c));
   }
   const col = Number(strip.slice(1));
   const rows = strip[0] === 'T' ? UPPER_ROWS : LOWER_ROWS;
   return rows.map((r) => holeId(r, col));
 }
 
-export const ALL_HOLES: readonly HoleId[] = ROWS.flatMap((r) => range(1, COLS).map((c) => holeId(r, c)));
+export const ALL_HOLES: readonly HoleId[] = ROWS.flatMap((r) => range(1, COLS * MAX_BOARDS).map((c) => holeId(r, c)));
 
-/** The hole closest to a world point, if one lies within maxDist. */
-export function nearestHole(x: number, y: number, maxDist = 12): HoleId | null {
-  const col = Math.round((x - X0) / PITCH) + 1;
-  if (col < 1 || col > COLS) return null;
+/** The hole closest to a world point on one of the first `boards` boards, if one lies within maxDist. */
+export function nearestHole(x: number, y: number, maxDist = 12, boards = 1): HoleId | null {
+  const board = Math.min(boards - 1, Math.max(0, Math.round((x - X0 - ((COLS - 1) * PITCH) / 2) / BOARD_STEP)));
+  const local = Math.round((x - X0 - board * BOARD_STEP) / PITCH) + 1;
+  if (local < 1 || local > COLS) return null;
+  const col = board * COLS + local;
   let best: Row = ROWS[0];
   let bestDist = Infinity;
   for (const r of ROWS) {
@@ -108,12 +128,12 @@ export function nearestHole(x: number, y: number, maxDist = 12): HoleId | null {
   return dist <= maxDist ? holeId(best, col) : null;
 }
 
-/** Hole at a column offset from another hole in the same row, or null if off the board. */
+/** Hole at a column offset from another hole in the same row, or null if off its board. */
 export function shiftHole(id: HoleId, dCol: number): HoleId | null {
   const p = parseHole(id);
   if (!p) return null;
   const col = p.col + dCol;
-  return col >= 1 && col <= COLS ? holeId(p.row, col) : null;
+  return boardOf(col) === boardOf(p.col) && col >= 1 ? holeId(p.row, col) : null;
 }
 
 export function distance(a: HoleId, b: HoleId): number {

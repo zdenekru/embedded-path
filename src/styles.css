@@ -2868,3 +2868,57 @@ p.small {
   border-color: var(--primary);
   color: #fff;
 }
+
+/* Sandbox parts bin: value lists that unroll, and the instruments. */
+.tool.tool-group {
+  cursor: pointer;
+}
+.tool.tool-group[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.tool-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -2px 0 4px 8px;
+  padding-left: 6px;
+  border-left: 2px solid rgba(255, 255, 255, 0.25);
+}
+.tool-group-items[hidden] {
+  display: none;
+}
+.tool.sub {
+  padding: 4px 2px 3px;
+  font-size: 11px;
+}
+.tool.sub svg {
+  transform: scale(0.85);
+}
+.toolbox-instruments {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+.tool.instrument {
+  cursor: pointer;
+}
+.tool.instrument[aria-pressed='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.sandbox-info > .card:only-child {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .tool-group-items,
+  .toolbox-instruments {
+    flex-direction: row;
+    margin: 0;
+    border-left: 0;
+    padding-left: 0;
+  }
+}

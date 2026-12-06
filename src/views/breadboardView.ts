@@ -1,5 +1,6 @@
 import {
   BOARD,
+  BOARD_STEP,
   COLS,
   PITCH,
   ROW_Y,
@@ -55,7 +56,9 @@ export class BreadboardView {
   private readonly glowLayer: SVGGElement;
   private readonly labelsLayer: SVGGElement;
   private readonly meterLayer: SVGGElement;
-  private readonly world: typeof WORLD;
+  private world: { x: number; y: number; w: number; h: number };
+  private readonly boardLayer: SVGGElement;
+  private boardCount = 1;
   private readonly loupe: HTMLElement;
   private readonly loupeSvg: SVGSVGElement;
   private readonly pz: PanZoom;
@@ -69,7 +72,9 @@ export class BreadboardView {
     private readonly actions: BenchActions,
     private readonly opts: { meter: boolean; scope?: { single: boolean } },
   ) {
-    this.world = opts.meter ? WORLD_WITH_METER : WORLD;
+    this.world = { ...(opts.meter ? WORLD_WITH_METER : WORLD) };
+    this.boardLayer = s('g');
+    this.boardLayer.append(buildBoard(0));
     this.svg = s('svg', {
       class: 'bb-svg',
       role: 'img',
@@ -81,7 +86,7 @@ export class BreadboardView {
     this.glowLayer = s('g', { class: 'bb-glows', 'pointer-events': 'none' });
     this.labelsLayer = s('g', { class: 'bb-labels', 'pointer-events': 'none' });
     this.meterLayer = s('g', { class: 'bb-meter' });
-    world.append(buildBoard(), this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer, this.meterLayer);
+    world.append(this.boardLayer, this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer, this.meterLayer);
     this.svg.append(buildDefs(), world);
 
     this.loupeSvg = s('svg', { class: 'loupe-svg', 'aria-hidden': 'true' }, s('use', { href: '#bb-world' }));
@@ -130,8 +135,22 @@ export class BreadboardView {
     this.pz.zoomBy(factor);
   }
 
+  /** How many breadboards are on the bench. */
+  private boards(): number {
+    return this.state?.circuit.boards ?? 1;
+  }
+
   render(state: BenchState): void {
     this.state = state;
+    const boards = state.circuit.boards ?? 1;
+    if (boards !== this.boardCount) {
+      // Boards were added or taken away: redraw them and show the whole bench.
+      this.boardCount = boards;
+      this.boardLayer.replaceChildren(...Array.from({ length: boards }, (_, k) => buildBoard(k)));
+      this.world = { ...(this.opts.meter ? WORLD_WITH_METER : WORLD) };
+      this.world.w += (boards - 1) * BOARD_STEP;
+      requestAnimationFrame(() => this.fit());
+    }
     this.renderParts();
     this.renderHighlights();
   }
@@ -210,7 +229,7 @@ export class BreadboardView {
       this.hideLoupe();
     } else {
       const p = this.pz.toWorld(x, y - lift);
-      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16);
+      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16, this.boards());
       if (drag.touch) this.showLoupe(x, y - lift, p);
     }
     this.renderParts();
@@ -222,7 +241,7 @@ export class BreadboardView {
     const p = this.pz.toWorld(drag.client.x, drag.client.y);
     const a0 = holePos(part.legs[0]);
     const b0 = holePos(part.legs[1]);
-    drag.legs = snapLegs({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, drag.rot), 14);
+    drag.legs = snapLegs({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, drag.rot), 14, this.boards());
   }
 
   /**
@@ -231,7 +250,7 @@ export class BreadboardView {
    */
   private freeHoleUnderWire(partEl: Element, p: Point): boolean {
     if (!partEl.classList.contains('wire') || !this.state) return false;
-    const hole = nearestHole(p.x, p.y, 5);
+    const hole = nearestHole(p.x, p.y, 5, this.boards());
     return hole !== null && !occupiedHoles(this.state.circuit).has(hole);
   }
 
@@ -304,7 +323,7 @@ export class BreadboardView {
       if (pressed) this.actions.pressButton(id, true);
       return;
     } else {
-      const hole = nearestHole(p.x, p.y, touch ? 9 : 8);
+      const hole = nearestHole(p.x, p.y, touch ? 9 : 8, this.boards());
       if (!hole) return; // let PanZoom pan
       if (occupiedHoles(this.state.circuit).has(hole)) return;
       this.drag = { t: 'wire', from: hole, pointerId: e.pointerId, touch, start, moved: false, to: null, end: p };
@@ -321,7 +340,7 @@ export class BreadboardView {
 
     if (!drag || drag.t === 'new') {
       if (e.pointerType === 'mouse' && !this.pz.isGesturing()) {
-        const hole = nearestHole(p.x, p.y, 8);
+        const hole = nearestHole(p.x, p.y, 8, this.boards());
         if (hole !== this.hoverHole) {
           this.hoverHole = hole;
           this.renderHighlights();
@@ -335,7 +354,7 @@ export class BreadboardView {
 
     if (drag.t === 'probe') {
       const tip = { x: p.x - drag.offset.x, y: p.y - drag.offset.y };
-      const hole = nearestHole(tip.x, tip.y, 12);
+      const hole = nearestHole(tip.x, tip.y, 12, this.boards());
       const before = 'hole' in drag.pos ? drag.pos.hole : null;
       drag.pos = hole ? { hole } : { park: tip };
       // Probes measure live while they slide from hole to hole.
@@ -351,14 +370,14 @@ export class BreadboardView {
       this.placePart(drag, part);
     } else if (drag.t === 'leg') {
       const part = state.circuit.parts.find((x) => x.id === drag.id)!;
-      const hole = nearestHole(p.x, p.y, 14);
+      const hole = nearestHole(p.x, p.y, 14, this.boards());
       if (hole) {
         const legs: [HoleId, HoleId] = [...part.legs];
         legs[drag.leg] = hole;
         drag.legs = legs;
       } else drag.legs = null;
     } else {
-      drag.to = nearestHole(p.x, p.y, 10);
+      drag.to = nearestHole(p.x, p.y, 10, this.boards());
       drag.end = p;
     }
     if (drag.touch) this.showLoupe(e.clientX, e.clientY, p);
@@ -673,8 +692,9 @@ function buildDefs(): SVGDefsElement {
   );
 }
 
-function buildBoard(): SVGGElement {
-  const g = s('g', { class: 'bb-board-layer' });
+/** Board number `k` (0 = the first), drawn to the right of the ones before it. */
+function buildBoard(k: number): SVGGElement {
+  const g = s('g', { class: 'bb-board-layer', transform: k ? `translate(${k * BOARD_STEP} 0)` : null });
   g.append(
     s('rect', { class: 'bb-board', x: BOARD.x, y: BOARD.y, width: BOARD.w, height: BOARD.h, rx: 8, filter: 'url(#bb-shadow)' }),
     s('line', { class: 'rail-plus', x1: 54, y1: 68, x2: 594, y2: 68 }),
@@ -691,9 +711,10 @@ function buildBoard(): SVGGElement {
   for (const r of ['a', 'e', 'f', 'j'] as const) {
     labels.append(s('text', { x: 46, y: ROW_Y[r] + 3, 'text-anchor': 'middle' }, r));
   }
+  // Later boards carry on the column numbers (board 2: 31–60), as the hole names do.
   for (const c of [1, 5, 10, 15, 20, 25, 30]) {
-    labels.append(s('text', { x: colX(c), y: 124, 'text-anchor': 'middle' }, String(c)));
-    labels.append(s('text', { x: colX(c), y: 350, 'text-anchor': 'middle' }, String(c)));
+    labels.append(s('text', { x: colX(c), y: 124, 'text-anchor': 'middle' }, String(c + k * COLS)));
+    labels.append(s('text', { x: colX(c), y: 350, 'text-anchor': 'middle' }, String(c + k * COLS)));
   }
   labels.append(
     s('text', { class: 'plus', x: 606, y: 85, 'text-anchor': 'middle' }, '+'),
@@ -1025,11 +1046,11 @@ function rotate(v: Point, quarterTurns: number): Point {
 }
 
 /** Legs for a part centred at `c` with leg 1 at `span` from leg 0, snapped to holes. */
-function snapLegs(c: Point, span: Point, reach: number): [HoleId, HoleId] | null {
-  const a = nearestHole(c.x - span.x / 2, c.y - span.y / 2, reach);
+function snapLegs(c: Point, span: Point, reach: number, boards: number): [HoleId, HoleId] | null {
+  const a = nearestHole(c.x - span.x / 2, c.y - span.y / 2, reach, boards);
   if (!a) return null;
   const pa = holePos(a);
-  const b = nearestHole(pa.x + span.x, pa.y + span.y, 6);
+  const b = nearestHole(pa.x + span.x, pa.y + span.y, 6, boards);
   return b ? [a, b] : null;
 }
 

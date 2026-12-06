@@ -2,6 +2,7 @@ import { track, trackOnce } from '../analytics';
 import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterState } from '../circuit/meter';
 import { findFreeSpot } from '../circuit/rules';
+import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { simulate } from '../sim/analyze';
@@ -85,6 +86,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   if (sandbox?.saved) {
     circuit.battery = { ...sandbox.saved.battery };
     circuit.parts = sandbox.saved.parts.map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
+    circuit.boards = Math.min(MAX_BOARDS, Math.max(1, sandbox.saved.boards ?? 1));
     // The saved board may have an AC source the player can no longer pick (after a progress reset).
     if (!sandbox.kit.ac) circuit.battery.ac = undefined;
     recount();
@@ -183,6 +185,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
 
   const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, zoomControls({ zoom: (f) => bb.zoom(f), fit: () => bb.fit() }), toastEl, hintEl);
+  // Sandbox: which value lists in the parts bin are unrolled (kept when the bin is rebuilt).
+  const openGroups = new Set<string>();
   const makeToolbox = (): HTMLElement =>
     buildToolbox(
       def,
@@ -192,6 +196,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         const legs = findFreeSpot(circuit, item.kind);
         if (legs) actions.addPart(item, legs);
       },
+      sandbox ? { openGroups, instruments: instrumentButtons() } : undefined,
     );
   let toolbox = makeToolbox();
   // With a prebuilt board or a meter, the button restarts the whole attempt, not just the board.
@@ -235,10 +240,20 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     { text: 'Swap battery', cls: 'small' },
   );
 
+  // Sandbox: more breadboards side by side.
+  const addBoardBtn = iconButton(ICONS.plus, 'Put another breadboard to the right', () => setBoards((circuit.boards ?? 1) + 1), { text: 'Add breadboard', cls: 'small' });
+  const removeBoardBtn = iconButton(ICONS.minus, 'Take the rightmost breadboard away (it must be empty)', () => setBoards((circuit.boards ?? 1) - 1), { text: 'Remove', cls: 'small' });
+  const paintBoardBtns = (): void => {
+    const n = circuit.boards ?? 1;
+    addBoardBtn.hidden = n >= MAX_BOARDS;
+    removeBoardBtn.hidden = n <= 1;
+  };
+  paintBoardBtns();
+
   const bbPanel = h(
     'section',
     { class: 'panel bb-panel', 'aria-label': 'Breadboard' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(sandbox ? [addBoardBtn, removeBoardBtn] : []), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
   // Parts dragged around the schematic go back to where the automatic layout puts them.
@@ -278,7 +293,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
           h('p', {}, def.brief),
           h('p', { class: 'muted' }, `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} challenges. Every challenge you finish can add more.`),
         ),
-        deskCard(),
+        ...(sandbox.kit.ac ? [deskCard()] : []),
       )
     : h(
         'footer',
@@ -313,7 +328,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       paint();
       return h('div', { class: 'desk-row' }, h('div', { class: 'desk-label' }, name), row);
     };
-    const rows = [group('Instrument', kit.instruments.map((i) => [i, INSTRUMENT_NAMES[i]]), () => instrument, setInstrument)];
+    const rows: HTMLElement[] = [];
     if (kit.ac) {
       rows.push(
         group<'dc' | 'ac'>('Source', [['dc', '9 V battery'], ['ac', '9 V AC, 50 Hz']], () => (circuit.battery.ac ? 'ac' : 'dc'), (v) => {
@@ -325,6 +340,44 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       );
     }
     return h('div', { class: 'card desk' }, h('div', { class: 'card-kicker' }, 'On the desk'), ...rows);
+  }
+
+  /** Sandbox: the instruments section of the parts bin; a press opens one, a second press puts it away. */
+  function instrumentButtons(): HTMLElement | undefined {
+    const kit = sandbox!.kit;
+    const list = kit.instruments.filter((i) => i !== 'none');
+    if (!list.length) return undefined;
+    return h(
+      'div',
+      { class: 'toolbox-instruments' },
+      h('div', { class: 'toolbox-title' }, 'Instruments'),
+      ...list.map((i) => {
+        const on = instrument === i;
+        const b = h('button', { class: 'tool instrument', type: 'button', 'aria-pressed': String(on), title: on ? `Put the ${INSTRUMENT_NAMES[i].toLowerCase()} away` : `Put the ${INSTRUMENT_NAMES[i].toLowerCase()} on the desk` });
+        b.append(instrumentIcon(i), h('span', {}, INSTRUMENT_NAMES[i]));
+        b.addEventListener('click', () => setInstrument(on ? 'none' : i));
+        return b;
+      }),
+    );
+  }
+
+  /** Sandbox: add or take away the rightmost breadboard. */
+  function setBoards(n: number): void {
+    const now = circuit.boards ?? 1;
+    if (n < 1 || n > MAX_BOARDS || n === now) return;
+    if (n < now) {
+      const lastCol = COLS * n;
+      const onIt = (hole: string): boolean => (parseHole(hole)?.col ?? 0) > lastCol;
+      const probes = meter ? (['red', 'black'] as const).some((w) => { const pos = meter![w]; return 'hole' in pos && onIt(pos.hole); }) : false;
+      if (circuit.parts.some((p) => p.legs.some(onIt)) || probes) {
+        toast(`Take everything off breadboard ${now} first.`);
+        return;
+      }
+    }
+    circuit.boards = n;
+    paintBoardBtns();
+    playClick();
+    update();
   }
 
   /** Sandbox: put another instrument on the desk (the board stays as it is). */
@@ -341,6 +394,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const oldToolbox = toolbox;
     toolbox = makeToolbox();
     oldToolbox.replaceWith(toolbox);
+    toolbox.scrollTop = oldToolbox.scrollTop;
     playClick();
     update();
     requestAnimationFrame(() => bb.fit());
@@ -402,7 +456,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (sim.newlyBurnt.length) playBurn();
     for (const id of sim.newlyBurnt) bb.puffSmoke(id);
     if (sim.short) trackOnce(`short-circuit/${def.id}`);
-    if (sandbox) saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument });
+    if (sandbox) saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
     checkComplete();
   }
 
@@ -615,13 +669,49 @@ function zoomBtn(text: string, label: string, onClick: () => void): HTMLButtonEl
   return b;
 }
 
+/** Sandbox extras for the parts bin. */
+interface ToolboxExtras {
+  /** Resistors and capacitors become one entry each that unrolls its values; these kinds are unrolled. */
+  openGroups: Set<string>;
+  /** The instruments section. */
+  instruments?: HTMLElement;
+}
+
+const GROUP_NAMES: Partial<Record<ToolItem['kind'], string>> = { resistor: 'Resistors', capacitor: 'Capacitors' };
+
 function buildToolbox(
   def: ChallengeDef,
   onDrag: (item: ToolItem, e: PointerEvent, btn: HTMLElement) => void,
   onKeyboard: (item: ToolItem) => void,
+  extras?: ToolboxExtras,
 ): HTMLElement {
   const list = h('div', { class: 'toolbox-items' });
+  const groups = new Map<string, HTMLElement>();
   for (const item of def.toolbox) {
+    const groupName = extras ? GROUP_NAMES[item.kind] : undefined;
+    let target: HTMLElement = list;
+    if (groupName && def.toolbox.filter((t) => t.kind === item.kind).length > 1) {
+      let sub = groups.get(item.kind);
+      if (!sub) {
+        // One entry for the kind; a press unrolls the values under it.
+        const open = extras!.openGroups.has(item.kind);
+        sub = h('div', { class: 'tool-group-items', hidden: !open });
+        const head = h('button', { class: 'tool tool-group', type: 'button', 'aria-expanded': String(open), title: `${groupName}: show the values` });
+        head.append(toolIcon(item), h('span', {}, groupName, h('span', { class: 'caret', 'aria-hidden': 'true' }, open ? ' ▴' : ' ▾')));
+        const subEl = sub;
+        head.addEventListener('click', () => {
+          const nowOpen = subEl.hidden;
+          subEl.hidden = !nowOpen;
+          head.setAttribute('aria-expanded', String(nowOpen));
+          head.querySelector('.caret')!.textContent = nowOpen ? ' ▴' : ' ▾';
+          if (nowOpen) extras!.openGroups.add(item.kind);
+          else extras!.openGroups.delete(item.kind);
+        });
+        list.append(head, sub);
+        groups.set(item.kind, sub);
+      }
+      target = sub;
+    }
     const label =
       item.kind === 'led'
         ? `${capitalize(item.ledColor ?? 'red')} LED`
@@ -648,7 +738,8 @@ function buildToolbox(
     btn.addEventListener('click', (e) => {
       if (e.detail === 0) onKeyboard(item);
     });
-    list.append(btn);
+    if (target !== list) btn.classList.add('sub');
+    target.append(btn);
   }
   const tips: HTMLElement[] = [];
   if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Wires:'), ' drag from one hole to another.'));
@@ -657,9 +748,24 @@ function buildToolbox(
   return h(
     'aside',
     { class: `toolbox${def.toolbox.length === 0 ? ' empty' : ''}`, 'aria-label': 'Parts bin' },
+    ...(extras?.instruments ? [extras.instruments] : []),
     h('div', { class: 'toolbox-title' }, 'Parts bin'),
-    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, 'No parts needed this time.'),
+    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, extras ? 'Finish challenges to fill the bin.' : 'No parts needed this time.'),
     ...tips,
+  );
+}
+
+/** Small pictures of the instruments for the sandbox's parts bin. */
+function instrumentIcon(i: SandboxInstrument): SVGSVGElement {
+  const scope = i === 'scope' || i === 'single';
+  return s(
+    'svg',
+    { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+    s('rect', { x: 12, y: 1, width: 28, height: 24, rx: 3, fill: scope ? '#2c3e57' : '#e8a33d' }),
+    s('rect', { x: 15, y: 4, width: 22, height: scope ? 13 : 8, rx: 1, fill: scope ? '#0d1a12' : '#2b2e33' }),
+    scope
+      ? s('path', { d: i === 'single' ? 'M16 13 H24 L25 6 L26 13 H36' : 'M16 10.5 Q19.5 5 23 10.5 T30 10.5 T37 10.5', fill: 'none', stroke: '#6dff9a', 'stroke-width': 1.2 })
+      : s('circle', { cx: 26, cy: 18.5, r: 4, fill: '#2b2e33' }),
   );
 }
 

@@ -56,6 +56,8 @@ export interface Battery {
 export interface Circuit {
   battery: Battery;
   parts: Part[];
+  /** Breadboards side by side (sandbox); 1 when missing. */
+  boards?: number;
 }
 
 export const BATTERY_ID = 'battery';
