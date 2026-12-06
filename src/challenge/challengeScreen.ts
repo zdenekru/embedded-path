@@ -561,9 +561,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     hintEl.replaceChildren(fragment(hint.level === 'good' ? ICONS.check : hint.level === 'info' ? ICONS.info : ICONS.warning), h('span', {}, hint.text));
   }
 
+  /**
+   * What the selection bar's buttons were built for. While the bench clock runs it redraws ~30 times a
+   * second: rebuilding the buttons each time would swallow clicks (the pressed button is gone before
+   * the click lands), so they are rebuilt only when this changes; the name is just updated.
+   */
+  let selectionKey = '';
   function renderSelection(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
     if (!part) {
+      selectionKey = '';
       selectionBar.replaceChildren();
       return;
     }
@@ -594,6 +601,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'button'
               ? `${part.label} · push button`
               : 'Wire';
+    const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}`;
+    const nameEl = selectionBar.querySelector('.sel-name');
+    if (key === selectionKey && nameEl) {
+      if (nameEl.textContent !== name) nameEl.textContent = name;
+      return;
+    }
+    selectionKey = key;
     const items: HTMLElement[] = [h('span', { class: 'sel-name' }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
