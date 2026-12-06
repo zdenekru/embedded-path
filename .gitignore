@@ -3,5 +3,5 @@ dist/
 *.log
 .DS_Store
 
-# Private notes
-docs/PLAN.md
+# Private notes, solution drawings
+docs/
