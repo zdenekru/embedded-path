@@ -3091,6 +3091,20 @@ const rlcCapHint = (ctx: GoalCtx): Hint | null => {
 };
 
 /**
+ * A capacitor with neither leg on the − rail sits in series with something: it fills, then blocks,
+ * and once its feed is cut it has no way to empty through the rest of the circuit.
+ */
+function seriesCapHint(ctx: GoalCtx): Hint | null {
+  const nl = ctx.sim.netlist;
+  const cap = ctx.circuit.parts.find((p) => isCap(p) && p.legs.every((h) => nl.netOfHole(h) !== nl.minus));
+  if (!cap) return null;
+  return {
+    level: 'warn',
+    text: `${cap.label} is in series: current only flows while it fills, then it blocks, and with the button released it has no way to empty. Put its stripe (−) on the − rail and its + leg on the node after the button; the resistor and LED go from that same node to −.`,
+  };
+}
+
+/**
  * The RC that charges a capacitor: a resistor from its + leg to the battery's + (directly or through a
  * switch), its − leg on the − rail. Capacitors side by side add up. τ in seconds, or null.
  */
@@ -3156,6 +3170,8 @@ export const RLC_STORE: ChallengeDef = {
     const h = rlcCapHint(ctx) ?? meterTrouble(ctx) ?? troubleHint(ctx);
     if (h) return h;
     const cap = ctx.circuit.parts.find(isCap);
+    if (cap && !ctx.latched?.has('charged') && cap.legs.every((x) => ctx.sim.netlist.netOfHole(x) !== ctx.sim.netlist.minus))
+      return { level: 'info', text: `${cap.label}’s stripe (−) goes on the − rail; its + leg gets the charge through the 1 kΩ.` };
     if (!cap) return { level: 'info', text: '+ rail → switch → 1 kΩ → capacitor (+ leg) → stripe (−) to the − rail.' };
     const v = capVolts(cap);
     if (!ctx.latched?.has('charged')) {
@@ -3191,7 +3207,7 @@ export const RLC_FADE: ChallengeDef = {
   ],
   knowledge: [DISCHARGE_CARD, TAU_CARD, INRUSH_CARD],
   hint(ctx) {
-    const h = rlcCapHint(ctx) ?? troubleHint(ctx);
+    const h = rlcCapHint(ctx) ?? troubleHint(ctx) ?? seriesCapHint(ctx);
     if (h) return h;
     const cap = ctx.circuit.parts.find(isCap);
     if (!cap) return { level: 'info', text: 'Button from +, then 100 Ω to a node. From that node: the capacitor to − (stripe down), and a resistor + LED to −.' };

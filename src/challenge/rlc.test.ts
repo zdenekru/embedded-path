@@ -123,6 +123,25 @@ describe('RLC Passives', () => {
     }
   });
 
+  it('slow goodbye: a capacitor in series with the LED fills, blocks and never empties; the hint says so', () => {
+    const b = new Bench(CHALLENGES['rlc-fade'], [
+      wire('w1', 'bp1', 'j3'),
+      { id: 'pb', kind: 'button', label: 'PB1', legs: ['h3', 'h5'], closed: false },
+      wire('w2', 'i5', 'f8'),
+      cap('c2', 470, 'g8', 'g10'),
+      res('r1', 470, 'h10', 'h14'),
+      led('d1', 'i14', 'i15'),
+      wire('w3', 'j15', 'bn15'),
+    ]);
+    b.act(() => (b.part('pb').closed = true)).run(2);
+    expect(b.goals().on).toBe(true);
+    b.act(() => (b.part('pb').closed = false)).run(2);
+    expect(b.part('c2').vC!).toBeGreaterThan(7);
+    expect(b.goals().glow).toBe(false);
+    const ctx = { sim: b.sim, circuit: b.circuit, meter: null, reading: null, burntCount: 0, latched: b.latched };
+    expect(CHALLENGES['rlc-fade'].hint(ctx).text).toMatch(/in series/);
+  });
+
   it('one time constant: 10 kΩ × 470 µF, from empty past 5.7 V in about 4.7 s', () => {
     const meter: MeterState = { ...newMeter(), mode: 'V', red: { hole: 'i12' }, black: { hole: 'bn20' } };
     const b = new Bench(CHALLENGES['rlc-tau'], [
