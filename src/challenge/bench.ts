@@ -9,7 +9,9 @@ export interface PartSpec {
   kind: Component;
   ohms?: number;
   uf?: number;
+  ratedV?: number;
   unmarked?: string;
+  smd?: boolean;
   ledColor?: LedColor;
 }
 
@@ -25,6 +27,8 @@ export interface BenchState {
   hideCurrents?: boolean;
   /** Single-shot oscilloscope: the last kick it caught. */
   capture?: ScopeCapture | null;
+  /** Oscilloscope on DC, rolling: the last few seconds of the probe voltage, `t` in seconds up to `now`. */
+  roll?: { now: number; points: { t: number; v: number }[] } | null;
 }
 
 /** What the views can ask the workbench to do. */

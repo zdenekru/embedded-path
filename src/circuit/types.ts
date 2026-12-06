@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
@@ -21,10 +21,16 @@ export interface Part {
   legs: [HoleId, HoleId];
   /** Capacitance in microfarads (capacitors only). */
   uf?: number;
+  /** Capacitors: rated voltage (25 V when missing); above it the can pops. */
+  ratedV?: number;
+  /** Capacitors: the voltage they hold now (+ leg minus − leg), carried from one moment to the next. */
+  vC?: number;
   /** Resistance in ohms (resistors only). */
   ohms?: number;
-  /** A resistor whose colour bands are worn off, known only by this letter. */
+  /** A resistor whose colour bands are worn off, known only by this letter (or, with `smd`, its printed code). */
   unmarked?: string;
+  /** A surface-mount resistor: `unmarked` holds its printed code, such as "472". */
+  smd?: boolean;
   /** A burnt part no longer conducts. */
   burnt?: boolean;
   /** LED colour (LEDs only; red when missing). */
@@ -36,7 +42,7 @@ export interface Part {
    * A change-over switch: false joins COM to A, true joins COM to B.
    */
   closed?: boolean;
-  /** Relays: coil current at the last simulation, to work out the kick when it is cut off. */
+  /** Relays and inductors: coil current at the last simulation, to work out the kick when it is cut off. */
   coilA?: number;
   /** Insulation colour (wires only). */
   color?: string;

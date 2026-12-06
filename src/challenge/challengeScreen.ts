@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { simulate } from '../sim/analyze';
+import { coilKey, simulate } from '../sim/analyze';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
@@ -34,6 +34,11 @@ export interface Screen {
   destroy(): void;
 }
 
+/** A change the player makes takes no time: the step is this short (seconds). */
+const INSTANT_S = 1e-4;
+/** A rolling scope shows this many seconds. */
+const ROLL_S = 5;
+
 const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9E9E9'];
 
 /** Opens the screen as the sandbox: no goals, a choice of instrument and source, the build kept. */
@@ -46,7 +51,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -56,6 +61,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let completedShown = false;
   let beeping = false;
   let capture: ScopeCapture | null = null;
+  // Live time (DC with capacitors, goals held for a while, a rolling scope): seconds on the bench clock.
+  let clock = 0;
+  const heldSince = new Map<string, number>();
+  let roll: { t: number; v: number }[] = [];
+  let capsChanging = false;
+  let frame = 0;
+  let lastFrame = 0;
+  let lastSave = 0;
 
   /** Put the board (and meter) back to how the challenge starts. */
   function restart(): void {
@@ -67,6 +80,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     capture = null;
     burntCount = 0;
     latched.clear();
+    heldSince.clear();
+    roll = [];
     selectedId = null;
   }
   /** New parts get the next free number after the highest label of their kind. */
@@ -91,22 +106,27 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (!sandbox.kit.ac) circuit.battery.ac = undefined;
     recount();
   }
-  let sim = simulate(circuit, meter);
+  let sim = simulate(circuit, meter, INSTANT_S);
 
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture });
+  const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null });
   const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture });
 
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
         part.ohms = spec.ohms;
         if (spec.unmarked) part.unmarked = spec.unmarked;
+        if (spec.smd) part.smd = true;
       }
-      if (kind === 'capacitor') part.uf = spec.uf;
+      if (kind === 'capacitor') {
+        part.uf = spec.uf;
+        if (spec.ratedV) part.ratedV = spec.ratedV;
+      }
       if (kind === 'led' && spec.ledColor && spec.ledColor !== 'red') part.ledColor = spec.ledColor;
       if (kind === 'switch' || kind === 'spdt' || kind === 'button') part.closed = false;
       circuit.parts.push(part);
@@ -415,12 +435,30 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   // ---------------------------------------------------------------- behaviour
 
-  function update(): void {
+  /**
+   * Simulate the next moment, `dt` seconds on. A change the player makes is an instant (a tiny step);
+   * the live clock (tick) steps by the time that really passed.
+   */
+  function update(dt = INSTANT_S): void {
     const scopeBefore = sim?.scope?.[0] ?? 0;
-    sim = simulate(circuit, meter);
+    sim = simulate(circuit, meter, dt);
+    // Capacitors keep their charge from one moment to the next.
+    capsChanging = false;
+    for (const p of circuit.parts) {
+      if (p.kind !== 'capacitor') continue;
+      const v = p.burnt ? 0 : (sim.caps.get(p.id) ?? 0);
+      // Still moving faster than a millivolt a second: keep the clock running.
+      if (Math.abs(v - (p.vC ?? 0)) / dt > 1e-3) capsChanging = true;
+      p.vC = v;
+    }
+    if (rolling()) {
+      roll.push({ t: clock, v: sim.meter?.value ?? 0 });
+      roll = roll.filter((r) => r.t >= clock - ROLL_S - 0.2);
+    }
     // Coils remember their current, so the next change can tell whether it was cut off.
-    for (const p of circuit.parts) if (p.kind === 'relay') p.coilA = sim.current.get(`${p.id}:coil`) ?? 0;
+    for (const p of circuit.parts) if (p.kind === 'relay' || p.kind === 'inductor') p.coilA = sim.current.get(coilKey(p)) ?? 0;
     for (const kick of sim.kicks.values()) {
+      for (const id of kick.flash) bb.flashLed(id.split(':')[0]);
       if (kick.probe === null) continue;
       capture = { before: scopeBefore, kick: kick.probe, after: sim.scope?.[0] ?? 0, tauMs: kick.tauMs };
       track(`scope-capture/${def.id}`);
@@ -456,15 +494,54 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (sim.newlyBurnt.length) playBurn();
     for (const id of sim.newlyBurnt) bb.puffSmoke(id);
     if (sim.short) trackOnce(`short-circuit/${def.id}`);
-    if (sandbox) saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
+    // While the clock runs, save about once a second.
+    if (sandbox && (dt === INSTANT_S || clock - lastSave > 1)) {
+      lastSave = clock;
+      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
+    }
     checkComplete();
+    schedule();
+  }
+
+  /** Whether the bench clock has to run: something is still changing, or waiting to be held, or a scope rolls. */
+  function live(): boolean {
+    const holding = def.goals.some((g) => g.holdS && heldSince.has(g.id) && !latched.has(g.id));
+    return capsChanging || holding || rolling();
+  }
+
+  function schedule(): void {
+    if (frame || !live()) return;
+    lastFrame = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+
+  function tick(now: number): void {
+    frame = 0;
+    const elapsed = (now - lastFrame) / 1000;
+    // About 30 updates a second is plenty, and keeps the redraws cheap.
+    if (elapsed < 1 / 32) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    lastFrame = now;
+    const dt = Math.min(0.1, elapsed);
+    clock += dt;
+    update(dt);
   }
 
   function goalStates(): boolean[] {
     const ctx = goalCtx();
     return def.goals.map((g) => {
       if (latched.has(g.id)) return true;
-      const met = g.met(ctx);
+      let met = g.met(ctx);
+      if (g.holdS) {
+        // Held long enough? The clock runs while we wait (see live()).
+        if (!met) heldSince.delete(g.id);
+        else {
+          if (!heldSince.has(g.id)) heldSince.set(g.id, clock);
+          met = clock - heldSince.get(g.id)! >= g.holdS - 1e-6;
+        }
+      }
       if (met && g.latch) latched.add(g.id);
       return met;
     });
@@ -493,7 +570,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const burnt = part.burnt ? ' (burnt)' : '';
     const name =
       part.kind === 'resistor'
-        ? `${part.label} · ${part.unmarked ? `unmarked ${part.unmarked}` : formatOhms(part.ohms ?? 0)}${burnt}`
+        ? `${part.label} · ${part.smd ? `SMD resistor “${part.unmarked}”` : part.unmarked ? `unmarked ${part.unmarked}` : formatOhms(part.ohms ?? 0)}${burnt}`
         : part.kind === 'led'
           ? `${part.label} · ${part.ledColor ?? 'red'} LED${burnt}`
           : part.kind === 'rgb'
@@ -505,7 +582,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'diode'
               ? `${part.label} · 1N4001 diode (band = cathode)${burnt}`
             : part.kind === 'capacitor'
-              ? `${part.label} · ${part.uf} µF electrolytic (stripe = −)${burnt}`
+              ? `${part.label} · ${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V${burnt}`
+            : part.kind === 'inductor'
+              ? `${part.label} · 100 mH inductor, 25 Ω winding${burnt}`
             : part.kind === 'zener'
               ? `${part.label} · 5.1 V zener BZX55C5V1 (band = cathode)${burnt}`
           : part.kind === 'spdt'
@@ -617,6 +696,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   track(`challenge-start/${def.id}`);
   render();
+  // Capacitors may start charging, a rolling scope starts rolling.
+  capsChanging = circuit.parts.some((p) => p.kind === 'capacitor');
+  schedule();
 
   const intro = def.intro;
   if (intro && !store.get().seenIntro.includes(def.id)) {
@@ -646,6 +728,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('keyup', onKeyUp);
       window.clearTimeout(toastTimer);
+      cancelAnimationFrame(frame);
       bb.destroy();
     },
   };
@@ -726,8 +809,10 @@ function buildToolbox(
           : item.kind === 'zener'
             ? 'Zener 5.1 V'
           : item.kind === 'capacitor'
-            ? `${item.uf} µF`
-          : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
+            ? `${item.uf} µF${item.ratedV ? ` ${item.ratedV} V` : ''}`
+          : item.kind === 'inductor'
+            ? 'Inductor 100 mH'
+          : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.smd ? `SMD “${item.unmarked}”` : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
     btn.addEventListener('pointerdown', (e) => {
@@ -791,6 +876,16 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('circle', { cx: 31, cy: 9, r: 2.2, fill: '#3D7BEA' }),
       );
     case 'resistor':
+      if (item.smd)
+        // A chip on its carrier board, with its printed code.
+        return s(
+          'svg',
+          { width: 52, height: 22, viewBox: '0 0 52 22', 'aria-hidden': 'true' },
+          s('line', { x1: 0, y1: 11, x2: 52, y2: 11, stroke: '#9A9A9A', 'stroke-width': 2 }),
+          s('rect', { x: 9, y: 2, width: 34, height: 18, rx: 2, fill: '#2f7a45' }),
+          s('rect', { x: 13, y: 5, width: 26, height: 12, rx: 1, fill: '#1e1e1e' }),
+          s('text', { x: 26, y: 14, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 700, fill: '#f2f2f2', 'font-family': 'monospace' }, item.unmarked ?? ''),
+        );
       return resistorIcon(item.ohms, item.unmarked);
     case 'relay':
       return s(
@@ -846,6 +941,18 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('line', { x1: 30, y1: 18, x2: 30, y2: 24, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
         s('rect', { x: 17, y: 1, width: 18, height: 18, rx: 3, fill: '#2F55A4' }),
         s('rect', { x: 29, y: 1, width: 5, height: 18, fill: '#A9BEE8' }),
+      );
+    case 'inductor':
+      // Drum-core choke from the side: copper winding between two dark flanges.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('line', { x1: 20, y1: 18, x2: 20, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('line', { x1: 32, y1: 18, x2: 32, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('rect', { x: 14, y: 1, width: 24, height: 3, rx: 1, fill: '#3a3a3a' }),
+        s('rect', { x: 16, y: 4, width: 20, height: 12, fill: '#c46a2c' }),
+        ...[6, 9, 12].map((y) => s('line', { x1: 16, y1: y, x2: 36, y2: y + 1, stroke: '#8a4518', 'stroke-width': 0.8 })),
+        s('rect', { x: 14, y: 16, width: 24, height: 3, rx: 1, fill: '#3a3a3a' }),
       );
     case 'button':
       return s(

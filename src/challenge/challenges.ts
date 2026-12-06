@@ -7,7 +7,7 @@ import { LED_MODEL, simulate, type MeterReading, type SimResult, type Transistor
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
 export type ToolItem =
-  | { kind: 'resistor'; ohms: number; unmarked?: string }
+  | { kind: 'resistor'; ohms: number; unmarked?: string; smd?: boolean }
   | { kind: 'led'; ledColor?: LedColor }
   | { kind: 'rgb' }
   | { kind: 'relay' }
@@ -17,7 +17,8 @@ export type ToolItem =
   | { kind: 'button' }
   | { kind: 'diode' }
   | { kind: 'zener' }
-  | { kind: 'capacitor'; uf: number };
+  | { kind: 'capacitor'; uf: number; ratedV?: number }
+  | { kind: 'inductor' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -38,6 +39,8 @@ export interface Goal {
   label: string;
   /** Once met, stays met (for things measured one after another). */
   latch?: boolean;
+  /** Counts only after `met` has stayed true this many seconds in a row. */
+  holdS?: number;
   met(ctx: GoalCtx): boolean;
 }
 
@@ -3043,6 +3046,426 @@ export const BS_FIVE: ChallengeDef = {
   },
 };
 
+// ====================================================================== RLC Passives
+
+/** Capacitors that hold their charge from moment to moment: every challenge here runs on the bench clock. */
+const RLC_CAP_CARD: KnowledgeCard = {
+  title: 'A capacitor stores charge',
+  wiki: 'Capacitor',
+  html: '<p>Two plates with an insulator between: push current in and charge piles up, the voltage across it rises. Cut it off and the charge stays: a <b>capacitor holds its voltage</b> until something drains it.</p><p>How much: <b>Q = C × V</b>. 1000 µF at 9 V holds 9 mC.</p>',
+};
+const TAU_CARD: KnowledgeCard = {
+  title: 'The time constant τ = R × C',
+  wiki: 'RC_time_constant',
+  html: '<p>Through a resistor a capacitor fills fast at first, then slower and slower. After <b>τ = R × C</b> it has <b>63 %</b>, after 3τ 95 %, after 5τ it is as good as full.</p><p>1 kΩ × 1000 µF = 1 s. 10 kΩ × 470 µF = 4.7 s. Emptying through a resistor follows the same curve downwards.</p>',
+};
+const INRUSH_CARD: KnowledgeCard = {
+  title: 'Inrush',
+  wiki: 'Inrush_current',
+  html: '<p>An empty capacitor is, for a moment, a short circuit: straight across a battery it gulps amps. A resistor in front of it keeps the charging current sane, and sets how fast it fills.</p>',
+};
+const DISCHARGE_CARD: KnowledgeCard = {
+  title: 'Running on the reservoir',
+  wiki: 'RC_circuit',
+  html: '<p>With the battery gone, the capacitor alone feeds the LED. It sags as it empties, and the LED dims and goes out once it falls under about 2.5 V.</p><p>Longer glow: more capacitance (two in parallel add up), or more resistance (less current, slower drain, dimmer light).</p>',
+};
+
+const isCap = (p: Part): boolean => p.kind === 'capacitor' && !p.burnt;
+const capVolts = (p: Part): number => p.vC ?? 0;
+const batteryIdle = (ctx: GoalCtx): boolean => Math.abs(ctx.sim.batteryCurrent) < 1e-4;
+const inductors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'inductor' && !p.burnt);
+
+/** A capacitor that popped: backwards, or over its voltage rating. */
+const rlcCapHint = (ctx: GoalCtx): Hint | null => {
+  const popped = ctx.sim.newlyBurnt.map((id) => ctx.circuit.parts.find((p) => p.id === id)).find((p) => p?.kind === 'capacitor');
+  if (popped) {
+    const v = ctx.sim.caps.get(popped.id) ?? 0;
+    return v < 0
+      ? { level: 'bad', text: `Bang! ${popped.label} was in backwards. The stripe marks −: towards the − rail.` }
+      : { level: 'bad', text: `Bang! ${popped.label} is rated ${popped.ratedV ?? 25} V and got ${v.toFixed(1)} V.` };
+  }
+  const dead = ctx.circuit.parts.find((p) => p.kind === 'capacitor' && p.burnt);
+  if (dead) return { level: 'warn', text: `${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one.` };
+  if (ctx.sim.short && ctx.circuit.parts.some(isCap)) return { level: 'warn', text: 'An empty capacitor straight across the battery gulps amps for a moment. Charge it through a resistor.' };
+  return null;
+};
+
+/**
+ * The RC that charges a capacitor: a resistor from its + leg to the battery's + (directly or through a
+ * switch), its − leg on the − rail. Capacitors side by side add up. τ in seconds, or null.
+ */
+function rcTau(ctx: GoalCtx): { tau: number; cap: Part; ohms: number; uf: number } | null {
+  const nl = ctx.sim.netlist;
+  const plus = nl.plus;
+  // Nets a switch or button can join to +.
+  const nearPlus = new Set([plus]);
+  for (const p of ctx.circuit.parts) {
+    if (p.kind !== 'switch' && p.kind !== 'button') continue;
+    const [a, b] = p.legs.map((h) => nl.netOfHole(h));
+    if (a === plus) nearPlus.add(b);
+    if (b === plus) nearPlus.add(a);
+  }
+  for (const cap of ctx.circuit.parts.filter(isCap)) {
+    const top = nl.netOfHole(cap.legs[0]);
+    if (nl.netOfHole(cap.legs[1]) !== nl.minus || top === nl.minus) continue;
+    const uf = ctx.circuit.parts.filter((c) => isCap(c) && nl.netOfHole(c.legs[0]) === top && nl.netOfHole(c.legs[1]) === nl.minus).reduce((sum, c) => sum + (c.uf ?? 0), 0);
+    const feeds = resistors(ctx.circuit).filter((r) => {
+      const [a, b] = r.legs.map((h) => nl.netOfHole(h));
+      return (a === top && nearPlus.has(b)) || (b === top && nearPlus.has(a));
+    });
+    if (feeds.length !== 1) continue;
+    const ohms = feeds[0].ohms ?? 0;
+    return { tau: ohms * uf * 1e-6, cap, ohms, uf };
+  }
+  return null;
+}
+
+export const RLC_STORE: ChallengeDef = {
+  id: 'rlc-store',
+  title: 'Charge and hold',
+  brief: 'Charge the 1000 µF capacitor from the battery through the 1 kΩ resistor and a switch, with the meter across it. Then switch off: does it keep its charge?',
+  intro: {
+    kicker: 'New hex',
+    headline: 'RLC Passives',
+    body: 'Resistors you know. Capacitors store charge and inductors fight change: things that fill up and drain away over time. On this bench the clock runs, so you can watch it happen.',
+    tools: ['Electrolytic capacitor 1000 µF (stripe = −)', 'The meter, to watch it fill'],
+    knowledge: ['Charge piles up: the voltage rises', 'A capacitor holds its voltage', 'Why a resistor in front'],
+  },
+  success: 'It climbed quickly, then more and more slowly towards 9 V, and with the battery cut off it simply kept it: a capacitor holds its charge until something drains it.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'switch' }, { kind: 'resistor', ohms: 1000 }, { kind: 'capacitor', uf: 1000 }],
+  goals: [
+    {
+      id: 'charged',
+      label: 'Charge it: the meter across the capacitor reads over 8.5 V',
+      latch: true,
+      met: (ctx) => ctx.circuit.parts.some((c) => isCap(c) && probesAcross(ctx, c) && ctx.meter?.mode === 'V' && Math.abs(ctx.reading?.value ?? 0) >= 8.5),
+    },
+    {
+      id: 'held',
+      label: 'Switch off: it still holds over 8 V, 3 s later',
+      holdS: 3,
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('charged')) && batteryIdle(ctx) && ctx.circuit.parts.some((c) => isCap(c) && capVolts(c) >= 8),
+    },
+    noBurnt,
+  ],
+  knowledge: [RLC_CAP_CARD, TAU_CARD, INRUSH_CARD, CAP_CARD],
+  hint(ctx) {
+    const h = rlcCapHint(ctx) ?? meterTrouble(ctx) ?? troubleHint(ctx);
+    if (h) return h;
+    const cap = ctx.circuit.parts.find(isCap);
+    if (!cap) return { level: 'info', text: '+ rail → switch → 1 kΩ → capacitor (+ leg) → stripe (−) to the − rail.' };
+    const v = capVolts(cap);
+    if (!ctx.latched?.has('charged')) {
+      if (ctx.meter?.mode !== 'V' || !probesAcross(ctx, cap)) return { level: 'info', text: `Set the meter to V and put the probes on ${cap.label}’s legs (red on +, black on the stripe side).` };
+      if (v < 0.05) return { level: 'info', text: 'Empty. Close the switch and watch the meter climb.' };
+      return { level: 'info', text: `${v.toFixed(2)} V and rising, slower and slower: τ = 1 kΩ × 1000 µF = 1 s.` };
+    }
+    if (!batteryIdle(ctx)) return { level: 'good', text: `Charged to ${v.toFixed(2)} V. Now switch off (or pull the resistor out).` };
+    return { level: 'good', text: `The battery is cut off, ${cap.label} still holds ${v.toFixed(2)} V.` };
+  },
+};
+
+export const RLC_FADE: ChallengeDef = {
+  id: 'rlc-fade',
+  title: 'Slow goodbye',
+  brief: 'A press of the button lights the LED. Make it stay lit for at least 1.5 s after you let go, on the energy a capacitor stored.',
+  success: 'While the button is down the battery lights the LED and fills the capacitor; let go and the capacitor takes over, sagging slowly. Bigger C or more R: a longer goodbye.',
+  battery: BATTERY,
+  toolbox: [
+    { kind: 'button' },
+    { kind: 'resistor', ohms: 100 },
+    { kind: 'resistor', ohms: 470 },
+    { kind: 'resistor', ohms: 1000 },
+    { kind: 'capacitor', uf: 100 },
+    { kind: 'capacitor', uf: 470 },
+    { kind: 'capacitor', uf: 1000 },
+    { kind: 'led' },
+  ],
+  goals: [
+    { id: 'on', label: 'Hold the button: the LED lights', latch: true, met: (ctx) => ledLit(ctx) && !batteryIdle(ctx) },
+    { id: 'glow', label: 'Let go: it stays lit 1.5 s on the capacitor alone', holdS: 1.5, latch: true, met: (ctx) => ledLit(ctx) && batteryIdle(ctx) },
+    noBurnt,
+  ],
+  knowledge: [DISCHARGE_CARD, TAU_CARD, INRUSH_CARD],
+  hint(ctx) {
+    const h = rlcCapHint(ctx) ?? troubleHint(ctx);
+    if (h) return h;
+    const cap = ctx.circuit.parts.find(isCap);
+    if (!cap) return { level: 'info', text: 'Button from +, then 100 Ω to a node. From that node: the capacitor to − (stripe down), and a resistor + LED to −.' };
+    if (ledLit(ctx) && batteryIdle(ctx)) return { level: 'good', text: `Glowing on ${cap.label}: ${capVolts(cap).toFixed(2)} V left…` };
+    if (ctx.latched?.has('on') && !ledLit(ctx) && batteryIdle(ctx) && capVolts(cap) > 0.5)
+      return { level: 'info', text: `It went dark with ${capVolts(cap).toFixed(1)} V left: the LED needs about 2.5 V. More capacitance, or a bigger resistor in front of the LED, stretches the goodbye.` };
+    if (!ctx.latched?.has('on')) return { level: 'info', text: 'Press and hold the button: the LED should light and the capacitor fill.' };
+    return { level: 'info', text: 'Let go of the button and count. τ = R × C: 470 Ω × 1000 µF is about half a second.' };
+  },
+};
+
+export const RLC_TAU: ChallengeDef = {
+  id: 'rlc-tau',
+  title: 'One time constant',
+  brief: 'Pick a resistor and a capacitor so the capacitor takes 4.7 s to reach 63 % (τ = R × C = 4.7 s). Watch it climb on the scope, from empty past 5.7 V.',
+  success: 'R × C = 4.7 s, and the curve proves it: 63 % at one time constant, the rest coming ever more slowly.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [
+    { kind: 'switch' },
+    { kind: 'resistor', ohms: 1000 },
+    { kind: 'resistor', ohms: 4700 },
+    { kind: 'resistor', ohms: 10000 },
+    { kind: 'resistor', ohms: 47000 },
+    { kind: 'capacitor', uf: 100 },
+    { kind: 'capacitor', uf: 470 },
+    { kind: 'capacitor', uf: 1000 },
+  ],
+  goals: [
+    {
+      id: 'tau',
+      label: 'An RC with R × C = 4.7 s (within 10 %)',
+      met: (ctx) => {
+        const rc = rcTau(ctx);
+        return Boolean(rc && rc.tau >= 4.23 && rc.tau <= 5.17);
+      },
+    },
+    {
+      id: 'empty',
+      label: 'Scope across that capacitor while it is empty',
+      latch: true,
+      met: (ctx) => {
+        const rc = rcTau(ctx);
+        return Boolean(rc && rc.tau >= 4.23 && rc.tau <= 5.17 && probesAcross(ctx, rc.cap) && Math.abs(ctx.reading?.value ?? 9) < 0.5);
+      },
+    },
+    {
+      id: 'curve',
+      label: 'Charge it: watch it pass 63 % (5.7 V)',
+      latch: true,
+      met: (ctx) => {
+        const rc = rcTau(ctx);
+        return Boolean(ctx.latched?.has('empty') && rc && probesAcross(ctx, rc.cap) && (ctx.reading?.value ?? 0) >= 5.7);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [TAU_CARD, RLC_CAP_CARD, SCOPE_CARD],
+  hint(ctx) {
+    const h = rlcCapHint(ctx) ?? troubleHint(ctx);
+    if (h) return h;
+    const rc = rcTau(ctx);
+    if (!rc) return { level: 'info', text: '+ rail → switch → resistor → capacitor (+ leg) → stripe to −. One resistor feeding it; capacitors side by side add up.' };
+    const tau = `${formatOhms(rc.ohms)} × ${rc.uf} µF = ${rc.tau < 10 ? rc.tau.toFixed(2) : rc.tau.toFixed(0)} s`;
+    if (rc.tau < 4.23 || rc.tau > 5.17) return { level: 'info', text: `${tau}: ${rc.tau < 4.7 ? 'too quick' : 'too slow'}. Aim for 4.7 s.` };
+    if (!probesAcross(ctx, rc.cap)) return { level: 'info', text: `${tau}: right. Now the scope: red probe on ${rc.cap.label}’s + leg, black on the − rail.` };
+    if (!ctx.latched?.has('empty')) return { level: 'info', text: `${rc.cap.label} already holds ${capVolts(rc.cap).toFixed(1)} V. Empty it: a wire across it for a moment (then take the wire out).` };
+    if (!ctx.latched?.has('curve')) return { level: 'good', text: `${tau}. Close the switch and watch the curve: 5.7 V after about 4.7 s.` };
+    return { level: 'good', text: `${tau}, and the scope shows it.` };
+  },
+};
+
+// ---------------------------------------------------------------------- Cap Types
+
+const RATING_V_CARD: KnowledgeCard = {
+  title: 'Voltage rating',
+  wiki: 'Electrolytic_capacitor',
+  html: '<p>Every capacitor has a rated voltage printed on it. The oxide layer of an electrolytic is thinner for low ratings, which is how big values fit small cans, and above the rating it breaks down. Rule of thumb: pick a rating well above what it will see.</p>',
+};
+const ENERGY_CARD: KnowledgeCard = {
+  title: 'Energy in a capacitor',
+  wiki: 'Capacitor',
+  html: '<p><b>E = ½ × C × V²</b>. The voltage counts squared: 1000 µF at 9 V holds 40.5 mJ, at 4.5 V only a quarter of that.</p>',
+};
+const CAP_SERIES_CARD: KnowledgeCard = {
+  title: 'Capacitors in series and parallel',
+  wiki: 'Series_and_parallel_circuits',
+  html: '<p>Side by side (parallel), capacitances <b>add</b>; the voltage on each is the same. In series it goes the other way: two equal ones give <b>half</b> the capacitance, but each sees only half the voltage, so the pair stands twice the rating.</p>',
+};
+const CAP_KINDS_CARD: KnowledgeCard = {
+  title: 'Ceramic, film, electrolytic',
+  wiki: 'Capacitor_types',
+  html: '<p><b>Ceramic</b>: tiny, pF to a few µF, no polarity, for decoupling and fast signals. <b>Film</b>: stable and precise, nF to µF, no polarity. <b>Electrolytic</b>: µF to farads in a small can, but polarised and with a modest voltage rating.</p>',
+};
+
+/** Energy stored in all capacitors on the board, in joules. */
+const storedJ = (c: Circuit): number => c.parts.filter(isCap).reduce((sum, p) => sum + 0.5 * (p.uf ?? 0) * 1e-6 * capVolts(p) ** 2, 0);
+
+export const CT_RATING: ChallengeDef = {
+  id: 'ct-rating',
+  title: 'Mind the rating',
+  brief: 'Store at least 40 mJ in capacitors charged from the 9 V battery. The big cans are only rated 6.3 V; the 470 µF ones take 16 V. Nothing may pop.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Cap Types',
+    body: 'Capacitors come in many kinds, and every one has limits printed on it: the capacitance, and the voltage it stands. Electrolytics also care which way round they go.',
+    tools: ['Electrolytics 2200 µF and 1000 µF, rated 6.3 V', 'Electrolytic 470 µF, rated 16 V'],
+    knowledge: ['Voltage rating', 'E = ½ C V²', 'Capacitors in series and parallel'],
+  },
+  success: 'Either several 16 V cans side by side, or two 6.3 V ones in series sharing the 9 V. The rating is a hard limit; series is how you get around it.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'capacitor', uf: 2200, ratedV: 6.3 }, { kind: 'capacitor', uf: 1000, ratedV: 6.3 }, { kind: 'capacitor', uf: 470, ratedV: 16 }, { kind: 'resistor', ohms: 100 }],
+  goals: [
+    { id: 'store', label: 'At least 40 mJ stored, all capacitors together', latch: true, met: (ctx) => storedJ(ctx.circuit) >= 0.04 && !ctx.circuit.parts.some((p) => p.burnt) },
+    noBurnt,
+  ],
+  knowledge: [RATING_V_CARD, ENERGY_CARD, CAP_SERIES_CARD, CAP_KINDS_CARD],
+  hint(ctx) {
+    const h = rlcCapHint(ctx) ?? troubleHint(ctx);
+    if (h) return h;
+    const mj = storedJ(ctx.circuit) * 1000;
+    if (!ctx.circuit.parts.some(isCap)) return { level: 'info', text: 'Charge capacitors from the 9 V through the 100 Ω. ½ × C × V²: 1000 µF at 9 V would be 40.5 mJ, but would it survive 9 V?' };
+    if (mj >= 40) return { level: 'good', text: `${mj.toFixed(1)} mJ stored, nothing popped.` };
+    return { level: 'info', text: `${mj.toFixed(1)} mJ stored so far. Not enough: more capacitance, or more volts on what you have.` };
+  },
+};
+
+// ---------------------------------------------------------------------- SMD Codes
+
+const SMD_CARD: KnowledgeCard = {
+  title: 'Three-digit codes',
+  wiki: 'Surface-mount_technology',
+  html: '<p>Surface-mount resistors are too small for colour bands: they carry a number. Three digits: two digits, then how many zeros. <b>471</b> = 47 and one zero = 470 Ω. <b>102</b> = 1000 Ω. <b>100</b> = 10 Ω, not 100!</p>',
+};
+const SMD4_CARD: KnowledgeCard = {
+  title: 'Four digits, and R',
+  wiki: 'Surface-mount_technology',
+  html: '<p>Precision (1 %) parts use four digits: three digits, then the zeros. <b>4701</b> = 4700 Ω, <b>2200</b> = 220 Ω (no zeros added). An <b>R</b> marks the decimal point: <b>4R7</b> = 4.7 Ω, <b>68R0</b> = 68.0 Ω.</p>',
+};
+const smdTools = (codes: [string, number][]): ToolItem[] => codes.map(([code, ohms]) => ({ kind: 'resistor', ohms, unmarked: code, smd: true }));
+/** Current of the brightest LED, in mA. */
+const ledMa = (ctx: GoalCtx): number => Math.max(0, ...leds(ctx.circuit).filter((p) => !p.burnt).map((p) => ledCurrent(ctx, p) * 1000));
+const smdHint = (ctx: GoalCtx, aim: string): Hint => {
+  const h = troubleHint(ctx);
+  if (h) return h;
+  if (!leds(ctx.circuit).length) return { level: 'info', text: '+ rail → SMD resistor → LED → − rail. Read the code to know what you are putting in.' };
+  const ma = ledMa(ctx);
+  return { level: 'info', text: ma < 0.05 ? `The LED is dark. ${aim}` : `LED at ${ma.toFixed(1)} mA. ${aim}` };
+};
+
+export const SMD_THREE: ChallengeDef = {
+  id: 'smd-three',
+  title: 'Three digits',
+  brief: 'Four surface-mount resistors, known only by their printed codes. Light the LED at 10–20 mA, then dim it to 1–2.5 mA, choosing by the code.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'SMD Codes',
+    body: 'Most resistors in real products are surface-mount chips the size of a grain of sand. No room for colour bands: they wear a printed number instead. Ours sit on little carrier boards so they fit the breadboard.',
+    tools: ['SMD resistors marked 101, 471, 102 and 472'],
+    knowledge: ['Three-digit codes: two digits and the zeros', 'Four digits, and R for the decimal point'],
+  },
+  success: '471 is 470 Ω: bright and safe. 472 is 4.7 kΩ: a dim glow. Two digits and a number of zeros, every time.',
+  battery: BATTERY,
+  toolbox: [...smdTools([['101', 100], ['471', 470], ['102', 1000], ['472', 4700]]), { kind: 'led' }],
+  goals: [
+    { id: 'bright', label: 'LED at 10–20 mA', latch: true, met: (ctx) => ledMa(ctx) >= 10 && ledMa(ctx) <= 20 },
+    { id: 'dim', label: 'LED at 1–2.5 mA', latch: true, met: (ctx) => ledMa(ctx) >= 1 && ledMa(ctx) <= 2.5 },
+    noBurnt,
+  ],
+  knowledge: [SMD_CARD, SMD4_CARD],
+  hint: (ctx) => smdHint(ctx, ctx.latched?.has('bright') ? 'Now 1–2.5 mA: about (9 − 2) V ÷ 1.5 mA ≈ 4.7 kΩ. Which code is that?' : 'For 10–20 mA: (9 − 2) V ÷ 15 mA ≈ 470 Ω. Which code is that?'),
+};
+
+export const SMD_FOUR: ChallengeDef = {
+  id: 'smd-four',
+  title: 'Four digits and R',
+  brief: 'Precision resistors with four-digit codes. Set the LED to 3–4 mA, then to 12–14 mA (one resistor is not enough for that).',
+  success: '2201 = 2.2 kΩ for 3.2 mA; 4700 + 68R0 = 538 Ω for 13 mA. Three digits, then the zeros; an R is the decimal point.',
+  battery: BATTERY,
+  toolbox: [...smdTools([['68R0', 68], ['4700', 470], ['1001', 1000], ['2201', 2200]]), { kind: 'led' }],
+  goals: [
+    { id: 'three', label: 'LED at 3–4 mA', latch: true, met: (ctx) => ledMa(ctx) >= 3 && ledMa(ctx) <= 4 },
+    { id: 'thirteen', label: 'LED at 12–14 mA', latch: true, met: (ctx) => ledMa(ctx) >= 12 && ledMa(ctx) <= 14 },
+    noBurnt,
+  ],
+  knowledge: [SMD4_CARD, SMD_CARD, SERIES_CARD],
+  hint: (ctx) =>
+    smdHint(ctx, ctx.latched?.has('three') ? 'Now 12–14 mA: about 7 V ÷ 13 mA ≈ 540 Ω. No single code is that; two in series add up.' : 'For 3–4 mA: 7 V ÷ 3.2 mA ≈ 2.2 kΩ. Which code is that?'),
+};
+
+// ---------------------------------------------------------------------- Coils
+
+const CELL: Battery = { volts: 1.5, rInternal: 0.3, plus: 'bp2', minus: 'bn3' };
+const INDUCTOR_CARD: KnowledgeCard = {
+  title: 'An inductor',
+  wiki: 'Inductor',
+  html: '<p>A coil of copper wire, here around a ferrite drum. On steady DC it is just its copper: our 100 mH coil has 25 Ω. But its magnetic field <b>fights any change of current</b>: it delays the current when you switch on, and keeps it flowing when you switch off.</p>',
+};
+const COIL_KICK_CARD: KnowledgeCard = {
+  title: 'Energy in the field',
+  wiki: 'Inductance',
+  html: '<p>A coil carrying current stores energy in its field: <b>E = ½ × L × I²</b>. Open the switch and that energy has to go somewhere: the coil drives its current on through whatever path there is, at whatever voltage it takes.</p>',
+};
+const BOOST_CARD: KnowledgeCard = {
+  title: 'More volts than the battery',
+  wiki: 'Joule_thief',
+  html: '<p>A blue LED needs about 3 V; one cell gives 1.5. But a coil’s kick is not limited by the cell: it rises until the current finds a way, here through the LED. Do it thousands of times a second and the LED looks lit: that is how a <b>boost converter</b> (or a “joule thief”) works.</p>',
+};
+
+export const CL_DC: ChallengeDef = {
+  id: 'cl-dc',
+  title: 'Just a wire?',
+  brief: 'Measure the inductor with the Ω range, then light the LED through the coil and the 470 Ω resistor. On steady DC, what is a coil?',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Coils',
+    body: 'An inductor is wire wound into a coil. Its magnetic field fights every change of current, but once the current is steady, it is only copper.',
+    tools: ['Inductor 100 mH (25 Ω of copper)'],
+    knowledge: ['On DC, a coil is its copper', 'It fights changes of current', 'E = ½ L I²'],
+  },
+  success: 'About 25 Ω: just the copper. Steady DC goes straight through. What makes a coil special only shows when the current changes.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'inductor' }, { kind: 'resistor', ohms: 470 }, { kind: 'led' }],
+  goals: [
+    {
+      id: 'ohms',
+      label: 'Measure the inductor alone with Ω',
+      latch: true,
+      met: (ctx) => ctx.meter?.mode === 'ohm' && ctx.reading?.status === 'ok' && inductors(ctx.circuit).some((l) => probesAcross(ctx, l)) && (ctx.reading.value ?? 99) < 30,
+    },
+    { id: 'dc', label: 'Light the LED with the coil in its path', latch: true, met: (ctx) => ledLit(ctx) && inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 1e-3) },
+    noBurnt,
+  ],
+  knowledge: [INDUCTOR_CARD, COIL_KICK_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const h = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (h) return h;
+    if (!inductors(ctx.circuit).length) return { level: 'info', text: 'Put the inductor on the board, away from the rails, and measure it with the Ω range.' };
+    if (!ctx.latched?.has('ohms')) {
+      if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: 'Turn the dial to Ω, probes on the inductor’s two legs.' };
+      return { level: 'info', text: 'Probes on the inductor’s two legs, and nothing else joining them.' };
+    }
+    return { level: 'info', text: '+ rail → inductor → 470 Ω → LED → − rail.' };
+  },
+};
+
+export const CL_BOOST: ChallengeDef = {
+  id: 'cl-boost',
+  title: 'More than the battery',
+  brief: 'A single 1.5 V cell cannot light a blue LED (it needs about 3 V). Run the cell’s current through the coil with a button, and put the LED where the coil’s kick can push through it when you let go.',
+  success: 'Let go and the coil keeps its current flowing, through the LED, at whatever voltage that takes: a flash from a cell too weak to light it. Repeat it fast and you have a boost converter.',
+  battery: CELL,
+  toolbox: [{ kind: 'button' }, { kind: 'inductor' }, { kind: 'led', ledColor: 'blue' }],
+  goals: [
+    { id: 'charge', label: 'Hold the button: current builds up in the coil', latch: true, met: (ctx) => inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) },
+    { id: 'flash', label: 'Let go: the coil’s kick flashes the blue LED', latch: true, met: (ctx) => [...ctx.sim.kicks.values()].some((k) => k.flash.length > 0) },
+    noBurnt,
+  ],
+  knowledge: [BOOST_CARD, COIL_KICK_CARD, INDUCTOR_CARD],
+  hint(ctx) {
+    const h = troubleHint(ctx);
+    if (h) return h;
+    const l = inductors(ctx.circuit)[0];
+    if (!l) return { level: 'info', text: '+ rail → button → inductor → − rail. Then the LED across the inductor.' };
+    const kick = [...ctx.sim.kicks.values()][0];
+    if (kick && !kick.flash.length) return { level: 'warn', text: `Kick of ${Math.abs(kick.volts).toFixed(0)} V, but no path through the LED. When the button opens, the coil pushes its current out of its − end: the LED’s + leg goes there.` };
+    if (ctx.latched?.has('flash')) return { level: 'good', text: 'A flash from 1.5 V.' };
+    if (Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) return { level: 'info', text: `${(Math.abs(ctx.sim.current.get(l.id) ?? 0) * 1000).toFixed(0)} mA through the coil. Now let go.` };
+    return { level: 'info', text: 'Press the button to push current through the coil.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -3092,5 +3515,13 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     BR_FULL,
     BR_POLARITY,
     FB_KICK,
+    RLC_STORE,
+    RLC_FADE,
+    RLC_TAU,
+    CT_RATING,
+    SMD_THREE,
+    SMD_FOUR,
+    CL_DC,
+    CL_BOOST,
   ].map((c) => [c.id, c]),
 );

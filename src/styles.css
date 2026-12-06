@@ -2922,3 +2922,30 @@ p.small {
     padding-left: 0;
   }
 }
+
+/* Inductor (drum-core choke) and SMD resistor on its carrier */
+.ind-flange {
+  fill: #3a3a3a;
+}
+.ind-wind {
+  fill: #c46a2c;
+}
+.ind-turn {
+  stroke: #8a4518;
+  stroke-width: 0.9;
+}
+.smd-carrier {
+  fill: #2f7a45;
+  stroke: #1f5a30;
+  stroke-width: 1;
+}
+.smd-chip {
+  fill: #1e1e1e;
+}
+.smd-cap {
+  fill: #c9c9c9;
+}
+.smd-code {
+  font: 700 8.5px var(--mono);
+  fill: #f2f2f2;
+}

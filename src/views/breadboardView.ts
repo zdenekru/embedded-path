@@ -67,6 +67,7 @@ export class BreadboardView {
   private hoverHole: HoleId | null = null;
   private pinnedHole: HoleId | null = null;
   private smoke: { at: Point; until: number }[] = [];
+  private flashes: { id: string; until: number }[] = [];
 
   constructor(
     private readonly actions: BenchActions,
@@ -153,6 +154,13 @@ export class BreadboardView {
     }
     this.renderParts();
     this.renderHighlights();
+  }
+
+  /** A coil's kick through an LED: it flashes for a moment. */
+  flashLed(partId: string): void {
+    this.flashes.push({ id: partId, until: performance.now() + 350 });
+    this.renderParts();
+    window.setTimeout(() => this.renderParts(), 400);
   }
 
   /** A burnt LED gets a puff of smoke. */
@@ -486,8 +494,8 @@ export class BreadboardView {
     if (!state || !drag || !drag.moved) return null;
     if (drag.t === 'new') {
       if (!drag.legs) return null;
-      const { kind, ohms, unmarked, ledColor } = drag.spec;
-      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor };
+      const { kind, ohms, unmarked, ledColor, smd, uf, ratedV } = drag.spec;
+      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV };
       return { part, valid: legsValid(state.circuit, kind, drag.legs) };
     }
     if (drag.t === 'probe') return null;
@@ -555,7 +563,14 @@ export class BreadboardView {
       }
       if (part.kind === 'capacitor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${part.uf} µF`, 'muted'));
+        const rating = part.ratedV ? ` ${part.ratedV} V` : '';
+        // A charged capacitor shows what it holds (the views print no currents in measuring challenges).
+        const held = !state.hideCurrents && Math.abs(part.vC ?? 0) >= 0.05 ? ` · ${(part.vC ?? 0).toFixed(1)} V` : '';
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${part.uf} µF${rating}${held}`, 'muted'));
+      }
+      if (part.kind === 'inductor' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        this.labelsLayer.append(tag(c.x, c.y + 26, `${part.label} 100 mH`, 'muted'));
       }
       if ((part.kind === 'diode' || part.kind === 'zener') && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -563,7 +578,7 @@ export class BreadboardView {
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        const value = part.unmarked ? `· ${part.unmarked}` : formatOhms(part.ohms ?? 0);
+        const value = part.smd ? `SMD ${part.unmarked}` : part.unmarked ? `· ${part.unmarked}` : formatOhms(part.ohms ?? 0);
         this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${value}`, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
       }
     }
@@ -582,6 +597,11 @@ export class BreadboardView {
     }
 
     const now = performance.now();
+    this.flashes = this.flashes.filter((f) => f.until > now);
+    for (const f of this.flashes) {
+      const part = circuit.parts.find((p) => p.id === f.id && p.kind === 'led' && !p.burnt);
+      if (part) this.glowLayer.append(drawGlow(midpoint(holePos(part.legs[0]), holePos(part.legs[1])), 0.02, part.ledColor ?? 'red'));
+    }
     this.smoke = this.smoke.filter((sm) => sm.until > now);
     for (const sm of this.smoke) this.labelsLayer.append(drawSmoke(sm.at));
     for (const id of sim.hotResistors) {
@@ -596,7 +616,7 @@ export class BreadboardView {
       // Leads run under the meter into its jacks; probes lie on top. The dragged probe is drawn last.
       const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
       for (const which of order) this.meterLayer.append(drawLead(which, posOf(which)));
-      this.meterLayer.append(this.opts.scope ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null }) : drawMeterBody(meter, sim.meter));
+      this.meterLayer.append(this.opts.scope ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null }) : drawMeterBody(meter, sim.meter));
       for (const which of order) this.meterLayer.append(drawPlug(which));
       for (const which of order) this.meterLayer.append(drawProbe(which, posOf(which), drag?.t === 'probe' && drag.which === which));
     }
@@ -761,6 +781,31 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('path', { class: 'wire-body part-body', d, stroke: part.color ?? '#2856C4' }),
       s('path', { class: 'wire-shine', d }),
     );
+  } else if (part.kind === 'resistor' && part.smd) {
+    // A surface-mount chip on a little carrier board, so it fits the breadboard: only its code is printed.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -25, y: -14, width: 50, height: 28, rx: 6 }));
+    body.append(
+      s('rect', { class: 'smd-carrier', x: -21, y: -10, width: 42, height: 20, rx: 2, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: o.burnt ? 'res-charred' : 'smd-chip', x: -13, y: -6.5, width: 26, height: 13, rx: 1 }),
+      s('rect', { class: 'smd-cap', x: -13, y: -6.5, width: 3, height: 13 }),
+      s('rect', { class: 'smd-cap', x: 10, y: -6.5, width: 3, height: 13 }),
+    );
+    if (!o.burnt) body.append(s('text', { class: 'smd-code', x: 0, y: 3.2, 'text-anchor': 'middle', transform: Math.abs(angle) > 90 ? 'rotate(180)' : null }, part.unmarked ?? ''));
+    g.append(body);
+  } else if (part.kind === 'inductor') {
+    // Drum-core choke lying on its side: copper winding between dark flanges.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -21, y: -16, width: 42, height: 32, rx: 8 }));
+    body.append(
+      s('rect', { class: 'ind-flange', x: -17, y: -12, width: 5, height: 24, rx: 1.5, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: o.burnt ? 'res-charred' : 'ind-wind', x: -12, y: -9.5, width: 24, height: 19 }),
+      s('rect', { class: 'ind-flange', x: 12, y: -12, width: 5, height: 24, rx: 1.5 }),
+    );
+    if (!o.burnt) for (let x = -10; x <= 10; x += 3) body.append(s('line', { class: 'ind-turn', x1: x, y1: -9.5, x2: x + 1.5, y2: 9.5 }));
+    g.append(body);
   } else if (part.kind === 'resistor') {
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });

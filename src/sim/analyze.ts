@@ -75,6 +75,12 @@ export function ledChannels(circuit: Circuit): LedChannel[] {
  */
 export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005, henries: 0.1 } as const;
 
+/**
+ * A 100 mH inductor (a drum-core choke): 25 Ω of copper. On steady DC it is just that resistance;
+ * cut its current off and it kicks like the relay's coil.
+ */
+export const INDUCTOR = { henries: 0.1, ohms: 25 } as const;
+
 /** Rectifier diode, 1N4001: about 0.7 V at 10 mA, 0.93 V at 1 A; 1 A average rating. */
 export const DIODE = { is: 8.3e-9, nvt: 0.05, maxA: 1, burnA: 2 } as const;
 
@@ -91,6 +97,8 @@ export interface Kick {
   tauMs: number;
   /** True when something (a diode) gives the current a path: the kick stays small. */
   clamped: boolean;
+  /** LEDs (channel ids) the kick's current flows through: they flash for a moment. */
+  flash: string[];
 }
 
 /** Above this, the contact that opened arcs over: the kick cannot rise further. */
@@ -210,8 +218,21 @@ interface Solved extends SimResult {
   probeDiff: number;
 }
 
-export function simulate(circuit: Circuit, meter: MeterState | null = null): SimResult {
-  return circuit.battery.ac ? simulateAC(circuit, meter) : simulateDC(circuit, meter);
+/**
+ * Solve the circuit. On AC, capacitors are stepped through whole periods (see runTransient).
+ * On DC, `dt` (seconds) makes this one moment of a circuit that changes in time: every capacitor
+ * starts from the voltage it holds (`vC`) and the result's `caps` is where it is `dt` later.
+ * Without `dt`, a capacitor on DC is an open circuit.
+ */
+export function simulate(circuit: Circuit, meter: MeterState | null = null, dt?: number): SimResult {
+  if (circuit.battery.ac) return simulateAC(circuit, meter);
+  if (dt && hasCaps(circuit)) {
+    const caps: CapState = new Map(
+      circuit.parts.filter((p) => p.kind === 'capacitor' && !p.burnt).map((p) => [p.id, { g: ((p.uf ?? 0) * 1e-6) / dt, v: p.vC ?? 0 }]),
+    );
+    return simulateDC(circuit, meter, caps);
+  }
+  return simulateDC(circuit, meter);
 }
 
 /**
@@ -340,7 +361,10 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       if (p.kind === 'zener' && (d.power > ZENER.burnW || Math.abs(d.i) > DIODE.burnA)) over.add(p.id);
     }
     // An electrolytic backwards, or over its rating, pops.
-    for (const [id, v] of result.caps) if (v < -CAPACITOR.reverseV || v > CAPACITOR.ratedV) over.add(id);
+    for (const [id, v] of result.caps) {
+      const rated = circuit.parts.find((p) => p.id === id)?.ratedV ?? CAPACITOR.ratedV;
+      if (v < -CAPACITOR.reverseV || v > rated) over.add(id);
+    }
     for (const id of over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
@@ -367,27 +391,32 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
 function coilKicks(circuit: Circuit, now: Solved, burnt: ReadonlySet<string>, probes: Probes | null, load: MeterLoad, relays: ReadonlyMap<string, boolean>): Map<string, Kick> {
   const kicks = new Map<string, Kick>();
   for (const p of circuit.parts) {
-    if (p.kind !== 'relay' || burnt.has(p.id)) continue;
+    if ((p.kind !== 'relay' && p.kind !== 'inductor') || burnt.has(p.id)) continue;
+    const coil = p.kind === 'relay' ? { henries: RELAY.henries, ohms: RELAY.coilOhms } : INDUCTOR;
     const before = p.coilA ?? 0;
-    const after = now.current.get(`${p.id}:coil`) ?? 0;
+    const after = now.current.get(coilKey(p)) ?? 0;
     if (Math.abs(before) < 0.001 || Math.abs(after) > Math.abs(before) * 0.1) continue;
     const at = solveOnce(circuit, burnt, probes, load, relays, { id: p.id, amps: before });
-    const pins = rgbPins(p.legs)!;
+    const pins = p.kind === 'relay' ? rgbPins(p.legs)! : p.legs;
     const nl = at.netlist;
     const v = (at.netVolts.get(nl.netOfHole(pins[0])) ?? 0) - (at.netVolts.get(nl.netOfHole(pins[1])) ?? 0);
     const clamped = Math.abs(v) < ARC_VOLTS;
     const scale = clamped ? 1 : ARC_VOLTS / Math.abs(v);
     // Resistance the coil's current meets: its own winding plus the path outside it.
-    const rPath = RELAY.coilOhms + Math.abs(v * scale) / Math.abs(before);
+    const rPath = coil.ohms + Math.abs(v * scale) / Math.abs(before);
     kicks.set(p.id, {
       volts: v * scale,
       probe: probes ? at.probeDiff * scale : null,
-      tauMs: (RELAY.henries / rPath) * 1000,
+      tauMs: (coil.henries / rPath) * 1000,
       clamped,
+      flash: [...at.led].filter(([id]) => (at.current.get(id) ?? 0) >= LED_MODEL.litA).map(([id]) => id),
     });
   }
   return kicks;
 }
+
+/** Where a coil's current is kept in `current`: a relay's coil under "<id>:coil", an inductor under its id. */
+export const coilKey = (p: Part): string => (p.kind === 'relay' ? `${p.id}:coil` : p.id);
 
 function readMeter(
   meter: MeterState,
@@ -514,6 +543,11 @@ function solveOnce(
     else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
     else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
+    else if (p.kind === 'inductor') {
+      // Its current just cut off: for a moment the coil pushes it on (leg 0 → through it → leg 1), a stray megohm across.
+      if (kick?.id === p.id) elems.push({ kind: 'I', a: b, b: a, i: kick.amps }, { kind: 'G', a, b, g: 1e-6 });
+      else elems.push({ kind: 'G', a, b, g: 1 / INDUCTOR.ohms });
+    }
     else if (p.kind === 'capacitor') {
       const st = caps?.get(p.id);
       if (st) elems.push({ kind: 'G', a, b, g: st.g }, { kind: 'I', a, b, i: st.g * st.v });
@@ -581,6 +615,8 @@ function solveOnce(
       if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
+    } else if (p.kind === 'inductor') {
+      current.set(p.id, a === b || isBurnt ? 0 : kick?.id === p.id ? kick.amps : vab / INDUCTOR.ohms);
     } else if (p.kind === 'diode' || p.kind === 'zener') {
       const m = p.kind === 'zener' ? ZENER : DIODE;
       const i = a === b || isBurnt ? 0 : diodeCurrent(vab, m.is, m.nvt, p.kind === 'zener' ? ZENER.bz : undefined);

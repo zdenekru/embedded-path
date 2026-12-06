@@ -35,7 +35,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -207,13 +207,21 @@ export class SchematicView {
           return;
         }
         if (p.kind === 'rgb') return;
-        if (p.kind === 'diode' || p.kind === 'zener' || p.kind === 'capacitor') {
+        if (p.kind === 'diode' || p.kind === 'zener' || p.kind === 'capacitor' || p.kind === 'inductor') {
           items.push({
             id: p.id,
             simId: p.id,
             kind: p.kind,
             label: p.label,
-            value: p.burnt ? 'burnt out' : p.kind === 'capacitor' ? `${p.uf} µF` : p.kind === 'zener' ? '5.1 V zener' : '1N4001',
+            value: p.burnt
+              ? 'burnt out'
+              : p.kind === 'capacitor'
+                ? `${p.uf} µF${p.ratedV ? ` ${p.ratedV} V` : ''}${Math.abs(p.vC ?? 0) >= 0.05 ? ` · ${(p.vC ?? 0).toFixed(1)} V` : ''}`
+                : p.kind === 'inductor'
+                  ? '100 mH'
+                  : p.kind === 'zener'
+                    ? '5.1 V zener'
+                    : '1N4001',
             nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
             part: p,
@@ -268,7 +276,9 @@ export class SchematicView {
           value: p.burnt
             ? 'burnt out'
             : p.kind === 'resistor'
-              ? p.unmarked
+              ? p.smd
+                ? `SMD ${p.unmarked}`
+                : p.unmarked
                 ? `? Ω (${p.unmarked})`
                 : formatOhms(p.ohms ?? 0)
               : p.closed
@@ -464,6 +474,13 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('rect', { class: `sch-coil${on ? ' on' : ''}`, x: x - 13, y: ym - 22, width: 26, height: 44 }),
       s('line', { class: 'sch-line', x1: x - 13, y1: ym + 22, x2: x + 13, y2: ym - 22 }),
     );
+  } else if (it.kind === 'inductor') {
+    // Four bumps of winding.
+    const r = 6;
+    let d = `M${x} ${ym - 4 * r}`;
+    for (let k = 0; k < 4; k++) d += ` A${r} ${r} 0 0 1 ${x} ${ym - 4 * r + (k + 1) * 2 * r}`;
+    g.append(line(yTop, ym - 4 * r), line(ym + 4 * r, yBottom), s('path', { class: 'sch-line', fill: 'none', d }));
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'npn') {
     // Collector on firstOnTop's side; the emitter carries the arrow, pointing out.
     const dir = firstOnTop ? 1 : -1;

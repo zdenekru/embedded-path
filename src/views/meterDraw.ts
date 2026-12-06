@@ -170,7 +170,10 @@ const V_STEPS = [0.5, 1, 2, 5, 10, 20, 50, 100];
  * ground. `trace` is one value (DC: a flat line) or samples over two AC periods. In single-shot
  * mode it shows the last captured kick instead.
  */
-export function drawScopeBody(trace: number[] | null, opts: { single: boolean; capture: ScopeCapture | null }): SVGGElement {
+export function drawScopeBody(
+  trace: number[] | null,
+  opts: { single: boolean; capture: ScopeCapture | null; roll?: { now: number; points: { t: number; v: number }[] } | null },
+): SVGGElement {
   const { x, y, w, h } = METER_BOX;
   const sc = SCOPE_SCREEN;
   const g = s('g', { class: 'meter scope' });
@@ -205,6 +208,12 @@ export function drawScopeBody(trace: number[] | null, opts: { single: boolean; c
       status = 'WAITING';
       if (trace) pts = [[0, trace[0]], [1, trace[0]]];
     }
+  } else if (opts.roll && trace && trace.length === 1) {
+    // DC, rolling: the last five seconds, newest on the right.
+    timeLabel = '1 s/div';
+    const from = opts.roll.now - 5;
+    pts = opts.roll.points.filter((p) => p.t >= from).map((p) => [(p.t - from) / 5, p.v]);
+    if (pts.length < 2) pts = [[0, trace[0]], [1, trace[0]]];
   } else if (trace) {
     timeLabel = trace.length > 1 ? '8 ms/div' : 'DC';
     pts = trace.length > 1 ? trace.map((v, k) => [k / (trace.length - 1), v]) : [[0, trace[0]], [1, trace[0]]];

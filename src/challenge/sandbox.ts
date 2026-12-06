@@ -36,13 +36,13 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'switch', 'spdt', 'button', 'relay', 'npn'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'switch', 'spdt', 'button', 'relay', 'npn'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 
 function toolKey(t: ToolItem): string {
   if (t.kind === 'resistor') return `resistor:${t.ohms}`;
   if (t.kind === 'led') return `led:${t.ledColor ?? 'red'}`;
-  if (t.kind === 'capacitor') return `capacitor:${t.uf}`;
+  if (t.kind === 'capacitor') return `capacitor:${t.uf}:${t.ratedV ?? 25}`;
   return t.kind;
 }
 
@@ -55,7 +55,7 @@ function asTool(p: Part): ToolItem | null {
     case 'led':
       return { kind: 'led', ledColor: p.ledColor ?? 'red' };
     case 'capacitor':
-      return p.uf ? { kind: 'capacitor', uf: p.uf } : null;
+      return p.uf ? { kind: 'capacitor', uf: p.uf, ...(p.ratedV ? { ratedV: p.ratedV } : {}) } : null;
     case 'wire':
       return null;
     default:
@@ -65,7 +65,7 @@ function asTool(p: Part): ToolItem | null {
 
 function sortValue(t: ToolItem): number {
   if (t.kind === 'resistor') return t.ohms;
-  if (t.kind === 'capacitor') return t.uf;
+  if (t.kind === 'capacitor') return t.uf + (t.ratedV ?? 25) / 1000;
   if (t.kind === 'led') return LED_ORDER.indexOf(t.ledColor ?? 'red');
   return 0;
 }

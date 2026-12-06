@@ -575,6 +575,121 @@ const RE: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ RLC Passives
+
+const RLC: QuestionGen[] = [
+  {
+    id: 'rlc-tau',
+    make(rng) {
+      const r = pick(rng, [1000, 2200, 4700, 10000, 47000]);
+      const uf = pick(rng, [100, 220, 470, 1000]);
+      const tau = r * uf * 1e-6;
+      return {
+        kind: 'number',
+        prompt: `A ${ohms(r)} resistor charges a ${uf} µF capacitor. What is the time constant τ?`,
+        unit: 's',
+        answer: tau,
+        explain: `τ = R × C = ${r} Ω × ${uf / 1e6} F = ${nice(tau)} s.`,
+      };
+    },
+  },
+  {
+    id: 'rlc-63',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      return {
+        kind: 'number',
+        prompt: `An empty capacitor charges from ${v} V through a resistor. What voltage does it reach after one time constant?`,
+        unit: 'V',
+        answer: v * 0.632,
+        tolerance: 0.03,
+        explain: `After τ it has 63 % of the way: 0.63 × ${v} V ≈ ${nice(v * 0.632)} V.`,
+      };
+    },
+  },
+  {
+    id: 'rlc-full',
+    make: (rng) =>
+      choice(rng, 'After about how many time constants is a charging capacitor as good as full (over 99 %)?', 'Five', ['One', 'Two', 'Never, it only gets to 63 %'], '1τ: 63 %, 2τ: 86 %, 3τ: 95 %, 5τ: over 99 %. Engineers call 5τ “done”.'),
+  },
+  {
+    id: 'rlc-parallel',
+    make(rng) {
+      const a = pick(rng, [100, 220, 470]);
+      const b = pick(rng, [470, 1000, 2200]);
+      return {
+        kind: 'number',
+        prompt: `A ${a} µF and a ${b} µF capacitor side by side (in parallel). What capacitance do they make together?`,
+        unit: 'µF',
+        answer: a + b,
+        explain: `In parallel, capacitances add: ${a} + ${b} = ${a + b} µF. (The opposite of resistors.)`,
+      };
+    },
+  },
+  {
+    id: 'rlc-series',
+    make(rng) {
+      const c = pick(rng, [220, 470, 1000, 2200]);
+      return {
+        kind: 'number',
+        prompt: `Two ${c} µF capacitors in series. What capacitance do they make?`,
+        unit: 'µF',
+        answer: c / 2,
+        explain: `Two equal capacitors in series give half: ${c} ÷ 2 = ${nice(c / 2)} µF. In exchange, each sees only half the voltage.`,
+      };
+    },
+  },
+  {
+    id: 'rlc-energy',
+    make(rng) {
+      const uf = pick(rng, [470, 1000, 2200]);
+      const v = pick(rng, [5, 9, 12]);
+      const mj = 0.5 * uf * 1e-6 * v * v * 1000;
+      return {
+        kind: 'number',
+        prompt: `How much energy does a ${uf} µF capacitor hold at ${v} V?`,
+        unit: 'mJ',
+        answer: mj,
+        tolerance: 0.03,
+        explain: `E = ½ × C × V² = ½ × ${uf / 1e6} F × ${v}² V² ≈ ${nice(mj)} mJ.`,
+      };
+    },
+  },
+  {
+    id: 'rlc-rating',
+    make: (rng) =>
+      choice(rng, 'A 1000 µF electrolytic rated 6.3 V goes straight across a 9 V battery. What happens?', 'It is over its rating: the oxide breaks down and it can pop', ['It charges to 6.3 V and stops there', 'Nothing, the rating is only a recommendation', 'It charges to 9 V more slowly'], 'The rated voltage is a hard limit. Above it the insulating oxide fails; pick a rating well above what the capacitor will see.'),
+  },
+  {
+    id: 'rlc-smd3',
+    make(rng) {
+      const [code, value] = pick(rng, [['471', 470], ['102', 1000], ['472', 4700], ['103', 10000], ['221', 220], ['333', 33000]] as [string, number][]);
+      return {
+        kind: 'number',
+        prompt: `An SMD resistor is marked “${code}”. What is its resistance?`,
+        unit: 'Ω',
+        answer: value,
+        explain: `Two digits, then that many zeros: ${code.slice(0, 2)} and ${code[2]} zero${code[2] === '1' ? '' : 's'} = ${value} Ω.`,
+      };
+    },
+  },
+  {
+    id: 'rlc-smd-r',
+    make: (rng) =>
+      choice(rng, 'An SMD resistor is marked “4R7”. What is it?', '4.7 Ω', ['47 Ω', '4.7 kΩ', '470 Ω'], 'R stands for the decimal point: 4R7 = 4.7 Ω, 68R0 = 68 Ω.'),
+  },
+  {
+    id: 'rlc-coil-dc',
+    make: (rng) =>
+      choice(rng, 'A 100 mH inductor with 25 Ω of copper sits in a steady DC circuit. What does it look like to the circuit?', 'A 25 Ω resistor', ['An open circuit', 'A short at first, then an open circuit', 'A 100 Ω resistor'], 'On steady DC a coil is just its copper. Its inductance only matters while the current changes.'),
+  },
+  {
+    id: 'rlc-coil-kick',
+    make: (rng) =>
+      choice(rng, 'Current flows through a coil; you open the switch. Why can a big voltage appear?', 'The coil keeps its current flowing and raises the voltage until it finds a path', ['The battery’s voltage adds up inside the coil', 'The switch stores charge like a capacitor', 'It cannot: a coil only ever drops voltage'], 'A coil fights changes of current. Cut off, its field drives the current on, at whatever voltage that takes: an arc at the contact, or a flash through an LED.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -582,5 +697,6 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   switches: { hexId: 'switches', ask: 4, questions: SW },
   diodes: { hexId: 'diodes', ask: 5, questions: DI },
   rectifiers: { hexId: 'rectifiers', ask: 4, questions: RE },
+  rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
 };
