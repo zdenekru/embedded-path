@@ -7,7 +7,7 @@ import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
-import { HEXES, HEX_SIZE, challengeCode, diamondPoints, hasContent, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, challengeCode, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -50,7 +50,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
-  const stage = h('div', { class: 'map-stage' }, svg, legend(), detail);
+  const stage = h('div', { class: 'map-stage' }, svg, progressBadge(), legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu }), stage);
 
   const visible = HEXES.filter((x) => hexStatus(x, mastered) !== 'hidden');
@@ -120,7 +120,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       const st = hexStatus(hex, mastered);
       if (st === 'hidden') continue;
       const reveal = fresh.has(hex.id) ? 'fresh' : freshFog.has(hex.id) ? 'fresh-fog' : '';
-      tiles.append(drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), () => pick(hex)));
+      tiles.append(drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), isCrowned(hex, mastered), () => pick(hex)));
     }
     renderDetail();
   }
@@ -150,6 +150,18 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         h('h2', {}, h('span', { class: 'code-chip', title: 'Hex code' }, hex.code), hex.title),
         h('p', {}, hex.blurb),
       );
+      if (!hex.parent && hasContent(hex)) {
+        // How far to the crown: the hex itself, its playable off-shoots and its test.
+        const kids = playableChildren(hex);
+        const all = [hex, ...kids];
+        const have = all.filter((x) => mastered(x.id)).length;
+        const sides = kids.filter((x) => !x.quiz).length;
+        parts.push(
+          isCrowned(hex, mastered)
+            ? h('p', { class: 'crown-note done' }, fragment(CROWN_ICON), 'Crowned: the hex, every off-shoot and the test are done.')
+            : h('p', { class: 'crown-note' }, fragment(CROWN_ICON), `Crown: ${have} of ${all.length} done (this hex, ${sides} off-shoot${sides === 1 ? '' : 's'} and the test).`),
+        );
+      }
       if (hex.parent) {
         const parent = HEXES.find((x) => x.id === hex.parent)!;
         parts.push(h('p', { class: 'muted small' }, `Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`));
@@ -211,13 +223,13 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   return { el, destroy: () => undefined };
 }
 
-function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], onPick: () => void): SVGGElement {
+function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], crowned: boolean, onPick: () => void): SVGGElement {
   const c = hexCenter(hex);
   const side = Boolean(hex.parent);
   const radius = hexRadius(hex);
   const shape = hex.quiz ? diamondPoints : hexPoints;
   const label =
-    st === 'fog' ? 'Unexplored hex' : `${hex.quiz ? 'Test diamond ' : side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
+    st === 'fog' ? 'Unexplored hex' : `${hex.quiz ? 'Test diamond ' : side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${crowned ? 'crowned, everything done' : st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
   let g = s('g', {
     class: `hex ${st}${side ? ' side' : ''}${hex.quiz ? ' quiz' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
@@ -249,6 +261,8 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
     g.append(s('text', { class: 'hex-title hex-code', y: titleTop - (side ? 13 : 19), 'text-anchor': 'middle' }, hex.code));
     lines.forEach((line, i) => g.append(s('text', { class: 'hex-title', y: (i - (lines.length - 1) / 2) * lineH + (side ? 3 : 4), 'text-anchor': 'middle' }, line)));
     const badgeY = side ? radius - 12 : HEX_SIZE - 30;
+    // Everything around this hex done: a small golden crown on its top corner.
+    if (crowned) g.append(crown(-radius - 6));
     if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: side ? `translate(-7 ${badgeY - 9}) scale(0.7)` : `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
     if (st === 'soon' && !side) g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
     if (st === 'locked') g.append(s('g', { class: 'hex-lock', transform: `translate(-6 ${badgeY - 8}) scale(0.6)` }, fragment(ICONS.lock)));
@@ -273,6 +287,33 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   return outer;
 }
 
+const CROWN_PATH = 'M-11 5 L-12 -5 L-5.5 0 L0 -8 L5.5 0 L12 -5 L11 5 Z';
+const CROWN_ICON = `<svg class="crown-icon" viewBox="-14 -11 28 20" width="18" height="13" aria-hidden="true"><path d="${CROWN_PATH}"/></svg>`;
+
+/** A small golden crown, centred at y. */
+function crown(y: number): SVGGElement {
+  return s(
+    'g',
+    { class: 'hex-crown', transform: `translate(0 ${y}) scale(1.35)` },
+    s('path', { class: 'crown-body', d: CROWN_PATH }),
+    s('rect', { class: 'crown-band', x: -11, y: 2.5, width: 22, height: 3, rx: 1 }),
+    ...[-12, 0, 12].map((x) => s('circle', { class: 'crown-jewel', cx: x, cy: x === 0 ? -8 : -5, r: 1.8 })),
+  );
+}
+
+/** Top left: how much of the whole game is done. */
+function progressBadge(): HTMLElement {
+  const { done, total } = completion((id) => store.isMastered(id), (id) => store.isCompleted(id));
+  const pct = total ? Math.floor((done / total) * 100) : 0;
+  return h(
+    'div',
+    { class: 'map-progress', title: `${done} of ${total} challenges and tests done`, 'aria-label': `${pct} percent complete: ${done} of ${total} challenges and tests` },
+    h('div', { class: 'map-progress-num' }, `${pct}`, h('span', {}, ' %')),
+    h('div', { class: 'map-progress-label' }, 'complete'),
+    h('div', { class: 'map-progress-bar' }, h('div', { class: 'map-progress-fill', style: `width:${(done / Math.max(total, 1)) * 100}%` })),
+  );
+}
+
 function mapDefs(): SVGDefsElement {
   return s(
     'defs',
@@ -291,5 +332,6 @@ function legend(): HTMLElement {
     item('soon', 'Coming soon'),
     item('fog', 'Unexplored'),
     item('quiz', 'Test'),
+    h('li', {}, fragment(CROWN_ICON), 'All done'),
   );
 }

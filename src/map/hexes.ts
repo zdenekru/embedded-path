@@ -160,6 +160,40 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexSt
   return neighbourRevealed ? 'fog' : 'hidden';
 }
 
+/** The off-shoots of a main hex that can be played now (side hexes with content, and its test). */
+export function playableChildren(hex: HexDef): HexDef[] {
+  return HEXES.filter((x) => x.parent === hex.id && hasContent(x));
+}
+
+/**
+ * A main hex earns its crown when it is mastered together with every off-shoot that has content
+ * and its test. Off-shoots still "coming soon" do not count (yet).
+ */
+export function isCrowned(hex: HexDef, mastered: (id: string) => boolean): boolean {
+  return !hex.parent && hasContent(hex) && mastered(hex.id) && playableChildren(hex).every((x) => mastered(x.id));
+}
+
+/**
+ * How much of the game is done: every challenge and every test diamond counts once. A challenge
+ * of a mastered hex counts as done (dev mode can master a hex without playing it).
+ */
+export function completion(mastered: (id: string) => boolean, completed: (challengeId: string) => boolean): { done: number; total: number } {
+  let done = 0;
+  let total = 0;
+  for (const hex of HEXES) {
+    if (hex.quiz) {
+      total++;
+      if (mastered(hex.id)) done++;
+      continue;
+    }
+    for (const c of hex.challenges) {
+      total++;
+      if (completed(c) || mastered(hex.id)) done++;
+    }
+  }
+  return { done, total };
+}
+
 /** Whether a hex can be played: it has challenges, or it is a test. */
 export function hasContent(hex: HexDef): boolean {
   return hex.challenges.length > 0 || Boolean(hex.quiz);

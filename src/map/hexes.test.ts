@@ -84,3 +84,29 @@ describe('hex map layout', () => {
     for (const m of main) expect(m.requires.some((r) => sides.some((s) => s.id === r))).toBe(false);
   });
 });
+
+describe('crowns and completion', () => {
+  it('crowns a main hex only with every playable off-shoot and the test mastered', async () => {
+    const { isCrowned, playableChildren } = await import('./hexes');
+    const sw = HEXES.find((x) => x.id === 'switches')!;
+    const kids = playableChildren(sw).map((x) => x.id);
+    expect(kids).toContain('switches-test');
+    const done = new Set(['switches', ...kids]);
+    expect(isCrowned(sw, (id) => done.has(id))).toBe(true);
+    done.delete('switches-test');
+    expect(isCrowned(sw, (id) => done.has(id))).toBe(false);
+    // "Coming soon" off-shoots do not block: Rectifiers' Voltage Doubler has no content.
+    const re = HEXES.find((x) => x.id === 'rectifiers')!;
+    expect(playableChildren(re).map((x) => x.id)).not.toContain('doubler');
+  });
+
+  it('counts every challenge and test once', async () => {
+    const { completion } = await import('./hexes');
+    const none = completion(() => false, () => false);
+    const challenges = HEXES.reduce((n, x) => n + x.challenges.length, 0);
+    const tests = HEXES.filter((x) => x.quiz).length;
+    expect(none).toEqual({ done: 0, total: challenges + tests });
+    const all = completion(() => true, () => true);
+    expect(all.done).toBe(all.total);
+  });
+});

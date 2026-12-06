@@ -1771,8 +1771,13 @@ p {
   }
 
   .map-legend {
-    top: 12px;
+    top: 84px;
     bottom: auto;
+    left: 12px;
+  }
+
+  .map-progress {
+    top: 12px;
     left: 12px;
   }
 
@@ -2716,4 +2721,75 @@ p.small {
   stroke: var(--sch-line);
   stroke-width: 3;
   fill: none;
+}
+
+/* A main hex with everything around it done wears a small golden crown. */
+.hex-crown {
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
+}
+.crown-body {
+  fill: #f2c230;
+  stroke: #8a6410;
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+.crown-band {
+  fill: #c9961c;
+}
+.crown-jewel {
+  fill: #fff4c2;
+  stroke: #8a6410;
+  stroke-width: 0.8;
+}
+.crown-icon {
+  vertical-align: -2px;
+  margin-right: 6px;
+  fill: #f2c230;
+  stroke: #8a6410;
+  stroke-width: 1.4;
+}
+.crown-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.crown-note.done {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Top left of the map: how much of the game is done. */
+.map-progress {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  min-width: 112px;
+  padding: 10px 14px 12px;
+  background: var(--surface);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.map-progress-num {
+  font: 700 1.6rem/1 var(--mono);
+}
+.map-progress-num span {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.map-progress-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 2px 0 8px;
+}
+.map-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border, rgba(0, 0, 0, 0.1));
+  overflow: hidden;
+}
+.map-progress-fill {
+  height: 100%;
+  background: #f2c230;
 }
