@@ -37,7 +37,8 @@ const TOUCH_LIFT_PX = 44;
 type Drag =
   | { t: 'part'; id: string; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point; pressed: boolean }
   | { t: 'leg'; id: string; leg: 0 | 1; pointerId: number; touch: boolean; start: Point; moved: boolean; legs: [HoleId, HoleId] | null }
-  | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point }
+  /** `under`: the jumper lying across `from`; a tap (no drag) selects it instead of starting a wire. */
+  | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point; under?: string }
   | { t: 'new'; spec: PartSpec; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point }
   | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos };
 
@@ -253,8 +254,9 @@ export class BreadboardView {
   }
 
   /**
-   * A press right on a free hole that a jumper merely lies across starts a new wire there,
-   * instead of grabbing the jumper (its ends and the rest of its length still grab it).
+   * A press right on a free hole that a jumper merely lies across starts a new wire there when the
+   * pointer drags, instead of grabbing the jumper; a plain tap there still selects the jumper (its
+   * ends and the rest of its length grab it as usual).
    */
   private freeHoleUnderWire(partEl: Element, p: Point): boolean {
     if (!partEl.classList.contains('wire') || !this.state) return false;
@@ -334,7 +336,8 @@ export class BreadboardView {
       const hole = nearestHole(p.x, p.y, touch ? 9 : 8, this.boards());
       if (!hole) return; // let PanZoom pan
       if (occupiedHoles(this.state.circuit).has(hole)) return;
-      this.drag = { t: 'wire', from: hole, pointerId: e.pointerId, touch, start, moved: false, to: null, end: p };
+      const under = partEl?.classList.contains('wire') ? (partEl.getAttribute('data-part-id') ?? undefined) : undefined;
+      this.drag = { t: 'wire', from: hole, pointerId: e.pointerId, touch, start, moved: false, to: null, end: p, under };
     }
     this.svg.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -407,7 +410,11 @@ export class BreadboardView {
     }
 
     if (!drag.moved) {
-      if (drag.t === 'wire') {
+      if (drag.t === 'wire' && drag.under) {
+        // A tap on a jumper, even right over a hole it lies across, selects the jumper.
+        this.pinnedHole = null;
+        this.actions.select(drag.under);
+      } else if (drag.t === 'wire') {
         // Tapping a hole shows what it is connected to.
         this.pinnedHole = this.pinnedHole === drag.from ? null : drag.from;
         this.actions.select(null);
