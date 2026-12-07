@@ -1,3 +1,5 @@
+import { clearSandbox } from '../challenge/sandbox';
+import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
 import { fragment, h } from './dom';
 import { ICONS } from './icons';
@@ -14,7 +16,25 @@ export function topbar(opts: TopbarOptions): HTMLElement {
   const home = h('button', { class: 'brand', type: 'button', title: 'Main menu' }, 'Embedded Path');
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
-  return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
+  const dev = DEV_MODE ? [devRestartButton()] : [];
+  return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...dev, ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
+}
+
+/**
+ * Dev mode only: forget all progress and the sandbox board at once (settings stay) and start the
+ * game again from the main menu, without the menu's confirmation.
+ */
+function devRestartButton(): HTMLButtonElement {
+  return iconButton(
+    ICONS.reset,
+    'Dev mode: wipe all progress and the sandbox, and start again',
+    () => {
+      store.reset();
+      clearSandbox();
+      location.reload();
+    },
+    { text: 'Dev: Restart', cls: 'dev' },
+  );
 }
 
 export function iconButton(icon: string, label: string, onClick: () => void, opts: { text?: string; cls?: string } = {}): HTMLButtonElement {
