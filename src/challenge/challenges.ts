@@ -1921,6 +1921,140 @@ export const LG_NOR: ChallengeDef = {
   hint: (ctx) => gateHint(ctx, 'NOR', norRule, NOR_RECIPE),
 };
 
+// ---------------------------------------------------------------------- Side hex: Flip-Flops
+
+/**
+ * A cross-coupled latch, prebuilt. Q1 (E 6, B 7, C 8) and Q2 turned round (E 16, B 15, C 14) on the
+ * bottom half, each with its LED and 470 Ω from +: D1 on Q1 is Q, D2 on Q2 is Q̄. The ring runs over
+ * the top half: C8 → jumper up → R3 10 kΩ → jumper down → B15, and C14 → R4 10 kΩ → B7.
+ */
+const FF_PARTS: Part[] = [
+  { id: 'q1', kind: 'npn', label: 'Q1', legs: ['f6', 'f8'] },
+  { id: 'we1', kind: 'wire', label: 'W1', legs: ['j6', 'bn6'], color: '#1F1F1F' },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['h5', 'h8'] },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['i5', 'i1'], ohms: 470 },
+  { id: 'wp1', kind: 'wire', label: 'W2', legs: ['bp1', 'j1'], color: '#C9281C' },
+  { id: 'q2', kind: 'npn', label: 'Q2', legs: ['f16', 'f14'] },
+  { id: 'we2', kind: 'wire', label: 'W3', legs: ['j16', 'bn16'], color: '#1F1F1F' },
+  { id: 'd2', kind: 'led', label: 'D2', legs: ['h17', 'h14'] },
+  { id: 'r2', kind: 'resistor', label: 'R2', legs: ['i17', 'i21'], ohms: 470 },
+  { id: 'wp2', kind: 'wire', label: 'W4', legs: ['bp21', 'j21'], color: '#C9281C' },
+  { id: 'wa', kind: 'wire', label: 'W5', legs: ['g8', 'd8'], color: '#2E8B3A' },
+  { id: 'r3', kind: 'resistor', label: 'R3', legs: ['c8', 'c15'], ohms: 10000 },
+  { id: 'wb', kind: 'wire', label: 'W6', legs: ['d15', 'g15'], color: '#2E8B3A' },
+  { id: 'wc', kind: 'wire', label: 'W7', legs: ['g14', 'e14'], color: '#E0B000' },
+  { id: 'r4', kind: 'resistor', label: 'R4', legs: ['a14', 'a7'], ohms: 10000 },
+  { id: 'wd', kind: 'wire', label: 'W8', legs: ['e7', 'g7'], color: '#E0B000' },
+];
+
+const lit = (ctx: GoalCtx, id: string): boolean => {
+  const p = ctx.circuit.parts.find((x) => x.id === id);
+  return Boolean(p && isLit(ctx, p));
+};
+/** Q is set: D1 lit, D2 not (and the other way round for reset). */
+const ffSet = (ctx: GoalCtx): boolean => lit(ctx, 'd1') && !lit(ctx, 'd2');
+const ffReset = (ctx: GoalCtx): boolean => lit(ctx, 'd2') && !lit(ctx, 'd1');
+const anyButtonHeld = (ctx: GoalCtx): boolean => buttonsHeld(ctx.circuit);
+const was = (ctx: GoalCtx, id: string): boolean => Boolean(ctx.latched?.has(id));
+
+const LATCH_CARD: KnowledgeCard = {
+  title: 'Two inverters in a ring',
+  wiki: 'Flip-flop_(electronics)#Set-reset_latches',
+  html: '<p>Each transistor is a NOT gate, and each one’s output (its collector) feeds the other’s input (its base) through 10 kΩ. If Q1 is on, its collector is low, so Q2 gets nothing and stays off; Q2’s collector is high and keeps Q1 on. The other way round is just as stable.</p><p>Two stable states: <b>one bit</b> of memory.</p>',
+};
+const SR_CARD: KnowledgeCard = {
+  title: 'SET and RESET',
+  wiki: 'Flip-flop_(electronics)',
+  html: '<p>To flip it, steal one base’s current for a moment: a button from that base to −. <b>SET</b> pulls Q2’s base down, so Q2 turns off and Q1 on: Q (D1) lights. <b>RESET</b> pulls Q1’s base down: Q̄ (D2) lights.</p><p>Let go, and the ring holds the new state.</p>',
+};
+const SRAM_CARD: KnowledgeCard = {
+  title: 'Your computer’s memory',
+  wiki: 'Static_random-access_memory',
+  html: '<p>The cache memory inside every processor (SRAM) stores each bit in exactly this: two cross-coupled inverters, six transistors per bit, billions of them.</p><p>Cut the power and the bit is gone: it is <b>volatile</b> memory.</p>',
+};
+
+export const FF_LATCH: ChallengeDef = {
+  id: 'ff-latch',
+  title: 'One bit of memory',
+  brief: 'Q1 and Q2 are wired in a ring: each collector feeds the other’s base through 10 kΩ (R3 and R4, over the top half). D1 shows Q, D2 shows Q̄. Add a SET button from Q2’s base (column 15) to −, and a RESET button from Q1’s base (column 7) to −. Then show that it remembers.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Flip-Flops',
+    body: 'Every gate so far forgets: take the input away and the output follows. Feed two inverters into each other and the circuit remembers what you last told it. That is the first bit of memory.',
+    tools: ['A prebuilt latch: two NPN transistors in a ring', 'Push buttons for SET and RESET'],
+    knowledge: ['Two stable states', 'SET and RESET', 'Volatile memory'],
+  },
+  success: 'Pressed once, remembered until told otherwise. This is an SR latch, the simplest flip-flop: the cell behind processor caches and registers.',
+  battery: BATTERY,
+  initial: FF_PARTS,
+  toolbox: [{ kind: 'button' }],
+  goals: [
+    { id: 'set', label: 'Press SET: D1 (Q) lights, D2 goes dark', latch: true, met: (ctx) => anyButtonHeld(ctx) && ffSet(ctx) },
+    { id: 'keep', label: 'Let go: D1 stays lit', latch: true, met: (ctx) => was(ctx, 'set') && !anyButtonHeld(ctx) && ffSet(ctx) },
+    { id: 'reset', label: 'Press RESET: D2 (Q̄) lights, D1 goes dark', latch: true, met: (ctx) => was(ctx, 'keep') && anyButtonHeld(ctx) && ffReset(ctx) },
+    { id: 'keep2', label: 'Let go: D2 stays lit', latch: true, met: (ctx) => was(ctx, 'reset') && !anyButtonHeld(ctx) && ffReset(ctx) },
+    noBurnt,
+  ],
+  knowledge: [LATCH_CARD, SR_CARD, SRAM_CARD],
+  hint(ctx) {
+    const h = troubleHint(ctx);
+    if (h) return h;
+    const buttons = ctx.circuit.parts.filter((p) => p.kind === 'button');
+    if (lit(ctx, 'd1') && lit(ctx, 'd2'))
+      return { level: 'info', text: 'Both LEDs half on: the ring is balanced on a knife’s edge and has not decided yet (a real one would tip at random). Press SET or RESET to make up its mind.' };
+    if (buttons.length < 2) return { level: 'info', text: `${buttons.length ? 'Now the second button' : 'Add two buttons'}: SET from column 15 (Q2’s base) to −, RESET from column 7 (Q1’s base) to −. A button’s other leg needs a wire to the − rail.` };
+    if (!was(ctx, 'set')) return { level: 'info', text: ffSet(ctx) && !anyButtonHeld(ctx) ? 'Q is already 1 (D1 lit). Press RESET first and let go, then SET to see it switch.' : 'Press SET (the button on Q2’s base): Q2 loses its base current, so Q1 turns on and D1 lights.' };
+    if (!was(ctx, 'keep')) return { level: anyButtonHeld(ctx) ? 'good' : 'info', text: anyButtonHeld(ctx) ? 'D1 is on. Now let go.' : 'Hold SET until D1 lights, then let go.' };
+    if (!was(ctx, 'reset')) return { level: 'good', text: 'Let go, and D1 stays on: the ring remembers. Now press RESET (the button on Q1’s base).' };
+    if (!was(ctx, 'keep2')) return { level: 'good', text: 'Flipped: D2 is on. Let go, and see it stay.' };
+    return { level: 'good', text: 'It remembers both ways: one bit of memory.' };
+  },
+};
+
+export const FF_ALARM: ChallengeDef = {
+  id: 'ff-alarm',
+  title: 'Burglar alarm',
+  brief: 'Build your own latch from scratch as an alarm: a DOOR button trips it, and the ALARM LED stays on after the door closes, until someone presses RESET. Show it quiet, tripped, still on after the door closed, and quiet again after RESET.',
+  success: 'The door was open for an instant, the alarm remembers it for good. A latch catches a moment: alarms, “key was pressed” flags, error lights that wait to be acknowledged.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    {
+      id: 'quiet',
+      label: 'Quiet: nothing pressed, the alarm LED dark',
+      latch: true,
+      met: (ctx) => transistors(ctx.circuit).length >= 2 && ctx.circuit.parts.filter((p) => p.kind === 'button').length >= 2 && leds(ctx.circuit).length > 0 && !anyButtonHeld(ctx) && !ledLit(ctx),
+    },
+    { id: 'trip', label: 'Press DOOR: the alarm lights', latch: true, met: (ctx) => was(ctx, 'quiet') && anyButtonHeld(ctx) && ledLit(ctx) },
+    { id: 'stays', label: 'Let go: it stays on', latch: true, met: (ctx) => was(ctx, 'trip') && !anyButtonHeld(ctx) && ledLit(ctx) },
+    { id: 'rearm', label: 'Press RESET and let go: quiet again', latch: true, met: (ctx) => was(ctx, 'stays') && !anyButtonHeld(ctx) && !ledLit(ctx) },
+    noBurnt,
+  ],
+  knowledge: [
+    {
+      title: 'One LED is enough',
+      wiki: 'Flip-flop_(electronics)#Set-reset_latches',
+      html: '<p>The latch needs a load on both collectors, but only one needs to be an LED: the other can be a plain 1 kΩ. Put the ALARM LED (with 470 Ω) on the transistor that turns <b>on</b> when the door is pressed.</p><p>DOOR pulls the <b>other</b> transistor’s base to −; RESET pulls the ALARM transistor’s base to −.</p>',
+    },
+    LATCH_CARD,
+    SR_CARD,
+  ],
+  hint(ctx) {
+    const h = troubleHint(ctx);
+    if (h) return h;
+    const nq = transistors(ctx.circuit).length;
+    const nb = ctx.circuit.parts.filter((p) => p.kind === 'button').length;
+    if (nq < 2) return { level: 'info', text: 'A latch is two transistors in a ring: each collector feeds the other’s base through 10 kΩ, each collector has its load from +, both emitters to −.' };
+    if (!leds(ctx.circuit).length) return { level: 'info', text: 'Loads: + → 470 Ω → ALARM LED → collector of Q1; + → 1 kΩ → collector of Q2. Then cross 10 kΩ from each collector to the other base.' };
+    if (nb < 2) return { level: 'info', text: 'Two buttons: DOOR from Q2’s base to − (Q2 off, so Q1 and the alarm turn on) and RESET from Q1’s base to −.' };
+    if (!was(ctx, 'quiet')) return { level: 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? 'Let go of the buttons first.' : 'The alarm is on. Press RESET and let go: it should go quiet.') : 'Let go of everything: the alarm should be dark.' };
+    if (!was(ctx, 'trip')) return { level: 'info', text: anyButtonHeld(ctx) ? 'A button is held but the alarm stays dark. DOOR must pull the base of the transistor WITHOUT the LED to −.' : 'Quiet. Now press DOOR.' };
+    if (!was(ctx, 'stays')) return { level: ledLit(ctx) ? 'good' : 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? 'Tripped! Let go of DOOR.' : 'Still on after you let go.') : 'It went dark when you let go: there is no memory yet. Is each collector feeding the OTHER base through 10 kΩ?' };
+    if (!was(ctx, 'rearm')) return { level: 'good', text: 'Still on after the door closed. Press RESET and let go.' };
+    return { level: 'good', text: 'Quiet again, until the next intruder.' };
+  },
+};
+
 // ====================================================================== Side hex: Power
 
 const POWER_CARD: KnowledgeCard = {
@@ -3690,6 +3824,8 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     LG_OR,
     LG_NAND,
     LG_NOR,
+    FF_LATCH,
+    FF_ALARM,
     PW_HEAT,
     PW_SHARE,
     ES_BUILD,

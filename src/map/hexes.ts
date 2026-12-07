@@ -128,7 +128,7 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['filters', 1, 'resonance', 'FI-2', 'Resonance', 'An LC circuit that rings at one frequency.'],
   ['transistors', 0, 'darlington', 'TR-1', 'Darlington', 'Two transistors, one huge gain.'],
   ['transistors', 1, 'motor-driver', 'TR-2', 'Motor Driver', 'Switch a motor on and off safely.'],
-  ['logic', 0, 'flip-flops', 'LG-1', 'Flip-Flops', 'Logic that remembers: the first bit of memory.'],
+  ['logic', 0, 'flip-flops', 'LG-1', 'Flip-Flops', 'Logic that remembers: the first bit of memory.', ['ff-latch', 'ff-alarm']],
   ['logic', 1, 'timer-555', 'LG-2', '555 Timer', 'The famous chip that blinks, beeps and times.'],
   ['pnp', 0, 'high-side', 'PNP-1', 'High-Side Switch', 'Switch the + side of a load, so the load keeps its ground.'],
   ['pnp', 1, 'push-pull', 'PNP-2', 'Push-Pull', 'An NPN and a PNP back to back drive a line hard both up and down.'],

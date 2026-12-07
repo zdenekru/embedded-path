@@ -1,77 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterState } from '../circuit/meter';
-import type { Circuit, Part } from '../circuit/types';
-import { coilKey, simulate, type SimResult } from '../sim/analyze';
-import { CHALLENGES, type ChallengeDef, type GoalCtx } from './challenges';
+import type { Part } from '../circuit/types';
+import { CHALLENGES } from './challenges';
 
-/**
- * A bench like the challenge screen's: the clock, capacitors keeping their charge, coils their
- * current, latched and held goals.
- */
-class Bench {
-  readonly circuit: Circuit;
-  clock = 0;
-  sim!: SimResult;
-  readonly latched = new Set<string>();
-  private readonly since = new Map<string, number>();
-  constructor(
-    readonly def: ChallengeDef,
-    parts: Part[],
-    readonly meter: MeterState | null = null,
-  ) {
-    this.circuit = { battery: { ...def.battery }, parts };
-    this.step(1e-4);
-  }
-  part(id: string): Part {
-    return this.circuit.parts.find((p) => p.id === id)!;
-  }
-  /** One moment, dt seconds on. */
-  step(dt: number): void {
-    this.sim = simulate(this.circuit, this.meter, dt);
-    for (const p of this.circuit.parts) {
-      if (p.kind === 'capacitor') p.vC = p.burnt ? 0 : (this.sim.caps.get(p.id) ?? 0);
-      if (p.kind === 'relay' || p.kind === 'inductor') p.coilA = this.sim.current.get(coilKey(p)) ?? 0;
-    }
-    for (const id of this.sim.newlyBurnt) this.part(id).burnt = true;
-    this.goals();
-  }
-  /** Let `seconds` pass at 30 updates a second. */
-  run(seconds: number): this {
-    for (let t = 0; t < seconds - 1e-9; t += 1 / 30) {
-      this.clock += 1 / 30;
-      this.step(1 / 30);
-    }
-    return this;
-  }
-  /** Change something (a switch, a probe): an instant. */
-  act(fn: () => void): this {
-    fn();
-    this.step(1e-4);
-    return this;
-  }
-  goals(): Record<string, boolean> {
-    const ctx: GoalCtx = { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched };
-    return Object.fromEntries(
-      this.def.goals.map((g) => {
-        if (this.latched.has(g.id)) return [g.id, true];
-        let met = g.met(ctx);
-        if (g.holdS) {
-          if (!met) this.since.delete(g.id);
-          else {
-            if (!this.since.has(g.id)) this.since.set(g.id, this.clock);
-            met = this.clock - this.since.get(g.id)! >= g.holdS - 1e-6;
-          }
-        }
-        if (met && g.latch) this.latched.add(g.id);
-        return [g.id, met];
-      }),
-    );
-  }
-  done(): boolean {
-    return Object.values(this.goals()).every(Boolean);
-  }
-}
+import { Bench } from './testBench';
 
 const wire = (id: string, a: HoleId, b: HoleId): Part => ({ id, kind: 'wire', label: id, legs: [a, b] });
 const res = (id: string, ohms: number, a: HoleId, b: HoleId, extra: Partial<Part> = {}): Part => ({ id, kind: 'resistor', label: id, legs: [a, b], ohms, ...extra });

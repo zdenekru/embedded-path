@@ -441,7 +441,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
    */
   function update(dt = INSTANT_S): void {
     const scopeBefore = sim?.scope?.[0] ?? 0;
-    sim = simulate(circuit, meter, dt);
+    sim = simulate(circuit, meter, dt, sim);
     // Capacitors keep their charge from one moment to the next.
     capsChanging = false;
     for (const p of circuit.parts) {

@@ -51,8 +51,12 @@ export function diodeCurrent(vd: number, is: number, nvt: number, bz?: Breakdown
   return bz ? forward - bz.i * Math.exp(Math.min((-vd - bz.v) / bz.nvt, 700)) : forward;
 }
 
-export function solveDC(n: number, elems: readonly Elem[]): SolveResult {
-  let v: Float64Array = new Float64Array(n);
+/**
+ * `start`: node voltages to begin the iteration from (the previous moment's). A circuit with more
+ * than one stable state, such as a flip-flop, then settles in the state it was in.
+ */
+export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array): SolveResult {
+  let v: Float64Array = start && start.length === n ? Float64Array.from(start) : new Float64Array(n);
   const A = new Float64Array(n * n);
   const rhs = new Float64Array(n);
   const diodes = elems.filter((e): e is Extract<Elem, { kind: 'D' }> => e.kind === 'D');

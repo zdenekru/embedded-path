@@ -223,16 +223,19 @@ interface Solved extends SimResult {
  * On DC, `dt` (seconds) makes this one moment of a circuit that changes in time: every capacitor
  * starts from the voltage it holds (`vC`) and the result's `caps` is where it is `dt` later.
  * Without `dt`, a capacitor on DC is an open circuit.
+ * `prev`, the moment before: the solver starts from its net voltages, so a circuit with two stable
+ * states (a flip-flop) remembers which one it was in.
  */
-export function simulate(circuit: Circuit, meter: MeterState | null = null, dt?: number): SimResult {
+export function simulate(circuit: Circuit, meter: MeterState | null = null, dt?: number, prev?: SimResult | null): SimResult {
   if (circuit.battery.ac) return simulateAC(circuit, meter);
+  const guess = prev?.netVolts;
   if (dt && hasCaps(circuit)) {
     const caps: CapState = new Map(
       circuit.parts.filter((p) => p.kind === 'capacitor' && !p.burnt).map((p) => [p.id, { g: ((p.uf ?? 0) * 1e-6) / dt, v: p.vC ?? 0 }]),
     );
-    return simulateDC(circuit, meter, caps);
+    return simulateDC(circuit, meter, caps, guess);
   }
-  return simulateDC(circuit, meter);
+  return simulateDC(circuit, meter, undefined, guess);
 }
 
 /**
@@ -313,7 +316,7 @@ function runTransient(c: Circuit, peakV: number, hz: number, at: (c: Circuit, v:
   return Array.from({ length: AC_SAMPLES }, (_, k) => step(k % STEPS_PER_PERIOD));
 }
 
-function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: CapState): SimResult {
+function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: CapState, guess?: ReadonlyMap<string, number>): SimResult {
   const burnt = new Set(circuit.parts.filter((p) => p.burnt).map((p) => p.id));
   const newlyBurnt: string[] = [];
   const red = meter ? probeHole(meter.red) : null;
@@ -331,7 +334,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
 
   // Relays keep their state (hysteresis): they only move when the coil current crosses pull-in or drop-out.
   const relays = new Map(circuit.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
-  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps);
+  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
   for (let pass = 0; pass < 12; pass++) {
     let changed = false;
@@ -372,7 +375,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps);
+    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts);
   }
 
   const { probeDiff: _diff, ...rest } = result;
@@ -483,6 +486,8 @@ function solveOnce(
   /** A coil whose current was just cut off: it keeps pushing `amps` for a moment. */
   kick?: { id: string; amps: number },
   caps?: CapState,
+  /** Net voltages to start the solver from. */
+  guess?: ReadonlyMap<string, number>,
 ): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
@@ -589,7 +594,8 @@ function solveOnce(
     else elems.push({ kind: 'I', a, b, i: load.i });
   }
 
-  const sol = solveDC(index.size, elems);
+  const start = guess ? Float64Array.from([...index.keys()], (net) => guess.get(net) ?? 0) : undefined;
+  const sol = solveDC(index.size, elems, start);
   const volts = (node: number): number => nodeVoltage(sol.v, node);
 
   const netVolts = new Map<string, number>();
