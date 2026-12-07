@@ -3071,3 +3071,9 @@ p.small {
   letter-spacing: 0.5px;
   pointer-events: none;
 }
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}

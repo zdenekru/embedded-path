@@ -84,6 +84,10 @@ export class SchematicView {
    * relay or a 555 moves voltages but never the lines.
    */
   private netOrder: string[] = [];
+  /** Items the player turned: 1 lying with its upper net's end on the left, 2 on the right. */
+  private readonly turned = new Map<string, 1 | 2>();
+  /** Item keys drawn in the last render, by part id. */
+  private keysOf = new Map<string, Item[]>();
   private netOrderKey = '';
   /** Where each item was drawn in the last render: its column and the span of its leads. */
   private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
@@ -125,10 +129,31 @@ export class SchematicView {
     });
   }
 
+  /** Whether a part has a symbol here that can be turned (two-terminal parts). */
+  canRotate(partId: string): boolean {
+    return (this.keysOf.get(partId) ?? []).some(rotatable);
+  }
+
+  /**
+   * Turn a part's symbols a quarter: standing → lying (upper end left) → lying (upper end right) →
+   * standing. Its ends stay on their nets; only how it is drawn changes.
+   */
+  rotate(partId: string): void {
+    for (const it of this.keysOf.get(partId) ?? []) {
+      if (!rotatable(it)) continue;
+      const key = itemKey(it);
+      const next = ((this.turned.get(key) ?? 0) + 1) % 3;
+      if (next === 0) this.turned.delete(key);
+      else this.turned.set(key, next as 1 | 2);
+    }
+    if (this.state) this.render(this.state);
+  }
+
   /** Forget every part the player moved: back to the automatic layout. */
   resetLayout(): void {
     this.placed.clear();
     this.netY.clear();
+    this.turned.clear();
     this.netOrderKey = '';
     this.lastLayoutKey = '';
     if (this.state) this.render(this.state);
@@ -334,6 +359,9 @@ export class SchematicView {
     // Parts the player moved keep their column; forget those that left the board.
     const keys = new Set(items.map(itemKey));
     for (const k of [...this.placed.keys()]) if (!keys.has(k)) this.placed.delete(k);
+    for (const k of [...this.turned.keys()]) if (!keys.has(k)) this.turned.delete(k);
+    this.keysOf = new Map();
+    for (const it of items) this.keysOf.set(it.id, [...(this.keysOf.get(it.id) ?? []), it]);
     for (const it of items) it.x = this.placed.get(itemKey(it))?.x ?? it.x;
     const geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
 
@@ -393,9 +421,21 @@ export class SchematicView {
         const firstOnTop = y0 < y1;
         const top = Math.min(y0, y1);
         const bottom = Math.max(y0, y1);
-        drawSymbol(g, it, top, bottom, firstOnTop, state, symbolY(top, bottom, f));
-        addTerminal(n0, it.x);
-        addTerminal(n1, it.x);
+        const turn = rotatable(it) ? this.turned.get(key) : undefined;
+        if (turn) {
+          // Lying: the symbol across, each end with its own lead up or down to its net.
+          const ym = symbolY(top, bottom, f);
+          drawTurned(g, it, firstOnTop, state, ym, turn);
+          const upperX = it.x + (turn === 1 ? -TURNED_HALF : TURNED_HALF);
+          const lowerX = it.x + (turn === 1 ? TURNED_HALF : -TURNED_HALF);
+          g.append(s('path', { class: 'sch-line', d: `M${upperX} ${ym} V${top} M${lowerX} ${ym} V${bottom}` }));
+          addTerminal(firstOnTop ? n0 : n1, upperX);
+          addTerminal(firstOnTop ? n1 : n0, lowerX);
+        } else {
+          drawSymbol(g, it, top, bottom, firstOnTop, state, symbolY(top, bottom, f));
+          addTerminal(n0, it.x);
+          addTerminal(n1, it.x);
+        }
         geom.set(key, { x: it.x, top, bottom, f });
       }
       if (it.baseNet) {
@@ -469,6 +509,47 @@ function itemKey(it: Item): string {
 }
 
 /** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
+/** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
+function rotatable(it: Item): boolean {
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.nets[0] !== it.nets[1];
+}
+
+/** Half the length of a lying symbol, end to end. */
+const TURNED_HALF = 36;
+
+/**
+ * A symbol lying across at height ym: drawn standing over a short span, then turned a quarter
+ * (turn 1: its upper end to the left; 2: to the right). Its name, value and current stay upright,
+ * stacked under it (turn 1) or over it (turn 2), on the side away from LED arrows.
+ */
+function drawTurned(g: SVGGElement, it: Item, firstOnTop: boolean, state: BenchState, ym: number, turn: 1 | 2): void {
+  const x = it.x;
+  const angle = turn === 1 ? -90 : 90;
+  const inner = s('g', { transform: `rotate(${angle} ${x} ${ym})` });
+  drawSymbol(inner, it, ym - TURNED_HALF, ym + TURNED_HALF, firstOnTop, state, ym);
+  inner.querySelectorAll('.sch-hit, .sch-sel').forEach((el) => el.remove());
+  const info = [...inner.querySelectorAll('.sch-label, .sch-value, .sch-current')] as SVGTextElement[];
+  info.forEach((el) => el.remove());
+  // Marks drawn on the symbol (the + of a capacitor) turn with it but stay readable.
+  inner.querySelectorAll('text').forEach((el) => el.setAttribute('transform', `rotate(${-angle} ${el.getAttribute('x')} ${el.getAttribute('y')})`));
+  const below = turn === 1;
+  const step = 15;
+  const first = below ? ym + 30 : ym - 22 - step * (info.length - 1);
+  info.forEach((el, i) => {
+    el.setAttribute('x', String(x));
+    el.setAttribute('y', String(first + i * step));
+    el.setAttribute('text-anchor', 'middle');
+    g.append(el);
+  });
+  const top = below ? ym - 24 : first - 14;
+  const bottom = below ? first + step * (info.length - 1) + 8 : ym + 24;
+  g.append(
+    s('rect', { class: 'sch-hit', x: x - TURNED_HALF - 14, y: top - 4, width: 2 * TURNED_HALF + 28, height: bottom - top + 8 }),
+    s('rect', { class: 'sch-sel', x: x - TURNED_HALF - 10, y: top, width: 2 * TURNED_HALF + 20, height: bottom - top, rx: 8 }),
+    inner,
+  );
+}
+
 /** Half the width of the 555's box. */
 const TIMER_BOX_HALF = 42;
 

@@ -278,10 +278,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   );
   // Parts dragged around the schematic go back to where the automatic layout puts them.
   const autoLayoutBtn = iconButton(ICONS.reset, 'Put every part back in its automatic place', () => sch.resetLayout(), { text: 'Auto layout', cls: 'small' });
+  // Turn the selected part's symbol in the schematic (the breadboard is not touched).
+  const rotateBtn = iconButton(ICONS.rotate, 'Turn the selected part in the schematic (R)', () => rotateSelected(), { text: 'Rotate', cls: 'small' });
+  rotateBtn.disabled = true;
+  function rotateSelected(): void {
+    if (selectedId && sch.canRotate(selectedId)) sch.rotate(selectedId);
+  }
   const schPanel = h(
     'section',
     { class: 'panel sch-panel', 'aria-label': 'Schematic' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'live mirror of the breadboard'), h('div', { class: 'spacer' }), autoLayoutBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'live mirror of the breadboard'), h('div', { class: 'spacer' }), rotateBtn, autoLayoutBtn),
     h('div', { class: 'stage sch-stage' }, sch.el, zoomControls(sch)),
   );
 
@@ -420,6 +426,27 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     requestAnimationFrame(() => bb.fit());
   }
 
+  /** Dev mode: start just this challenge again, as if never played (intro included); the sandbox: an empty board. */
+  function devRestartHere(): { title: string; run(): void } {
+    if (sandbox || !hex) {
+      return {
+        title: 'Dev mode: empty the sandbox board (the rest of the game stays)',
+        run: () => {
+          restart();
+          sch.resetLayout();
+          update();
+        },
+      };
+    }
+    return {
+      title: 'Dev mode: start this challenge again as if never played (the rest of the game stays)',
+      run: () => {
+        store.forget(def.id);
+        nav.toChallenge(hex.id, def.id);
+      },
+    };
+  }
+
   const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
   const topExtra = [mapBtn, calculatorButton()];
   // Dev mode only (npm run dev): finish the challenge without building anything.
@@ -427,7 +454,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Sandbox'], onHome: nav.toMenu, extra: topExtra }),
+    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Sandbox'], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -553,6 +580,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const st = state();
     bb.render(st);
     sch.render(st);
+    rotateBtn.disabled = !(selectedId && sch.canRotate(selectedId));
     renderSelection();
     const met = goalStates();
     goalsList.replaceChildren(
@@ -694,6 +722,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       deleteSelected();
     } else if ((e.key === 'f' || e.key === 'F') && selectedId) {
       flipSelected();
+    } else if ((e.key === 'r' || e.key === 'R') && selectedId && !e.ctrlKey && !e.metaKey) {
+      rotateSelected();
     } else if (e.key === ' ' && (selected()?.kind === 'switch' || selected()?.kind === 'spdt') && !t.closest('button, [role=button]')) {
       e.preventDefault();
       if (!e.repeat) actions.toggleSwitch(selectedId!);

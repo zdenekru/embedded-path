@@ -141,6 +141,16 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
     el.querySelector('.quiz-body')?.scrollTo({ top: 0 });
   });
 
+  /** Dev mode: take this test again as if never passed; the rest of the game stays. */
+  const devRestart = {
+    title: 'Dev mode: take this test again as if never passed (the rest of the game stays)',
+    run: (): void => {
+      store.forget(hex.id);
+      status.className = 'quiz-status';
+      status.textContent = '';
+      newTry();
+    },
+  };
   const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
   const extra = [mapBtn, calculatorButton()];
   // Dev mode only: pass the test without answering.
@@ -149,7 +159,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
   const el = h(
     'div',
     { class: 'screen quiz-screen' },
-    topbar({ crumbs: [`${parent.code} · ${parent.title}`, `${hex.code} · Test`], onHome: nav.toMenu, extra }),
+    topbar({ crumbs: [`${parent.code} · ${parent.title}`, `${hex.code} · Test`], onHome: nav.toMenu, extra, devRestart }),
     h(
       'main',
       { class: 'quiz-body' },

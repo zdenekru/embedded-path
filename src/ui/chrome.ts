@@ -9,6 +9,11 @@ export interface TopbarOptions {
   crumbs: string[];
   onHome(): void;
   extra?: HTMLElement[];
+  /**
+   * Dev mode: what Dev: Restart does on this screen. Inside a challenge, a test or the sandbox it
+   * starts just that again; without it (menu, map) it wipes the whole game.
+   */
+  devRestart?: { title: string; run(): void };
 }
 
 /** The bar on top of the map and challenge screens. */
@@ -16,7 +21,7 @@ export function topbar(opts: TopbarOptions): HTMLElement {
   const home = h('button', { class: 'brand', type: 'button', title: 'Main menu' }, 'Embedded Path');
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
-  const dev = DEV_MODE ? [devRestartButton()] : [];
+  const dev = DEV_MODE ? [devRestartButton(opts.devRestart)] : [];
   return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...dev, ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
 }
 
@@ -24,7 +29,8 @@ export function topbar(opts: TopbarOptions): HTMLElement {
  * Dev mode only: forget all progress and the sandbox board at once (settings stay) and start the
  * game again from the main menu, without the menu's confirmation.
  */
-function devRestartButton(): HTMLButtonElement {
+function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonElement {
+  if (scoped) return iconButton(ICONS.reset, scoped.title, scoped.run, { text: 'Dev: Restart', cls: 'dev' });
   return iconButton(
     ICONS.reset,
     'Dev mode: wipe all progress and the sandbox, and start again',

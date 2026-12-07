@@ -72,6 +72,16 @@ export const store = {
       persist();
     }
   },
+  /** Dev mode: as if this challenge (or test diamond) had never been played; the rest of the game stays. */
+  forget(id: string): void {
+    data = {
+      ...data,
+      completed: data.completed.filter((c) => c !== id),
+      mastered: data.mastered.filter((c) => c !== id),
+      seenIntro: data.seenIntro.filter((c) => c !== id),
+    };
+    persist();
+  },
   setNight(night: boolean): void {
     data = { ...data, settings: { ...data.settings, night } };
     persist();

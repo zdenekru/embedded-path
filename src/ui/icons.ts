@@ -13,6 +13,8 @@ export const ICONS = {
   map: icon('<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>'),
   menu: icon('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   trash: icon('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  // A quarter turn, clockwise.
+  rotate: icon('<path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5"/><path d="M20 4v4.5h-4.5"/>'),
   flip: icon('<path d="M7 7h11l-3-3M17 17H6l3 3"/>'),
   calculator: icon('<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx="0.5"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>'),
   power: icon('<path d="M12 3v8M7.5 6.5a7 7 0 1 0 9 0"/>'),
