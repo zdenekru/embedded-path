@@ -1225,30 +1225,47 @@ p {
   animation: draw 1.1s ease-out 0.3s forwards;
 }
 
-/* Worlds: big hexes under the map, each with its title on top. */
+/* Worlds: big hexes under the map, each in its own colour, with its title on top. */
+.realm {
+  --realm: 240, 200, 90;
+  --realm-base: #1e3328;
+}
+[data-theme='night'] .realm {
+  --realm-base: #0c1813;
+}
+.realm-automation {
+  --realm: 255, 112, 64;
+}
+.realm-iot {
+  --realm: 70, 170, 255;
+}
+.realm-analog {
+  --realm: 214, 110, 255;
+}
 .realm-tile {
-  fill: rgba(255, 255, 255, 0.045);
-  stroke: rgba(214, 190, 110, 0.55);
+  fill: color-mix(in srgb, rgb(var(--realm)) 26%, var(--realm-base));
+  stroke: rgba(var(--realm), 0.9);
   stroke-width: 4;
   stroke-linejoin: round;
 }
 .realm-inner {
   fill: none;
-  stroke: rgba(214, 190, 110, 0.22);
+  stroke: rgba(var(--realm), 0.3);
   stroke-width: 2;
   stroke-dasharray: 2 10;
   stroke-linecap: round;
 }
 .realm.locked .realm-tile {
-  fill: rgba(0, 0, 0, 0.16);
-  stroke: rgba(255, 255, 255, 0.22);
+  fill: color-mix(in srgb, rgb(var(--realm)) 10%, var(--realm-base));
+  stroke: rgba(var(--realm), 0.55);
   stroke-dasharray: 18 12;
 }
 .realm.locked .realm-inner {
-  stroke: rgba(255, 255, 255, 0.1);
+  stroke: rgba(var(--realm), 0.12);
 }
 .realm.selected .realm-tile {
-  stroke: rgba(240, 214, 130, 0.95);
+  stroke: rgba(var(--realm), 1);
+  stroke-width: 6;
 }
 .realm-label {
   cursor: pointer;
@@ -1266,14 +1283,16 @@ p {
 .realm-code {
   font: 700 26px ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: 0.25em;
-  fill: rgba(214, 190, 110, 0.85);
+  fill: rgba(var(--realm), 0.95);
 }
 .realm-title {
   font: 700 52px var(--font);
   letter-spacing: 0.04em;
   fill: rgba(255, 255, 255, 0.82);
 }
-.realm.locked .realm-code,
+.realm.locked .realm-code {
+  fill: rgba(var(--realm), 0.55);
+}
 .realm.locked .realm-title {
   fill: rgba(255, 255, 255, 0.42);
 }

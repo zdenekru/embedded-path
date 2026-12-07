@@ -19,10 +19,10 @@ export interface RealmDef {
 }
 
 export const REALMS: RealmDef[] = [
-  { id: 'basic', code: 'BE', title: 'Basic Electronics', blurb: 'From one LED to transistors and logic: the parts, the laws and the instruments everything else is built on.' },
+  { id: 'basic', code: 'BE', title: 'Basic Electronics', blurb: 'From one LED to transistors and logic gates: the parts, the laws and the instruments everything else is built on.' },
   { id: 'automation', code: 'AUT', title: 'Automation', blurb: 'Machines that run themselves: control with relay logic, then with programmable logic controllers.', gate: 'relays', dir: 3 },
   { id: 'analog', code: 'AN', title: 'Analog Devices', blurb: 'Amplify, compare, filter and shape signals: op-amps and their friends.', gate: 'transistors', dir: 2 },
-  { id: 'iot', code: 'IOT', title: 'IoT', blurb: 'Boards that sense, decide and talk: Arduino, then the Wi-Fi ESP32.', gate: 'logic', dir: 1 },
+  { id: 'iot', code: 'IOT', title: 'IoT', blurb: 'Chips that run your code and boards that sense, decide and talk: a microcontroller, Arduino, then the Wi-Fi ESP32.', gate: 'logic', dir: 1 },
 ];
 
 export interface HexDef {
@@ -88,7 +88,6 @@ const MAIN: HexDef[] = [
   { id: 'pnp', code: 'PNP', q: -2, r: 4, title: 'PNP Transistors', blurb: 'The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'fet', code: 'FET', q: -1, r: 4, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
-  { id: 'microcontroller', code: 'MCU', q: 1, r: 2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
   // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
   // from the gate passes clear of every hex of Basic Electronics (a test checks).
   // Automation, opened by Relays.
@@ -96,9 +95,10 @@ const MAIN: HexDef[] = [
   { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: 'Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', requires: ['relay-logic'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
   { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
-  // IoT, opened by Logic Gates.
-  { id: 'arduino', code: 'ARD', realm: 'iot', q: 0, r: -2, title: 'Arduino', blurb: 'An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', requires: ['logic'], phase: 7, challenges: [] },
-  { id: 'esp32', code: 'ESP', realm: 'iot', q: 0, r: -1, title: 'ESP32', blurb: 'A faster board with Wi-Fi and Bluetooth: put your circuit on the network.', requires: ['arduino'], phase: 7, challenges: [] },
+  // IoT, opened by Logic Gates: first a bare microcontroller, then boards built around one.
+  { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: -2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic'], phase: 5, challenges: [] },
+  { id: 'arduino', code: 'ARD', realm: 'iot', q: 0, r: -1, title: 'Arduino', blurb: 'An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', requires: ['microcontroller'], phase: 7, challenges: [] },
+  { id: 'esp32', code: 'ESP', realm: 'iot', q: 0, r: 0, title: 'ESP32', blurb: 'A faster board with Wi-Fi and Bluetooth: put your circuit on the network.', requires: ['arduino'], phase: 7, challenges: [] },
 ];
 
 /** Side hexes: [parent, slot, id, code, title, blurb, challenges]. Slots are chosen so no two share a gap or sit on a trace. */

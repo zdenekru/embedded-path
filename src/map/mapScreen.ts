@@ -283,7 +283,7 @@ function drawRealm(realm: RealmDef, st: RealmStatus, selected: boolean): SVGGEle
   const c = realmCenter(realm);
   const R = realmRadius();
   const gate = HEXES.find((x) => x.id === realm.gate);
-  const g = s('g', { class: `realm ${st}${selected ? ' selected' : ''}`, transform: `translate(${c.x} ${c.y})` });
+  const g = s('g', { class: `realm realm-${realm.id} ${st}${selected ? ' selected' : ''}`, transform: `translate(${c.x} ${c.y})` });
   g.append(s('polygon', { class: 'realm-tile', points: hexPoints(R) }), s('polygon', { class: 'realm-inner', points: hexPoints(R - 16) }));
   // The title sits just under the top corner; a tap on it opens the world's card.
   const y = -R + 160;
