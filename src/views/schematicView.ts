@@ -78,6 +78,13 @@ export class SchematicView {
   /** Nets the player moved: their y. */
   private readonly netY = new Map<string, number>();
   private levelY = new Map<string, number>();
+  /**
+   * The automatic top-to-bottom order of the nets, and which nets it was made for. It is sorted by
+   * voltage only when the nets change (a part or wire added or removed), so flipping a switch, a
+   * relay or a 555 moves voltages but never the lines.
+   */
+  private netOrder: string[] = [];
+  private netOrderKey = '';
   /** Where each item was drawn in the last render: its column and the span of its leads. */
   private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
   private drag:
@@ -122,6 +129,7 @@ export class SchematicView {
   resetLayout(): void {
     this.placed.clear();
     this.netY.clear();
+    this.netOrderKey = '';
     this.lastLayoutKey = '';
     if (this.state) this.render(this.state);
   }
@@ -329,13 +337,19 @@ export class SchematicView {
     for (const it of items) it.x = this.placed.get(itemKey(it))?.x ?? it.x;
     const geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
 
-    // Order nets: battery + first, battery − last, everything else by voltage.
-    const nets = [...new Set(items.flatMap((it) => [...it.nets, ...(it.baseNet ? [it.baseNet] : []), ...(it.pins ?? []).map((p) => p.net)]))];
+    // Order nets: battery + first, battery − last, everything else by voltage (when the nets change).
+    let nets = [...new Set(items.flatMap((it) => [...it.nets, ...(it.baseNet ? [it.baseNet] : []), ...(it.pins ?? []).map((p) => p.net)]))];
     const volt = (n: string): number => sim.netVolts.get(n) ?? 0;
-    nets.sort((a, b) => {
-      const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
-      return rank(a) - rank(b) || volt(b) - volt(a) || a.localeCompare(b);
-    });
+    const orderKey = [nl.plus, nl.minus, ...[...nets].sort()].join('|');
+    if (orderKey === this.netOrderKey) nets = this.netOrder;
+    else {
+      nets.sort((a, b) => {
+        const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
+        return rank(a) - rank(b) || volt(b) - volt(a) || a.localeCompare(b);
+      });
+      this.netOrder = nets;
+      this.netOrderKey = orderKey;
+    }
     // Nets the player moved keep their height; the rest stay on the automatic ladder.
     for (const n of [...this.netY.keys()]) if (!nets.includes(n)) this.netY.delete(n);
     const levelY = new Map(nets.map((n, i) => [n, this.netY.get(n) ?? Y0 + i * LEVEL_GAP]));
