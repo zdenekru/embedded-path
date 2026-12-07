@@ -1,7 +1,7 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
-import { coilKey, simulate, type SimResult } from '../sim/analyze';
+import { coilKey, rememberTimers, simulate, type SimResult } from '../sim/analyze';
 import type { ChallengeDef, GoalCtx } from './challenges';
 
 /** Test helpers only (imported by *.test.ts, never by the game). */
@@ -35,6 +35,7 @@ export class Bench {
       if (p.kind === 'relay' || p.kind === 'inductor') p.coilA = this.sim.current.get(coilKey(p)) ?? 0;
     }
     for (const id of this.sim.newlyBurnt) this.part(id).burnt = true;
+    rememberTimers(this.circuit.parts, this.sim.timers, this.clock);
     this.goals();
   }
   /** Let `seconds` pass at 30 updates a second. */

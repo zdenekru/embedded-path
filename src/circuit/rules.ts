@@ -1,4 +1,4 @@
-import { COLS, MAX_BOARDS, PITCH, distance, holePos, isHole, nearestHole, parseHole, shiftHole, ROWS, holeId, type HoleId } from './breadboard';
+import { COLS, MAX_BOARDS, PITCH, boardOf, distance, holePos, isHole, nearestHole, parseHole, shiftHole, ROWS, holeId, type HoleId } from './breadboard';
 import type { Circuit, Part, PartKind } from './types';
 
 /** How far apart (in world units) a part's legs may be. */
@@ -16,10 +16,12 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   zener: { min: 2 * PITCH - 1, max: 6 * PITCH + 1 },
   capacitor: { min: PITCH - 1, max: 3 * PITCH + 1 },
   inductor: { min: 2 * PITCH - 1, max: 4 * PITCH + 1 },
+  // Pin 1 and pin 8 face each other across the centre gap (rows f and e).
+  timer: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
 };
 
 /** How many pins a part has. Parts with more than two have them in a straight row; legs are the outer two. */
-export const pinCount = (kind: PartKind): number => (kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' ? 3 : 2);
+export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' ? 3 : 2);
 export const isMultiPin = (kind: PartKind): boolean => pinCount(kind) > 2;
 
 /** `count` pins evenly between two outer legs; null if they miss the holes. */
@@ -50,14 +52,35 @@ export function spdtPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, Hole
   return rowPins(legs, 3) as [HoleId, HoleId, HoleId] | null;
 }
 
+/**
+ * The eight pins of a 555 timer, pin 1 first: legs are pin 1 and pin 8, in one column across the
+ * centre gap. Pin 1 in row f: the chip reads left to right (notch on the left), pins 1–4 along row f,
+ * 5–8 back along row e. Pin 1 in row e: turned round. Null if it does not fit on one board.
+ */
+export function timerPins(legs: readonly [HoleId, HoleId]): HoleId[] | null {
+  const a = parseHole(legs[0]);
+  const b = parseHole(legs[1]);
+  if (!a || !b || a.col !== b.col) return null;
+  const up = a.row === 'f' && b.row === 'e';
+  if (!up && !(a.row === 'e' && b.row === 'f')) return null;
+  const d = up ? 1 : -1;
+  const last = a.col + 3 * d;
+  if (last < 1 || boardOf(last) !== boardOf(a.col)) return null;
+  const pins: HoleId[] = [];
+  for (let k = 1; k <= 4; k++) pins.push(holeId(a.row, a.col + d * (k - 1)));
+  for (let k = 5; k <= 8; k++) pins.push(holeId(b.row, a.col + d * (8 - k)));
+  return pins;
+}
+
 /** Every hole a part's pins sit in. */
 export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
+  if (part.kind === 'timer') return timerPins(part.legs) ?? [...part.legs];
   if (isMultiPin(part.kind)) return rowPins(part.legs, pinCount(part.kind)) ?? [...part.legs];
   return [...part.legs];
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
@@ -85,6 +108,10 @@ export function legsValid(
   const d = distance(a, b);
   const span = LEG_SPAN[kind];
   if (d < span.min || d > span.max) return false;
+  if (kind === 'timer') {
+    const pins = timerPins([a, b]);
+    return pins !== null && pins.every((h) => !taken.has(h)) && parseHole(pins[3])!.col <= lastCol;
+  }
   if (isMultiPin(kind)) {
     // All pins must land in free holes, in a straight row.
     const pins = rowPins([a, b], pinCount(kind));
@@ -95,6 +122,11 @@ export function legsValid(
 
 /** Default leg positions for a part dropped with its first leg at `hole`. */
 export function defaultLegs(kind: PartKind, hole: HoleId): [HoleId, HoleId] | null {
+  if (kind === 'timer') {
+    // Across the gap, reading left to right from this column.
+    const col = parseHole(hole)?.col;
+    return col ? [holeId('f', col), holeId('e', col)] : null;
+  }
   const dCol = kind === 'wire' ? 1 : DEFAULT_SPAN_COLS[kind];
   const right = shiftHole(hole, dCol);
   if (right) return [hole, right];
@@ -112,7 +144,7 @@ export function findFreeSpot(circuit: Circuit, kind: PartKind): [HoleId, HoleId]
     for (const col of cols) {
       if (col < 1 || col > 30) continue;
       const legs = defaultLegs(kind, holeId(row, col));
-      if (legs && legsValid(circuit, kind, legs) && !overlapsBodies(circuit, legs)) return legs;
+      if (legs && legsValid(circuit, kind, legs) && !overlapsBodies(circuit, pinsOf({ kind, legs }))) return legs;
     }
   }
   return null;
@@ -123,23 +155,22 @@ export function findFreeSpot(circuit: Circuit, kind: PartKind): [HoleId, HoleId]
  * Holes may be free while a resistor's body still covers them, so for automatic
  * placement we keep one free column around every component.
  */
-function overlapsBodies(circuit: Circuit, legs: readonly [HoleId, HoleId]): boolean {
+function overlapsBodies(circuit: Circuit, pins: readonly HoleId[]): boolean {
   const covered = new Set<string>();
   for (const p of circuit.parts) {
     if (p.kind === 'wire') continue;
-    for (const key of footprint(p.legs, 1)) covered.add(key);
+    for (const key of footprint(pinsOf(p), 1)) covered.add(key);
   }
-  return footprint(legs, 0).some((key) => covered.has(key));
+  return footprint(pins, 0).some((key) => covered.has(key));
 }
 
-/** Holes (as "row:col") spanned by a part, widened by `margin` columns on each side. */
-function footprint(legs: readonly [HoleId, HoleId], margin: number): string[] {
-  const a = parseHole(legs[0]);
-  const b = parseHole(legs[1]);
-  if (!a || !b) return [];
-  const rows = new Set([a.row, b.row]);
-  const lo = Math.min(a.col, b.col) - margin;
-  const hi = Math.max(a.col, b.col) + margin;
+/** Holes (as "row:col") spanned by a part's pins, widened by `margin` columns on each side. */
+function footprint(pins: readonly HoleId[], margin: number): string[] {
+  const parsed = pins.map(parseHole).filter((x) => x !== null);
+  if (parsed.length < 2) return [];
+  const rows = new Set(parsed.map((x) => x.row));
+  const lo = Math.min(...parsed.map((x) => x.col)) - margin;
+  const hi = Math.max(...parsed.map((x) => x.col)) + margin;
   const out: string[] = [];
   for (const row of rows) for (let c = lo; c <= hi; c++) out.push(`${row}:${c}`);
   return out;

@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { coilKey, simulate } from '../sim/analyze';
+import { coilKey, rememberTimers, simulate } from '../sim/analyze';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
@@ -51,7 +51,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -115,7 +115,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'resistor') {
@@ -481,6 +481,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       }
     }
     if (relayMoved) playClick();
+    // 555 timers keep their flip-flop's state; the bench clock times their output.
+    rememberTimers(circuit.parts, sim.timers, clock);
     if (meter && sim.meter?.fuseJustBlew) {
       meter.fuseBlown = true;
       playFuse();
@@ -586,6 +588,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
             : part.kind === 'npn'
               ? `${part.label} · NPN transistor (E B C)${burnt}`
+            : part.kind === 'timer'
+              ? `${part.label} · NE555 timer, output ${part.timer === 'high' ? 'high' : part.timer === 'low' ? 'low' : 'off (no supply)'}${burnt}`
             : part.kind === 'diode'
               ? `${part.label} · 1N4001 diode (band = cathode)${burnt}`
             : part.kind === 'capacitor'
@@ -818,6 +822,8 @@ function buildToolbox(
             ? '9 V relay'
           : item.kind === 'npn'
             ? 'NPN transistor'
+          : item.kind === 'timer'
+            ? '555 timer'
           : item.kind === 'diode'
             ? 'Diode 1N4001'
           : item.kind === 'zener'
@@ -908,6 +914,16 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('rect', { x: 8, y: 2, width: 36, height: 20, rx: 2, fill: '#2F62B8' }),
         s('text', { x: 26, y: 15, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 700, fill: '#E6EEFF' }, 'RELAY'),
         ...[14, 22, 30, 38].map((x) => s('line', { x1: x, y1: 22, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+      );
+    case 'timer':
+      // An 8-pin DIP from above: notch on the left, four legs each side.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[15, 22, 30, 37].flatMap((x) => [s('line', { x1: x, y1: 1, x2: x, y2: 5, stroke: '#9A9A9A', 'stroke-width': 1.6 }), s('line', { x1: x, y1: 21, x2: x, y2: 25, stroke: '#9A9A9A', 'stroke-width': 1.6 })]),
+        s('rect', { x: 10, y: 4, width: 32, height: 18, rx: 2, fill: '#262626' }),
+        s('path', { d: 'M10 10 A3 3 0 0 1 10 16', fill: '#4A4A4A' }),
+        s('text', { x: 27, y: 15.5, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: '#CFCFCF', 'font-family': 'monospace' }, 'NE555'),
       );
     case 'npn':
       // TO-92 package from the front: flat face, three legs.

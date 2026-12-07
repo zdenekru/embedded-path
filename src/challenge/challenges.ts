@@ -1,7 +1,7 @@
 import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
 import { probeHole, type MeterState } from '../circuit/meter';
-import { npnPins, rgbPins } from '../circuit/rules';
+import { npnPins, rgbPins, timerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
 import { LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
@@ -12,6 +12,7 @@ export type ToolItem =
   | { kind: 'rgb' }
   | { kind: 'relay' }
   | { kind: 'npn' }
+  | { kind: 'timer' }
   | { kind: 'switch' }
   | { kind: 'spdt' }
   | { kind: 'button' }
@@ -2055,6 +2056,163 @@ export const FF_ALARM: ChallengeDef = {
   },
 };
 
+// ---------------------------------------------------------------------- Side hex: 555 Timer
+
+const chips = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'timer');
+/** The first 555 that is powered, if any. */
+const runningChip = (ctx: GoalCtx): Part | undefined => chips(ctx.circuit).find((p) => !p.burnt && p.timer && p.timer !== 'off');
+/** Voltage on a pin of a 555, from its pin 1 (GND). */
+function chipPinV(ctx: GoalCtx, p: Part, pin: number): number {
+  const pins = timerPins(p.legs);
+  if (!pins) return 0;
+  const v = (k: number): number => ctx.sim.netVolts.get(ctx.sim.netlist.netOfHole(pins[k - 1])) ?? 0;
+  return v(pin) - v(1);
+}
+/** Whether two pins of a 555 are joined (one net). */
+function chipJoined(ctx: GoalCtx, p: Part, a: number, b: number): boolean {
+  const pins = timerPins(p.legs);
+  return Boolean(pins && ctx.sim.netlist.netOfHole(pins[a - 1]) === ctx.sim.netlist.netOfHole(pins[b - 1]));
+}
+/** A 555 that has changed its output a few times: high and low both timed. */
+const oscillating = (p: Part | undefined): boolean => Boolean(p && (p.flips ?? 0) >= 3 && p.lastHighS !== undefined && p.lastLowS !== undefined);
+const periodS = (p: Part): number => (p.lastHighS ?? 0) + (p.lastLowS ?? 0);
+const s1 = (x: number): string => `${x.toFixed(x < 10 ? 2 : 1)} s`;
+
+/** What is wrong with the chip's own wiring: power, RESET. Null when it runs. */
+function chipTrouble(ctx: GoalCtx): Hint | null {
+  const all = chips(ctx.circuit);
+  if (!all.length) return { level: 'info', text: 'Drag the 555 from the parts bin: it sits across the middle gap, notch on the left, so pin 1 is bottom left. Press R while dragging to turn it round.' };
+  const p = all[0];
+  if (p.burnt) return { level: 'bad', text: `${p.label} is burnt: its output was shorted or its supply reversed. Delete it and place a fresh one.` };
+  const vcc = chipPinV(ctx, p, 8);
+  if (vcc < -0.5) return { level: 'bad', text: 'The 555 sees its supply the wrong way round: pin 8 (top left) to +, pin 1 (bottom left) to −.' };
+  if (vcc < 4.5) return { level: 'info', text: `The 555 has no power (${vcc.toFixed(1)} V across it). Pin 8 (top left, above pin 1) goes to +, pin 1 (bottom left, next to the notch) to −.` };
+  if (chipPinV(ctx, p, 4) < 0.7) return { level: 'warn', text: 'Pin 4 (RESET, bottom right) is low, which holds the output off. Tie it to + with a jumper; it is meant for an emergency stop.' };
+  return null;
+}
+
+const NE555_CARD: KnowledgeCard = {
+  title: 'Inside the 555',
+  wiki: '555_timer_IC',
+  html: '<p>Three equal resistors split the supply into thirds (that is where the name is said to come from). Two comparators watch two pins:</p><ul><li><b>TRIG</b> (2) below ⅓ of the supply: output <b>high</b>.</li><li><b>THR</b> (6) above ⅔: output <b>low</b>, and <b>DIS</b> (7) shorts to −.</li></ul><p>In between, a flip-flop inside remembers which one happened last, exactly like your latch.</p>',
+};
+const DIP_CARD: KnowledgeCard = {
+  title: 'Reading a chip’s pins',
+  wiki: 'Dual_in-line_package',
+  html: '<p>A chip straddles the gap so that each pin gets its own strip. Hold it notch left: <b>pin 1</b> is bottom left (often marked with a dot), and the numbers run <b>anticlockwise</b>: 1–4 along the bottom, 5–8 back along the top. On the 555, pin 8 (VCC) sits right above pin 1 (GND).</p>',
+};
+const ASTABLE_CARD: KnowledgeCard = {
+  title: 'Astable: it blinks by itself',
+  wiki: '555_timer_IC#Astable',
+  html: '<p>Join THR (6) and TRIG (2) on the capacitor. R1 runs from + to DIS (7), R2 from DIS to the capacitor. The capacitor charges through R1 + R2 until ⅔ of the supply, then DIS empties it through R2 alone down to ⅓, and over again.</p><p class="formula">t<sub>high</sub> = 0.693 · (R1 + R2) · C<br>t<sub>low</sub> = 0.693 · R2 · C</p><p>With 1 kΩ, 10 kΩ and 100 µF: about 0.76 s on, 0.69 s off.</p>',
+};
+const MONO_CARD: KnowledgeCard = {
+  title: 'Monostable: one pulse',
+  wiki: '555_timer_IC#Monostable',
+  html: '<p>TRIG (2) is held high by a pull-up (10 kΩ to +); a button pulls it low for a moment. The output goes high and DIS lets go of the capacitor, which charges through R from + until THR (6, joined to DIS 7) reaches ⅔: the output drops and DIS empties the capacitor, ready for the next press.</p><p class="formula">T = 1.1 · R · C</p>',
+};
+const TIMING_CARD: KnowledgeCard = {
+  title: 'Why the supply does not matter',
+  wiki: 'RC_time_constant',
+  html: '<p>Both thresholds are fractions of the same supply, and the capacitor charges towards that supply too. Lower the battery and it charges slower, but the finish line moves down with it: the timing depends only on <b>R</b> and <b>C</b>.</p>',
+};
+
+export const NT_BLINK: ChallengeDef = {
+  id: 'nt-blink',
+  title: 'Blinky',
+  brief: 'Make an LED blink by itself, about once a second (a whole period of 0.8–2 s), with a 555 in astable mode: THR and TRIG on the capacitor, R1 from + to DIS, R2 from DIS to the capacitor, the LED with its 470 Ω on OUT (pin 3).',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'The 555 Timer',
+    body: 'Inside this little chip sit two comparators and a flip-flop like the one you just built. Add a resistor and a capacitor and it keeps time: it blinks, beeps, waits. Billions have been made since 1972.',
+    tools: ['NE555 timer in an 8-pin DIP', 'Resistors and capacitors to set the time'],
+    knowledge: ['Pin 1 next to the notch', 'Charge to ⅔, empty to ⅓', 't = 0.693 · R · C'],
+  },
+  success: 'A clock from three parts. The same circuit, a thousand times faster, beeps a buzzer or drives a stepper; the time only depends on R and C.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'timer' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 47000 }, { kind: 'capacitor', uf: 10 }, { kind: 'capacitor', uf: 100 }],
+  goals: [
+    { id: 'power', label: 'The 555 is powered: pin 8 to +, pin 1 to −, RESET (4) high', latch: true, met: (ctx) => Boolean(runningChip(ctx)) && chipTrouble(ctx) === null },
+    { id: 'osc', label: 'Its output flips by itself', latch: true, met: (ctx) => oscillating(runningChip(ctx)) },
+    { id: 'on', label: 'An LED lights…', latch: true, met: (ctx) => oscillating(runningChip(ctx)) && ledLit(ctx) },
+    { id: 'off', label: '…and goes dark again, by itself', latch: true, met: (ctx) => was(ctx, 'on') && oscillating(runningChip(ctx)) && !ledLit(ctx) && !anyButtonHeld(ctx) },
+    {
+      id: 'rate',
+      label: 'About once a second: a period of 0.8–2 s',
+      met: (ctx) => {
+        const p = runningChip(ctx);
+        return Boolean(p && oscillating(p) && periodS(p) >= 0.8 && periodS(p) <= 2);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [ASTABLE_CARD, NE555_CARD, DIP_CARD, TIMING_CARD],
+  hint(ctx) {
+    const h = troubleHint(ctx) ?? chipTrouble(ctx);
+    if (h) return h;
+    const p = runningChip(ctx) ?? chips(ctx.circuit)[0];
+    if (!oscillating(p)) {
+      if (!chipJoined(ctx, p, 2, 6)) return { level: 'info', text: 'Join THR (6, top, third from the left) and TRIG (2, bottom, second from the left) with a jumper, and put the capacitor from them to −.' };
+      if (p.timer === 'high') return { level: 'info', text: `The output is high and the capacitor is charging (THR at ${chipPinV(ctx, p, 6).toFixed(1)} V, it flips at ${(chipPinV(ctx, p, 5)).toFixed(1)} V). Nothing reaches it? R1 from + to DIS (7), R2 from DIS to pins 2 and 6.` };
+      return { level: 'info', text: 'The output stays low: DIS (7) holds the capacitor empty, so it never charges. R1 goes from + to DIS, R2 from DIS to the capacitor; DIS itself must not touch the capacitor directly.' };
+    }
+    const period = periodS(p);
+    const timing = `High ${s1(p.lastHighS!)}, low ${s1(p.lastLowS!)}: one blink every ${s1(period)}.`;
+    if (!was(ctx, 'on')) return { level: 'info', text: `It ticks (${timing}) but no LED lights. Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.` };
+    if (period < 0.8) return { level: 'info', text: `${timing} Too fast: t = 0.693 · R · C, so a bigger capacitor or resistor slows it down.` };
+    if (period > 2) return { level: 'info', text: `${timing} Too slow: use a smaller R2 or capacitor.` };
+    return { level: 'good', text: `${timing} Your own clock.` };
+  },
+};
+
+export const NT_ONESHOT: ChallengeDef = {
+  id: 'nt-oneshot',
+  title: 'Stairwell light',
+  brief: 'A stairwell light: one press, and the LED stays on for about 5 s (4–7 s), then goes off by itself. A 555 in monostable mode: a 10 kΩ pull-up and the button on TRIG (2), THR (6) and DIS (7) joined on the capacitor, R from + to them. T = 1.1 · R · C.',
+  success: 'One press, one measured pulse. Monostables debounce buttons, stretch short blips into visible flashes, and time out stairwell lights to this day.',
+  battery: BATTERY,
+  toolbox: [{ kind: 'timer' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 47000 }, { kind: 'resistor', ohms: 100000 }, { kind: 'capacitor', uf: 10 }, { kind: 'capacitor', uf: 100 }],
+  goals: [
+    {
+      id: 'idle',
+      label: 'Waiting: the 555 powered, the LED dark, nothing pressed',
+      latch: true,
+      met: (ctx) => Boolean(runningChip(ctx)) && chipTrouble(ctx) === null && leds(ctx.circuit).length > 0 && !anyButtonHeld(ctx) && !ledLit(ctx),
+    },
+    { id: 'press', label: 'Press the button: the LED lights', latch: true, met: (ctx) => was(ctx, 'idle') && anyButtonHeld(ctx) && ledLit(ctx) },
+    {
+      id: 'time',
+      label: 'It goes off by itself after 4–7 s',
+      latch: true,
+      met: (ctx) => {
+        const p = runningChip(ctx);
+        const t = p?.lastHighS ?? 0;
+        return was(ctx, 'press') && p?.timer === 'low' && t >= 4 && t <= 7 && !anyButtonHeld(ctx) && !ledLit(ctx);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [MONO_CARD, NE555_CARD, DIP_CARD, TIMING_CARD],
+  hint(ctx) {
+    const h = troubleHint(ctx) ?? chipTrouble(ctx);
+    if (h) return h;
+    const p = runningChip(ctx) ?? chips(ctx.circuit)[0];
+    const t = p.lastHighS;
+    const lastPulse = t !== undefined ? ` The last pulse lasted ${s1(t)}.` : '';
+    if (!leds(ctx.circuit).length) return { level: 'info', text: 'Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.' };
+    if (!ctx.circuit.parts.some((x) => x.kind === 'button')) return { level: 'info', text: 'TRIG (2) needs a 10 kΩ pull-up to +, and a button from TRIG to −: a press pulls it low and starts the pulse.' };
+    if (p.timer === 'high' && !anyButtonHeld(ctx)) {
+      if (!chipJoined(ctx, p, 6, 7)) return { level: 'info', text: 'Lit and not stopping? Join THR (6) and DIS (7) on the capacitor, with R from + to them, so the capacitor charges and ends the pulse.' };
+      if (chipPinV(ctx, p, 2) < chipPinV(ctx, p, 5) / 2) return { level: 'info', text: 'TRIG (2) sits low even without a press, so it keeps restarting. Give it a 10 kΩ pull-up to +.' };
+      return { level: 'info', text: `On, timing: the capacitor is at ${chipPinV(ctx, p, 6).toFixed(1)} V and the pulse ends at ${chipPinV(ctx, p, 5).toFixed(1)} V.${lastPulse}` };
+    }
+    if (!was(ctx, 'press')) return { level: 'info', text: anyButtonHeld(ctx) ? 'Pressed, but the LED stays dark. The button must pull TRIG (2) to −, and the LED hang on OUT (3).' : `Ready. Press the button.${lastPulse}` };
+    if (t !== undefined && (t < 4 || t > 7)) return { level: 'info', text: `${lastPulse.trim()} T = 1.1 · R · C: ${t < 4 ? 'make R or C bigger' : 'make R or C smaller'}, and press again.` };
+    if (was(ctx, 'time')) return { level: 'good', text: `${lastPulse.trim()} Time enough to climb the stairs.` };
+    return { level: 'info', text: `Let go and wait for it to go off.${lastPulse}` };
+  },
+};
+
 // ====================================================================== Side hex: Power
 
 const POWER_CARD: KnowledgeCard = {
@@ -3826,6 +3984,8 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     LG_NOR,
     FF_LATCH,
     FF_ALARM,
+    NT_BLINK,
+    NT_ONESHOT,
     PW_HEAT,
     PW_SHARE,
     ES_BUILD,

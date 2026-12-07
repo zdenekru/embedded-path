@@ -36,7 +36,7 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'switch', 'spdt', 'button', 'relay', 'npn'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 
 function toolKey(t: ToolItem): string {

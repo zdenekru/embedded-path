@@ -1,6 +1,9 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer';
+
+/** A 555 timer's output stage: unpowered, low (discharge on) or high. */
+export type TimerState = 'off' | 'low' | 'high';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
@@ -17,6 +20,8 @@ export interface Part {
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
    * A relay likewise: coil, coil, COM, NO. An NPN transistor has three: emitter, base, collector;
    * a change-over switch (spdt) too: A, COM, B. An electrolytic capacitor: legs[0] is +, legs[1] − (the stripe).
+   * A 555 timer (8-pin DIP across the centre gap): legs[0] is pin 1, legs[1] pin 8, in the same column on
+   * either side of the gap; pins 1–4 run along pin 1's row away from the notch, 5–8 come back along pin 8's.
    */
   legs: [HoleId, HoleId];
   /** Capacitance in microfarads (capacitors only). */
@@ -44,6 +49,13 @@ export interface Part {
   closed?: boolean;
   /** Relays and inductors: coil current at the last simulation, to work out the kick when it is cut off. */
   coilA?: number;
+  /** 555 timers: the output stage now, carried from one moment to the next (its flip-flop remembers). */
+  timer?: TimerState;
+  /** 555 timers, kept by the bench: output changes so far, when the last one was (bench clock, s), how long the last high and low lasted (s). */
+  flips?: number;
+  flipAt?: number;
+  lastHighS?: number;
+  lastLowS?: number;
   /** Insulation colour (wires only). */
   color?: string;
 }

@@ -1,6 +1,6 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { npnPins, rgbPins, spdtPins } from '../circuit/rules';
+import { npnPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
 import { LED_MODEL, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
@@ -35,7 +35,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -49,7 +49,21 @@ interface Item {
   closed?: boolean;
   /** Transistors: the base's net (nets holds collector, emitter). */
   baseNet?: string;
+  /** A 555: its side pins and their nets (nets holds pin 8 and pin 1). */
+  pins?: { name: string; net: string }[];
 }
+
+/** The 555's side pins, top to bottom down the right edge of its box: pin number and name. */
+const TIMER_SIDE: [number, string][] = [
+  [3, 'OUT'],
+  [7, 'DIS'],
+  [6, 'THR'],
+  [2, 'TRIG'],
+  [4, 'RST'],
+  [5, 'CV'],
+];
+const TIMER_PIN_GAP = 18;
+const TIMER_LEAD_DX = 20;
 
 export class SchematicView {
   readonly el: HTMLElement;
@@ -250,6 +264,25 @@ export class SchematicView {
           );
           return;
         }
+        if (p.kind === 'timer') {
+          // A box between VCC (pin 8) and GND (pin 1); the other pins leave its right side for their nets.
+          const pins = timerPins(p.legs);
+          if (!pins) return;
+          const net = (pin: number): string => nl.netOfHole(pins[pin - 1]);
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'timer',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : 'NE555',
+            nets: [net(8), net(1)],
+            pins: TIMER_SIDE.map(([pin, name]) => ({ name, net: net(pin) })),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          col += 2;
+          return;
+        }
         if (p.kind === 'npn') {
           // Drawn between collector and emitter; the base reaches across to its own net.
           const pins = npnPins(p.legs);
@@ -297,7 +330,7 @@ export class SchematicView {
     const geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
 
     // Order nets: battery + first, battery − last, everything else by voltage.
-    const nets = [...new Set(items.flatMap((it) => (it.baseNet ? [...it.nets, it.baseNet] : it.nets)))];
+    const nets = [...new Set(items.flatMap((it) => [...it.nets, ...(it.baseNet ? [it.baseNet] : []), ...(it.pins ?? []).map((p) => p.net)]))];
     const volt = (n: string): number => sim.netVolts.get(n) ?? 0;
     nets.sort((a, b) => {
       const rank = (n: string): number => (n === nl.plus ? 0 : n === nl.minus ? 2 : 1);
@@ -359,6 +392,16 @@ export class SchematicView {
         g.append(s('path', { class: 'sch-line', d: `M${it.x - 14} ${ym} H${bx} V${yb}` }));
         addTerminal(it.baseNet, bx);
       }
+      if (it.pins) {
+        // Side pins: right out of the box, each a little further, then up or down to its net.
+        const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
+        it.pins.forEach((pin, k) => {
+          const y = timerPinY(ym, k);
+          const px = it.x + TIMER_BOX_HALF + TIMER_LEAD_DX * (k + 1);
+          g.append(s('path', { class: 'sch-line', d: `M${it.x + TIMER_BOX_HALF} ${y} H${px} V${levelY.get(pin.net)!}` }));
+          addTerminal(pin.net, px);
+        });
+      }
       symbols.append(g);
     }
 
@@ -412,6 +455,14 @@ function itemKey(it: Item): string {
 }
 
 /** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
+/** Half the width of the 555's box. */
+const TIMER_BOX_HALF = 42;
+
+/** Height of the 555's k-th side pin. */
+function timerPinY(ym: number, k: number): number {
+  return ym + (k - (TIMER_SIDE.length - 1) / 2) * TIMER_PIN_GAP;
+}
+
 function symbolY(top: number, bottom: number, f: number): number {
   if (bottom - top <= 2 * LEAD_MIN) return (top + bottom) / 2;
   return top + LEAD_MIN + (bottom - top - 2 * LEAD_MIN) * f;
@@ -459,6 +510,25 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('text', { class: 'sch-value', x: x - 34, y: ym + 20, 'text-anchor': 'end' }, it.value),
     );
     if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, 'SHORT!'));
+    return;
+  }
+
+  if (it.kind === 'timer') {
+    const half = TIMER_BOX_HALF;
+    const top = timerPinY(ym, 0) - 14;
+    const bottom = timerPinY(ym, TIMER_SIDE.length - 1) + 14;
+    const vccTop = firstOnTop;
+    g.append(
+      line(yTop, top),
+      line(bottom, yBottom),
+      s('rect', { class: `sch-body sch-chip${it.part?.timer === 'high' ? ' on' : ''}`, x: x - half, y: top, width: 2 * half, height: bottom - top }),
+      s('text', { class: 'sch-chip-pin', x: x, y: top + 11, 'text-anchor': 'middle' }, vccTop ? 'VCC' : 'GND'),
+      s('text', { class: 'sch-chip-pin', x: x, y: bottom - 4, 'text-anchor': 'middle' }, vccTop ? 'GND' : 'VCC'),
+      s('text', { class: 'sch-label', x: x - half + 4, y: ym - 4 }, it.label),
+      s('text', { class: 'sch-value', x: x - half + 4, y: ym + 10 }, it.value),
+    );
+    TIMER_SIDE.forEach(([, name], k) => g.append(s('text', { class: 'sch-chip-pin', x: x + half - 3, y: timerPinY(ym, k) + 3, 'text-anchor': 'end' }, name)));
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
     return;
   }
 

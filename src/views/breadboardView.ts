@@ -5,8 +5,10 @@ import {
   PITCH,
   ROW_Y,
   colX,
+  holeId,
   holePos,
   nearestHole,
+  parseHole,
   type HoleId,
   type Point,
 } from '../circuit/breadboard';
@@ -238,7 +240,10 @@ export class BreadboardView {
       this.hideLoupe();
     } else {
       const p = this.pz.toWorld(x, y - lift);
-      drag.legs = snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16, this.boards());
+      drag.legs =
+        drag.spec.kind === 'timer'
+          ? snapTimer(p, drag.rot % 2 === 1, this.boards())
+          : snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16, this.boards());
       if (drag.touch) this.showLoupe(x, y - lift, p);
     }
     this.renderParts();
@@ -248,6 +253,12 @@ export class BreadboardView {
   /** Snap a part being moved: it turns about its middle, which keeps its place under the pointer. */
   private placePart(drag: Extract<Drag, { t: 'part' }>, part: Part): void {
     const p = this.pz.toWorld(drag.client.x, drag.client.y);
+    if (part.kind === 'timer') {
+      // A chip only fits across the gap: R turns it round, 180°.
+      const turned = (part.legs[0].startsWith('e') ? 1 : 0) ^ (drag.rot % 2);
+      drag.legs = snapTimer({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, turned === 1, this.boards());
+      return;
+    }
     const a0 = holePos(part.legs[0]);
     const b0 = holePos(part.legs[1]);
     drag.legs = snapLegs({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, drag.rot), 14, this.boards());
@@ -324,7 +335,7 @@ export class BreadboardView {
       const id = partEl.getAttribute('data-part-id')!;
       const part = this.state.circuit.parts.find((x) => x.id === id);
       if (!part) return;
-      const m = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+      const m = partCentre(part);
       // A push button conducts while it is held.
       const pressed = part.kind === 'button' && !part.burnt;
       this.drag = { t: 'part', id, pointerId: e.pointerId, touch, start, offset: { x: p.x - m.x, y: p.y - m.y }, moved: false, legs: null, rot: 0, client: start, pressed };
@@ -582,6 +593,11 @@ export class BreadboardView {
       if ((part.kind === 'diode' || part.kind === 'zener') && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         this.labelsLayer.append(tag(c.x, c.y + 22, `${part.label} ${part.kind === 'zener' ? '5.1 V' : '1N4001'}`, 'muted'));
+      }
+      if (part.kind === 'timer' && !isDragged) {
+        const c = partCentre(part);
+        const out = part.burnt ? 'burnt' : part.timer === 'high' ? 'OUT high' : part.timer === 'low' ? 'OUT low' : 'off';
+        this.labelsLayer.append(tag(c.x, c.y + 58, `${part.label} 555 · ${out}`, part.timer === 'high' ? '' : 'muted'));
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -967,6 +983,26 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     });
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
+  } else if (part.kind === 'timer') {
+    // NE555 in an 8-pin DIP straddling the gap; the notch marks the pin 1 end.
+    const pins = pinsOf(part).map(holePos);
+    const c = partCentre(part);
+    const turned = pins[0].x > pins[3].x;
+    const body = s('g', { class: 'part-body', transform: `translate(${c.x} ${c.y}) rotate(${turned ? 180 : 0})` });
+    const half = 2 * PITCH;
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -half - 4, y: -29, width: 2 * half + 8, height: 58, rx: 6 }));
+    for (const p of pins) g.append(s('rect', { class: 'chip-pin', x: p.x - 3, y: Math.min(p.y, c.y) + (p.y < c.y ? 0 : -9), width: 6, height: 9 }));
+    body.append(
+      s('rect', { class: o.burnt ? 'chip-case burnt' : 'chip-case', x: -half, y: -21, width: 2 * half, height: 42, rx: 2.5, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('path', { class: 'chip-notch', d: `M ${-half} -6 A 6 6 0 0 1 ${-half} 6 Z` }),
+      s('circle', { class: 'chip-dot', cx: -half + 6, cy: 13, r: 2 }),
+    );
+    // Print stays readable whichever way the chip sits.
+    body.append(s('text', { class: 'chip-text', x: 2, y: 3.5, 'text-anchor': 'middle', transform: turned ? 'rotate(180 2 0)' : null }, 'NE555'));
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-14 -10 L-6 -2 L-10 8 M8 -12 L12 -2 L8 9' }));
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
   } else {
     // LED seen from above: the leads disappear under the rim; the flat side marks the cathode.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: m.x, y2: m.y }), s('line', { class: 'lead', x1: m.x, y1: m.y, x2: b.x, y2: b.y }));
@@ -1095,6 +1131,25 @@ function rotate(v: Point, quarterTurns: number): Point {
   let r = v;
   for (let i = 0; i < quarterTurns; i++) r = { x: -r.y, y: r.x };
   return r;
+}
+
+/**
+ * Legs of a 555 whose body is centred near `c`: it straddles the centre gap, pin 1 in row f with the
+ * notch on the left, or turned round, pin 1 in row e on the right.
+ */
+function snapTimer(c: Point, turned: boolean, boards: number): [HoleId, HoleId] | null {
+  if (Math.abs(c.y - (ROW_Y.e + ROW_Y.f) / 2) > 60) return null;
+  const h = nearestHole(c.x + (turned ? 1.5 : -1.5) * PITCH, ROW_Y.f, PITCH, boards);
+  const col = h ? parseHole(h)?.col : undefined;
+  if (!col) return null;
+  return turned ? [holeId('e', col), holeId('f', col)] : [holeId('f', col), holeId('e', col)];
+}
+
+/** Where a part is grabbed and turned about: the middle of its pins. */
+function partCentre(part: Part): Point {
+  if (part.kind !== 'timer') return midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+  const pins = pinsOf(part).map(holePos);
+  return { x: pins.reduce((s, p) => s + p.x, 0) / pins.length, y: pins.reduce((s, p) => s + p.y, 0) / pins.length };
 }
 
 /** Legs for a part centred at `c` with leg 1 at `span` from leg 0, snapped to holes. */

@@ -1073,6 +1073,17 @@ p {
   stroke-width: 2.5;
 }
 
+.sch-chip.on {
+  fill: color-mix(in srgb, var(--sch-paper) 80%, #e8c15a 20%);
+}
+
+.sch-chip-pin {
+  font: 600 10px var(--mono);
+  fill: var(--sch-line);
+  opacity: 0.75;
+  pointer-events: none;
+}
+
 .sch-body.hot {
   fill: rgba(255, 122, 26, 0.4);
 }
@@ -3027,4 +3038,36 @@ p.small {
 .smd-code {
   font: 700 8.5px var(--mono);
   fill: #f2f2f2;
+}
+
+/* 555 timer (8-pin DIP) */
+.chip-case {
+  fill: #232323;
+  stroke: #0b0b0b;
+  stroke-width: 1;
+}
+
+.chip-case.burnt {
+  fill: #3b3530;
+}
+
+.chip-notch {
+  fill: #111;
+}
+
+.chip-dot {
+  fill: #3a3a3a;
+}
+
+.chip-pin {
+  fill: #c9ccd1;
+  stroke: #8b9097;
+  stroke-width: 0.6;
+}
+
+.chip-text {
+  font: 700 9px var(--mono);
+  fill: #d8d8d8;
+  letter-spacing: 0.5px;
+  pointer-events: none;
 }

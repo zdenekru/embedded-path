@@ -129,7 +129,7 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['transistors', 0, 'darlington', 'TR-1', 'Darlington', 'Two transistors, one huge gain.'],
   ['transistors', 1, 'motor-driver', 'TR-2', 'Motor Driver', 'Switch a motor on and off safely.'],
   ['logic', 0, 'flip-flops', 'LG-1', 'Flip-Flops', 'Logic that remembers: the first bit of memory.', ['ff-latch', 'ff-alarm']],
-  ['logic', 1, 'timer-555', 'LG-2', '555 Timer', 'The famous chip that blinks, beeps and times.'],
+  ['logic', 1, 'timer-555', 'LG-2', '555 Timer', 'The famous chip that blinks, beeps and times.', ['nt-blink', 'nt-oneshot']],
   ['pnp', 0, 'high-side', 'PNP-1', 'High-Side Switch', 'Switch the + side of a load, so the load keeps its ground.'],
   ['pnp', 1, 'push-pull', 'PNP-2', 'Push-Pull', 'An NPN and a PNP back to back drive a line hard both up and down.'],
   ['pnp', 2, 'current-mirror', 'PNP-3', 'Current Mirror', 'Two matched transistors copy a current from one branch into another.'],

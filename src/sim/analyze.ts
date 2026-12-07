@@ -10,9 +10,63 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, rgbPins, spdtPins } from '../circuit/rules';
-import type { Circuit, LedColor, Part } from '../circuit/types';
+import { npnPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import type { Circuit, LedColor, Part, TimerState } from '../circuit/types';
 import { bjtCurrents, diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
+
+/**
+ * NE555 timer, a behavioural model. Inside: three 5 kΩ from VCC to GND (CTRL, pin 5, at 2/3 of the
+ * supply), two comparators and a flip-flop. TRIG (2) below half of CTRL sets it (output high);
+ * THR (6) above CTRL resets it (output low, DIS pin 7 shorted to GND); trigger wins if both.
+ * RESET (4) below 0.7 V forces it low. The output sits 1.7 V under VCC when high, with 10 Ω behind it.
+ */
+export const TIMER = { supplyOhms: 1500, dividerOhms: 5000, outOhms: 10, outDropV: 1.7, disOhms: 10, minSupplyV: 4.5, resetV: 0.7, burnA: 0.3, reverseV: 0.5 } as const;
+
+/**
+ * The 555's next state from its pin voltages (pin 1 first): what its comparators and flip-flop make
+ * of them. Unpowered: off. Powered and nothing to set or reset it: it keeps its state.
+ */
+export function timerNext(state: TimerState, v: readonly number[]): TimerState {
+  const at = (pin: number): number => v[pin - 1] - v[0];
+  if (at(8) < TIMER.minSupplyV) return 'off';
+  const ctrl = at(5);
+  if (at(4) < TIMER.resetV) return 'low';
+  if (at(2) < ctrl / 2) return 'high';
+  if (at(6) > ctrl) return 'low';
+  return state === 'off' ? 'low' : state;
+}
+
+/**
+ * Store each 555's new state on its part, and time its output: how many times it changed, how long
+ * the last high and the last low lasted (on the bench clock). Returns whether any output moved.
+ */
+export function rememberTimers(parts: Part[], timers: ReadonlyMap<string, TimerState>, clock: number): boolean {
+  let moved = false;
+  for (const p of parts) {
+    const next = timers.get(p.id);
+    if (p.kind !== 'timer' || next === undefined) continue;
+    const before = p.timer ?? 'off';
+    if (next === before) continue;
+    if (next === 'off') {
+      p.flips = 0;
+      p.flipAt = undefined;
+      p.lastHighS = undefined;
+      p.lastLowS = undefined;
+    } else {
+      if (before !== 'off') {
+        p.flips = (p.flips ?? 0) + 1;
+        if (p.flipAt !== undefined) {
+          if (before === 'high') p.lastHighS = clock - p.flipAt;
+          else p.lastLowS = clock - p.flipAt;
+        }
+      }
+      p.flipAt = clock;
+    }
+    p.timer = next;
+    moved = true;
+  }
+  return moved;
+}
 
 /** Red 5 mm LED: about 2.0 V at 15 mA. */
 export const LED_MODEL = {
@@ -187,6 +241,8 @@ export interface SimResult {
   newlyBurnt: string[];
   /** Whether each relay's contact is closed now (the caller stores it on the part). */
   relays: Map<string, boolean>;
+  /** Each 555's output state now (the caller stores it on the part, see rememberTimers). */
+  timers: Map<string, TimerState>;
   /** Transistors by part id. Their collector current is also in `current`, the base current under "<id>:b". */
   transistors: Map<string, TransistorState>;
   meter: MeterReading | null;
@@ -334,7 +390,9 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
 
   // Relays keep their state (hysteresis): they only move when the coil current crosses pull-in or drop-out.
   const relays = new Map(circuit.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
-  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess);
+  // 555 timers keep their flip-flop's state; their comparators may flip it once the voltages are known.
+  const timers = new Map(circuit.parts.filter((p) => p.kind === 'timer').map((p): [string, TimerState] => [p.id, p.burnt ? 'off' : (p.timer ?? 'off')]));
+  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess, timers);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
   for (let pass = 0; pass < 12; pass++) {
     let changed = false;
@@ -343,6 +401,16 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       const next = closed ? coil >= RELAY.dropOutA : coil >= RELAY.pullInA;
       if (next !== closed) {
         relays.set(id, next);
+        changed = true;
+      }
+    }
+    for (const p of circuit.parts) {
+      if (p.kind !== 'timer') continue;
+      const pins = timerPins(p.legs);
+      const now = timers.get(p.id) ?? 'off';
+      const next = burnt.has(p.id) || !pins ? 'off' : timerNext(now, pins.map((h) => result.netVolts.get(result.netlist.netOfHole(h)) ?? 0));
+      if (next !== now) {
+        timers.set(p.id, next);
         changed = true;
       }
     }
@@ -356,6 +424,14 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
     for (const p of circuit.parts) if (p.kind === 'resistor' && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
     for (const [id, t] of result.transistors) {
       if (Math.abs(t.ib) > NPN.burnIb || Math.abs(t.ic) > NPN.burnIc || t.power > NPN.burnW) over.add(id);
+    }
+    // A 555 with its output shorted, or its supply the wrong way round.
+    for (const p of circuit.parts) {
+      if (p.kind !== 'timer') continue;
+      const pins = timerPins(p.legs);
+      if (!pins) continue;
+      const v = (k: number): number => result.netVolts.get(result.netlist.netOfHole(pins[k - 1])) ?? 0;
+      if (Math.abs(result.current.get(p.id) ?? 0) > TIMER.burnA || v(1) - v(8) > TIMER.reverseV) over.add(p.id);
     }
     for (const p of circuit.parts) {
       const d = result.diodes.get(p.id);
@@ -375,11 +451,11 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts);
+    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts, timers);
   }
 
   const { probeDiff: _diff, ...rest } = result;
-  const out: SimResult = { ...rest, newlyBurnt, relays, kicks: coilKicks(circuit, result, burnt, probes, load(), relays) };
+  const out: SimResult = { ...rest, newlyBurnt, relays, timers, kicks: coilKicks(circuit, result, burnt, probes, load(), relays) };
   if (meter) out.meter = readMeter(meter, result, circuit, burnt, probes, fuseBlown, fuseJustBlew);
   out.scope = meter?.mode === 'V' && out.meter?.status === 'ok' ? [out.meter.value ?? 0] : null;
   return out;
@@ -488,11 +564,14 @@ function solveOnce(
   caps?: CapState,
   /** Net voltages to start the solver from. */
   guess?: ReadonlyMap<string, number>,
+  /** Each 555's output state for this solve (default: what its part holds). */
+  timerStates?: ReadonlyMap<string, TimerState>,
 ): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer');
+  const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
   const npnParts = circuit.parts.filter((p) => p.kind === 'npn');
   const spdtParts = circuit.parts.filter((p) => p.kind === 'spdt');
@@ -532,6 +611,13 @@ function solveOnce(
     const pins = spdtPins(p.legs);
     if (pins) spdtNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
   }
+  // 555 pins 1–8, and an inner node of its divider (between 1/3 and 2/3).
+  const timerNodes = new Map<string, number[]>();
+  for (const p of timerParts) {
+    const pins = timerPins(p.legs);
+    if (pins) timerNodes.set(p.id, [...pins.map((h) => nodeOf(netlist.netOfHole(h))), nodeOf(`${p.id}:divider`)]);
+  }
+  const timerState = (p: Part): TimerState => timerStates?.get(p.id) ?? p.timer ?? 'off';
   const chanNodes = new Map(channels.map((ch) => [ch.id, [nodeOf(netlist.netOfHole(ch.anode)), nodeOf(netlist.netOfHole(ch.cathode))] as const]));
   const probeNodes = probes ? [nodeOf(netlist.netOfHole(probes.red)), nodeOf(netlist.netOfHole(probes.black))] : null;
 
@@ -580,6 +666,26 @@ function solveOnce(
     const n = npnNodes.get(p.id);
     if (!n || burnt.has(p.id)) continue;
     elems.push({ kind: 'Q', e: n[0], b: n[1], c: n[2], is: NPN.is, bf: NPN.bf, br: NPN.br, nvt: NPN.nvt });
+  }
+
+  for (const p of timerParts) {
+    const n = timerNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    const [gnd, , out, , ctrl, , dis, vcc, inner] = n;
+    elems.push(
+      { kind: 'G', a: vcc, b: gnd, g: 1 / TIMER.supplyOhms },
+      { kind: 'G', a: vcc, b: ctrl, g: 1 / TIMER.dividerOhms },
+      { kind: 'G', a: ctrl, b: inner, g: 1 / TIMER.dividerOhms },
+      { kind: 'G', a: inner, b: gnd, g: 1 / TIMER.dividerOhms },
+    );
+    const st = timerState(p);
+    if (st === 'high') {
+      // VCC − 1.7 V behind 10 Ω: a conductance from VCC, less the 1.7 V drop as a current back.
+      const g = 1 / TIMER.outOhms;
+      elems.push({ kind: 'G', a: vcc, b: out, g }, { kind: 'I', a: vcc, b: out, i: TIMER.outDropV * g });
+    } else if (st === 'low') {
+      elems.push({ kind: 'G', a: out, b: gnd, g: 1 / TIMER.outOhms }, { kind: 'G', a: dis, b: gnd, g: 1 / TIMER.disOhms });
+    }
   }
 
   for (const ch of channels) {
@@ -679,6 +785,15 @@ function solveOnce(
     current.set(`${p.id}:b`, transistors.get(p.id)!.ib);
   }
 
+  // A 555's id carries its output current, out of pin 3 (negative: sinking).
+  for (const p of timerParts) {
+    const n = timerNodes.get(p.id);
+    if (!n) continue;
+    const st = timerState(p);
+    const [gnd, , out, , , , , vcc] = n.map(volts);
+    current.set(p.id, burnt.has(p.id) ? 0 : st === 'high' ? (vcc - out - TIMER.outDropV) / TIMER.outOhms : st === 'low' ? -(out - gnd) / TIMER.outOhms : 0);
+  }
+
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
 
   return {
@@ -693,6 +808,7 @@ function solveOnce(
     short: batteryCurrent > SHORT_A,
     newlyBurnt: [],
     relays: new Map(relays),
+    timers: new Map(timerParts.map((p) => [p.id, timerState(p)])),
     transistors,
     meter: null,
     diodes,
