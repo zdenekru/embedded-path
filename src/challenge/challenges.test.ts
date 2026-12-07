@@ -713,4 +713,14 @@ describe('Datasheets', () => {
     expect(named.has('2N3904')).toBe(true);
     for (const pn of named) expect(DATASHEETS[pn], `${pn} needs a datasheet in DATASHEETS`).toMatch(/^https:\/\/.+\.pdf$/i);
   });
+
+  it('Wikipedia links explain the topic, never a single part (parts get their datasheet)', async () => {
+    const { DATASHEETS } = await import('../circuit/datasheets');
+    for (const def of Object.values(CHALLENGES)) {
+      for (const card of def.knowledge) {
+        const article = decodeURIComponent(card.wiki.split('#')[0]).toUpperCase();
+        for (const pn of Object.keys(DATASHEETS)) expect(article.includes(pn.toUpperCase()), `${def.id} “${card.title}” links to ${card.wiki}`).toBe(false);
+      }
+    }
+  });
 });

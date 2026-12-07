@@ -1526,7 +1526,7 @@ const NPN_CARD: KnowledgeCard = {
 };
 const NPN_PINS_CARD: KnowledgeCard = {
   title: 'Which pin is which',
-  wiki: '2N3904',
+  wiki: 'TO-92',
   html: '<p>This one is a 2N3904 in a TO-92 case. With the <b>flat face towards you</b>, the pins are <b>E B C</b>, left to right.</p><p>The load (LED and its resistor) goes between + and the <b>collector</b>; the <b>emitter</b> goes to −. Turned around, it barely works: select it and press <b>Flip</b>.</p>',
 };
 const BASE_R_CARD: KnowledgeCard = {
