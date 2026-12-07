@@ -690,6 +690,119 @@ const RLC: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Logic Gates
+
+const GATES: Record<string, (a: boolean, b: boolean) => boolean> = {
+  AND: (a, b) => a && b,
+  OR: (a, b) => a || b,
+  NAND: (a, b) => !(a && b),
+  NOR: (a, b) => !(a || b),
+  XOR: (a, b) => a !== b,
+};
+const b01 = (x: boolean): string => (x ? '1' : '0');
+
+const LG: QuestionGen[] = [
+  {
+    id: 'lg-eval',
+    make(rng) {
+      const gate = pick(rng, Object.keys(GATES));
+      const a = rng() < 0.5;
+      const b = rng() < 0.5;
+      const out = GATES[gate](a, b);
+      return choice(rng, `A ${gate} gate gets A = ${b01(a)} and B = ${b01(b)}. What is its output?`, b01(out), [b01(!out)], `${gate}: ${{ AND: '1 only when both are 1', OR: '1 when at least one is 1', NAND: '0 only when both are 1', NOR: '1 only when both are 0', XOR: '1 when they differ' }[gate]}. So ${b01(a)} ${gate} ${b01(b)} = ${b01(out)}.`);
+    },
+  },
+  {
+    id: 'lg-which',
+    make(rng) {
+      const gate = pick(rng, ['AND', 'OR', 'NAND', 'NOR']);
+      const table = [false, true].flatMap((a) => [false, true].map((b) => `${b01(a)}${b01(b)}→${b01(GATES[gate](a, b))}`)).join(', ');
+      return choice(rng, `Which gate has this truth table (A B → out): ${table}?`, gate, ['AND', 'OR', 'NAND', 'NOR', 'XOR'].filter((g) => g !== gate).slice(0, 3), `Read the rows: ${table}. That is ${gate}.`);
+    },
+  },
+  {
+    id: 'lg-rows',
+    make(rng) {
+      const n = pick(rng, [2, 3, 4, 5]);
+      return {
+        kind: 'number',
+        prompt: `How many rows does the truth table of a gate with ${n} inputs have?`,
+        unit: 'rows',
+        answer: 2 ** n,
+        tolerance: 0,
+        explain: `Each input is 0 or 1, so the combinations double with every input: 2^${n} = ${2 ** n}.`,
+      };
+    },
+  },
+  {
+    id: 'lg-ib',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const rb = pick(rng, [4700, 10000, 22000]);
+      const ma = (v - 0.7) / rb * 1000;
+      return {
+        kind: 'number',
+        prompt: `An input switch feeds a gate transistor’s base from ${v} V through ${ohms(rb)}. How much current does the input carry (base–emitter takes 0.7 V)?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `I = (${v} V − 0.7 V) / ${ohms(rb)} = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA: only a trickle, while the transistor switches the LED’s full current.`,
+      };
+    },
+  },
+  {
+    id: 'lg-ibmin',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [330, 470, 680]);
+      const beta = pick(rng, [100, 150, 200]);
+      const ic = (v - 2) / r;
+      const ua = (ic / beta) * 1e6;
+      return {
+        kind: 'number',
+        prompt: `A gate’s transistor switches a red LED (2 V) with ${r} Ω from ${v} V. Its gain is β = ${beta}. What is the least base current that lets the full LED current flow?`,
+        unit: 'µA',
+        answer: ua,
+        explain: `The LED wants Ic = (${v} − 2) V / ${r} Ω ≈ ${nice(ic * 1000)} mA. Ib = Ic / β = ${nice(ic * 1000)} mA / ${beta} ≈ ${nice(ua)} µA. Real gates give several times more, to be sure it saturates.`,
+      };
+    },
+  },
+  {
+    id: 'lg-led-off',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [330, 470, 680, 1000]);
+      const ma = ((v - 2) / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A NOR gate: + ${v} V → ${ohms(r)} → output → red LED (2 V) → −, transistors from the output to −. Both inputs are 0. How much current does the LED get?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `With both inputs 0 both transistors are off and steal nothing: the LED gets (${v} V − 2 V) / ${r} Ω ≈ ${nice(ma)} mA.`,
+      };
+    },
+  },
+  {
+    id: 'lg-stacked',
+    make: (rng) =>
+      choice(rng, 'Two transistors are stacked (one’s emitter into the other’s collector) between the output and −, with the LED fed from + through a resistor to the output. Which gate is it?', 'NAND', ['AND', 'NOR', 'OR'], 'The output is pulled down (LED dark) only when both transistors are on: NOT (A AND B) = NAND.'),
+  },
+  {
+    id: 'lg-base-r',
+    make: (rng) =>
+      choice(rng, 'Why does every gate input feed its transistor’s base through 10 kΩ, and not straight from the switch?', 'The base–emitter junction is a diode: without a resistor the current shoots up and burns it', ['To make the gate slower, so it does not flicker', 'The resistor adds 10 kΩ of gain', 'So that the LED gets more current'], 'Base to emitter takes about 0.7 V, then the current rises steeply. The resistor sets a safe base current: (9 − 0.7) V / 10 kΩ ≈ 0.83 mA.'),
+  },
+  {
+    id: 'lg-demorgan',
+    make: (rng) =>
+      choice(rng, 'Which is the same as NOT (A AND B)?', '(NOT A) OR (NOT B)', ['(NOT A) AND (NOT B)', 'A OR B', 'NOT (A OR B)'], 'De Morgan’s law: inverting an AND turns it into an OR of the inverted inputs. NAND is 0 only when both are 1, so it is 1 whenever at least one input is 0.'),
+  },
+  {
+    id: 'lg-universal',
+    make: (rng) =>
+      choice(rng, 'You join both inputs of a NAND gate together. What does it become?', 'A NOT gate', ['An AND gate', 'An OR gate', 'A wire: out = in'], 'With A = B the table has only 00→1 and 11→0: the output is the input inverted. That is how NAND alone builds every other gate.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -699,4 +812,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   rectifiers: { hexId: 'rectifiers', ask: 4, questions: RE },
   rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
+  logic: { hexId: 'logic', ask: 5, questions: LG },
 };

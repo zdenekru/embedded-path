@@ -87,7 +87,7 @@ const MAIN: HexDef[] = [
   { id: 'transistors', code: 'TR', q: -1, r: 3, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
   { id: 'pnp', code: 'PNP', q: -2, r: 4, title: 'PNP Transistors', blurb: 'The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'fet', code: 'FET', q: -1, r: 4, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
-  { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
+  { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
   // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
   // from the gate passes clear of every hex of Basic Electronics (a test checks).
   // Automation, opened by Relays.
@@ -153,6 +153,7 @@ const QUIZZES: [string, number][] = [
   ['rectifiers', 1],
   ['rlc', 5],
   ['transistors', 0],
+  ['logic', 5],
 ];
 
 export const HEXES: HexDef[] = [

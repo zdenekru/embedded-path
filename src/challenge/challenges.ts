@@ -1746,6 +1746,181 @@ export const TR_NOT: ChallengeDef = {
   },
 };
 
+// ====================================================================== Logic Gates
+
+/** One row of a gate's truth table: which inputs were on, whether the LED lit, the most any input carried. */
+interface GateRow {
+  inputs: boolean[];
+  lit: boolean;
+  inputA: number;
+}
+
+/** The two slide switches A and B, in the order they went onto the board. */
+const gateInputs = (c: Circuit): Part[] => controls(c).filter((p) => p.kind === 'switch');
+
+/** Every on/off combination of the inputs, simulated. */
+function gateTable(ctx: GoalCtx): GateRow[] {
+  const ins = gateInputs(ctx.circuit);
+  const rows: GateRow[] = [];
+  for (let mask = 0; mask < 1 << ins.length; mask++) {
+    const inputs = ins.map((_, i) => Boolean(mask & (1 << i)));
+    const parts = ctx.circuit.parts.map((p) => {
+      const k = ins.indexOf(p);
+      return k >= 0 ? { ...p, closed: inputs[k] } : p;
+    });
+    const sim = simulate({ ...ctx.circuit, parts });
+    rows.push({
+      inputs,
+      lit: leds(ctx.circuit).some((p) => !sim.newlyBurnt.includes(p.id) && ['lit', 'hot'].includes(sim.led.get(p.id) ?? '')),
+      inputA: Math.max(0, ...ins.map((p) => Math.abs(sim.current.get(p.id) ?? 0))),
+    });
+  }
+  return rows;
+}
+
+/** A switch carrying more than this is switching the LED itself, not just feeding a base. */
+const SIGNAL_MAX_A = 0.002;
+
+/** Two transistors and two input switches, and in every combination the switches carry only signal. */
+const gateBuilt = (ctx: GoalCtx): boolean => transistors(ctx.circuit).length >= 2 && gateInputs(ctx.circuit).length === 2 && controls(ctx.circuit).length === 2;
+
+function gateMet(ctx: GoalCtx, rule: (a: boolean, b: boolean) => boolean): boolean {
+  if (!gateBuilt(ctx)) return false;
+  return gateTable(ctx).every((r) => r.lit === rule(r.inputs[0], r.inputs[1]) && r.inputA < SIGNAL_MAX_A);
+}
+
+const bit = (x: boolean): string => (x ? '1' : '0');
+
+/** Shared feedback: parts missing, a switch doing the transistors' job, then the first wrong row of the table. */
+function gateHint(ctx: GoalCtx, name: string, rule: (a: boolean, b: boolean) => boolean, recipe: string): Hint {
+  const h = troubleHint(ctx);
+  if (h) return h;
+  const nq = transistors(ctx.circuit).length;
+  const ins = gateInputs(ctx.circuit);
+  if (nq < 2) return { level: 'info', text: `${nq ? 'One transistor so far: a gate with two inputs needs two.' : 'Put two transistors on the board, one per input.'} ${recipe}` };
+  if (ins.length !== 2 || controls(ctx.circuit).length !== 2) return { level: 'info', text: 'Use exactly two slide switches as the inputs: A is the first, B the second. Each feeds one base from + through 10 kΩ.' };
+  if (!leds(ctx.circuit).length) return { level: 'info', text: `Now the LED, the gate’s output. ${recipe}` };
+  const table = gateTable(ctx);
+  const [a, b] = ins.map((p) => p.label);
+  const heavy = table.find((r) => r.inputA >= SIGNAL_MAX_A);
+  if (heavy) return { level: 'warn', text: `A switch carries ${formatAmps(heavy.inputA)}: it is switching the LED itself. The inputs may only feed the bases, through 10 kΩ; the transistors do the switching.` };
+  const shown = table.map((r) => `${bit(r.inputs[0])}${bit(r.inputs[1])}→${bit(r.lit)}`).join('  ');
+  const wrong = table.find((r) => r.lit !== rule(r.inputs[0], r.inputs[1]));
+  if (!wrong) return { level: 'good', text: `${name}, every row right: ${shown} (${a} ${b} → LED).` };
+  const state = (on: boolean): string => (on ? 'on' : 'off');
+  return {
+    level: 'info',
+    text: `${a} ${state(wrong.inputs[0])}, ${b} ${state(wrong.inputs[1])}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table: ${shown}. ${recipe}`,
+  };
+}
+
+const GATE_TOOLS: ToolItem[] = [{ kind: 'npn' }, { kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }];
+
+const TRUTH_TABLE_CARD: KnowledgeCard = {
+  title: 'Truth table',
+  wiki: 'Truth_table',
+  html: '<p>A gate is described completely by what it does for <b>every</b> combination of its inputs. 1 means on (switch closed, LED lit), 0 off. Two inputs: four rows.</p><p class="formula">A B → out</p><p>The hint shows your circuit’s table, tested row by row.</p>',
+};
+const RTL_CARD: KnowledgeCard = {
+  title: 'Transistors as logic',
+  wiki: 'Resistor–transistor_logic',
+  html: '<p>Each input feeds one transistor’s base through <b>10 kΩ</b>: a switch that is on turns its transistor on. The inputs carry only a trickle; the transistors switch the LED.</p><p>Early computers were built from exactly this: <b>resistor–transistor logic</b> (RTL).</p>',
+};
+const GATE_AND_CARD: KnowledgeCard = {
+  title: 'AND: one after the other',
+  wiki: 'AND_gate',
+  html: '<p>Stack the two transistors: the LED’s current goes into Q2’s collector, out of its emitter into Q1’s collector, and out of Q1’s emitter to −. It can pass only when <b>both</b> are on.</p><p class="formula">out = A · B</p>',
+};
+const GATE_OR_CARD: KnowledgeCard = {
+  title: 'OR: side by side',
+  wiki: 'OR_gate',
+  html: '<p>Both transistors between the same two strips: collectors together (under the LED), emitters together (to −). Either one can carry the LED’s current.</p><p class="formula">out = A + B</p>',
+};
+const NAND_CARD: KnowledgeCard = {
+  title: 'Inverting: NAND and NOR',
+  wiki: 'NAND_gate',
+  html: '<p>Feed the LED from + through 470 Ω, LED to −. The point between the resistor and the LED is the <b>output</b>. Transistors from the output to − steal the LED’s current when they turn on, as in the NOT gate.</p><p>Stacked (AND) they give <b>NAND</b>: dark only when both are on. Side by side (OR) they give <b>NOR</b>.</p>',
+};
+const UNIVERSAL_CARD: KnowledgeCard = {
+  title: 'Universal gates',
+  wiki: 'Functional_completeness',
+  html: '<p>NAND alone can build every other gate: NOT is a NAND with its inputs joined, AND is NAND then NOT, and so on. The same holds for NOR.</p><p>That is why chips are often made of nothing but NAND gates.</p>',
+};
+
+const AND_RECIPE = 'For AND: + → 470 Ω → LED → Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. A feeds Q1’s base, B feeds Q2’s, each from + through a switch and 10 kΩ.';
+const OR_RECIPE = 'For OR: + → 470 Ω → LED → both collectors; both emitters → −. A feeds one base, B the other, each from + through a switch and 10 kΩ.';
+const NAND_RECIPE = 'For NAND: + → 470 Ω → output strip → LED → −. From the output strip: Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. Each switch feeds a base through 10 kΩ.';
+const NOR_RECIPE = 'For NOR: + → 470 Ω → output strip → LED → −. Both collectors on the output strip, both emitters on −. Each switch feeds a base through 10 kΩ.';
+
+const andRule = (a: boolean, b: boolean): boolean => a && b;
+const orRule = (a: boolean, b: boolean): boolean => a || b;
+const nandRule = (a: boolean, b: boolean): boolean => !(a && b);
+const norRule = (a: boolean, b: boolean): boolean => !(a || b);
+
+/** A gate challenge's goals: the parts, the whole truth table, nothing burnt. */
+function gateGoals(name: string, rule: (a: boolean, b: boolean) => boolean): Goal[] {
+  return [
+    { id: 'parts', label: 'Two transistors, two switches (A and B), an LED', met: (ctx) => gateBuilt(ctx) && leds(ctx.circuit).length > 0 },
+    { id: 'table', label: `The LED follows A ${name} B in all four combinations; the switches only feed the bases`, met: (ctx) => gateMet(ctx, rule) },
+    noBurnt,
+  ];
+}
+
+export const LG_AND: ChallengeDef = {
+  id: 'lg-and',
+  title: 'Both at once',
+  brief: 'Two slide switches are the inputs, A and B. Build an AND gate from two transistors: the LED lights only when A and B are both on. The switches may only feed the bases (through 10 kΩ); the LED’s current must flow through the transistors.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Logic Gates',
+    body: 'Switches in series and in parallel already made AND and OR. But in a computer, the output of one gate must drive the inputs of the next, with no hand on a switch. Transistors make that possible: a trickle in, a full current out.',
+    tools: ['Two slide switches as inputs A and B', 'NPN transistors (2N3904)', 'Resistors 470 Ω and 10 kΩ'],
+    knowledge: ['Truth tables', 'AND and OR from transistors', 'NAND and NOR', 'Universal gates'],
+  },
+  success: 'Two transistors stacked: the LED’s current must pass both, so both bases must be fed. A gate whose inputs take a trickle and whose output drives a load: that is what lets gates drive gates.',
+  battery: BATTERY,
+  toolbox: GATE_TOOLS,
+  goals: gateGoals('AND', andRule),
+  knowledge: [GATE_AND_CARD, RTL_CARD, TRUTH_TABLE_CARD, NPN_PINS_CARD],
+  hint: (ctx) => gateHint(ctx, 'AND', andRule, AND_RECIPE),
+};
+
+export const LG_OR: ChallengeDef = {
+  id: 'lg-or',
+  title: 'Either one',
+  brief: 'Now an OR gate: the LED lights when A or B (or both) is on. Again two transistors do the switching; the switches only feed the bases.',
+  success: 'Side by side, each transistor is a road of its own for the LED’s current. One on is enough.',
+  battery: BATTERY,
+  toolbox: GATE_TOOLS,
+  goals: gateGoals('OR', orRule),
+  knowledge: [GATE_OR_CARD, RTL_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => gateHint(ctx, 'OR', orRule, OR_RECIPE),
+};
+
+export const LG_NAND: ChallengeDef = {
+  id: 'lg-nand',
+  title: 'Not both',
+  brief: 'A NAND gate (NOT AND): the LED is lit, and goes dark only when A and B are both on. Hint: the transistors can steal the LED’s current, as in the NOT gate.',
+  success: 'Stacked transistors pull the output to − only when both are on: AND, turned upside down. NAND is the workhorse of digital chips.',
+  battery: BATTERY,
+  toolbox: GATE_TOOLS,
+  goals: gateGoals('NAND', nandRule),
+  knowledge: [NAND_CARD, UNIVERSAL_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => gateHint(ctx, 'NAND', nandRule, NAND_RECIPE),
+};
+
+export const LG_NOR: ChallengeDef = {
+  id: 'lg-nor',
+  title: 'Neither',
+  brief: 'Last one, on your own: a NOR gate. The LED lights only when neither A nor B is on.',
+  success: 'Either transistor alone pulls the output down: OR, upside down. With NOR alone you could build a whole computer; the Apollo guidance computer was made of nothing but NOR gates.',
+  battery: BATTERY,
+  toolbox: GATE_TOOLS,
+  goals: gateGoals('NOR', norRule),
+  knowledge: [NAND_CARD, UNIVERSAL_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => gateHint(ctx, 'NOR', norRule, NOR_RECIPE),
+};
+
 // ====================================================================== Side hex: Power
 
 const POWER_CARD: KnowledgeCard = {
@@ -3511,6 +3686,10 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     TR_BASE,
     TR_GAIN,
     TR_NOT,
+    LG_AND,
+    LG_OR,
+    LG_NAND,
+    LG_NOR,
     PW_HEAT,
     PW_SHARE,
     ES_BUILD,
