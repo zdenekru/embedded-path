@@ -1,7 +1,29 @@
 /**
  * The progress map. Main hexes sit on an axial hex grid (q, r), pointy-top, spread apart so that
- * small optional side hexes fit in the triangular gaps between them.
+ * small optional side hexes fit in the triangular gaps between them. Under them lie a few **big
+ * hexes**, the worlds of the game (realms): Basic Electronics in the middle, the others around it,
+ * each opened by mastering one hex of Basic Electronics.
  */
+
+/** A big hex under the map: one world of the game, with its own main hexes. */
+export interface RealmDef {
+  id: string;
+  /** Unique code, like a main hex's; never reused. */
+  code: string;
+  title: string;
+  blurb: string;
+  /** The hex whose mastery opens this world. None: open from the start. */
+  gate?: string;
+  /** Which side of Basic Electronics it lies on, 0–5 clockwise from the right. */
+  dir?: number;
+}
+
+export const REALMS: RealmDef[] = [
+  { id: 'basic', code: 'BE', title: 'Basic Electronics', blurb: 'From one LED to transistors and logic: the parts, the laws and the instruments everything else is built on.' },
+  { id: 'automation', code: 'AUT', title: 'Automation', blurb: 'Machines that run themselves: control with relay logic, then with programmable logic controllers.', gate: 'relays', dir: 3 },
+  { id: 'analog', code: 'AN', title: 'Analog Devices', blurb: 'Amplify, compare, filter and shape signals: op-amps and their friends.', gate: 'transistors', dir: 2 },
+  { id: 'iot', code: 'IOT', title: 'IoT', blurb: 'Boards that sense, decide and talk: Arduino, then the Wi-Fi ESP32.', gate: 'logic', dir: 1 },
+];
 
 export interface HexDef {
   id: string;
@@ -34,6 +56,11 @@ export interface HexDef {
   quiz?: boolean;
   /** Test diamonds only: which edge of the parent it sits off, 0–5 clockwise from the right. */
   edge?: number;
+  /**
+   * Main hexes: the world (big hex) it lies in; default Basic Electronics. Its q, r count from
+   * that world's middle (Basic Electronics keeps the original grid). Off-shoots follow their parent.
+   */
+  realm?: string;
 }
 
 const MAIN: HexDef[] = [
@@ -62,6 +89,16 @@ const MAIN: HexDef[] = [
   { id: 'fet', code: 'FET', q: -1, r: 4, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NOT, built from transistors.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: [] },
   { id: 'microcontroller', code: 'MCU', q: 1, r: 2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic', 'rlc'], phase: 5, challenges: [] },
+  // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
+  // from the gate passes clear of every hex of Basic Electronics (a test checks).
+  // Automation, opened by Relays.
+  { id: 'relay-logic', code: 'RLY', realm: 'automation', q: 3, r: -1, title: 'Relay Logic', blurb: 'Relay logic control: contacts and coils wired into interlocks, self-holding circuits and sequences, the way machines were run before chips.', requires: ['relays'], phase: 7, challenges: [] },
+  { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: 'Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', requires: ['relay-logic'], phase: 7, challenges: [] },
+  // Analog Devices, opened by Transistors.
+  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
+  // IoT, opened by Logic Gates.
+  { id: 'arduino', code: 'ARD', realm: 'iot', q: 0, r: -2, title: 'Arduino', blurb: 'An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', requires: ['logic'], phase: 7, challenges: [] },
+  { id: 'esp32', code: 'ESP', realm: 'iot', q: 0, r: -1, title: 'ESP32', blurb: 'A faster board with Wi-Fi and Bluetooth: put your circuit on the network.', requires: ['arduino'], phase: 7, challenges: [] },
 ];
 
 /** Side hexes: [parent, slot, id, code, title, blurb, challenges]. Slots are chosen so no two share a gap or sit on a trace. */
@@ -143,6 +180,24 @@ export const HEXES: HexDef[] = [
   }),
 ];
 
+/** The world a hex lies in (an off-shoot: its parent's). */
+export function realmOf(hex: HexDef): RealmDef {
+  const main = hex.parent ? HEXES.find((x) => x.id === hex.parent)! : hex;
+  return REALMS.find((r) => r.id === (main.realm ?? 'basic'))!;
+}
+
+/**
+ * `open`: its gate is mastered (Basic Electronics always is). `locked`: its gate hex is on the map
+ * but not mastered yet, so the big hex shows, waiting. `hidden`: not even the gate is in sight.
+ */
+export type RealmStatus = 'open' | 'locked' | 'hidden';
+
+export function realmStatus(realm: RealmDef, mastered: (id: string) => boolean): RealmStatus {
+  if (!realm.gate || mastered(realm.gate)) return 'open';
+  const st = hexStatus(HEXES.find((x) => x.id === realm.gate)!, mastered);
+  return st === 'hidden' || st === 'fog' ? 'hidden' : 'locked';
+}
+
 /** `locked`: a side hex with challenges, waiting for its parent to be mastered. */
 export type HexStatus = 'mastered' | 'available' | 'locked' | 'soon' | 'fog' | 'hidden';
 
@@ -158,6 +213,7 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexSt
   if (isRevealed(hex, mastered)) return hasContent(hex) ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.
   const neighbourRevealed = HEXES.some((o) => o !== hex && !o.parent && isNeighbour(o, hex) && isRevealed(o, mastered));
+  if (realmStatus(realmOf(hex), mastered) !== 'open') return 'hidden';
   return neighbourRevealed ? 'fog' : 'hidden';
 }
 
@@ -219,7 +275,9 @@ export function nextChallenge(hex: HexDef, completed: (id: string) => boolean): 
   return hex.challenges.find((c) => !completed(c)) ?? hex.challenges[0] ?? null;
 }
 
+/** Main hexes next to each other on the grid of the same world. */
 export function isNeighbour(a: HexDef, b: HexDef): boolean {
+  if ((a.realm ?? 'basic') !== (b.realm ?? 'basic')) return false;
   const dq = a.q - b.q;
   const dr = a.r - b.r;
   return Math.max(Math.abs(dq), Math.abs(dr), Math.abs(dq + dr)) === 1;
@@ -239,7 +297,8 @@ export function hexRadius(hex: HexDef): number {
 }
 
 export function hexCenter(hex: HexDef): { x: number; y: number } {
-  const c = { x: HEX_SIZE * SPREAD * Math.sqrt(3) * (hex.q + hex.r / 2), y: HEX_SIZE * SPREAD * 1.5 * hex.r };
+  const o = realmOrigin(realmOf(hex));
+  const c = { x: o.x + HEX_SIZE * SPREAD * Math.sqrt(3) * (hex.q + hex.r / 2), y: o.y + HEX_SIZE * SPREAD * 1.5 * hex.r };
   if (hex.edge !== undefined) {
     // Halfway to where the neighbouring main hex in that direction would be.
     const a = (Math.PI / 180) * 60 * hex.edge;
@@ -265,4 +324,53 @@ export function hexPoints(size = HEX_SIZE): string {
     pts.push(`${(size * Math.cos(a)).toFixed(2)},${(size * Math.sin(a)).toFixed(2)}`);
   }
   return pts.join(' ');
+}
+
+/** Room between the outermost hex of Basic Electronics and the edge of its big hex (the title sits there). */
+const REALM_MARGIN = 150;
+/** Gap between two big hexes. */
+const REALM_GAP = 48;
+
+/**
+ * How far a point is from the centre in a pointy-top hex's own measure: it lies inside a hex of
+ * circumradius R exactly when this is at most R.
+ */
+function hexNorm(x: number, y: number): number {
+  return Math.max((Math.abs(x) * 2) / Math.sqrt(3), Math.abs(x) / Math.sqrt(3) + Math.abs(y));
+}
+
+let basicFrame: { center: { x: number; y: number }; radius: number } | null = null;
+
+/** The big hex of Basic Electronics: centred on its hexes, just big enough for all of them. */
+function basicRealmFrame(): { center: { x: number; y: number }; radius: number } {
+  if (basicFrame) return basicFrame;
+  const mine = HEXES.filter((x) => realmOf(x).id === 'basic');
+  const cs = mine.map((x) => ({ c: hexCenter(x), r: hexRadius(x) }));
+  const center = {
+    x: (Math.min(...cs.map((p) => p.c.x - p.r)) + Math.max(...cs.map((p) => p.c.x + p.r))) / 2,
+    y: (Math.min(...cs.map((p) => p.c.y - p.r)) + Math.max(...cs.map((p) => p.c.y + p.r))) / 2,
+  };
+  const radius = Math.max(...cs.map((p) => hexNorm(p.c.x - center.x, p.c.y - center.y) + p.r)) + REALM_MARGIN;
+  basicFrame = { center, radius };
+  return basicFrame;
+}
+
+/** Circumradius of every big hex: all are as big as Basic Electronics. */
+export function realmRadius(): number {
+  return basicRealmFrame().radius;
+}
+
+/** The middle of a world's big hex. */
+export function realmCenter(realm: RealmDef): { x: number; y: number } {
+  const { center, radius } = basicRealmFrame();
+  if (realm.dir === undefined) return center;
+  // Pointy-top big hexes touch across their flat sides, which face 0°, 60°, … 300°.
+  const a = (Math.PI / 180) * 60 * realm.dir;
+  const d = radius * Math.sqrt(3) + REALM_GAP;
+  return { x: center.x + d * Math.cos(a), y: center.y + d * Math.sin(a) };
+}
+
+/** Where q = r = 0 of a world's grid lies: the original grid for Basic Electronics, the middle for the others. */
+function realmOrigin(realm: RealmDef): { x: number; y: number } {
+  return realm.dir === undefined ? { x: 0, y: 0 } : realmCenter(realm);
 }

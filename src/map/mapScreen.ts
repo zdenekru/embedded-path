@@ -8,7 +8,7 @@ import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
-import { HEXES, HEX_SIZE, challengeCode, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, REALMS, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -43,6 +43,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   // The hex the player last tapped: tapping it again plays. The panel's default selection does not count.
   let focused: string | null = focusHex ?? null;
+  /** A world's title tapped: the panel describes the world instead of a hex. */
+  let selectedRealm: RealmDef | null = null;
 
   const content = s('g');
   const svg = s(
@@ -66,10 +68,15 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     onTap: (target) => {
       const id = target.closest('[data-hex]')?.getAttribute('data-hex');
       const hex = HEXES.find((x) => x.id === id);
-      if (hex) pick(hex);
+      if (hex) {
+        pick(hex);
+        return;
+      }
+      const realm = REALMS.find((r) => r.id === target.closest('[data-realm]')?.getAttribute('data-realm'));
+      if (realm) pickRealm(realm);
     },
     minWidth: 300,
-    maxWidth: 3000,
+    maxWidth: 9000,
   });
 
   const playable = (hex: HexDef): boolean => hasContent(hex) && ['available', 'mastered'].includes(hexStatus(hex, mastered));
@@ -82,8 +89,16 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     }
     focused = hex.id;
     selected = hex;
+    selectedRealm = null;
     const c = hexCenter(hex);
     pz.centerOn(c.x, c.y);
+    render();
+  }
+
+  function pickRealm(realm: RealmDef): void {
+    selectedRealm = realm;
+    selected = null;
+    focused = null;
     render();
   }
 
@@ -98,9 +113,15 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   function render(): void {
     clear(content);
+    const realms = s('g', { class: 'map-realms' });
     const traces = s('g', { class: 'map-traces' });
     const tiles = s('g');
-    content.append(traces, tiles);
+    content.append(realms, traces, tiles);
+
+    for (const realm of REALMS) {
+      const st = realmStatus(realm, mastered);
+      if (st !== 'hidden') realms.append(drawRealm(realm, st, selectedRealm === realm));
+    }
 
     for (const hex of HEXES) {
       const st = hexStatus(hex, mastered);
@@ -134,6 +155,10 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
 
   function renderDetail(): void {
+    if (selectedRealm) {
+      renderRealmDetail(selectedRealm);
+      return;
+    }
     const hex = selected;
     if (!hex) {
       detail.hidden = true;
@@ -213,6 +238,33 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     detail.replaceChildren(close, ...parts);
   }
 
+  function renderRealmDetail(realm: RealmDef): void {
+    detail.hidden = false;
+    const st = realmStatus(realm, mastered);
+    const mains = HEXES.filter((x) => !x.parent && realmOf(x) === realm);
+    const built = mains.filter(hasContent);
+    const gate = HEXES.find((x) => x.id === realm.gate);
+    const parts: Node[] = [
+      h('div', { class: `card-kicker ${st === 'open' ? 'available' : 'locked'}` }, `World · ${st === 'open' ? 'Open' : 'Locked'}`),
+      h('h2', {}, h('span', { class: 'code-chip', title: 'World code' }, realm.code), realm.title),
+      h('p', {}, realm.blurb),
+    ];
+    if (st === 'locked' && gate) {
+      const via = gate.parent ? ` (off ${HEXES.find((x) => x.id === gate.parent)!.title})` : '';
+      parts.push(h('p', { class: 'muted' }, `Master ${gate.code} · ${gate.title}${via} to open it.`));
+    } else if (built.length) {
+      parts.push(h('p', { class: 'small' }, `${built.filter((x) => mastered(x.id)).length} of ${built.length} hexes mastered.`));
+    } else {
+      parts.push(h('p', { class: 'muted' }, 'Its hexes are not built yet.'));
+    }
+    parts.push(h('p', { class: 'muted small' }, `Hexes: ${mains.map((x) => x.title).join(', ')}${realm.id === 'basic' ? '' : ' (for now)'}.`));
+    const close = iconButton(ICONS.close, 'Close', () => {
+      selectedRealm = null;
+      render();
+    }, { cls: 'small close' });
+    detail.replaceChildren(close, ...parts);
+  }
+
   render();
   // Size is known only once attached.
   requestAnimationFrame(() => {
@@ -224,6 +276,31 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   });
 
   return { el, destroy: () => undefined };
+}
+
+/** A world's big hex, under its hexes, with its title on its top edge. */
+function drawRealm(realm: RealmDef, st: RealmStatus, selected: boolean): SVGGElement {
+  const c = realmCenter(realm);
+  const R = realmRadius();
+  const gate = HEXES.find((x) => x.id === realm.gate);
+  const g = s('g', { class: `realm ${st}${selected ? ' selected' : ''}`, transform: `translate(${c.x} ${c.y})` });
+  g.append(s('polygon', { class: 'realm-tile', points: hexPoints(R) }), s('polygon', { class: 'realm-inner', points: hexPoints(R - 16) }));
+  // The title sits just under the top corner; a tap on it opens the world's card.
+  const y = -R + 160;
+  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': `World ${realm.code} ${realm.title}: ${st === 'open' ? 'open' : 'locked'}` });
+  label.append(
+    s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: st === 'locked' ? 170 : 104, rx: 16 }),
+    s('text', { class: 'realm-code', y: y - 28, 'text-anchor': 'middle' }, realm.code),
+    s('text', { class: 'realm-title', y: y + 22, 'text-anchor': 'middle' }, realm.title),
+  );
+  if (st === 'locked') {
+    label.append(
+      s('g', { class: 'realm-lock', transform: `translate(-18 ${y + 40}) scale(1.8)` }, fragment(ICONS.lock)),
+      s('text', { class: 'realm-sub', y: y + 100, 'text-anchor': 'middle' }, `Master ${gate?.title ?? '?'} to open`),
+    );
+  }
+  g.append(label);
+  return g;
 }
 
 function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, progress: [number, number], crowned: boolean, onPick: () => void): SVGGElement {
