@@ -803,6 +803,69 @@ const LG: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Switch Logic
+
+const SL: QuestionGen[] = [
+  {
+    id: 'sl-series',
+    make: (rng) =>
+      choice(rng, 'Two switches in series in the LED’s path. Which logic do they make?', 'AND', ['OR', 'NOT', 'NOR'], 'The current must pass both: the LED lights only when both are closed. 1 · 1 = 1, any 0 gives 0.'),
+  },
+  {
+    id: 'sl-parallel',
+    make: (rng) =>
+      choice(rng, 'Two switches side by side (in parallel) in the LED’s path. Which logic do they make?', 'OR', ['AND', 'NAND', 'NOT'], 'Either switch gives the current a road: one closed is enough.'),
+  },
+  {
+    id: 'sl-across',
+    make(rng) {
+      const series = rng() < 0.5;
+      const gate = series ? 'NAND' : 'NOR';
+      return choice(
+        rng,
+        `Two switches ${series ? 'in series' : 'side by side'} across the LED (from the point between resistor and LED to −). What is the LED?`,
+        gate,
+        [series ? 'AND' : 'OR', series ? 'NOR' : 'NAND', 'NOT'],
+        `Closed, they carry the current past the LED, so the LED is the opposite of what the switches conduct: ${series ? 'series (AND) turned upside down is NAND' : 'parallel (OR) turned upside down is NOR'}.`,
+      );
+    },
+  },
+  {
+    id: 'sl-eval',
+    make(rng) {
+      const [a, b, c] = [rng() < 0.5, rng() < 0.5, rng() < 0.5];
+      const out = a && (b || c);
+      return choice(rng, `A machine runs for A AND (B OR C). A = ${b01(a)}, B = ${b01(b)}, C = ${b01(c)}. Does it run?`, out ? 'Yes (1)' : 'No (0)', [out ? 'No (0)' : 'Yes (1)'], `B OR C = ${b01(b || c)}; A AND that = ${b01(a)} AND ${b01(b || c)} = ${b01(out)}.`);
+    },
+  },
+  {
+    id: 'sl-rows',
+    make(rng) {
+      const n = pick(rng, [2, 3, 4]);
+      return { kind: 'number', prompt: `A control panel has ${n} switches. How many combinations must you try to test its logic completely?`, unit: 'rows', answer: 2 ** n, tolerance: 0, explain: `Each switch is on or off: 2 · 2 … = 2^${n} = ${2 ** n} rows.` };
+    },
+  },
+  {
+    id: 'sl-bypass',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [220, 330, 470, 680]);
+      const ma = (v / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A NOT gate from a switch: + ${v} V → ${ohms(r)} → LED → −, the switch from between resistor and LED to −. With the switch closed, how much current flows through it?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `Closed, the switch puts the resistor straight across the battery (the LED gets 0 V and is dark): I = ${v} V / ${ohms(r)} ≈ ${nice(ma)} mA. That is why the resistor must stay: without it the switch would short the battery.`,
+      };
+    },
+  },
+  {
+    id: 'sl-notnot',
+    make: (rng) => choice(rng, 'Two NOT gates one after the other. What comes out?', 'The input, unchanged', ['Always 0', 'Always 1', 'The input, inverted'], 'Inverting twice brings you back: NOT (NOT A) = A.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -812,5 +875,6 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   rectifiers: { hexId: 'rectifiers', ask: 4, questions: RE },
   rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
+  'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
 };

@@ -22,6 +22,8 @@ export const REALMS: RealmDef[] = [
   { id: 'basic', code: 'BE', title: 'Basic Electronics', blurb: 'From one LED to transistors and logic gates: the parts, the laws and the instruments everything else is built on.' },
   { id: 'automation', code: 'AUT', title: 'Automation', blurb: 'Machines that run themselves: control with relay logic, then with programmable logic controllers.', gate: 'relays', dir: 3 },
   { id: 'analog', code: 'AN', title: 'Analog Devices', blurb: 'Amplify, compare, filter and shape signals: op-amps and their friends.', gate: 'transistors', dir: 2 },
+  { id: 'pcb', code: 'PCB', title: 'PCB', blurb: 'From the breadboard to a real board: lay out your schematic as copper tracks on a printed circuit board, then solder it together.', gate: 'measuring', dir: 5 },
+  { id: 'radio', code: 'RF', title: 'Radio & Electromagnetism', blurb: 'Magnets, coils and waves: electromagnets and motors, then a radio that picks one station out of the air.', gate: 'transformers', dir: 0 },
   { id: 'iot', code: 'IOT', title: 'IoT', blurb: 'Chips that run your code and boards that sense, decide and talk: a microcontroller, Arduino, then the Wi-Fi ESP32.', gate: 'logic', dir: 1 },
 ];
 
@@ -82,12 +84,14 @@ const MAIN: HexDef[] = [
   { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
   { id: 'rlc', code: 'RLC', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
   { id: 'filters', code: 'FI', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
+  { id: 'transformers', code: 'TF', q: 1, r: 2, title: 'Transformers', blurb: 'Two coils on one iron core: AC in on one side, more or fewer volts out on the other, with no wire between them.', requires: ['rlc'], phase: 3, challenges: [] },
+  { id: 'switch-logic', code: 'SL', q: 0, r: 2, title: 'Switch Logic', blurb: 'Logic before transistors: AND, OR and NOT from plain switches, wired in series, in parallel and as change-overs, with their truth tables.', requires: ['switches'], phase: 2, challenges: ['sl-not', 'sl-nand', 'sl-combo'] },
   { id: 'diodes', code: 'DI', q: -1, r: 2, title: 'Diodes', blurb: 'One-way valves for current: polarity, the forward drop, steering current and diode logic.', requires: ['switches'], phase: 3, challenges: ['di-oneway', 'di-drop', 'di-steering', 'di-stack'] },
   { id: 'rectifiers', code: 'RE', q: -2, r: 2, title: 'Rectifiers', blurb: 'Turn AC into DC: one diode, then four, then a capacitor to fill the gaps. Meet the oscilloscope.', requires: ['diodes'], phase: 3, challenges: ['re-halfwave', 're-smooth', 're-load'] },
   { id: 'transistors', code: 'TR', q: -1, r: 3, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
   { id: 'pnp', code: 'PNP', q: -2, r: 4, title: 'PNP Transistors', blurb: 'The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'fet', code: 'FET', q: -1, r: 4, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
-  { id: 'logic', code: 'LG', q: 0, r: 2, title: 'Logic Gates', blurb: 'AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', requires: ['transistors', 'series-parallel'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
+  { id: 'logic', code: 'LG', q: 0, r: 3, title: 'Logic Gates', blurb: 'AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', requires: ['transistors', 'switch-logic'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
   // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
   // from the gate passes clear of every hex of Basic Electronics (a test checks).
   // Automation, opened by Relays.
@@ -95,6 +99,12 @@ const MAIN: HexDef[] = [
   { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: 'Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', requires: ['relay-logic'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
   { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
+  // PCB, opened by Measuring: the circuit leaves the breadboard.
+  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -4, r: 2, title: 'PCB Layout', blurb: 'Turn a schematic into a board: place the parts, route copper tracks that never cross, check every net is joined.', requires: ['measuring'], phase: 7, challenges: [] },
+  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -3, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
+  // Radio & Electromagnetism, opened by Transformers.
+  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['transformers'], phase: 7, challenges: [] },
+  { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: 'Radio', blurb: 'An antenna, a tuned circuit and a diode: hear a station from thin air.', requires: ['electromagnets'], phase: 7, challenges: [] },
   // IoT, opened by Logic Gates: first a bare microcontroller, then boards built around one.
   { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: -2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic'], phase: 5, challenges: [] },
   { id: 'arduino', code: 'ARD', realm: 'iot', q: 0, r: -1, title: 'Arduino', blurb: 'An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', requires: ['microcontroller'], phase: 7, challenges: [] },
@@ -105,16 +115,16 @@ const MAIN: HexDef[] = [
 const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['first-light', 1, 'led-colours', 'FL-1', 'LED Colours', 'Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', ['lc-rainbow', 'lc-traffic']],
   ['first-light', 2, 'rgb-led', 'FL-2', 'RGB LED', 'Three LEDs in one package: mix any colour.', ['rgb-white', 'rgb-mix']],
-  ['measuring', 2, 'continuity', 'ME-1', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
+  ['measuring', 5, 'continuity', 'ME-1', 'Continuity', 'Beep out broken wires and find hidden shorts.', ['ct-broken-wire', 'ct-hidden-short']],
   ['measuring', 3, 'power', 'ME-2', 'Power', 'Volts times amps: how many watts does each part turn into heat?', ['pw-heat', 'pw-share']],
-  ['series-parallel', 1, 'kirchhoff', 'SP-1', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.', ['kc-node', 'kc-loop']],
-  ['series-parallel', 2, 'e-series', 'SP-2', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.', ['es-build', 'es-led']],
+  ['series-parallel', 0, 'kirchhoff', 'SP-1', 'Kirchhoff', 'Currents into a node equal currents out; voltages round a loop add to zero.', ['kc-node', 'kc-loop']],
+  ['series-parallel', 4, 'e-series', 'SP-2', 'E-Series', 'Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.', ['es-build', 'es-led']],
   ['switches', 1, 'changeover', 'SW-1', 'Change-over', 'Switches with three legs: choose between two circuits, or a two-way staircase light.', ['co-choose', 'co-stairs']],
   ['switches', 2, 'relays', 'SW-2', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],
   ['divider', 0, 'light-sensor', 'VD-1', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.'],
-  ['divider', 3, 'loading', 'VD-2', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
+  ['divider', 5, 'loading', 'VD-2', 'Loading', 'Why a divider’s voltage sags when you connect something to it.'],
   ['va-curves', 0, 'lamp-curve', 'VA-1', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],
-  ['va-curves', 2, 'load-line', 'VA-2', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
+  ['va-curves', 4, 'load-line', 'VA-2', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
   ['diodes', 0, 'zener', 'DI-1', 'Zener', 'A diode that breaks down on purpose: a simple voltage regulator.', ['zn-reg', 'zn-load']],
   ['diodes', 1, 'diode-logic', 'DI-2', 'Diode Logic', 'Gates without transistors: diodes and a resistor make AND.', ['dl-and']],
   ['rectifiers', 1, 'bridge', 'RE-1', 'Bridge', 'Four diodes turn both halves of AC into DC, and any battery the right way round.', ['br-full', 'br-polarity']],
@@ -122,12 +132,12 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['rectifiers', 3, 'doubler', 'RE-3', 'Voltage Doubler', 'Two diodes and two capacitors stack up twice the peak.'],
   ['diodes', 2, 'flyback', 'DI-3', 'Flyback', 'Catch a relay coil’s kick on the scope, then tame it with one diode.', ['fb-kick']],
   ['rlc', 0, 'cap-types', 'RLC-1', 'Cap Types', 'Ceramic, film, electrolytic: which one where, and the voltage each one stands.', ['ct-rating']],
-  ['rlc', 2, 'smd-codes', 'RLC-2', 'SMD Codes', 'Read the tiny printed codes on surface-mount resistors.', ['smd-three', 'smd-four']],
+  ['rlc', 1, 'smd-codes', 'RLC-2', 'SMD Codes', 'Read the tiny printed codes on surface-mount resistors.', ['smd-three', 'smd-four']],
   ['rlc', 5, 'coils', 'RLC-3', 'Coils', 'Inductors resist changes in current, and store energy in a magnetic field.', ['cl-dc', 'cl-boost']],
   ['filters', 0, 'bode', 'FI-1', 'Bode Plot', 'Draw how a filter treats every frequency.'],
   ['filters', 1, 'resonance', 'FI-2', 'Resonance', 'An LC circuit that rings at one frequency.'],
   ['transistors', 0, 'darlington', 'TR-1', 'Darlington', 'Two transistors, one huge gain.'],
-  ['transistors', 1, 'motor-driver', 'TR-2', 'Motor Driver', 'Switch a motor on and off safely.'],
+  ['transistors', 5, 'motor-driver', 'TR-2', 'Motor Driver', 'Switch a motor on and off safely.'],
   ['logic', 0, 'flip-flops', 'LG-1', 'Flip-Flops', 'Logic that remembers: the first bit of memory.', ['ff-latch', 'ff-alarm']],
   ['logic', 1, 'timer-555', 'LG-2', '555 Timer', 'The famous chip that blinks, beeps and times.', ['nt-blink', 'nt-oneshot']],
   ['pnp', 0, 'high-side', 'PNP-1', 'High-Side Switch', 'Switch the + side of a load, so the load keeps its ground.'],
@@ -135,7 +145,9 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['pnp', 2, 'current-mirror', 'PNP-3', 'Current Mirror', 'Two matched transistors copy a current from one branch into another.'],
   ['fet', 0, 'logic-level', 'FET-1', 'Logic-Level', 'Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.'],
   ['fet', 1, 'h-bridge', 'FET-2', 'H-Bridge', 'Four switches spin a motor either way.'],
-  ['fet', 5, 'jfet', 'FET-3', 'JFET', 'The other unipolar transistor: normally on, pinched off by its gate.'],
+  ['fet', 3, 'jfet', 'FET-3', 'JFET', 'The other unipolar transistor: normally on, pinched off by its gate.'],
+  ['transformers', 0, 'turns-ratio', 'TF-1', 'Turns Ratio', 'Twice the turns, twice the volts: the windings set what comes out.'],
+  ['transformers', 1, 'isolation', 'TF-2', 'Isolation', 'Why nothing on the low side touches the mains: safety by a gap in the copper.'],
   ['microcontroller', 0, 'pwm', 'MCU-1', 'PWM', 'Dim an LED by switching it fast.'],
   ['microcontroller', 1, 'serial', 'MCU-2', 'Serial', 'Talk to your computer over a serial line.'],
 ];
@@ -147,13 +159,15 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
 const QUIZZES: [string, number][] = [
   ['first-light', 4],
   ['measuring', 4],
-  ['series-parallel', 2],
+  ['series-parallel', 1],
   ['switches', 3],
   ['diodes', 0],
   ['rectifiers', 1],
   ['rlc', 5],
-  ['transistors', 0],
+  ['transistors', 3],
   ['logic', 5],
+  ['switch-logic', 2],
+  ['transformers', 1],
 ];
 
 export const HEXES: HexDef[] = [
@@ -240,6 +254,7 @@ export function completion(mastered: (id: string) => boolean, completed: (challe
   let total = 0;
   for (const hex of HEXES) {
     if (hex.quiz) {
+      if (!hasContent(hex)) continue;
       total++;
       if (mastered(hex.id)) done++;
       continue;
@@ -252,9 +267,10 @@ export function completion(mastered: (id: string) => boolean, completed: (challe
   return { done, total };
 }
 
-/** Whether a hex can be played: it has challenges, or it is a test. */
+/** Whether a hex can be played: it has challenges, or it is the test of a hex that has some. */
 export function hasContent(hex: HexDef): boolean {
-  return hex.challenges.length > 0 || Boolean(hex.quiz);
+  if (hex.quiz) return HEXES.some((p) => p.id === hex.parent && p.challenges.length > 0);
+  return hex.challenges.length > 0;
 }
 
 function isRevealed(hex: HexDef, mastered: (id: string) => boolean): boolean {

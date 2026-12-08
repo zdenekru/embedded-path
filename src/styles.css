@@ -1253,6 +1253,13 @@ p {
 .realm-analog {
   --realm: 214, 110, 255;
 }
+.realm-pcb {
+  /* Solder-mask green, brighter than the board so it still stands out. */
+  --realm: 60, 220, 130;
+}
+.realm-radio {
+  --realm: 255, 72, 120;
+}
 .realm-tile {
   fill: color-mix(in srgb, rgb(var(--realm)) 26%, var(--realm-base));
   stroke: rgba(var(--realm), 0.9);

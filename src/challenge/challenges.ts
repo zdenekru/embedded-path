@@ -1867,6 +1867,127 @@ function gateGoals(name: string, rule: (a: boolean, b: boolean) => boolean): Goa
   ];
 }
 
+// ---------------------------------------------------------------------- Main hex: Switch Logic
+
+/**
+ * Logic from switches alone: the switches carry the LED's current, and here that is the point.
+ * Inverting gates take the LED's current away by shorting it past the LED.
+ */
+type SlRule = (inputs: boolean[]) => boolean;
+
+/** Orders of n inputs: the goal accepts any switch as A, B or C. */
+function orders(n: number): number[][] {
+  if (n <= 1) return [[0]];
+  return orders(n - 1).flatMap((o) => Array.from({ length: n }, (_, k) => [...o.slice(0, k), n - 1, ...o.slice(k)]));
+}
+
+/** Slide switches by their label number (S1 first), so A, B, C read as S1, S2, S3. */
+const slInputs = (c: Circuit): Part[] => [...gateInputs(c)].sort((a, b) => Number(a.label.slice(1)) - Number(b.label.slice(1)));
+
+function slTable(ctx: GoalCtx): GateRow[] {
+  const ins = slInputs(ctx.circuit);
+  // gateTable follows the board's order; map it onto S1, S2, S3.
+  const board = gateInputs(ctx.circuit);
+  return gateTable(ctx).map((r) => ({ ...r, inputs: ins.map((p) => r.inputs[board.indexOf(p)]) }));
+}
+
+const slBuilt = (ctx: GoalCtx, n: number): boolean => slInputs(ctx.circuit).length === n && controls(ctx.circuit).length === n && leds(ctx.circuit).length > 0;
+
+function slMet(ctx: GoalCtx, n: number, rule: SlRule): boolean {
+  if (!slBuilt(ctx, n)) return false;
+  const table = slTable(ctx);
+  return orders(n).some((o) => table.every((r) => r.lit === rule(o.map((k) => r.inputs[k]))));
+}
+
+function slHint(ctx: GoalCtx, n: number, name: string, rule: SlRule, recipe: string): Hint {
+  const h = troubleHint(ctx);
+  if (h) return h;
+  const ins = slInputs(ctx.circuit);
+  const want = n === 1 ? 'one slide switch' : `${n} slide switches`;
+  if (ins.length !== n || controls(ctx.circuit).length !== n) return { level: 'info', text: `Use exactly ${want} as the input${n > 1 ? 's' : ''}${n > 1 ? `: ${ins.length} on the board now` : ''}. ${recipe}` };
+  if (!leds(ctx.circuit).length) return { level: 'info', text: `Now the LED, the output. ${recipe}` };
+  const table = slTable(ctx);
+  const shown = table.map((r) => `${r.inputs.map(bit).join('')}→${bit(r.lit)}`).join('  ');
+  const names = ins.map((p) => p.label).join(' ');
+  if (slMet(ctx, n, rule)) return { level: 'good', text: `${name}, every row right: ${shown} (${names} → LED).` };
+  const wrong = table.find((r) => r.lit !== rule(r.inputs)) ?? table[0];
+  const state = wrong.inputs.map((on, i) => `${ins[i].label} ${on ? 'on' : 'off'}`).join(', ');
+  return { level: 'info', text: `${state}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table (${names} → LED): ${shown}. ${recipe}` };
+}
+
+function slGoals(n: number, label: string, rule: SlRule): Goal[] {
+  return [
+    { id: 'parts', label: `${['', 'One slide switch', 'Two slide switches', 'Three slide switches'][n]} and an LED`, met: (ctx) => slBuilt(ctx, n) },
+    { id: 'table', label, met: (ctx) => slMet(ctx, n, rule) },
+    noBurnt,
+  ];
+}
+
+const SL_TOOLS: ToolItem[] = [{ kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }];
+
+const SL_NOT_CARD: KnowledgeCard = {
+  title: 'NOT: take the current away',
+  wiki: 'Inverter_(logic_gate)',
+  html: '<p>+ → 470 Ω → LED → −. A switch from the point between the resistor and the LED straight to − offers the current an easier road: closed, it carries everything past the LED, and the LED goes dark.</p><p>The resistor still limits the current, so nothing is shorted. Switch on, light off: <b>out = NOT A</b>.</p>',
+};
+const SL_SERIES_CARD: KnowledgeCard = {
+  title: 'Series is AND, parallel is OR',
+  wiki: 'Boolean_algebra',
+  html: '<p>Two switches in a row (series) conduct only when <b>both</b> are closed: AND. Side by side (parallel), <b>either</b> one will do: OR.</p><p>Put such a pair across the LED instead of in its path, and the answer turns upside down: series gives NAND, parallel gives NOR.</p>',
+};
+const SL_COMBO_CARD: KnowledgeCard = {
+  title: 'Building bigger logic',
+  wiki: 'Logic_gate',
+  html: '<p>Any logic sentence can be wired: “A and (B or C)” is switch A in series with a parallel pair B, C.</p><p>Relay control cabinets ran whole machines this way, and the same sentences become ladder diagrams in a PLC.</p>',
+};
+
+const SL_NOT_RECIPE = 'The LED from + through 470 Ω to −; the switch from the strip between the resistor and the LED to −.';
+const SL_NAND_RECIPE = 'The LED from + through 470 Ω to −; from the strip between the resistor and the LED, S1 then S2 in series to −.';
+const SL_COMBO_RECIPE = 'S1 (the key) in series with S2 and S3 side by side: + → S1 → a strip; from it S2 and S3 both to a second strip; then 470 Ω → LED → −.';
+
+export const SL_NOT: ChallengeDef = {
+  id: 'sl-not',
+  title: 'Switch on, light off',
+  brief: 'A NOT gate from one slide switch: the LED is lit while the switch is off, and dark while it is on. The switch must not sit in the LED’s path: give the current a way around the LED.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Switch Logic',
+    body: 'Switches in series made AND, side by side OR. Now turn logic upside down: a switch that takes the LED’s current away makes NOT, and from AND, OR and NOT you can build any logic there is.',
+    tools: ['Slide switches as the inputs', 'One LED as the output', '470 Ω'],
+    knowledge: ['NOT: the current takes the easy road', 'NAND from switches', 'Combining gates'],
+  },
+  success: 'Closed, the switch carries the current past the LED: switch on, light off. Logic engineers call it an inverter.',
+  battery: BATTERY,
+  toolbox: SL_TOOLS,
+  goals: slGoals(1, 'LED lit when the switch is off, dark when it is on', (x) => !x[0]),
+  knowledge: [SL_NOT_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => slHint(ctx, 1, 'NOT', (x) => !x[0], SL_NOT_RECIPE),
+};
+
+export const SL_NAND: ChallengeDef = {
+  id: 'sl-nand',
+  title: 'Two keys to darkness',
+  brief: 'A NAND gate from two slide switches: the LED stays lit, and goes dark only when S1 and S2 are both on.',
+  success: 'Two switches in series across the LED: AND, turned upside down by stealing the current. NAND alone can build every other gate.',
+  battery: BATTERY,
+  toolbox: SL_TOOLS,
+  goals: slGoals(2, 'Dark only when both switches are on, lit in the other three combinations', (x) => !(x[0] && x[1])),
+  knowledge: [SL_SERIES_CARD, SL_NOT_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => slHint(ctx, 2, 'NAND', (x) => !(x[0] && x[1]), SL_NAND_RECIPE),
+};
+
+export const SL_COMBO: ChallengeDef = {
+  id: 'sl-combo',
+  title: 'Key and a button',
+  brief: 'A machine starts only with its key turned (S1) and either of two start switches on (S2 or S3): the LED lights for S1 AND (S2 OR S3), in all eight combinations.',
+  success: 'A in series with B and C side by side: your first logic sentence in copper. Every control panel is built of such sentences.',
+  battery: BATTERY,
+  toolbox: SL_TOOLS,
+  goals: slGoals(3, 'The LED follows S1 AND (S2 OR S3) in all eight combinations', (x) => x[0] && (x[1] || x[2])),
+  knowledge: [SL_COMBO_CARD, SL_SERIES_CARD, TRUTH_TABLE_CARD],
+  hint: (ctx) => slHint(ctx, 3, 'S1 AND (S2 OR S3)', (x) => x[0] && (x[1] || x[2]), SL_COMBO_RECIPE),
+};
+
 export const LG_AND: ChallengeDef = {
   id: 'lg-and',
   title: 'Both at once',
@@ -3978,6 +4099,9 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     TR_BASE,
     TR_GAIN,
     TR_NOT,
+    SL_NOT,
+    SL_NAND,
+    SL_COMBO,
     LG_AND,
     LG_OR,
     LG_NAND,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEXES, REALMS, challengeCode, hexCenter, hexRadius, hexStatus, realmCenter, realmOf, realmRadius, realmStatus } from './hexes';
+import { HEXES, REALMS, challengeCode, hasContent, hexCenter, hexRadius, hexStatus, realmCenter, realmOf, realmRadius, realmStatus } from './hexes';
 import { QUIZ_BANKS } from '../quiz/banks';
 
 const main = HEXES.filter((x) => !x.parent);
@@ -46,7 +46,8 @@ describe('hex map layout', () => {
       expect(bank.ask).toBeLessThanOrEqual(5);
       expect(bank.questions.length).toBeGreaterThanOrEqual(bank.ask);
     }
-    expect(quizzes.every((q) => QUIZ_BANKS[q.parent!])).toBe(true);
+    // A test whose hex has no challenges yet is "coming soon", like the hex.
+    for (const q of quizzes) expect(Boolean(QUIZ_BANKS[q.parent!]), q.id).toBe(main.find((m) => m.id === q.parent)!.challenges.length > 0);
   });
 
   it('puts every hex somewhere free', () => {
@@ -66,6 +67,19 @@ describe('hex map layout', () => {
           if (req === s.id) continue; // a gate's own trace into its world
           const d = segmentDistance(hexCenter(s), hexCenter(m), hexCenter(HEXES.find((x) => x.id === req)!));
           expect(d, `${s.id} on ${m.id}–${req}`).toBeGreaterThan(hexRadius(s) + 6);
+        }
+      }
+    }
+  });
+
+  it('runs no trace over a main hex it does not join', () => {
+    for (const m of main) {
+      for (const req of m.requires) {
+        const from = HEXES.find((x) => x.id === req)!;
+        for (const o of main) {
+          if (o === m || o === from) continue;
+          const d = segmentDistance(hexCenter(o), hexCenter(m), hexCenter(from));
+          expect(d, `${o.id} on ${m.id}–${req}`).toBeGreaterThan(hexRadius(o) + 6);
         }
       }
     }
@@ -172,7 +186,7 @@ describe('crowns and completion', () => {
     const { completion } = await import('./hexes');
     const none = completion(() => false, () => false);
     const challenges = HEXES.reduce((n, x) => n + x.challenges.length, 0);
-    const tests = HEXES.filter((x) => x.quiz).length;
+    const tests = HEXES.filter((x) => x.quiz && hasContent(x)).length;
     expect(none).toEqual({ done: 0, total: challenges + tests });
     const all = completion(() => true, () => true);
     expect(all.done).toBe(all.total);
