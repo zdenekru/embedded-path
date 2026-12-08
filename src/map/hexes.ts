@@ -101,8 +101,9 @@ const MAIN: HexDef[] = [
   { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
   // PCB, opened by Measuring: the circuit leaves the breadboard.
   { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: 'First Lines', blurb: 'Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
-  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -3, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, and a ground plane.', requires: ['first-lines'], phase: 7, challenges: [] },
-  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -2, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
+  { id: 'zones', code: 'ZON', realm: 'pcb', q: -3, r: 2, title: 'Zones', blurb: 'Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
+  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -2, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current.', requires: ['zones'], phase: 7, challenges: [] },
+  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -1, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
   // Radio & Electromagnetism, opened by Transformers.
   { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['transformers'], phase: 7, challenges: [] },
   { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: 'Radio', blurb: 'An antenna, a tuned circuit and a diode: hear a station from thin air.', requires: ['electromagnets'], phase: 7, challenges: [] },
@@ -147,6 +148,8 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['fet', 0, 'logic-level', 'FET-1', 'Logic-Level', 'Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.'],
   ['fet', 1, 'h-bridge', 'FET-2', 'H-Bridge', 'Four switches spin a motor either way.'],
   ['fet', 3, 'jfet', 'FET-3', 'JFET', 'The other unipolar transistor: normally on, pinched off by its gate.'],
+  ['zones', 4, 'thermal-relief', 'ZON-1', 'Thermal Relief', 'Spokes instead of solid copper, so a pad in a pour can still be soldered.', ['thr-solid', 'thr-starved']],
+  ['zones', 1, 'stitching', 'ZON-2', 'Stitching Vias', 'Dead copper islands, and vias that sew the pours of both layers into one ground.', ['sti-island', 'sti-both']],
   ['transformers', 0, 'turns-ratio', 'TF-1', 'Turns Ratio', 'Twice the turns, twice the volts: the windings set what comes out.'],
   ['transformers', 1, 'isolation', 'TF-2', 'Isolation', 'Why nothing on the low side touches the mains: safety by a gap in the copper.'],
   ['microcontroller', 0, 'pwm', 'MCU-1', 'PWM', 'Dim an LED by switching it fast.'],
@@ -170,6 +173,7 @@ const QUIZZES: [string, number][] = [
   ['switch-logic', 2],
   ['transformers', 1],
   ['first-lines', 1],
+  ['zones', 5],
 ];
 
 export const HEXES: HexDef[] = [

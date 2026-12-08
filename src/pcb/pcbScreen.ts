@@ -10,12 +10,12 @@ import { fragment, h } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { playChime } from '../ui/sound';
 import type { Board } from './model';
-import { pcbCtx, type PcbChallengeDef } from './pcbChallenges';
+import { pcbCtx, startBoard, type PcbChallengeDef } from './pcbChallenges';
 import { PcbView } from './pcbView';
 
 /** A PCB challenge: the board editor, with the brief, knowledge and goals underneath. */
 export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
-  const fresh = (): Board => ({ w: def.board.w, h: def.board.h, footprints: def.footprints.map((f) => ({ ...f })), tracks: [], vias: [] });
+  const fresh = (): Board => startBoard(def);
   let completedShown = false;
 
   const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });

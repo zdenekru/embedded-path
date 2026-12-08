@@ -86,3 +86,75 @@ describe('PCB model', () => {
     expect(posture({ x: 0, y: 0 }, { x: 0, y: 4 })).toEqual([{ x: 0, y: 4 }]);
   });
 });
+
+describe('PCB zones', () => {
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ];
+  /** The first-lines board with + and LED routed on the top. */
+  function routed(): Board {
+    const b = board();
+    b.tracks.push(t('t1', 'F', 5.08, 8.89, 7.62, 6.35), t('t2', 'F', 7.62, 6.35, 11.43, 6.35));
+    b.tracks.push(t('t3', 'F', 21.59, 6.35, 21.59, 10.16), t('t4', 'F', 21.59, 10.16, 17.78, 13.97));
+    return b;
+  }
+
+  it('a GND pour joins the GND pads and keeps its clearance', async () => {
+    const { pourAt } = await import('./zones');
+    const b = routed();
+    expect(drc(b, NETS).unrouted.map((l) => l.net)).toEqual(['GND']);
+    b.zones = [{ id: 'z1', layer: 'F', net: 'GND', outline: rect(0, 0, 30, 20), connect: 'thermal' }];
+    const t0 = performance.now();
+    const r = drc(b, NETS);
+    const ms = performance.now() - t0;
+    expect(r.unrouted).toEqual([]);
+    expect(r.errors).toEqual([]);
+    expect(ms).toBeLessThan(400);
+    const fills = r.conn.fills;
+    expect(pourAt(fills, 'F', { x: 25, y: 17 })).toBe(true);
+    // 0.5 mm round the + track (half width 0.125): nothing at 0.5, copper at 0.75.
+    expect(pourAt(fills, 'F', { x: 9.5, y: 6.35 + 0.5 })).toBe(false);
+    expect(pourAt(fills, 'F', { x: 9.5, y: 6.35 + 0.75 })).toBe(true);
+    // Not on the bottom, and not round the board edge.
+    expect(pourAt(fills, 'B', { x: 25, y: 17 })).toBe(false);
+    expect(pourAt(fills, 'F', { x: 0.1, y: 17 })).toBe(false);
+    // Both GND pads by thermal reliefs with spokes to spare.
+    expect(r.conn.thermals.map((th) => th.padId).sort()).toEqual(['D1.1', 'J1.2']);
+    for (const th of r.conn.thermals) expect(th.spokes).toBeGreaterThanOrEqual(2);
+  });
+
+  it('removes islands joined to nothing, and a stitching via brings them back', async () => {
+    const { pourAt } = await import('./zones');
+    const b = routed();
+    // A closed ring of LED track on the top: the pour inside it is cut off.
+    b.tracks.push(t('r1', 'F', 22.86, 2, 27, 2), t('r2', 'F', 27, 2, 27, 6), t('r3', 'F', 27, 6, 22.86, 6), t('r4', 'F', 22.86, 6, 22.86, 2), t('r5', 'F', 21.59, 6.35, 22.86, 6));
+    b.zones = [
+      { id: 'z1', layer: 'F', net: 'GND', outline: rect(0, 0, 30, 20), connect: 'thermal' },
+      { id: 'z2', layer: 'B', net: 'GND', outline: rect(0, 0, 30, 20), connect: 'thermal' },
+    ];
+    let r = drc(b, NETS);
+    expect(r.errors).toEqual([]);
+    expect(pourAt(r.conn.fills, 'F', { x: 25, y: 4 })).toBe(false);
+    expect(pourAt(r.conn.fills, 'B', { x: 25, y: 4 })).toBe(true);
+    b.vias.push({ id: 'v1', at: { x: 25, y: 4 }, size: 0.6, drill: 0.3 });
+    r = drc(b, NETS);
+    expect(pourAt(r.conn.fills, 'F', { x: 24, y: 3 })).toBe(true);
+    expect(r.errors).toEqual([]);
+  });
+
+  it('flags a pad held by a single spoke', () => {
+    const b = routed();
+    b.zones = [{ id: 'z1', layer: 'F', net: 'GND', outline: rect(0, 0, 30, 20), connect: 'thermal' }];
+    // LED tracks pass right above and below D1's cathode (15.24, 13.97): only the left spoke is left.
+    b.tracks.push(t('a1', 'F', 13, 12.7, 17.78, 12.7), t('a2', 'F', 17.78, 12.7, 17.78, 13.97), t('a3', 'F', 13, 15.24, 17, 15.24), t('a4', 'F', 17, 15.24, 17.78, 13.97));
+    const r = drc(b, NETS);
+    expect(r.conn.thermals.find((th) => th.padId === 'D1.1')?.spokes).toBe(1);
+    expect(r.errors.map((e) => e.kind)).toEqual(['starved']);
+    // Solid pads have no spokes to starve.
+    b.zones[0].connect = 'solid';
+    expect(drc(b, NETS).errors).toEqual([]);
+  });
+});

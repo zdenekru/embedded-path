@@ -1,5 +1,6 @@
 import type { Hint, KnowledgeCard } from '../challenge/challenges';
-import { courtyard, drc, LAYER_NAMES, netsOfItem, type Board, type DrcReport, type Footprint, type Layer, type Netlist } from './model';
+import { courtyard, drc, LAYER_NAMES, netsOfItem, type Board, type DrcReport, type Footprint, type Layer, type Netlist, type Track, type Via, type Zone } from './model';
+import { pourAt } from './zones';
 
 /**
  * PCB challenges: lay out and route a board in a small KiCad-like editor. Each challenge says which
@@ -12,6 +13,10 @@ export interface PcbTools {
   vias: boolean;
   /** May move and turn footprints (otherwise they are fixed where the challenge put them). */
   move: boolean;
+  /** May draw copper zones (pours). */
+  zones?: boolean;
+  /** May choose how pads join a zone (thermal reliefs or solid); otherwise always thermal. */
+  thermal?: boolean;
 }
 
 export interface PcbCtx {
@@ -34,11 +39,26 @@ export interface PcbChallengeDef {
   success: string;
   board: { w: number; h: number };
   footprints: Footprint[];
+  /** Copper already on the board when the challenge starts. */
+  start?: { tracks?: Track[]; vias?: Via[]; zones?: Zone[] };
   netlist: Netlist;
   tools: PcbTools;
   goals: PcbGoal[];
   knowledge: KnowledgeCard[];
   hint(ctx: PcbCtx): Hint;
+}
+
+/** The board as the challenge starts: its parts, and any copper it comes with. */
+export function startBoard(def: PcbChallengeDef): Board {
+  const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+  return {
+    w: def.board.w,
+    h: def.board.h,
+    footprints: def.footprints.map((f) => ({ ...f })),
+    tracks: copy(def.start?.tracks ?? []),
+    vias: copy(def.start?.vias ?? []),
+    zones: copy(def.start?.zones ?? []),
+  };
 }
 
 export function pcbCtx(def: PcbChallengeDef, board: Board): PcbCtx {
@@ -68,6 +88,8 @@ function pcbHint(ctx: PcbCtx, tools: PcbTools): Hint {
     const off = ctx.board.footprints.filter((f) => report.errors.some((e) => e.kind === 'edge' && e.text.startsWith(f.ref))).map((f) => f.ref);
     return { level: 'info', text: `Place the parts first: drag ${off.join(', ')} onto the board (inside the light outline). R turns the part you are holding or have selected. Keep the ratsnest lines short and uncrossed.` };
   }
+  const starved = report.errors.find((e) => e.kind === 'starved');
+  if (starved) return { level: 'warn', text: `${starved.text}. Copper of other nets close round the pad blocks its spokes: move a track that hugs it, so at least two spokes reach the pour.` };
   const short = report.errors.find((e) => e.kind === 'short');
   if (short) return { level: 'bad', text: `${short.text}. Copper of two nets touches: select the offending track (it is marked) and delete it, then route around.` };
   const court = report.errors.find((e) => e.kind === 'courtyard');
@@ -214,4 +236,275 @@ export const FLN_SIDES: PcbChallengeDef = {
   },
 };
 
-export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries([FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES].map((d) => [d.id, d]));
+// ------------------------------------------------------------------ Zones
+
+/** A track through the given points. */
+const run = (id: string, layer: Layer, ...pts: [number, number][]): Track[] =>
+  pts.slice(1).map(([x, y], k) => ({ id: `${id}${k + 1}`, layer, a: { x: pts[k][0], y: pts[k][1] }, b: { x, y }, width: 0.25 }));
+const rectZone = (id: string, layer: Layer, net: string, x0: number, y0: number, x1: number, y1: number, connect: Zone['connect'] = 'thermal'): Zone => ({
+  id,
+  layer,
+  net,
+  outline: [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ],
+  connect,
+});
+
+/** Whether some zone of the net has copper left on the layer (any layer when not given). */
+const poured = (ctx: PcbCtx, net: string, layer?: Layer): boolean =>
+  ctx.report.conn.fills.some((f) => f.zone.net === net && (!layer || f.zone.layer === layer) && f.islands.some((isl) => isl.kept));
+
+/** The net is joined, and it is the pour that joins it: without the zones it would not be. */
+const pourJoins = (net: string) => (ctx: PcbCtx): boolean =>
+  !ctx.report.unrouted.some((l) => l.net === net) && poured(ctx, net) && drc({ ...ctx.board, zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net);
+
+/** Vias that join the net's pours on both layers. */
+export function stitchingVias(ctx: PcbCtx, net: string): number {
+  const { items, fills } = ctx.report.conn;
+  const on: Record<Layer, Set<string>> = { F: new Set(), B: new Set() };
+  for (const f of fills) {
+    if (f.zone.net !== net) continue;
+    for (const isl of f.islands) if (isl.kept) for (const i of isl.touches) if (items[i].kind === 'via') on[f.zone.layer].add(items[i].id);
+  }
+  return [...on.F].filter((id) => on.B.has(id)).length;
+}
+
+const POUR_GND: PcbGoal = { id: 'pour', label: 'GND joined by a copper pour (a zone), not by a GND track', met: pourJoins('GND') };
+
+const POUR_CARD: KnowledgeCard = {
+  title: 'Copper pour',
+  wiki: 'Copper_pour',
+  html: '<p>Instead of drawing a ground track, designers <b>pour</b> ground: a <b>zone</b> is an outline you give a net, and the editor fills it with copper wherever it may, keeping clear of every other net.</p><p><b>Zone</b> (Z): tap the corners, close the outline on the first corner, pick the net. Select a zone and press <b>E</b> to change it, Delete to remove it.</p>',
+};
+const ZONE_CLEARANCE_CARD: KnowledgeCard = {
+  title: 'The pour keeps its distance',
+  wiki: 'Design_rule_checking',
+  html: '<p>A pour stays <b>0.5 mm</b> from copper of other nets (KiCad’s default zone clearance, more than the 0.2 mm between tracks) and off the board edge. Route a track through a pour and the pour simply opens round it.</p><p>KiCad refills zones when you press <b>B</b>; here they refill by themselves after every change.</p>',
+};
+const PLANE_CARD: KnowledgeCard = {
+  title: 'A ground plane',
+  wiki: 'Ground_plane',
+  html: '<p>A whole layer of ground copper is a <b>ground plane</b>. Every part finds ground right underneath it, the return currents flow close under their tracks, and the plane shields the signals above it.</p><p>On two-layer boards the bottom is usually the plane and the top carries the tracks.</p>',
+};
+const SLOT_CARD: KnowledgeCard = {
+  title: 'Do not cut the plane',
+  wiki: 'Ground_plane',
+  html: '<p>Every track on the plane’s layer cuts a slot in it. A long one splits the plane in two halves that are no longer joined: ground on one side is not ground on the other.</p><p>Keep the plane’s layer for the plane; when a track must cross it, keep it short or take it to the other layer.</p>',
+};
+const THERMAL_CARD: KnowledgeCard = {
+  title: 'Thermal reliefs',
+  wiki: 'Thermal_relief',
+  html: '<p>A pad sunk solidly into a big pour is hard to solder: the copper round it pulls the heat away faster than the iron brings it, and the solder will not flow.</p><p>A <b>thermal relief</b> joins the pad to the pour by a few narrow <b>spokes</b> across a gap: plenty of copper for the current, little for the heat. KiCad gives pads thermals by default.</p>',
+};
+const SPOKES_CARD: KnowledgeCard = {
+  title: 'Starved thermals',
+  wiki: 'Thermal_relief',
+  html: '<p>Each spoke must cross the gap into the pour. Tracks and pads of other nets right next to the pad push the pour back, and their spokes have nothing to reach.</p><p>A pad hanging on a <b>single spoke</b> is “starved”: KiCad wants at least two. Give the pad some room.</p>',
+};
+const DEAD_CARD: KnowledgeCard = {
+  title: 'Islands and dead copper',
+  wiki: 'Copper_pour',
+  html: '<p>Where other nets ring a patch of the pour, the patch is an <b>island</b>. If nothing joins it to a pad of its net, it is <b>dead copper</b>: an antenna, not ground. KiCad removes it.</p><p>A <b>stitching via</b> dropped in the island joins it to the pour on the other layer, and the island comes back.</p>',
+};
+const STITCH_CARD: KnowledgeCard = {
+  title: 'Stitching vias',
+  wiki: 'Via_(electronics)',
+  html: '<p>With ground poured on both layers, rows of vias <b>stitch</b> the two pours into one: the return current can always take the short way, and no part of either pour is left hanging.</p><p><b>Via</b> (V) with no track running places single vias. A via in a zone with no track of its own joins the zone’s net.</p>',
+};
+
+const ZONE_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, zones: true };
+
+/** Hints for pours on top of the usual ones. */
+function zoneHint(ctx: PcbCtx, tools: PcbTools, net = 'GND'): Hint {
+  const base = pcbHint(ctx, tools);
+  if (base.level === 'bad' || base.level === 'warn') return base;
+  if (!poured(ctx, net)) return { level: 'info', text: `Pour ${net}: pick Zone (Z), tap the corners of the board just inside the outline, tap the first corner again, choose ${net}.` };
+  const rest = ctx.report.unrouted.filter((l) => l.net === net);
+  if (rest.length) return { level: 'info', text: `The ${net} pour does not join ${rest[0].from} and ${rest[0].to} yet (the thin line). Look for what cuts it in two, or a pad it cannot reach on this layer.` };
+  if (!drc({ ...ctx.board, zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net))
+    return { level: 'info', text: `A track still joins ${net} on its own: delete the ${net} track and let the pour do it.` };
+  return base;
+}
+
+/** The LED circuit of First Lines, with + and the LED already routed on the top. */
+const FIRST_PARTS = (): Footprint[] => [fp('J1', 'BAT_2P', '9 V', 5.08, 10.16), fp('R1', 'R_THT', '470 Ω', 16.51, 6.35), fp('D1', 'LED_THT', 'red', 16.51, 13.97)];
+const FIRST_TRACKS = (): Track[] => [...run('p', 'F', [5.08, 8.89], [7.62, 6.35], [11.43, 6.35]), ...run('l', 'F', [21.59, 6.35], [21.59, 10.16], [17.78, 13.97])];
+
+export const ZON_POUR: PcbChallengeDef = {
+  id: 'zon-pour',
+  title: 'Pour the ground',
+  brief: '+9V and the LED are routed. Ground gets no track: draw a zone over the whole board (Z), give it the net GND, and the copper flows round the other tracks and joins both GND pads.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Zones',
+    body: 'Real boards are mostly copper: big areas of it, poured into zones, carry ground and power. You draw an outline and name a net; the editor fills it, keeps clear of every other net, and joins its own pads with little spokes.',
+    tools: ['Zone (Z): draw an outline, pick its net', 'Zone properties (E), delete a zone'],
+    knowledge: ['Copper pours and ground planes', 'Zone clearance', 'Islands and dead copper'],
+  },
+  success: 'One outline, and ground reaches everywhere it is needed. A pour also keeps the etching bath from dissolving most of the board’s copper, so board houses like them too.',
+  board: { w: 30, h: 20 },
+  footprints: FIRST_PARTS(),
+  start: { tracks: FIRST_TRACKS() },
+  netlist: LED_NETS,
+  tools: ZONE_TOOLS,
+  goals: [POUR_GND, ROUTED, CLEAN],
+  knowledge: [POUR_CARD, ZONE_CLEARANCE_CARD, PLANE_CARD],
+  hint: (ctx) => zoneHint(ctx, ZONE_TOOLS),
+};
+
+const BELOW_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: false, zones: true };
+const SMD_PARTS = (): Footprint[] => [fp('J1', 'BAT_2P', '9 V', 3.81, 6.35), fp('R1', 'R_0805', '470 Ω', 12.7, 3.81), fp('D1', 'LED_0805', 'red', 12.7, 8.89, 180)];
+const SMD_TRACKS = (): Track[] => [...run('p', 'F', [3.81, 5.08], [5.08, 3.81], [11.7875, 3.81]), ...run('l', 'F', [13.6125, 3.81], [15.24, 3.81], [15.24, 6.35], [11.7625, 6.35], [11.7625, 8.89])];
+
+export const ZON_BELOW: PcbChallengeDef = {
+  id: 'zon-below',
+  title: 'Ground plane',
+  brief: 'Make the bottom layer (B.Cu) a ground plane: one GND zone over the whole board. J1’s − pin is a through-hole pad and reaches it by itself; the SMD LED’s cathode is on the top only: give it a short track to a via (V while routing) that drops into the plane.',
+  success: 'A real ground plane: the whole bottom is ground, and every part is one via away from it.',
+  board: { w: 20, h: 12 },
+  footprints: SMD_PARTS(),
+  start: { tracks: SMD_TRACKS() },
+  netlist: LED_NETS,
+  tools: BELOW_TOOLS,
+  goals: [{ id: 'plane', label: `A GND zone on the bottom (${LAYER_NAMES.B})`, met: (ctx) => poured(ctx, 'GND', 'B') }, POUR_GND, ROUTED, CLEAN],
+  knowledge: [PLANE_CARD, THT_SMD_CARD, LAYERS_CARD],
+  hint(ctx) {
+    if (poured(ctx, 'GND', 'F') && !poured(ctx, 'GND', 'B')) return { level: 'info', text: 'That pour is on the top. The plane goes on the bottom: select the zone, press E and set the layer to B.Cu (or switch layers with L before drawing).' };
+    if (poured(ctx, 'GND', 'B') && ctx.report.unrouted.some((l) => l.net === 'GND'))
+      return { level: 'info', text: 'D1’s cathode is an SMD pad: the bottom pour cannot touch it. Route (X) from D1 pad 1 a little way, press V: the via lands in the plane and joins it.' };
+    return zoneHint(ctx, BELOW_TOOLS);
+  },
+};
+
+export const ZON_SLOT: PcbChallengeDef = {
+  id: 'zon-slot',
+  title: 'Don’t cut the plane',
+  brief: 'The bottom GND plane is there, but the LED track runs across it on the bottom from top to bottom and cuts it in two: J1’s − and the LED’s cathode end up on different halves. Move the LED track to the top and let the plane heal.',
+  success: 'One plane again. A track across the plane is a wall: currents must go the long way round, or cannot get round at all.',
+  board: { w: 30, h: 20 },
+  footprints: [fp('J1', 'BAT_2P', '9 V', 3.81, 10.16), fp('R1', 'R_THT', '470 Ω', 10.16, 2.54), fp('D1', 'LED_THT', 'red', 16.51, 16.51, 180)],
+  start: {
+    tracks: [...run('p', 'F', [3.81, 8.89], [3.81, 3.81], [5.08, 2.54]), ...run('l', 'B', [15.24, 2.54], [15.24, 16.51])],
+    zones: [rectZone('z1', 'B', 'GND', 1.27, 2.54, 28.73, 17.78)],
+  },
+  netlist: LED_NETS,
+  tools: BELOW_TOOLS,
+  goals: [POUR_GND, ROUTED, CLEAN],
+  knowledge: [SLOT_CARD, PLANE_CARD, POUR_CARD],
+  hint(ctx) {
+    const cut = ctx.board.tracks.some((tr) => tr.layer === 'B' && netsOfItem(ctx.report, 'track', tr.id).includes('LED'));
+    if (cut && ctx.report.unrouted.some((l) => l.net === 'GND'))
+      return { level: 'info', text: 'The blue LED track splits the plane: select it (switch to B.Cu with L if the top is in the way), Delete, then route R1 pad 2 → D1 pad 2 on the top (F.Cu).' };
+    return zoneHint(ctx, BELOW_TOOLS);
+  },
+};
+
+// Thermal Relief (ZON-1)
+
+const THERMAL_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, zones: true, thermal: true };
+
+export const THR_SOLID: PcbChallengeDef = {
+  id: 'thr-solid',
+  title: 'Easy to solder',
+  brief: 'This GND pour joins its pads solidly: the pour round J1’s − pin and the LED’s cathode would drink the iron’s heat. Select the zone, open its properties (E) and give the pads thermal reliefs.',
+  success: 'Spokes instead of solid copper: the joint heats up in a second and the solder flows. The current hardly notices.',
+  board: { w: 30, h: 20 },
+  footprints: FIRST_PARTS(),
+  start: { tracks: FIRST_TRACKS(), zones: [rectZone('z1', 'F', 'GND', 0.635, 0.635, 29.365, 19.365, 'solid')] },
+  netlist: LED_NETS,
+  tools: THERMAL_TOOLS,
+  goals: [{ id: 'thermal', label: 'GND pads joined by thermal reliefs', met: (ctx) => (ctx.board.zones ?? []).some((z) => z.net === 'GND') && (ctx.board.zones ?? []).every((z) => z.net !== 'GND' || z.connect === 'thermal') }, POUR_GND, ROUTED, CLEAN],
+  knowledge: [THERMAL_CARD, SPOKES_CARD, POUR_CARD],
+  hint(ctx) {
+    if ((ctx.board.zones ?? []).some((z) => z.net === 'GND' && z.connect === 'solid')) return { level: 'info', text: 'Tap the pour away from any track to select the zone, then Properties (E): Pad connections → Thermal reliefs.' };
+    return zoneHint(ctx, THERMAL_TOOLS);
+  },
+};
+
+export const THR_STARVED: PcbChallengeDef = {
+  id: 'thr-starved',
+  title: 'Starved thermal',
+  brief: 'The LED’s cathode joins the GND pour by a single spoke: +9V runs down its right side, the LED track down its left, its own anode sits below. DRC calls that a starved thermal. Reroute one of the two tracks away from the pad so at least two spokes reach the pour.',
+  success: 'Two spokes or more: the joint is still easy to solder, and the pad no longer hangs on one thin neck of copper.',
+  board: { w: 30, h: 20 },
+  footprints: [fp('J1', 'BAT_2P', '9 V', 3.81, 10.16), fp('R1', 'R_THT', '470 Ω', 21.59, 3.81), fp('D1', 'LED_THT', 'red', 15.24, 10.16, 90)],
+  start: {
+    tracks: [
+      ...run('p', 'F', [16.51, 3.81], [16.51, 13.97], [6.35, 13.97], [6.35, 8.89], [3.81, 8.89]),
+      ...run('l', 'F', [26.67, 3.81], [26.67, 1.27], [13.97, 1.27], [13.97, 11.43], [15.24, 11.43]),
+    ],
+    zones: [rectZone('z1', 'F', 'GND', 0.635, 0.635, 29.365, 19.365)],
+  },
+  netlist: LED_NETS,
+  tools: THERMAL_TOOLS,
+  goals: [
+    { id: 'spokes', label: 'Every GND pad held by at least two spokes', met: (ctx) => ctx.report.conn.thermals.length > 0 && ctx.report.conn.thermals.every((th) => th.spokes >= 2) },
+    POUR_GND,
+    ROUTED,
+    CLEAN,
+  ],
+  knowledge: [SPOKES_CARD, THERMAL_CARD, ZONE_CLEARANCE_CARD],
+  hint: (ctx) => zoneHint(ctx, THERMAL_TOOLS),
+};
+
+// Stitching Vias (ZON-2)
+
+const STITCH_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: false, zones: true };
+
+export const STI_ISLAND: PcbChallengeDef = {
+  id: 'sti-island',
+  title: 'Dead copper',
+  brief: 'GND is poured on both layers. Under R1 the top pour is ringed by + and the LED track: that island joins nothing, so it was removed (dead copper). Bring it back with a stitching via: Via (V), tap inside the empty patch under R1.',
+  success: 'The island is ground again, joined through the via to the plane below. A board with no dead copper is quieter, and etches more evenly too.',
+  board: { w: 30, h: 16 },
+  footprints: [fp('J1', 'BAT_2P', '9 V', 26.67, 6.35), fp('R1', 'R_THT', '470 Ω', 15.24, 6.35), fp('D1', 'LED_THT', 'red', 6.35, 11.43)],
+  start: {
+    tracks: [...run('p', 'F', [10.16, 6.35], [11.43, 5.08], [26.67, 5.08]), ...run('l', 'F', [20.32, 6.35], [19.05, 7.62], [8.89, 7.62], [7.62, 8.89], [7.62, 11.43])],
+    zones: [rectZone('z1', 'F', 'GND', 0.635, 0.635, 29.365, 15.365), rectZone('z2', 'B', 'GND', 0.635, 0.635, 29.365, 15.365)],
+  },
+  netlist: LED_NETS,
+  tools: STITCH_TOOLS,
+  goals: [
+    { id: 'island', label: 'The top pour under R1 is back', met: (ctx) => pourAt(ctx.report.conn.fills, 'F', { x: 12.7, y: 6.35 }) && pourAt(ctx.report.conn.fills, 'F', { x: 17.78, y: 6.35 }) },
+    ROUTED,
+    CLEAN,
+  ],
+  knowledge: [DEAD_CARD, STITCH_CARD, POUR_CARD],
+  hint(ctx) {
+    const base = pcbHint(ctx, STITCH_TOOLS);
+    if (base.level === 'bad' || base.level === 'warn') return base;
+    if (!pourAt(ctx.report.conn.fills, 'F', { x: 12.7, y: 6.35 })) return { level: 'info', text: 'Pick Via (V) and tap the middle of R1’s body, between its two pads: the via joins the bottom plane, and the top island with it.' };
+    return base;
+  },
+};
+
+export const STI_BOTH: PcbChallengeDef = {
+  id: 'sti-both',
+  title: 'Both sides',
+  brief: 'Pour GND on both layers, top and bottom, over the whole board, and stitch the two pours together with at least three vias (V, tap in free spots of the pour).',
+  success: 'Two pours sewn into one ground. That is how most two-layer boards are finished: tracks on top, ground everywhere else, vias all over.',
+  board: { w: 20, h: 12 },
+  footprints: SMD_PARTS(),
+  start: { tracks: SMD_TRACKS() },
+  netlist: LED_NETS,
+  tools: STITCH_TOOLS,
+  goals: [
+    { id: 'both', label: 'GND poured on both layers', met: (ctx) => poured(ctx, 'GND', 'F') && poured(ctx, 'GND', 'B') },
+    { id: 'stitched', label: 'At least three vias stitch the two pours', met: (ctx) => stitchingVias(ctx, 'GND') >= 3 },
+    POUR_GND,
+    CLEAN,
+  ],
+  knowledge: [STITCH_CARD, PLANE_CARD, DEAD_CARD],
+  hint(ctx) {
+    if (poured(ctx, 'GND', 'F') !== poured(ctx, 'GND', 'B')) return { level: 'info', text: `Now the other layer: switch to ${poured(ctx, 'GND', 'F') ? 'B.Cu' : 'F.Cu'} (L) and draw a second GND zone over the board.` };
+    const n = stitchingVias(ctx, 'GND');
+    if (poured(ctx, 'GND', 'F') && n < 3) return { level: 'info', text: `${n} stitching via${n === 1 ? '' : 's'} so far. Pick Via (V) and tap free spots of the pour, away from the + and LED tracks.` };
+    return zoneHint(ctx, STITCH_TOOLS);
+  },
+};
+
+export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries([FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH].map((d) => [d.id, d]));

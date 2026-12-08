@@ -947,6 +947,99 @@ const FLN: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Zones (PCB)
+
+const ZON: QuestionGen[] = [
+  {
+    id: 'zon-what',
+    make: (rng) =>
+      choice(rng, 'What does a copper zone (pour) do on a board?', 'Fills an outline with copper of one net, keeping clear of all other nets', ['Draws the board outline', 'Marks where no copper may go', 'Joins every net into one'], 'You give it an outline and a net (usually GND); the editor fills it wherever the clearance rules allow.'),
+  },
+  {
+    id: 'zon-slot',
+    make(rng) {
+      const w = pick(rng, [0.25, 0.3, 0.4, 0.5]);
+      const c = pick(rng, [0.3, 0.4, 0.5]);
+      const slot = w + 2 * c;
+      return {
+        kind: 'number',
+        prompt: `A ${w} mm track of another net runs through a ground pour with a zone clearance of ${c} mm. How wide is the gap the pour leaves for it, from pour edge to pour edge?`,
+        unit: 'mm',
+        answer: slot,
+        tolerance: 0.01,
+        explain: `The track itself plus the clearance on both sides: ${w} + 2 · ${c} = ${nice(slot)} mm.`,
+      };
+    },
+  },
+  {
+    id: 'zon-thermal',
+    make: (rng) =>
+      choice(rng, 'Why are pads joined to a pour by thermal reliefs (spokes) and not solid copper?', 'So the pour does not soak up the soldering iron’s heat', ['To carry more current', 'To keep the clearance rule', 'So the pad cannot short'], 'A solid connection to a big copper area cools the joint faster than the iron heats it; narrow spokes carry the current but little heat.'),
+  },
+  {
+    id: 'zon-starved',
+    make: (rng) =>
+      choice(rng, 'A pad’s thermal relief reaches the pour by only one spoke: tracks of other nets hug it. What does DRC call it?', 'A starved thermal: KiCad wants at least two spokes', ['A short circuit', 'Dead copper', 'Nothing: one spoke is enough'], 'Other copper pushes the pour back from the pad, so its spokes find nothing to join. Give the pad room for two or more.'),
+  },
+  {
+    id: 'zon-dead',
+    make: (rng) =>
+      choice(rng, 'A patch of the ground pour is ringed by other tracks and joins no ground pad. What does KiCad do with it?', 'Removes it: an unconnected island is dead copper', ['Joins it to the nearest net', 'Reports a short circuit', 'Keeps it as it is'], 'Unconnected copper is an antenna, not ground. A stitching via to the other layer’s pour can bring it back.'),
+  },
+  {
+    id: 'zon-stitch',
+    make: (rng) =>
+      choice(rng, 'GND is poured on both layers. What are stitching vias for?', 'Joining the two pours into one ground, in many places', ['Carrying signals between layers', 'Holding the board in its case', 'Marking where to drill'], 'Many vias sew the pours together: no part of either is left hanging, and return currents always find a short path.'),
+  },
+  {
+    id: 'zon-cut',
+    make: (rng) =>
+      choice(rng, 'A track on the bottom layer runs across the whole ground plane, from one side of its outline to the other. What happens to the plane?', 'It is cut in two halves that no longer join', ['Nothing, the pour flows under the track', 'The track becomes ground', 'DRC moves the track'], 'The pour keeps its clearance round the track, so a track from edge to edge is a wall. Move it to the other layer, or keep it short.'),
+  },
+  {
+    id: 'zon-smd',
+    make: (rng) =>
+      choice(rng, 'The ground plane is on the bottom (B.Cu). How does an SMD part’s ground pad on the top reach it?', 'A short track to a via that drops into the plane', ['It touches the plane through the board', 'A thermal relief joins it', 'It cannot, SMD parts need a top pour'], 'An SMD pad is top copper only; the via carries ground down to the plane.'),
+  },
+  {
+    id: 'zon-refill',
+    make: (rng) => choice(rng, 'In KiCad, you moved a track through a pour. Which key refills all zones?', 'B', ['R', 'Z', 'V'], 'B refills the zones (here they refill by themselves). R rotates, V adds a via, and Ctrl+Shift+Z starts a new zone.'),
+  },
+  {
+    id: 'zon-spokes',
+    make(rng) {
+      const n = pick(rng, [2, 3, 4]);
+      const w = pick(rng, [0.3, 0.5, 0.8]);
+      const area = n * w * 0.035;
+      return {
+        kind: 'number',
+        prompt: `A thermal relief has ${n} spokes, each ${w} mm wide, in 35 µm copper. What copper cross-section carries the pad’s current?`,
+        unit: 'mm²',
+        answer: area,
+        tolerance: 0.02,
+        explain: `Each spoke is ${w} mm × 0.035 mm; ${n} of them: ${n} · ${w} · 0.035 = ${nice(area)} mm². A 0.25 mm track has 0.00875 mm².`,
+      };
+    },
+  },
+  {
+    id: 'zon-mass',
+    make(rng) {
+      const a = pick(rng, [30, 50, 80, 100]);
+      const b = pick(rng, [20, 40, 50]);
+      // 35 µm thick, copper 8.96 g/cm³.
+      const g = a * b * 0.035 * 8.96e-3;
+      return {
+        kind: 'number',
+        prompt: `A ${a} × ${b} mm board is poured with copper on one whole side, 35 µm thick. Copper weighs 8.96 g/cm³. About how much copper is that?`,
+        unit: 'g',
+        answer: g,
+        tolerance: 0.03,
+        explain: `Volume ${a} · ${b} · 0.035 = ${nice(a * b * 0.035)} mm³ = ${nice((a * b * 0.035) / 1000)} cm³; times 8.96 g/cm³ ≈ ${nice(g)} g. That is the copper a pour keeps; without it the etching bath dissolves it.`,
+      };
+    },
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -959,4 +1052,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },
+  zones: { hexId: 'zones', ask: 5, questions: ZON },
 };

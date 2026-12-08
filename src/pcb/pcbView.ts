@@ -1,3 +1,4 @@
+import { modal } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
@@ -19,7 +20,9 @@ import {
   type Layer,
   type Netlist,
   type Pt,
+  type Zone,
 } from './model';
+import { fillPath, pointInPolygon } from './zones';
 import type { PcbTools } from './pcbChallenges';
 
 /**
@@ -52,7 +55,8 @@ export interface PcbViewOptions {
   toast(text: string): void;
 }
 
-type Selection = { kind: 'fp'; ref: string } | { kind: 'track'; id: string } | { kind: 'via'; id: string } | null;
+type Selection = { kind: 'fp'; ref: string } | { kind: 'track'; id: string } | { kind: 'via'; id: string } | { kind: 'zone'; id: string } | null;
+type Tool = 'select' | 'route' | 'zone' | 'via';
 
 /** A track being routed: where it is now, on which layer, and what it has laid so far (for Backspace). */
 interface Routing {
@@ -74,7 +78,9 @@ export class PcbView {
   private readonly pz: PanZoom;
   private readonly status: HTMLElement;
   private readonly toolbar: HTMLElement;
-  private tool: 'select' | 'route' = 'select';
+  private tool: Tool = 'select';
+  /** Corners of a zone outline being drawn. */
+  private zoneDraft: Pt[] | null = null;
   private layer: Layer = 'F';
   private selection: Selection = null;
   private routing: Routing | null = null;
@@ -117,6 +123,7 @@ export class PcbView {
     this.status = h('div', { class: 'pcb-status' });
     this.stage = h('div', { class: 'stage pcb-stage' }, this.svg, this.zoomControls());
     this.el = h('div', { class: 'pcb-body' }, this.toolbar, h('div', { class: 'pcb-main' }, this.stage, this.status));
+    this.syncIds();
     this.render();
   }
 
@@ -137,7 +144,9 @@ export class PcbView {
     this.board = b;
     this.undoStack.length = 0;
     this.routing = null;
+    this.zoneDraft = null;
     this.selection = null;
+    this.syncIds();
     this.changed();
   }
 
@@ -150,6 +159,9 @@ export class PcbView {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (k === 'x' || k === 'X') this.setTool('route');
+    else if ((k === 'z' || k === 'Z') && this.opts.tools.zones) this.setTool('zone');
+    else if ((k === 'e' || k === 'E') && this.selection?.kind === 'zone') this.editZone();
+    else if (k === 'Enter' && this.zoneDraft) this.finishZone();
     else if (k === 'v' || k === 'V') this.placeVia();
     else if (k === 'r' || k === 'R') this.rotateSelected();
     else if (k === '/') {
@@ -158,9 +170,17 @@ export class PcbView {
     } else if (k === 'PageUp' || k === 'PageDown' || k === 'l' || k === 'L') this.switchLayer();
     else if (k === 'Escape') {
       if (this.routing) this.endRoute();
-      else if (this.tool === 'route') this.setTool('select');
+      else if (this.zoneDraft) {
+        this.zoneDraft = null;
+        this.render();
+      } else if (this.tool !== 'select') this.setTool('select');
       else this.select(null);
     } else if (k === 'Backspace' && this.routing) this.backOne();
+    else if (k === 'Backspace' && this.zoneDraft) {
+      this.zoneDraft.pop();
+      if (!this.zoneDraft.length) this.zoneDraft = null;
+      this.render();
+    }
     else if (k === 'Delete' || k === 'Backspace') this.deleteSelected();
     else return false;
     return true;
@@ -172,12 +192,21 @@ export class PcbView {
 
   // ---------------------------------------------------------------- actions
 
-  private setTool(t: 'select' | 'route'): void {
+  private setTool(t: Tool): void {
     if (t === this.tool) return;
     this.endRoute();
+    this.zoneDraft = null;
     this.tool = t;
-    if (t === 'route') this.selection = null;
+    if (t !== 'select') this.selection = null;
+    if (t === 'zone') this.opts.toast('Zone: tap the corners of the outline, then tap the first corner again (or Enter) to close it.');
+    if (t === 'via') this.opts.toast('Via: tap where it goes. A via in a zone with no track of its own joins the zone’s net (a stitching via).');
     this.render();
+  }
+
+  /** New ids continue after the highest number already on the board (tracks, vias and zones come with the challenge). */
+  private syncIds(): void {
+    const ids = [...this.board.tracks, ...this.board.vias, ...(this.board.zones ?? [])].map((x) => Number(/\d+/.exec(x.id)?.[0] ?? 0));
+    this.nextId = Math.max(this.nextId, ...ids.map((n) => n + 1));
   }
 
   private switchLayer(): void {
@@ -206,7 +235,7 @@ export class PcbView {
     }
     const r = this.routing;
     if (!r) {
-      this.opts.toast('A via goes in while routing: start a track (X), then press V where it should drop through.');
+      this.setTool(this.tool === 'via' ? 'select' : 'via');
       return;
     }
     this.snapshot();
@@ -240,6 +269,7 @@ export class PcbView {
     }
     this.snapshot();
     if (sel.kind === 'track') this.board.tracks = this.board.tracks.filter((t) => t.id !== sel.id);
+    else if (sel.kind === 'zone') this.board.zones = (this.board.zones ?? []).filter((z) => z.id !== sel.id);
     else this.board.vias = this.board.vias.filter((v) => v.id !== sel.id);
     this.selection = null;
     this.changed();
@@ -249,6 +279,7 @@ export class PcbView {
     const prev = this.undoStack.pop();
     if (!prev) return;
     this.routing = null;
+    this.zoneDraft = null;
     this.selection = null;
     this.board = JSON.parse(prev) as Board;
     this.changed();
@@ -384,7 +415,10 @@ export class PcbView {
     if (this.tool === 'route') {
       this.cursor = this.target(p, this.routing?.layer ?? this.layer).at;
       this.renderPreview();
-    } else this.cursor = { x: snap(p.x), y: snap(p.y) };
+    } else {
+      this.cursor = { x: snap(p.x), y: snap(p.y) };
+      if (this.tool === 'zone' || this.tool === 'via') this.renderPreview();
+    }
     this.renderStatus();
   };
 
@@ -414,10 +448,21 @@ export class PcbView {
       this.routeTap(p);
       return;
     }
+    if (this.tool === 'zone') {
+      this.zoneTap(p);
+      return;
+    }
+    if (this.tool === 'via') {
+      this.snapshot();
+      this.board.vias.push({ id: `v${this.nextId++}`, at: { x: snap(p.x), y: snap(p.y) }, size: RULES.viaSize, drill: RULES.viaDrill });
+      this.changed();
+      return;
+    }
     const via = this.viaAt(p);
     const track = this.trackAt(p);
     const f = this.fpAt(p);
-    this.select(via ? { kind: 'via', id: via } : track ? { kind: 'track', id: track } : f ? { kind: 'fp', ref: f.ref } : null);
+    const zone = this.zoneAt(p);
+    this.select(via ? { kind: 'via', id: via } : track ? { kind: 'track', id: track } : f ? { kind: 'fp', ref: f.ref } : zone ? { kind: 'zone', id: zone } : null);
   }
 
   private viaAt(p: Pt): string | undefined {
@@ -428,6 +473,100 @@ export class PcbView {
   private trackAt(p: Pt): string | undefined {
     const near = (layer: Layer) => this.board.tracks.find((t) => t.layer === layer && pointSeg(p, t.a, t.b) <= Math.max(t.width / 2, this.reach() / 2))?.id;
     return near(this.layer) ?? near(this.other(this.layer));
+  }
+
+  /** The zone whose outline holds p, the active layer's first. */
+  private zoneAt(p: Pt): string | undefined {
+    const zs = this.board.zones ?? [];
+    const on = (l: Layer) => zs.find((z) => z.layer === l && pointInPolygon(p, z.outline))?.id;
+    return on(this.layer) ?? on(this.other(this.layer));
+  }
+
+  // ---------------------------------------------------------------- zones
+
+  private zoneTap(p: Pt): void {
+    const at = { x: snap(p.x), y: snap(p.y) };
+    const d = this.zoneDraft;
+    if (!d) {
+      this.zoneDraft = [at];
+    } else if (d.length >= 3 && (dist(at, d[0]) < 1e-6 || dist(at, d[d.length - 1]) < 1e-6)) {
+      this.finishZone();
+      return;
+    } else if (!d.length || dist(at, d[d.length - 1]) > 1e-6) {
+      d.push(at);
+    }
+    this.cursor = at;
+    this.render();
+  }
+
+  /** Close the outline being drawn and ask for its net, layer and pad connections, as KiCad does. */
+  private finishZone(): void {
+    const d = this.zoneDraft;
+    if (!d || d.length < 3) {
+      this.opts.toast('A zone needs at least three corners.');
+      return;
+    }
+    const nets = Object.keys(this.opts.netlist);
+    const start: Zone = { id: `z${this.nextId++}`, layer: this.layer, net: nets.includes('GND') ? 'GND' : nets[0], outline: d.map((q) => ({ ...q })), connect: 'thermal' };
+    this.zoneDraft = null;
+    this.zoneDialog(start, 'Add copper zone', (z) => {
+      this.snapshot();
+      (this.board.zones ??= []).push(z);
+      this.tool = 'select';
+      this.selection = { kind: 'zone', id: z.id };
+      this.changed();
+    });
+    this.render();
+  }
+
+  private editZone(): void {
+    const sel = this.selection;
+    const z = sel?.kind === 'zone' ? this.board.zones?.find((q) => q.id === sel.id) : undefined;
+    if (!z) return;
+    this.zoneDialog(z, 'Copper zone properties', (next) => {
+      this.snapshot();
+      Object.assign(this.board.zones!.find((q) => q.id === z.id)!, next);
+      this.changed();
+    });
+  }
+
+  /** KiCad's Copper Zone Properties, the parts this game has: net, layer, pad connections. */
+  private zoneDialog(z: Zone, title: string, ok: (z: Zone) => void): void {
+    const draft: Zone = { ...z, outline: z.outline.map((q) => ({ ...q })) };
+    const group = <T extends string>(name: string, options: [T, string][], get: () => T, set: (v: T) => void): HTMLElement => {
+      const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': name });
+      const paint = (): void => {
+        for (const b of row.children) b.setAttribute('aria-checked', String(b.getAttribute('data-value') === get()));
+      };
+      for (const [v, label] of options) {
+        const b = h('button', { class: 'seg-btn', type: 'button', role: 'radio', 'data-value': v }, label);
+        b.addEventListener('click', () => {
+          set(v);
+          paint();
+        });
+        row.append(b);
+      }
+      paint();
+      return h('div', { class: 'zone-field' }, h('div', { class: 'zone-label' }, name), row);
+    };
+    const t = this.opts.tools;
+    const fields = [
+      group('Net', Object.keys(this.opts.netlist).map((n): [string, string] => [n, n]), () => draft.net, (v) => (draft.net = v)),
+      group('Layer', t.layers.map((l): [Layer, string] => [l, LAYER_NAMES[l]]), () => draft.layer, (v) => (draft.layer = v)),
+    ];
+    if (t.thermal) fields.push(group('Pad connections', [['thermal', 'Thermal reliefs'], ['solid', 'Solid']], () => draft.connect, (v) => (draft.connect = v)));
+    modal(
+      [
+        h('div', { class: 'modal-kicker' }, 'Zone'),
+        h('h2', {}, title),
+        ...fields,
+        h('p', { class: 'muted small' }, 'Clearance 0.5 mm, thermal relief gap 0.5 mm, spokes 0.5 mm wide (KiCad’s defaults). Islands joined to nothing are removed.'),
+      ],
+      [
+        { label: 'Cancel', onClick: () => this.render() },
+        { label: 'OK', primary: true, onClick: () => ok(draft) },
+      ],
+    );
   }
 
   private fpAt(p: Pt): Footprint | undefined {
@@ -485,12 +624,32 @@ export class PcbView {
     if (this.routing) return this.routing.net;
     const sel = this.selection;
     if (sel?.kind === 'track' || sel?.kind === 'via') return netsOfItem(this.report, sel.kind, sel.id)[0] ?? null;
+    if (sel?.kind === 'zone') return this.board.zones?.find((z) => z.id === sel.id)?.net ?? null;
     return null;
   }
 
   private copperLayer(layer: Layer, dim: boolean, selNet: string | null): SVGGElement {
     const g = s('g', { class: `pcb-cu pcb-${layer}`, opacity: dim ? 0.45 : 1 });
     const sel = this.selection;
+    // Zones: the fill a little darker than tracks (so tracks stand out), the outline thin and dashed.
+    for (const f of this.report.conn.fills) {
+      if (f.zone.layer !== layer) continue;
+      const lit = selNet !== null && f.zone.net === selNet;
+      g.append(s('path', { class: 'pcb-fill', d: fillPath(f), fill: lit ? lighten(C[layer]) : C[layer], opacity: 0.62 }));
+    }
+    for (const z of this.board.zones ?? []) {
+      if (z.layer !== layer) continue;
+      const picked = sel?.kind === 'zone' && sel.id === z.id;
+      g.append(
+        s('polygon', {
+          points: z.outline.map((q) => `${q.x},${q.y}`).join(' '),
+          fill: 'none',
+          stroke: picked ? C.select : lighten(C[layer]),
+          'stroke-width': picked ? 0.14 : 0.08,
+          'stroke-dasharray': '0.6 0.3',
+        }),
+      );
+    }
     for (const t of this.board.tracks) {
       if (t.layer !== layer) continue;
       const picked = sel?.kind === 'track' && sel.id === t.id;
@@ -628,6 +787,20 @@ export class PcbView {
   private renderPreview(): void {
     const r = this.routing;
     this.preview.replaceChildren();
+    if (this.tool === 'zone' || this.tool === 'via') {
+      const c = this.cursor;
+      this.preview.append(s('path', { d: `M${c.x - 0.6} ${c.y} H${c.x + 0.6} M${c.x} ${c.y - 0.6} V${c.y + 0.6}`, stroke: '#ffffff', 'stroke-width': 0.05, opacity: 0.8 }));
+      if (this.tool === 'via') this.preview.append(s('circle', { cx: c.x, cy: c.y, r: RULES.viaSize / 2, fill: 'none', stroke: C.via, 'stroke-width': 0.06, opacity: 0.7 }));
+      const d = this.zoneDraft;
+      if (d?.length) {
+        const pts = [...d, c];
+        const col = lighten(C[this.layer]);
+        this.preview.append(s('polyline', { points: pts.map((q) => `${q.x},${q.y}`).join(' '), fill: 'none', stroke: col, 'stroke-width': 0.1 }));
+        if (d.length >= 2) this.preview.append(s('line', { x1: c.x, y1: c.y, x2: d[0].x, y2: d[0].y, stroke: col, 'stroke-width': 0.06, 'stroke-dasharray': '0.4 0.3', opacity: 0.7 }));
+        for (const q of d) this.preview.append(s('circle', { cx: q.x, cy: q.y, r: 0.18, fill: col }));
+      }
+      return;
+    }
     if (this.tool !== 'route') return;
     const c = this.cursor;
     // A small crosshair at the snapped cursor.
@@ -648,7 +821,7 @@ export class PcbView {
       `X ${cursor.x.toFixed(2)}  Y ${cursor.y.toFixed(2)} mm`,
       `grid ${RULES.grid}`,
       `track ${RULES.trackWidth} mm`,
-      this.routing ? `routing ${this.routing.net ?? ''} on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
+      this.routing ? `routing ${this.routing.net ?? ''} on ${LAYER_NAMES[layer]}` : this.tool === 'zone' ? `zone on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
       `unrouted ${report.unrouted.length}`,
       `DRC ${errs}`,
     ];
@@ -669,7 +842,12 @@ export class PcbView {
     lb.disabled = t.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
-    if (t.vias) items.push(this.toolBtn(ICONS.via, 'Drop through to the other layer while routing (V)', 'Via', false, () => this.placeVia(), 'pcb-ico-via', !this.routing));
+    if (t.vias) items.push(this.toolBtn(ICONS.via, this.routing ? 'Drop through to the other layer here (V)' : 'Place vias (V)', 'Via', this.tool === 'via', () => this.placeVia(), 'pcb-ico-via'));
+    if (t.zones) items.push(this.toolBtn(ICONS.zone, 'Add a filled copper zone (Z)', 'Zone', this.tool === 'zone', () => this.setTool(this.tool === 'zone' ? 'select' : 'zone'), 'pcb-ico-zone'));
+    if (this.zoneDraft) {
+      items.push(this.toolBtn(ICONS.back, 'Take back the last corner (Backspace)', 'Back', false, () => this.key(new KeyboardEvent('keydown', { key: 'Backspace' })), 'pcb-ico-back'));
+      items.push(this.toolBtn(ICONS.check, 'Close the outline (Enter)', 'Close', false, () => this.finishZone(), 'pcb-ico-done', this.zoneDraft.length < 3));
+    }
     if (this.routing) {
       items.push(this.toolBtn(ICONS.back, 'Take back the last piece (Backspace)', 'Back', false, () => this.backOne(), 'pcb-ico-back'));
       items.push(this.toolBtn(ICONS.check, 'Stop routing here (Esc, or tap the same spot twice)', 'Done', false, () => this.endRoute(), 'pcb-ico-done'));
@@ -680,7 +858,8 @@ export class PcbView {
     }
     const sel = this.selection;
     if (t.move && sel?.kind === 'fp') items.push(this.toolBtn(ICONS.rotate, 'Turn the part 90° (R)', 'Rotate', false, () => this.rotateSelected(), 'pcb-ico-rotate'));
-    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, 'Delete the selected track or via (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
+    if (sel?.kind === 'zone') items.push(this.toolBtn(ICONS.menu, 'Zone properties: net, layer, pad connections (E)', 'Properties', false, () => this.editZone(), 'pcb-ico-props'));
+    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, 'Delete the selected track, via or zone (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
     items.push(this.toolBtn(ICONS.undo, 'Undo (Ctrl+Z)', 'Undo', false, () => this.undo(), 'pcb-ico-undo', this.undoStack.length === 0));
     this.toolbar.replaceChildren(...items);
   }

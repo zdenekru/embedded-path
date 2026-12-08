@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { allPads, type Board, type Footprint, type Layer, type Pt } from './model';
-import { FLN_FIRST, FLN_PLACE, FLN_SIDES, FLN_SMD, pcbCtx, type PcbChallengeDef } from './pcbChallenges';
+import { FLN_FIRST, FLN_PLACE, FLN_SIDES, FLN_SMD, pcbCtx, startBoard, type PcbChallengeDef } from './pcbChallenges';
 
 /** A fresh board for a challenge, with its footprints as the challenge places them. */
-function start(def: PcbChallengeDef): Board {
-  return { w: def.board.w, h: def.board.h, footprints: def.footprints.map((f) => ({ ...f })), tracks: [], vias: [] };
-}
+const start = (def: PcbChallengeDef): Board => startBoard(def);
 
 const padAt = (b: Board, id: string): Pt => {
   const p = allPads(b).find((q) => q.id === id);

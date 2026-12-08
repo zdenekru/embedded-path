@@ -1,4 +1,8 @@
 import { FOOTPRINTS, type FootprintDef, type PadDef } from './footprints';
+import { dist, gap, pointBox, type Box, type Pt, type Shape } from './geom';
+import { fillZones, ZONE_RULES, type Thermal, type ZoneFill } from './zones';
+
+export type { Box, Pt } from './geom';
 
 /**
  * A two-layer printed circuit board, KiCad style, in millimetres: the board's outline (Edge.Cuts)
@@ -9,10 +13,6 @@ import { FOOTPRINTS, type FootprintDef, type PadDef } from './footprints';
 export type Layer = 'F' | 'B';
 export const LAYER_NAMES: Record<Layer, string> = { F: 'F.Cu', B: 'B.Cu' };
 
-export interface Pt {
-  x: number;
-  y: number;
-}
 
 export interface Footprint {
   /** Reference designator: R1, D1, J1. */
@@ -42,12 +42,26 @@ export interface Via {
   drill: number;
 }
 
+/**
+ * A copper zone (pour): an outline on one layer, filled with copper of one net wherever the rules
+ * allow. Zones earlier in the list have the higher priority: they fill first.
+ */
+export interface Zone {
+  id: string;
+  layer: Layer;
+  net: string;
+  outline: Pt[];
+  /** How pads of the zone's net join it: a thermal relief (gap and spokes) or solid copper. */
+  connect: 'thermal' | 'solid';
+}
+
 export interface Board {
   w: number;
   h: number;
   footprints: Footprint[];
   tracks: Track[];
   vias: Via[];
+  zones?: Zone[];
 }
 
 /** Net name → the pads on it, as "R1.1". */
@@ -58,7 +72,6 @@ export const RULES = { trackWidth: 0.25, clearance: 0.2, viaSize: 0.6, viaDrill:
 
 // ------------------------------------------------------------------ geometry
 
-const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Turn a point by a multiple of 90° (screen y points down, so +90 is clockwise). */
 export function rotatePt(p: Pt, deg: number): Pt {
@@ -110,91 +123,12 @@ export function courtyard(f: Footprint): Box {
   return { c: { x: f.x, y: f.y }, hw: turned ? c.hh : c.hw, hh: turned ? c.hw : c.hh };
 }
 
-/** An axis-aligned box. */
-export interface Box {
-  c: Pt;
-  hw: number;
-  hh: number;
-}
-
-/** A capsule: a segment with a radius (a circle when a = b). */
-interface Capsule {
-  a: Pt;
-  b: Pt;
-  r: number;
-}
-
-/** Copper shapes are capsules (tracks, round pads, vias) or boxes (square pads). */
-type Shape = { kind: 'cap'; s: Capsule } | { kind: 'box'; s: Box };
-
-function pointSeg(p: Pt, a: Pt, b: Pt): number {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy;
-  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
-}
-
-function cross(o: Pt, a: Pt, b: Pt): number {
-  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-}
-
-function segsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
-  const d1 = cross(c, d, a);
-  const d2 = cross(c, d, b);
-  const d3 = cross(a, b, c);
-  const d4 = cross(a, b, d);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-}
-
-function segSeg(a: Pt, b: Pt, c: Pt, d: Pt): number {
-  if (segsCross(a, b, c, d)) return 0;
-  return Math.min(pointSeg(a, c, d), pointSeg(b, c, d), pointSeg(c, a, b), pointSeg(d, a, b));
-}
-
-function pointBox(p: Pt, x: Box): number {
-  const dx = Math.max(Math.abs(p.x - x.c.x) - x.hw, 0);
-  const dy = Math.max(Math.abs(p.y - x.c.y) - x.hh, 0);
-  return Math.hypot(dx, dy);
-}
-
-function boxCorners(x: Box): Pt[] {
-  return [
-    { x: x.c.x - x.hw, y: x.c.y - x.hh },
-    { x: x.c.x + x.hw, y: x.c.y - x.hh },
-    { x: x.c.x + x.hw, y: x.c.y + x.hh },
-    { x: x.c.x - x.hw, y: x.c.y + x.hh },
-  ];
-}
-
-function segBox(a: Pt, b: Pt, x: Box): number {
-  if (pointBox(a, x) === 0 || pointBox(b, x) === 0) return 0;
-  const k = boxCorners(x);
-  let best = Math.min(pointBox(a, x), pointBox(b, x));
-  for (let i = 0; i < 4; i++) best = Math.min(best, segSeg(a, b, k[i], k[(i + 1) % 4]));
-  return best;
-}
-
-function boxBox(p: Box, q: Box): number {
-  const dx = Math.max(Math.abs(p.c.x - q.c.x) - p.hw - q.hw, 0);
-  const dy = Math.max(Math.abs(p.c.y - q.c.y) - p.hh - q.hh, 0);
-  return Math.hypot(dx, dy);
-}
-
-/** Gap between two copper shapes: 0 when they touch or overlap. */
-function gap(p: Shape, q: Shape): number {
-  if (p.kind === 'cap' && q.kind === 'cap') return Math.max(0, segSeg(p.s.a, p.s.b, q.s.a, q.s.b) - p.s.r - q.s.r);
-  if (p.kind === 'box' && q.kind === 'box') return boxBox(p.s, q.s);
-  const c = (p.kind === 'cap' ? p.s : q.s) as Capsule;
-  const x = (p.kind === 'box' ? p.s : q.s) as Box;
-  return Math.max(0, segBox(c.a, c.b, x) - c.r);
-}
-
 // ------------------------------------------------------------------ copper and connectivity
 
 /** One piece of copper on one layer. */
 export interface CopperItem {
-  kind: 'pad' | 'track' | 'via';
+  /** A zone item is one island of a zone's fill (id "Z1#0"). */
+  kind: 'pad' | 'track' | 'via' | 'zone';
   id: string;
   layer: Layer;
   shape: Shape;
@@ -237,41 +171,86 @@ export interface Connectivity {
   netsOf: Map<number, Set<string>>;
   /** Pairs of items that touch, as indexes. */
   touching: [number, number][];
+  /** Zone fills, their dead islands marked (kept: false). */
+  fills: ZoneFill[];
+  /** Pads joined to a zone by a thermal relief, with their spoke counts. */
+  thermals: Thermal[];
 }
 
-export function connectivity(board: Board, netlist: Netlist): Connectivity {
-  const items = copperItems(board, netlist);
+/** Union-find over items: the same pad or via on both layers is one piece of metal, plus the given links. */
+function unite(items: CopperItem[], links: [number, number][]): { island: number[]; netsOf: Map<number, Set<string>> } {
   const parent = items.map((_, i) => i);
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const union = (i: number, j: number): void => {
     parent[find(i)] = find(j);
   };
-  // The same pad or via on both layers is one piece of metal.
   const byId = new Map<string, number>();
   items.forEach((it, i) => {
     const k = `${it.kind}:${it.id}`;
     if (byId.has(k)) union(i, byId.get(k)!);
     else byId.set(k, i);
   });
-  const touching: [number, number][] = [];
-  for (let i = 0; i < items.length; i++) {
-    for (let j = i + 1; j < items.length; j++) {
-      const p = items[i];
-      const q = items[j];
-      if (p.layer !== q.layer || (p.kind === q.kind && p.id === q.id)) continue;
-      if (gap(p.shape, q.shape) <= 1e-6) {
-        union(i, j);
-        touching.push([i, j]);
-      }
-    }
-  }
+  for (const [i, j] of links) union(i, j);
   const island = items.map((_, i) => find(i));
   const netsOf = new Map<number, Set<string>>();
   items.forEach((it, i) => {
     if (!netsOf.has(island[i])) netsOf.set(island[i], new Set());
     if (it.net) netsOf.get(island[i])!.add(it.net);
   });
-  return { items, island, netsOf, touching };
+  return { island, netsOf };
+}
+
+export function connectivity(board: Board, netlist: Netlist): Connectivity {
+  const items = copperItems(board, netlist);
+  const touching: [number, number][] = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const p = items[i];
+      const q = items[j];
+      if (p.layer !== q.layer || (p.kind === q.kind && p.id === q.id)) continue;
+      if (gap(p.shape, q.shape) <= 1e-6) touching.push([i, j]);
+    }
+  }
+  const base = unite(items, touching);
+  if (!board.zones?.length) return { items, ...base, touching, fills: [], thermals: [] };
+
+  // Zones fill around copper whose net is known without them, then join what they touch.
+  const netOf = (i: number): string | null => {
+    const s = base.netsOf.get(base.island[i]);
+    return !s || s.size === 0 ? null : s.size > 1 ? '*' : [...s][0];
+  };
+  const { fills, thermals } = fillZones(board, items, netOf);
+  const zoneItems: { item: CopperItem; fill: ZoneFill; k: number }[] = [];
+  for (const f of fills) {
+    f.islands.forEach((isl, k) => {
+      const c = isl.cells[0];
+      const at = { x: ((c % f.cols) + 0.5) * f.res, y: (Math.floor(c / f.cols) + 0.5) * f.res };
+      zoneItems.push({ item: { kind: 'zone', id: `${f.zone.id}#${k}`, layer: f.zone.layer, shape: { kind: 'cells' }, net: f.zone.net, at }, fill: f, k });
+    });
+  }
+  const linksOf = (list: typeof zoneItems): [number, number][] =>
+    list.flatMap((z, n) => z.fill.islands[z.k].touches.map((t): [number, number] => [items.length + n, t]));
+
+  // An island not joined (through anything, vias and other zones included) to a pad of its net is dead copper.
+  const all = [...items, ...zoneItems.map((z) => z.item)];
+  const first = unite(all, [...touching, ...linksOf(zoneItems)]);
+  const padNets = new Map<number, Set<string>>();
+  items.forEach((it, i) => {
+    if (it.kind !== 'pad' || !it.net) return;
+    const r = first.island[i];
+    if (!padNets.has(r)) padNets.set(r, new Set());
+    padNets.get(r)!.add(it.net);
+  });
+  zoneItems.forEach((z, n) => {
+    z.fill.islands[z.k].kept = padNets.get(first.island[items.length + n])?.has(z.fill.zone.net) ?? false;
+  });
+
+  const kept = zoneItems.filter((z) => z.fill.islands[z.k].kept);
+  const finalItems = [...items, ...kept.map((z) => z.item)];
+  const links = linksOf(kept);
+  const final = unite(finalItems, [...touching, ...links]);
+  const keptPads = thermals.filter((th) => fills.some((f) => f.zone.id === th.zoneId && f.islands.some((isl) => isl.kept && isl.touches.includes(th.item))));
+  return { items: finalItems, ...final, touching: [...touching, ...links], fills, thermals: keptPads };
 }
 
 // ------------------------------------------------------------------ ratsnest
@@ -316,7 +295,7 @@ export function ratsnest(board: Board, netlist: Netlist, conn = connectivity(boa
 
 // ------------------------------------------------------------------ design rule check
 
-export type DrcKind = 'short' | 'clearance' | 'courtyard' | 'edge';
+export type DrcKind = 'short' | 'clearance' | 'courtyard' | 'edge' | 'starved';
 
 export interface DrcError {
   kind: DrcKind;
@@ -395,6 +374,13 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
   for (const v of board.vias) {
     const r = v.size / 2 + RULES.edgeClearance;
     if (v.at.x < r || v.at.y < r || v.at.x > board.w - r || v.at.y > board.h - r) errors.push({ kind: 'edge', at: v.at, text: 'A via sits too close to the board edge' });
+  }
+
+  // Thermal reliefs: a pad held by a single spoke is "starved" (KiCad wants at least two).
+  for (const th of conn.thermals) {
+    if (th.spokes > 0 && th.spokes < ZONE_RULES.minSpokes) {
+      errors.push({ kind: 'starved', at: th.at, text: `Starved thermal: pad ${th.padId} reaches the zone by ${th.spokes} spoke (at least ${ZONE_RULES.minSpokes})` });
+    }
   }
 
   return { errors, unrouted: ratsnest(board, netlist, conn), conn };
