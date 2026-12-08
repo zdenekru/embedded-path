@@ -1,4 +1,5 @@
 import type { Screen } from '../challenge/challengeScreen';
+import { PCB_CHALLENGES } from '../pcb/pcbChallenges';
 import { CHALLENGES } from '../challenge/challenges';
 import { QUIZ_BANKS } from '../quiz/banks';
 import { DEV_MODE } from '../devMode';
@@ -205,7 +206,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       } else if (playable(hex)) {
         const list = h('ol', { class: 'challenge-list' });
         hex.challenges.forEach((id) => {
-          const def = CHALLENGES[id];
+          const def = CHALLENGES[id] ?? PCB_CHALLENGES[id];
           const doneIt = store.isCompleted(id);
           const b = h('button', { class: `challenge-item${doneIt ? ' done' : ''}`, type: 'button' }, fragment(doneIt ? ICONS.check : ICONS.circle), h('span', { class: 'challenge-code' }, challengeCode(hex, id)), h('span', {}, def?.title ?? id));
           b.addEventListener('click', () => play(hex, id));

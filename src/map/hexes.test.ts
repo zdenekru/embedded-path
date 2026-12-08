@@ -35,6 +35,12 @@ describe('hex map layout', () => {
     expect(challengeCode(HEXES.find((x) => x.id === 'transistors')!, 'tr-gain')).toBe('TR-0-3');
   });
 
+  it('lists only challenges that exist (breadboard or PCB)', async () => {
+    const { CHALLENGES } = await import('../challenge/challenges');
+    const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
+    for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
+  });
+
   it('gives every main hex with challenges exactly one test diamond, with a question bank', () => {
     for (const m of main.filter((x) => x.challenges.length > 0)) {
       const mine = quizzes.filter((q) => q.parent === m.id);

@@ -7,6 +7,8 @@ import { HEXES } from './map/hexes';
 import { mapScreen } from './map/mapScreen';
 import './styles.css';
 import { quizScreen } from './quiz/quizScreen';
+import { PCB_CHALLENGES } from './pcb/pcbChallenges';
+import { pcbScreen } from './pcb/pcbScreen';
 import { menuScreen } from './ui/menuScreen';
 import { applyTheme } from './ui/theme';
 
@@ -28,8 +30,13 @@ function toMap(justMastered?: string, focusHex?: string): void {
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
-  const def = CHALLENGES[challengeId];
   const hex = HEXES.find((x) => x.id === hexId);
+  const board = PCB_CHALLENGES[challengeId];
+  if (hex && board) {
+    show(pcbScreen(board, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+    return;
+  }
+  const def = CHALLENGES[challengeId];
   if (!def || !hex) return;
   // Back to the map lands on this hex.
   show(challengeScreen(def, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));

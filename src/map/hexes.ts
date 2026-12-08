@@ -100,8 +100,9 @@ const MAIN: HexDef[] = [
   // Analog Devices, opened by Transistors.
   { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
   // PCB, opened by Measuring: the circuit leaves the breadboard.
-  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -4, r: 2, title: 'PCB Layout', blurb: 'Turn a schematic into a board: place the parts, route copper tracks that never cross, check every net is joined.', requires: ['measuring'], phase: 7, challenges: [] },
-  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -3, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
+  { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: 'First Lines', blurb: 'Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
+  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -3, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, and a ground plane.', requires: ['first-lines'], phase: 7, challenges: [] },
+  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -2, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
   // Radio & Electromagnetism, opened by Transformers.
   { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['transformers'], phase: 7, challenges: [] },
   { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: 'Radio', blurb: 'An antenna, a tuned circuit and a diode: hear a station from thin air.', requires: ['electromagnets'], phase: 7, challenges: [] },
@@ -168,6 +169,7 @@ const QUIZZES: [string, number][] = [
   ['logic', 5],
   ['switch-logic', 2],
   ['transformers', 1],
+  ['first-lines', 1],
 ];
 
 export const HEXES: HexDef[] = [

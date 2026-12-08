@@ -695,8 +695,9 @@ describe('Datasheets', () => {
   it('every part number named anywhere in the game has a datasheet link', async () => {
     const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');
     const { HEXES } = await import('../map/hexes');
+    const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
     const texts: string[] = [];
-    for (const def of Object.values(CHALLENGES)) {
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES)]) {
       texts.push(def.title, def.brief, def.success, ...def.knowledge.flatMap((k) => [k.title, k.html]));
       if (def.intro) texts.push(def.intro.headline, def.intro.body, ...def.intro.tools, ...def.intro.knowledge);
     }
@@ -716,7 +717,8 @@ describe('Datasheets', () => {
 
   it('Wikipedia links explain the topic, never a single part (parts get their datasheet)', async () => {
     const { DATASHEETS } = await import('../circuit/datasheets');
-    for (const def of Object.values(CHALLENGES)) {
+    const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES)]) {
       for (const card of def.knowledge) {
         const article = decodeURIComponent(card.wiki.split('#')[0]).toUpperCase();
         for (const pn of Object.keys(DATASHEETS)) expect(article.includes(pn.toUpperCase()), `${def.id} “${card.title}” links to ${card.wiki}`).toBe(false);

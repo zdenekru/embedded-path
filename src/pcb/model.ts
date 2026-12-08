@@ -1,0 +1,445 @@
+import { FOOTPRINTS, type FootprintDef, type PadDef } from './footprints';
+
+/**
+ * A two-layer printed circuit board, KiCad style, in millimetres: the board's outline (Edge.Cuts)
+ * from (0, 0) to (w, h), footprints with their pads, copper tracks on the top (F.Cu) or bottom
+ * (B.Cu), and vias joining the two. Everything here is pure: the editor and the tests share it.
+ */
+
+export type Layer = 'F' | 'B';
+export const LAYER_NAMES: Record<Layer, string> = { F: 'F.Cu', B: 'B.Cu' };
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+export interface Footprint {
+  /** Reference designator: R1, D1, J1. */
+  ref: string;
+  fp: string;
+  /** What it is: "470 Ω", "red LED", "9 V". */
+  value: string;
+  x: number;
+  y: number;
+  /** Degrees, a multiple of 90. */
+  rot: number;
+}
+
+export interface Track {
+  id: string;
+  layer: Layer;
+  a: Pt;
+  b: Pt;
+  width: number;
+}
+
+export interface Via {
+  id: string;
+  at: Pt;
+  /** Outer diameter of the copper ring. */
+  size: number;
+  drill: number;
+}
+
+export interface Board {
+  w: number;
+  h: number;
+  footprints: Footprint[];
+  tracks: Track[];
+  vias: Via[];
+}
+
+/** Net name → the pads on it, as "R1.1". */
+export type Netlist = Record<string, string[]>;
+
+/** KiCad's defaults for a new board (netclass Default). */
+export const RULES = { trackWidth: 0.25, clearance: 0.2, viaSize: 0.6, viaDrill: 0.3, edgeClearance: 0.3, grid: 1.27 } as const;
+
+// ------------------------------------------------------------------ geometry
+
+const dist = (a: Pt, b: Pt): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Turn a point by a multiple of 90° (screen y points down, so +90 is clockwise). */
+export function rotatePt(p: Pt, deg: number): Pt {
+  const k = (((Math.round(deg / 90) % 4) + 4) % 4) as 0 | 1 | 2 | 3;
+  return [p, { x: -p.y, y: p.x }, { x: -p.x, y: -p.y }, { x: p.y, y: -p.x }][k];
+}
+
+export interface PlacedPad {
+  /** "R1.1" */
+  id: string;
+  ref: string;
+  def: PadDef;
+  at: Pt;
+  /** Half width and half height after rotation. */
+  hw: number;
+  hh: number;
+  layers: Layer[];
+}
+
+export function fpDef(f: Footprint): FootprintDef {
+  return FOOTPRINTS[f.fp];
+}
+
+export function padsOf(f: Footprint): PlacedPad[] {
+  const def = fpDef(f);
+  const turned = Math.round(f.rot / 90) % 2 !== 0;
+  return def.pads.map((p) => {
+    const o = rotatePt(p, f.rot);
+    return {
+      id: `${f.ref}.${p.num}`,
+      ref: f.ref,
+      def: p,
+      at: { x: f.x + o.x, y: f.y + o.y },
+      hw: (turned ? p.h : p.w) / 2,
+      hh: (turned ? p.w : p.h) / 2,
+      layers: p.tht ? ['F', 'B'] : ['F'],
+    };
+  });
+}
+
+export function allPads(board: Board): PlacedPad[] {
+  return board.footprints.flatMap(padsOf);
+}
+
+/** A footprint's courtyard as a box: middle and half sizes. */
+export function courtyard(f: Footprint): Box {
+  const c = fpDef(f).court;
+  const turned = Math.round(f.rot / 90) % 2 !== 0;
+  return { c: { x: f.x, y: f.y }, hw: turned ? c.hh : c.hw, hh: turned ? c.hw : c.hh };
+}
+
+/** An axis-aligned box. */
+export interface Box {
+  c: Pt;
+  hw: number;
+  hh: number;
+}
+
+/** A capsule: a segment with a radius (a circle when a = b). */
+interface Capsule {
+  a: Pt;
+  b: Pt;
+  r: number;
+}
+
+/** Copper shapes are capsules (tracks, round pads, vias) or boxes (square pads). */
+type Shape = { kind: 'cap'; s: Capsule } | { kind: 'box'; s: Box };
+
+function pointSeg(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+function cross(o: Pt, a: Pt, b: Pt): number {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+function segsCross(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+
+function segSeg(a: Pt, b: Pt, c: Pt, d: Pt): number {
+  if (segsCross(a, b, c, d)) return 0;
+  return Math.min(pointSeg(a, c, d), pointSeg(b, c, d), pointSeg(c, a, b), pointSeg(d, a, b));
+}
+
+function pointBox(p: Pt, x: Box): number {
+  const dx = Math.max(Math.abs(p.x - x.c.x) - x.hw, 0);
+  const dy = Math.max(Math.abs(p.y - x.c.y) - x.hh, 0);
+  return Math.hypot(dx, dy);
+}
+
+function boxCorners(x: Box): Pt[] {
+  return [
+    { x: x.c.x - x.hw, y: x.c.y - x.hh },
+    { x: x.c.x + x.hw, y: x.c.y - x.hh },
+    { x: x.c.x + x.hw, y: x.c.y + x.hh },
+    { x: x.c.x - x.hw, y: x.c.y + x.hh },
+  ];
+}
+
+function segBox(a: Pt, b: Pt, x: Box): number {
+  if (pointBox(a, x) === 0 || pointBox(b, x) === 0) return 0;
+  const k = boxCorners(x);
+  let best = Math.min(pointBox(a, x), pointBox(b, x));
+  for (let i = 0; i < 4; i++) best = Math.min(best, segSeg(a, b, k[i], k[(i + 1) % 4]));
+  return best;
+}
+
+function boxBox(p: Box, q: Box): number {
+  const dx = Math.max(Math.abs(p.c.x - q.c.x) - p.hw - q.hw, 0);
+  const dy = Math.max(Math.abs(p.c.y - q.c.y) - p.hh - q.hh, 0);
+  return Math.hypot(dx, dy);
+}
+
+/** Gap between two copper shapes: 0 when they touch or overlap. */
+function gap(p: Shape, q: Shape): number {
+  if (p.kind === 'cap' && q.kind === 'cap') return Math.max(0, segSeg(p.s.a, p.s.b, q.s.a, q.s.b) - p.s.r - q.s.r);
+  if (p.kind === 'box' && q.kind === 'box') return boxBox(p.s, q.s);
+  const c = (p.kind === 'cap' ? p.s : q.s) as Capsule;
+  const x = (p.kind === 'box' ? p.s : q.s) as Box;
+  return Math.max(0, segBox(c.a, c.b, x) - c.r);
+}
+
+// ------------------------------------------------------------------ copper and connectivity
+
+/** One piece of copper on one layer. */
+export interface CopperItem {
+  kind: 'pad' | 'track' | 'via';
+  id: string;
+  layer: Layer;
+  shape: Shape;
+  /** Pads: their net from the netlist (or none). */
+  net?: string;
+  /** Where to put a marker about it. */
+  at: Pt;
+}
+
+export function netOfPad(netlist: Netlist, padId: string): string | undefined {
+  for (const [net, pads] of Object.entries(netlist)) if (pads.includes(padId)) return net;
+  return undefined;
+}
+
+function padShape(p: PlacedPad): Shape {
+  if (p.def.shape === 'circle') return { kind: 'cap', s: { a: p.at, b: p.at, r: p.hw } };
+  return { kind: 'box', s: { c: p.at, hw: p.hw, hh: p.hh } };
+}
+
+export function copperItems(board: Board, netlist: Netlist): CopperItem[] {
+  const items: CopperItem[] = [];
+  for (const p of allPads(board)) {
+    for (const layer of p.layers) items.push({ kind: 'pad', id: p.id, layer, shape: padShape(p), net: netOfPad(netlist, p.id), at: p.at });
+  }
+  for (const t of board.tracks) {
+    items.push({ kind: 'track', id: t.id, layer: t.layer, shape: { kind: 'cap', s: { a: t.a, b: t.b, r: t.width / 2 } }, at: { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 } });
+  }
+  for (const v of board.vias) {
+    for (const layer of ['F', 'B'] as Layer[]) items.push({ kind: 'via', id: v.id, layer, shape: { kind: 'cap', s: { a: v.at, b: v.at, r: v.size / 2 } }, at: v.at });
+  }
+  return items;
+}
+
+/** Copper that touches on the same layer, joined into islands. A via and a THT pad join their two layers. */
+export interface Connectivity {
+  items: CopperItem[];
+  /** Island number of each item (same order as items). */
+  island: number[];
+  /** Nets of the pads in each island. */
+  netsOf: Map<number, Set<string>>;
+  /** Pairs of items that touch, as indexes. */
+  touching: [number, number][];
+}
+
+export function connectivity(board: Board, netlist: Netlist): Connectivity {
+  const items = copperItems(board, netlist);
+  const parent = items.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const union = (i: number, j: number): void => {
+    parent[find(i)] = find(j);
+  };
+  // The same pad or via on both layers is one piece of metal.
+  const byId = new Map<string, number>();
+  items.forEach((it, i) => {
+    const k = `${it.kind}:${it.id}`;
+    if (byId.has(k)) union(i, byId.get(k)!);
+    else byId.set(k, i);
+  });
+  const touching: [number, number][] = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const p = items[i];
+      const q = items[j];
+      if (p.layer !== q.layer || (p.kind === q.kind && p.id === q.id)) continue;
+      if (gap(p.shape, q.shape) <= 1e-6) {
+        union(i, j);
+        touching.push([i, j]);
+      }
+    }
+  }
+  const island = items.map((_, i) => find(i));
+  const netsOf = new Map<number, Set<string>>();
+  items.forEach((it, i) => {
+    if (!netsOf.has(island[i])) netsOf.set(island[i], new Set());
+    if (it.net) netsOf.get(island[i])!.add(it.net);
+  });
+  return { items, island, netsOf, touching };
+}
+
+// ------------------------------------------------------------------ ratsnest
+
+/** A connection still to be made: a thin line between two pads of one net on different islands. */
+export interface RatLine {
+  net: string;
+  a: Pt;
+  b: Pt;
+  from: string;
+  to: string;
+}
+
+export function ratsnest(board: Board, netlist: Netlist, conn = connectivity(board, netlist)): RatLine[] {
+  const lines: RatLine[] = [];
+  const pads = allPads(board);
+  for (const [net, ids] of Object.entries(netlist)) {
+    // Pads of this net, grouped by island; then join the groups with the shortest lines (Prim).
+    const groups = new Map<number, PlacedPad[]>();
+    for (const id of ids) {
+      const pad = pads.find((p) => p.id === id);
+      if (!pad) continue;
+      const i = conn.items.findIndex((it) => it.kind === 'pad' && it.id === id);
+      const isl = conn.island[i];
+      groups.set(isl, [...(groups.get(isl) ?? []), pad]);
+    }
+    const gs = [...groups.values()];
+    if (gs.length < 2) continue;
+    const inTree = [gs[0]];
+    const rest = gs.slice(1);
+    while (rest.length) {
+      let best = { d: Infinity, k: 0, a: gs[0][0], b: gs[0][0] };
+      rest.forEach((g, k) => {
+        for (const t of inTree) for (const a of t) for (const b of g) if (dist(a.at, b.at) < best.d) best = { d: dist(a.at, b.at), k, a, b };
+      });
+      lines.push({ net, a: best.a.at, b: best.b.at, from: best.a.id, to: best.b.id });
+      inTree.push(rest.splice(best.k, 1)[0]);
+    }
+  }
+  return lines;
+}
+
+// ------------------------------------------------------------------ design rule check
+
+export type DrcKind = 'short' | 'clearance' | 'courtyard' | 'edge';
+
+export interface DrcError {
+  kind: DrcKind;
+  at: Pt;
+  text: string;
+}
+
+export interface DrcReport {
+  errors: DrcError[];
+  unrouted: RatLine[];
+  conn: Connectivity;
+}
+
+const itemName = (it: CopperItem): string => (it.kind === 'pad' ? `pad ${it.id}` : it.kind === 'via' ? 'a via' : `a ${LAYER_NAMES[it.layer]} track`);
+
+export function drc(board: Board, netlist: Netlist): DrcReport {
+  const conn = connectivity(board, netlist);
+  const errors: DrcError[] = [];
+  const { items, island, netsOf } = conn;
+
+  // Shorts: one island holding two nets. Marked where the newest piece of copper touches it.
+  const shorted = new Set<number>();
+  for (const [isl, nets] of netsOf) if (nets.size > 1) shorted.add(isl);
+  for (const isl of shorted) {
+    const nets = [...netsOf.get(isl)!];
+    const members = items.map((it, i) => ({ it, i })).filter((m) => island[m.i] === isl && m.it.kind !== 'pad');
+    const newest = members.sort((p, q) => q.it.id.localeCompare(p.it.id, undefined, { numeric: true }))[0];
+    errors.push({ kind: 'short', at: newest?.it.at ?? items[[...island.keys()].find((i) => island[i] === isl)!].at, text: `Short circuit: ${nets.join(' and ')} are joined` });
+  }
+
+  // Clearance: copper of two different islands on one layer, closer than the rule allows.
+  const seen = new Set<string>();
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const p = items[i];
+      const q = items[j];
+      if (p.layer !== q.layer || island[i] === island[j]) continue;
+      // Two pads of one footprint are the library's business, not the player's.
+      if (p.kind === 'pad' && q.kind === 'pad') continue;
+      const g = gap(p.shape, q.shape);
+      if (g >= RULES.clearance - 1e-6) continue;
+      const key = [p.kind + p.id, q.kind + q.id].sort().join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      errors.push({ kind: 'clearance', at: { x: (p.at.x + q.at.x) / 2, y: (p.at.y + q.at.y) / 2 }, text: `Clearance: ${itemName(p)} and ${itemName(q)} are ${g.toFixed(2)} mm apart (at least ${RULES.clearance} mm)` });
+    }
+  }
+
+  // Courtyards: two parts may not sit on top of each other.
+  const fps = board.footprints;
+  for (let i = 0; i < fps.length; i++) {
+    for (let j = i + 1; j < fps.length; j++) {
+      const a = courtyard(fps[i]);
+      const b = courtyard(fps[j]);
+      if (Math.abs(a.c.x - b.c.x) < a.hw + b.hw - 1e-6 && Math.abs(a.c.y - b.c.y) < a.hh + b.hh - 1e-6) {
+        errors.push({ kind: 'courtyard', at: { x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2 }, text: `Courtyards overlap: ${fps[i].ref} and ${fps[j].ref} are too close` });
+      }
+    }
+  }
+
+  // Board edge: parts must sit on the board, copper must keep away from the edge.
+  for (const f of fps) {
+    const c = courtyard(f);
+    if (c.c.x - c.hw < -1e-6 || c.c.y - c.hh < -1e-6 || c.c.x + c.hw > board.w + 1e-6 || c.c.y + c.hh > board.h + 1e-6) {
+      errors.push({ kind: 'edge', at: c.c, text: `${f.ref} is not on the board` });
+    }
+  }
+  for (const t of board.tracks) {
+    const r = t.width / 2 + RULES.edgeClearance;
+    const xs = [t.a.x, t.b.x];
+    const ys = [t.a.y, t.b.y];
+    if (Math.min(...xs) < r || Math.min(...ys) < r || Math.max(...xs) > board.w - r || Math.max(...ys) > board.h - r) {
+      errors.push({ kind: 'edge', at: { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 }, text: `A ${LAYER_NAMES[t.layer]} track runs too close to the board edge (or off it)` });
+    }
+  }
+  for (const v of board.vias) {
+    const r = v.size / 2 + RULES.edgeClearance;
+    if (v.at.x < r || v.at.y < r || v.at.x > board.w - r || v.at.y > board.h - r) errors.push({ kind: 'edge', at: v.at, text: 'A via sits too close to the board edge' });
+  }
+
+  return { errors, unrouted: ratsnest(board, netlist, conn), conn };
+}
+
+/** Nets a track or via belongs to (through what it touches). */
+export function netsOfItem(report: DrcReport, kind: 'track' | 'via', id: string): string[] {
+  const { items, island, netsOf } = report.conn;
+  const i = items.findIndex((it) => it.kind === kind && it.id === id);
+  return i < 0 ? [] : [...(netsOf.get(island[i]) ?? [])];
+}
+
+// ------------------------------------------------------------------ routing helpers
+
+/**
+ * KiCad's two-segment posture from a to b: a straight run along the longer axis, then a 45°
+ * diagonal (or the diagonal first). Returns the corner points after a (one or two of them).
+ */
+export function posture(a: Pt, b: Pt, diagonalFirst = false): Pt[] {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (ax < 1e-9 || ay < 1e-9 || Math.abs(ax - ay) < 1e-9) return [b];
+  const d = Math.min(ax, ay);
+  const diag = { x: Math.sign(dx) * d, y: Math.sign(dy) * d };
+  const corner = diagonalFirst ? { x: a.x + diag.x, y: a.y + diag.y } : { x: b.x - diag.x, y: b.y - diag.y };
+  return [corner, b];
+}
+
+export function snap(v: number, grid: number = RULES.grid): number {
+  return Math.round(v / grid) * grid;
+}
+
+/** Copper of the given layer under a point: a pad, via or track end it would join. */
+export function copperAt(board: Board, p: Pt, layer: Layer, reach: number): { at: Pt; kind: 'pad' | 'via' | 'track'; id: string } | null {
+  let best: { at: Pt; kind: 'pad' | 'via' | 'track'; id: string; d: number } | null = null;
+  const consider = (at: Pt, kind: 'pad' | 'via' | 'track', id: string, d: number): void => {
+    if (d <= reach && (!best || d < best.d)) best = { at, kind, id, d };
+  };
+  for (const pad of allPads(board)) if (pad.layers.includes(layer)) consider(pad.at, 'pad', pad.id, pointBox(p, { c: pad.at, hw: pad.hw, hh: pad.hh }));
+  for (const v of board.vias) consider(v.at, 'via', v.id, Math.max(0, dist(p, v.at) - v.size / 2));
+  for (const t of board.tracks) {
+    if (t.layer !== layer) continue;
+    for (const end of [t.a, t.b]) consider(end, 'track', t.id, dist(p, end));
+  }
+  return best;
+}

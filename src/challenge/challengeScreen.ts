@@ -1052,7 +1052,8 @@ function ledIcon(color: keyof typeof LED_ICON_COLORS): SVGSVGElement {
   );
 }
 
-function knowledgeCarousel(def: ChallengeDef): HTMLElement {
+/** The knowledge cards under a challenge, one at a time (also used by the PCB screen). */
+export function knowledgeCarousel(def: Pick<ChallengeDef, 'knowledge'>): HTMLElement {
   let index = 0;
   const title = h('h3', {});
   const body = h('div', { class: 'knowledge-body' });

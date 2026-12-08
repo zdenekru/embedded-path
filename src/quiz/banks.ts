@@ -866,6 +866,87 @@ const SL: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ First Lines (PCB)
+
+const FLN: QuestionGen[] = [
+  {
+    id: 'fln-ratsnest',
+    make: (rng) =>
+      choice(rng, 'In the board editor, what are the thin white lines between pads?', 'The ratsnest: connections the schematic wants that are not copper yet', ['Tracks already routed on the bottom layer', 'The board outline', 'Where the drill goes'], 'Each line is a connection still missing. Route a track along it and it disappears; none left means every net is joined.'),
+  },
+  {
+    id: 'fln-cross',
+    make: (rng) =>
+      choice(rng, 'Two tracks of different nets cross each other on F.Cu. What happens?', 'A short circuit: copper that touches is one wire', ['Nothing, tracks are insulated', 'The upper one wins', 'DRC adds a via'], 'Tracks on one layer are bare copper on the same surface: where they cross they join. To cross, one of them must go to the other layer.'),
+  },
+  {
+    id: 'fln-smd-bottom',
+    make: (rng) =>
+      choice(rng, 'A track on the bottom layer (B.Cu) runs to an SMD resistor on the top. How does it get there?', 'Through a via, then the last bit on top', ['Straight onto the pad: pads are on both sides', 'Through the resistor’s leg hole', 'It cannot: SMD parts only take top tracks, ever'], 'An SMD pad is copper on the top surface only, with no hole. A via is the plated hole that carries the track up.'),
+  },
+  {
+    id: 'fln-tht',
+    make: (rng) =>
+      choice(rng, 'Why can a through-hole (THT) pad be reached from either layer?', 'Its drilled hole is plated: the pad is copper on top, bottom and inside', ['THT pads are bigger', 'The leg bends over on the bottom', 'It cannot: only from the top'], 'The plated hole joins the pad on both sides, just like a via does.'),
+  },
+  {
+    id: 'fln-0805',
+    make: (rng) =>
+      choice(rng, 'An 0805 resistor measures about…', '2.0 × 1.25 mm', ['8 × 5 mm', '0.8 × 0.5 mm', '20 × 12.5 mm'], '0805 is 0.08 × 0.05 inch: about 2.0 × 1.25 mm (metric name 2012).'),
+  },
+  {
+    id: 'fln-why-smd',
+    make: (rng) =>
+      choice(rng, 'Why are nearly all boards made with surface-mount parts today?', 'Smaller, no drilling, both sides usable, and machines place them fast', ['They carry more current', 'They are easier to solder by hand', 'Through-hole parts are no longer made'], 'Hand soldering and strength favour through-hole; size, cost and automatic assembly favour SMD.'),
+  },
+  {
+    id: 'fln-led-pad',
+    make: (rng) =>
+      choice(rng, 'On a KiCad LED footprint, pad 1 is the square one. What is it?', 'The cathode (K), the − side', ['The anode (A), the + side', 'Either: LEDs do not care', 'A mounting pad, not connected'], 'Pad 1 of a diode or LED is the cathode, marked square; the silkscreen flat or bracket is on that side too.'),
+  },
+  {
+    id: 'fln-gap',
+    make(rng) {
+      const pitch = pick(rng, [0.6, 0.635, 0.8, 1.0, 1.27]);
+      const w = pick(rng, [0.2, 0.25, 0.3, 0.4]);
+      const gap = pitch - w;
+      return {
+        kind: 'number',
+        prompt: `Two parallel tracks, each ${w} mm wide, run with their centre lines ${pitch} mm apart. How wide is the copper-free gap between them?`,
+        unit: 'mm',
+        answer: gap,
+        tolerance: 0.01,
+        explain: `Each track takes half its width from the space: ${pitch} − ${w}/2 − ${w}/2 = ${nice(gap)} mm. ${gap >= 0.2 ? 'That passes a 0.2 mm clearance rule.' : 'Under the 0.2 mm rule: DRC would complain.'}`,
+      };
+    },
+  },
+  {
+    id: 'fln-track-r',
+    make(rng) {
+      const w = pick(rng, [0.25, 0.5, 1.0]);
+      const len = pick(rng, [50, 80, 100, 150]);
+      // 1 oz copper is 35 µm thick; copper's resistivity is 1.72·10⁻⁸ Ω·m.
+      const mohm = ((1.72e-8 * (len / 1000)) / ((w / 1000) * 35e-6)) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A track is ${w} mm wide, ${len} mm long, in standard 35 µm copper (resistivity 1.72·10⁻⁸ Ω·m). What is its resistance?`,
+        unit: 'mΩ',
+        answer: mohm,
+        tolerance: 0.03,
+        explain: `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} m / (${w / 1000} m · 35·10⁻⁶ m) ≈ ${nice(mohm)} mΩ. Small, but a wider track carries big currents with less drop and less heat.`,
+      };
+    },
+  },
+  {
+    id: 'fln-pitch',
+    make(rng) {
+      const n = pick(rng, [3, 4, 6, 8, 10]);
+      const len = (n - 1) * 2.54;
+      return { kind: 'number', prompt: `A pin header has ${n} pins at the standard 2.54 mm (0.1 inch) pitch. How far is the first pin’s centre from the last one’s?`, unit: 'mm', answer: len, tolerance: 0.005, explain: `${n} pins leave ${n - 1} gaps: ${n - 1} · 2.54 mm = ${nice(len)} mm. That is why the editor’s grid is 1.27 mm, half a pitch.` };
+    },
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -877,4 +958,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
+  'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },
 };
