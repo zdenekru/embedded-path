@@ -730,10 +730,19 @@ export class PcbView {
         // On the bottom layer an SMD pad is out of reach: draw it faint.
         g.append(this.padShape(p.at, p.hw, p.hh, p.def.shape, 'none', null, 'rgba(200,52,52,0.7)'));
       }
-      // Pad numbers on SMD pads (a THT pad's middle is its hole).
-      if (p.def.tht) continue;
-      const size = Math.min(p.hw, p.hh) * 0.9;
-      g.append(s('text', { x: p.at.x, y: p.at.y + size * 0.36, 'font-size': size, class: 'pcb-padnum', fill: '#ffffff' }, p.def.num));
+      // Pad number and net, as KiCad writes them on pads: on an SMD pad the number fills it; on a
+      // THT pad the number sits above the hole and the net below it.
+      if (!p.def.tht) {
+        const size = Math.min(p.hw, p.hh) * 0.9;
+        g.append(s('text', { x: p.at.x, y: p.at.y + size * 0.36, 'font-size': size, class: 'pcb-padnum', fill: '#ffffff' }, p.def.num));
+        continue;
+      }
+      const r = Math.min(p.hw, p.hh);
+      const size = r * 0.5;
+      const label = (y: number, text: string, weight: number): SVGTextElement =>
+        s('text', { x: p.at.x, y, 'font-size': size, class: 'pcb-padnum pcb-padlabel', fill: '#ffffff', stroke: '#000000', 'stroke-width': size * 0.18, 'paint-order': 'stroke', 'font-weight': weight }, text);
+      g.append(label(p.at.y - r * 0.42, p.def.num, 700));
+      if (net) g.append(label(p.at.y + r * 0.42 + size * 0.36, net, 500));
     }
     return g;
   }

@@ -112,7 +112,7 @@ function sandboxHint(ctx: GoalCtx): Hint {
 export function sandboxDef(kit: SandboxKit, instrument: SandboxInstrument): ChallengeDef {
   return {
     id: 'sandbox',
-    title: 'Sandbox',
+    title: 'Breadboard Sandbox',
     brief: 'A free bench with every part and instrument you have met so far. Try your own ideas: nothing is graded, and the board is kept for next time.',
     success: '',
     battery: { ...BATTERY },

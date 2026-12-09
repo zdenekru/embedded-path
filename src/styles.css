@@ -3273,3 +3273,30 @@ p.small {
   color: var(--muted);
   margin-bottom: 6px;
 }
+
+/* PCB Maker */
+.maker-size {
+  min-width: 30px;
+  padding: 4px 8px;
+}
+
+.maker-picker {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border, #ccc);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.maker-tools {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+
+.pcb-maker-slot {
+  display: contents;
+}

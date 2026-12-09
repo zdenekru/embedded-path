@@ -454,7 +454,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Sandbox'], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
+    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Breadboard Sandbox'], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,

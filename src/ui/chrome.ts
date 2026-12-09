@@ -1,4 +1,5 @@
 import { clearSandbox } from '../challenge/sandbox';
+import { clearMaker } from '../pcb/pcbMaker';
 import { DEV_MODE } from '../devMode';
 import { VERSION } from '../version';
 import { store } from '../state/store';
@@ -38,6 +39,7 @@ function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonEleme
     () => {
       store.reset();
       clearSandbox();
+      clearMaker();
       location.reload();
     },
     { text: 'Dev: Restart', cls: 'dev' },

@@ -9,6 +9,8 @@ import './styles.css';
 import { quizScreen } from './quiz/quizScreen';
 import { PCB_CHALLENGES } from './pcb/pcbChallenges';
 import { pcbScreen } from './pcb/pcbScreen';
+import { loadMaker, makerKit } from './pcb/pcbMaker';
+import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
 import { applyTheme } from './ui/theme';
 
@@ -26,7 +28,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, refresh: toMap }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, pcbMaker: toPcbMaker, refresh: toMap }, justMastered, focusHex));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
@@ -46,6 +48,13 @@ function toChallenge(hexId: string, challengeId: string): void {
 function toSandbox(): void {
   const kit = sandboxKit(encounteredChallenges(store.isCompleted, store.isMastered));
   show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, { kit, saved: loadSandbox() }));
+}
+
+/** The free board editor: every circuit and PCB tool met so far. */
+function toPcbMaker(): void {
+  const kit = makerKit(store.isCompleted, store.isMastered);
+  if (!kit.circuits.length) return;
+  show(pcbMakerScreen(kit, loadMaker(), { toMenu, toMap: () => toMap() }));
 }
 
 function toQuiz(hexId: string): void {

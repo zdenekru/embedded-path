@@ -115,6 +115,20 @@ describe('PCB Layout', () => {
     const far = startBoard(LAY_BLINK);
     far.footprints = b.footprints.map((f) => (f.ref === 'C2' ? { ...f, x: 20.32, y: 26.67 } : { ...f }));
     expect(unmet(LAY_BLINK, far)).toContain('decoupled');
-    expect(LAY_BLINK.hint(pcbCtx(LAY_BLINK, far)).text).toMatch(/C2 is too far/);
+    expect(LAY_BLINK.hint(pcbCtx(LAY_BLINK, far)).text).toMatch(/C2 is not by the chip yet.*pin 8/);
+  });
+
+  it('lay-blink: C2 fits in more than one spot above the chip, but not beside pin 1 only', () => {
+    const at = (x: number, y: number, rot: number): string[] => {
+      const b = startBoard(LAY_BLINK);
+      put(b, 'U1', 20.32, 15.24);
+      put(b, 'C2', x, y, rot);
+      return unmet(LAY_BLINK, b);
+    };
+    for (const x of [19.05, 20.32, 21.59]) expect(at(x, 7.62, 180), `x ${x}`).not.toContain('decoupled');
+    // Turned the wrong way, its GND pad faces pin 8.
+    expect(at(20.32, 7.62, 0)).toContain('decoupled');
+    // Upright left of the chip, by pins 1 to 3 (as a player tried): pin 8 is across the chip.
+    expect(at(12.7, 12.7, 90)).toContain('decoupled');
   });
 });

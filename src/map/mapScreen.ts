@@ -9,6 +9,7 @@ import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
+import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
 import { HEXES, HEX_SIZE, REALMS, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
@@ -18,6 +19,8 @@ export interface MapNav {
   quiz(hexId: string): void;
   /** Open the sandbox. */
   sandbox(): void;
+  /** Open the PCB Maker (once First Lines is mastered). */
+  pcbMaker(): void;
   /** Rebuild the map, e.g. after a dev-mode shortcut changed progress. */
   refresh(justMastered?: string, focusHex?: string): void;
 }
@@ -56,7 +59,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
-  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox)), legend(), detail);
+  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : [])), legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu }), stage);
 
   const visible = HEXES.filter((x) => hexStatus(x, mastered) !== 'hidden');
@@ -417,6 +420,18 @@ function legend(): HTMLElement {
   );
 }
 
+/** The PCB Maker: a free board editor, there once First Lines is mastered. */
+function pcbMakerButton(open: () => void): HTMLButtonElement {
+  const b = h(
+    'button',
+    { class: 'map-sandbox map-pcb-maker', type: 'button', title: 'A free board editor: lay out any circuit you have met, with every PCB tool you have unlocked' },
+    fragment(ICONS.route),
+    h('span', {}, 'PCB Maker'),
+  );
+  b.addEventListener('click', open);
+  return b;
+}
+
 /** The sandbox: open once the player has finished at least one challenge. */
 function sandboxButton(open: () => void): HTMLButtonElement {
   const unlocked = encounteredChallenges(store.isCompleted, store.isMastered).length > 0;
@@ -426,10 +441,10 @@ function sandboxButton(open: () => void): HTMLButtonElement {
       class: 'map-sandbox',
       type: 'button',
       disabled: !unlocked,
-      title: unlocked ? 'A free breadboard with every part and tool you have met so far' : 'Finish a challenge to open the sandbox',
+      title: unlocked ? 'A free breadboard with every part and tool you have met so far' : 'Finish a challenge to open the Breadboard Sandbox',
     },
     fragment(unlocked ? ICONS.sandbox : ICONS.lock),
-    h('span', {}, 'Sandbox'),
+    h('span', {}, 'Breadboard Sandbox'),
   );
   b.addEventListener('click', open);
   return b;

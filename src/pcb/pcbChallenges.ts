@@ -86,7 +86,7 @@ const ROUTED: PcbGoal = { id: 'routed', label: 'Every connection routed: no rats
 const CLEAN: PcbGoal = { id: 'drc', label: 'DRC clean: no shorts, gaps of at least 0.2 mm, copper off the edge', met: (ctx) => ctx.report.unrouted.length === 0 && ctx.report.errors.length === 0 };
 
 /** Feedback every PCB challenge shares: parts off the board, the first DRC error, what is left to route. */
-function pcbHint(ctx: PcbCtx, tools: PcbTools): Hint {
+export function pcbHint(ctx: PcbCtx, tools: PcbTools): Hint {
   const { report } = ctx;
   if (tools.move && !onBoard(ctx)) {
     const off = ctx.board.footprints.filter((f) => report.errors.some((e) => e.kind === 'edge' && e.text.startsWith(f.ref))).map((f) => f.ref);
@@ -676,11 +676,15 @@ const padGap = (ctx: PcbCtx, a: string, b: string): number => {
   return Math.hypot(p.x - q.x, p.y - q.y);
 };
 
-/** The decoupling capacitor's +9V pad by the chip's supply pin, its GND pad by the chip's ground pin. */
-const DECOUPLE_MM = 5;
+/**
+ * Decoupling: the capacitor's +9V pad right by the chip's supply pin (pin 8), its GND pad near the
+ * chip's ground pin (pin 1), so the loop pin 8 → C2 → pin 1 stays small.
+ */
+const DECOUPLE_VCC_MM = 5;
+const DECOUPLE_GND_MM = 10;
 function decoupled(ctx: PcbCtx): boolean {
   const pad = (net: string): string => ['C2.1', 'C2.2'].find((id) => netOfPad(ctx.netlist, id) === net)!;
-  return padGap(ctx, pad('+9V'), 'U1.8') <= DECOUPLE_MM && padGap(ctx, pad('GND'), 'U1.1') <= DECOUPLE_MM;
+  return padGap(ctx, pad('+9V'), 'U1.8') <= DECOUPLE_VCC_MM && padGap(ctx, pad('GND'), 'U1.1') <= DECOUPLE_GND_MM;
 }
 
 const BLINK_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zones: true, widths: true };
@@ -688,7 +692,7 @@ const BLINK_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zone
 export const LAY_BLINK: PcbChallengeDef = {
   id: 'lay-blink',
   title: 'Blinker board',
-  brief: 'The NE555 blinker from the 555 Timer hex, as a board of its own: the chip U1, timing parts R1, R2 and C1, the LED on R3 and D1, a 9 V battery on J1, and C2, the 100 nF decoupling capacitor. Lay it out from scratch; C2 goes right by the chip: within 5 mm of pin 8 (+9V) and pin 1 (GND).',
+  brief: 'The NE555 blinker from the 555 Timer hex, as a board of its own: the chip U1, timing parts R1, R2 and C1, the LED on R3 and D1, a 9 V battery on J1, and C2, the 100 nF decoupling capacitor. Lay it out from scratch; C2 goes right by the chip: its +9V pad within 5 mm of pin 8, its GND pad within 10 mm of pin 1. Zoom in: every pad shows its pin number and net.',
   success: 'A whole schematic turned into a board by you: placed, decoupled and routed clean. Order it, solder it, and it blinks.',
   board: { w: 40, h: 30 },
   footprints: [
@@ -710,13 +714,17 @@ export const LAY_BLINK: PcbChallengeDef = {
     LED: ['R3.2', 'D1.2'],
   },
   tools: BLINK_TOOLS,
-  goals: [PLACED, { id: 'decoupled', label: `C2 within ${DECOUPLE_MM} mm of U1’s pins 8 (+9V) and 1 (GND)`, met: decoupled }, ROUTED, CLEAN],
+  goals: [PLACED, { id: 'decoupled', label: `C2 by U1: +9V pad within ${DECOUPLE_VCC_MM} mm of pin 8, GND pad within ${DECOUPLE_GND_MM} mm of pin 1`, met: decoupled }, ROUTED, CLEAN],
   knowledge: [DECOUPLING_CARD, DIP_CARD, NETLIST_CARD, PLANE_CARD],
   hint(ctx) {
     const base = pcbHint(ctx, BLINK_TOOLS);
     if (base.level === 'bad' || base.level === 'warn' || !onBoard(ctx)) return base;
     if (!decoupled(ctx)) {
-      return { level: 'info', text: `C2 is too far from the chip. Pin 1 of U1 is the square pad, pin 8 is opposite it: put C2 just beyond that end of U1, its pads within ${DECOUPLE_MM} mm of pins 8 and 1 (turn it with R so +9V faces pin 8).` };
+      const vcc = ['C2.1', 'C2.2'].find((id) => netOfPad(ctx.netlist, id) === '+9V')!;
+      return {
+        level: 'info',
+        text: `C2 is not by the chip yet: its +9V pad is ${padGap(ctx, vcc, 'U1.8').toFixed(1)} mm from U1 pin 8. Pin 1 is U1’s square pad, by the notch; pin 8 is straight across from it. Put C2 just past that end of U1, between pins 1 and 8, and turn it (R) so the pad labelled +9V is on the pin 8 side.`,
+      };
     }
     return base;
   },

@@ -1,5 +1,6 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { clearSandbox } from '../challenge/sandbox';
+import { clearMaker } from '../pcb/pcbMaker';
 import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
@@ -24,6 +25,7 @@ export function menuScreen(nav: MenuNav): Screen {
         onClick: () => {
           store.reset();
           clearSandbox();
+          clearMaker();
           reset.hidden = true;
           play.textContent = 'Start';
         },
