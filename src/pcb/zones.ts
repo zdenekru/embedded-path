@@ -1,6 +1,6 @@
 import { shapeBounds, shapeDist, type Pt } from './geom';
 import type { Board, CopperItem, Zone } from './model';
-import { RULES } from './model';
+import { edgeOf, RULES } from './model';
 
 /**
  * Copper zones (pours), filled the way KiCad fills them: the zone's outline, less a clearance round
@@ -68,7 +68,7 @@ export function fillZones(board: Board, items: CopperItem[], netOf: (i: number) 
     const clr = Math.max(ZONE_RULES.clearance, RULES.clearance);
 
     // The outline, row by row (even-odd), kept off the board edge.
-    const edge = RULES.edgeClearance + half;
+    const edge = edgeOf(board) + half;
     const poly = zone.outline;
     for (let r = 0; r < rows; r++) {
       const y = cy(r);
@@ -207,6 +207,28 @@ export function fillZones(board: Board, items: CopperItem[], netOf: (i: number) 
     fills.push({ zone, res, cols, rows, label, islands });
   }
   return { fills, thermals };
+}
+
+/** For each island of a fill: the copper items of its layer (any net) that lie on its cells. */
+export function islandTouches(f: ZoneFill, items: CopperItem[]): number[][] {
+  const { res, cols, rows, label } = f;
+  const half = res * Math.SQRT1_2;
+  const out: number[][] = f.islands.map(() => []);
+  items.forEach((it, i) => {
+    if (it.layer !== f.zone.layer || it.kind === 'zone') return;
+    const seen = new Set<number>();
+    const [x0, y0, x1, y1] = shapeBounds(it.shape);
+    for (let r = Math.max(0, Math.floor((y0 - res) / res)); r <= Math.min(rows - 1, Math.ceil((y1 + res) / res)); r++) {
+      for (let c = Math.max(0, Math.floor((x0 - res) / res)); c <= Math.min(cols - 1, Math.ceil((x1 + res) / res)); c++) {
+        const l = label[r * cols + c];
+        if (l && !seen.has(l) && shapeDist(it.shape, { x: (c + 0.5) * res, y: (r + 0.5) * res }) <= half) {
+          seen.add(l);
+          out[l - 1].push(i);
+        }
+      }
+    }
+  });
+  return out;
 }
 
 /** Middle and half sizes of a pad's copper. */

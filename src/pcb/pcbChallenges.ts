@@ -1,5 +1,5 @@
 import type { Hint, KnowledgeCard } from '../challenge/challenges';
-import { allPads, courtyard, drc, ipcWidth, LAYER_NAMES, netOfPad, netsOfItem, thinTracks, widePath, type Board, type DrcReport, type Footprint, type Layer, type Netlist, type Track, type Via, type Zone } from './model';
+import { allPads, courtyard, drc, edgeOf, fillSnapshot, ipcWidth, LAYER_NAMES, liveFill, netOfPad, netsOfItem, thinTracks, widePath, zonesStale, type Board, type DrcReport, type Footprint, type Layer, type Netlist, type Track, type Via, type Zone } from './model';
 import { pourAt } from './zones';
 
 /**
@@ -21,6 +21,10 @@ export interface PcbTools {
   widths?: boolean;
   /** May change the grid (N, Shift+N); otherwise always 1.27 mm. */
   grids?: boolean;
+  /** Zones refill only when asked (B), as in KiCad; otherwise they refill after every change. */
+  refill?: boolean;
+  /** May open Board Setup and change the copper-to-edge clearance. */
+  boardSetup?: boolean;
 }
 
 export interface PcbCtx {
@@ -41,7 +45,8 @@ export interface PcbChallengeDef {
   brief: string;
   intro?: { kicker: string; headline: string; body: string; tools: string[]; knowledge: string[] };
   success: string;
-  board: { w: number; h: number };
+  /** Size, and the copper-to-edge rule when it is not the default. */
+  board: { w: number; h: number; edgeClearance?: number };
   footprints: Footprint[];
   /** Copper already on the board when the challenge starts. */
   start?: { tracks?: Track[]; vias?: Via[]; zones?: Zone[] };
@@ -57,7 +62,7 @@ export interface PcbChallengeDef {
 /** The board as the challenge starts: its parts, and any copper it comes with. */
 export function startBoard(def: PcbChallengeDef): Board {
   const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
-  return {
+  const board: Board = {
     w: def.board.w,
     h: def.board.h,
     footprints: def.footprints.map((f) => ({ ...f })),
@@ -65,6 +70,10 @@ export function startBoard(def: PcbChallengeDef): Board {
     vias: copy(def.start?.vias ?? []),
     zones: copy(def.start?.zones ?? []),
   };
+  if (def.board.edgeClearance !== undefined) board.edgeClearance = def.board.edgeClearance;
+  // Zones refilled by hand start freshly filled.
+  if (def.tools.refill) board.fill = fillSnapshot(board);
+  return board;
 }
 
 export function pcbCtx(def: PcbChallengeDef, board: Board): PcbCtx {
@@ -93,6 +102,10 @@ export function pcbHint(ctx: PcbCtx, tools: PcbTools): Hint {
   if (tools.move && !onBoard(ctx)) {
     const off = ctx.board.footprints.filter((f) => report.errors.some((e) => e.kind === 'edge' && e.text.startsWith(f.ref))).map((f) => f.ref);
     return { level: 'info', text: `Place the parts first: drag ${off.join(', ')} onto the board (inside the light outline). R turns the part you are holding or have selected. Keep the ratsnest lines short and uncrossed.` };
+  }
+  if (zonesStale(ctx.board)) {
+    const short = report.errors.some((e) => e.kind === 'short');
+    return { level: 'warn', text: `The zones are out of date: the pours still have the shape they got at the last refill${short ? ', and the old copper now touches copper of another net (the short DRC finds)' : ''}. Press B (or Refill) to pour them again.` };
   }
   const starved = report.errors.find((e) => e.kind === 'starved');
   if (starved) return { level: 'warn', text: `${starved.text}. Copper of other nets close round the pad blocks its spokes: move a track that hugs it, so at least two spokes reach the pour.` };
@@ -266,7 +279,7 @@ const poured = (ctx: PcbCtx, net: string, layer?: Layer): boolean =>
 
 /** The net is joined, and it is the pour that joins it: without the zones it would not be. */
 const pourJoins = (net: string) => (ctx: PcbCtx): boolean =>
-  !ctx.report.unrouted.some((l) => l.net === net) && poured(ctx, net) && drc({ ...ctx.board, zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net);
+  !ctx.report.unrouted.some((l) => l.net === net) && poured(ctx, net) && drc({ ...liveFill(ctx.board), zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net);
 
 /** Vias that join the net's pours on both layers. */
 export function stitchingVias(ctx: PcbCtx, net: string): number {
@@ -331,7 +344,7 @@ function zoneHint(ctx: PcbCtx, tools: PcbTools, net = 'GND'): Hint {
   if (!poured(ctx, net)) return { level: 'info', text: `Pour ${net}: pick Zone (Z), tap the corners of the board just inside the outline, tap the first corner again, choose ${net}.` };
   const rest = ctx.report.unrouted.filter((l) => l.net === net);
   if (rest.length) return { level: 'info', text: `The ${net} pour does not join ${rest[0].from} and ${rest[0].to} yet (the thin line). Look for what cuts it in two, or a pad it cannot reach on this layer.` };
-  if (!drc({ ...ctx.board, zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net))
+  if (!drc({ ...liveFill(ctx.board), zones: [] }, ctx.netlist).unrouted.some((l) => l.net === net))
     return { level: 'info', text: `A track still joins ${net} on its own: delete the ${net} track and let the pour do it.` };
   return base;
 }
@@ -746,4 +759,167 @@ export const LAY_BLINK: PcbChallengeDef = {
   },
 };
 
-export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries([FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH, LAY_WIDE, LAY_FAN, LAY_BLINK].map((d) => [d.id, d]));
+// ------------------------------------------------------------------ Advanced Zones
+
+const REFILLED: PcbGoal = { id: 'refilled', label: 'Zones refilled after the last change (B)', met: (ctx) => !zonesStale(ctx.board) };
+
+const REFILL_CARD: KnowledgeCard = {
+  title: 'Refill the zones',
+  wiki: 'Copper_pour',
+  html: '<p>In KiCad a pour does not follow your changes by itself: it keeps the shape it got the last time the zones were filled. Route a track through it, and the old copper still lies right across the new track: on the real board that would be a <b>short</b>.</p><p>Press <b>B</b> to refill every zone after changing the board, and always just before making the Gerbers. DRC warns while the fills are out of date. In this hex zones refill only when you ask.</p>',
+};
+const MULTI_ZONE_CARD: KnowledgeCard = {
+  title: 'Several zones on one layer',
+  wiki: 'Ground_plane',
+  html: '<p>One layer can hold zones of several nets: +12V on one part of the board, GND on another. Between them the editor leaves the zone clearance (0.5 mm here), so they never touch.</p><p>Where two outlines overlap, the zone with the higher <b>priority</b> fills first and the other keeps clear of it. Here the zone drawn first wins.</p>',
+};
+const POWER_POUR_CARD: KnowledgeCard = {
+  title: 'Zones instead of tracks',
+  wiki: 'Copper_pour',
+  html: '<p>A zone is the widest track there is. Power that has to carry amps is often poured instead of routed: +V in one zone, ground in another, each one far wider than any track would be. That means less warming, less voltage drop, and nothing to work out with IPC-2221.</p><p>The thin signals still get ordinary tracks, and the pours flow round them.</p>',
+};
+const EDGE_CARD: KnowledgeCard = {
+  title: 'Keep copper off the edge',
+  wiki: 'Printed_circuit_board_milling',
+  html: '<p>Boards are made many at a time on one big panel, then <b>milled</b> or <b>V-scored</b> and snapped apart. Copper right at the edge gets cut through: it leaves burrs and bare copper that corrodes, and copper smeared across the cut can join the two layers.</p><p>So copper keeps back from the outline: KiCad’s Board Setup has <b>Copper to board edge</b>, 0.5 mm by default, and more for V-scored panels. Draw the zone along the outline and the rule pulls the fill back by itself.</p>',
+};
+const BOTH_GND_CARD: KnowledgeCard = {
+  title: 'Ground on both sides',
+  wiki: 'Short_circuit',
+  html: '<p>On a two-layer board the top and bottom copper are only the board’s thickness apart, about 1.6 mm. At the edge, a burr, a scratch from a metal case or a screw, or a splash of solder can join them.</p><p>If both pours are <b>GND</b>, nothing happens. If one is GND and the other +V, that scratch is a dead short across the supply. So pour ground on both layers, stitch them with vias, and route the supply as tracks or a small zone well inside the board.</p>',
+};
+
+const AZ_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, zones: true, refill: true };
+
+/** Hints for the Advanced Zones hex: the refill comes first, then the usual zone hints. */
+function azHint(ctx: PcbCtx, tools: PcbTools, net = 'GND'): Hint {
+  if (zonesStale(ctx.board)) return pcbHint(ctx, tools);
+  return zoneHint(ctx, tools, net);
+}
+
+export const AZ_REFILL: PcbChallengeDef = {
+  id: 'az-refill',
+  title: 'Pour again',
+  brief: 'The ground pour is in, but +9V is not routed yet. Route it from J1 pin 1 to R1 pin 1, straight through the pour. Here zones refill only when you ask, as in KiCad: watch what the old pour does to your new track, then press B (or Refill).',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Advanced Zones',
+    body: 'So far the pours followed every change by themselves. KiCad does not: a zone keeps its shape until you refill it, and forgetting is a classic mistake. Here you refill by hand, put several zones on one layer instead of tracks, keep copper off the board edge, and find out why both sides should be ground.',
+    tools: ['Refill (B): pour every zone again', 'Several zones on one layer', 'Board Setup: copper to board edge'],
+    knowledge: ['Out-of-date fills short new tracks', 'Zones instead of power tracks', 'Copper off the edge, ground on both sides'],
+  },
+  success: 'Refilled, and the pour opened round the new track. Make B a habit: after every change, and always before the Gerbers go to the board house.',
+  board: { w: 30, h: 20 },
+  footprints: FIRST_PARTS(),
+  start: { tracks: run('l', 'F', [21.59, 6.35], [21.59, 10.16], [17.78, 13.97]), zones: [rectZone('z1', 'F', 'GND', 0.635, 0.635, 29.365, 19.365)] },
+  netlist: LED_NETS,
+  tools: AZ_TOOLS,
+  goals: [ROUTED, REFILLED, POUR_GND, CLEAN],
+  knowledge: [REFILL_CARD, ZONE_CLEARANCE_CARD, POUR_CARD],
+  hint(ctx) {
+    if (ctx.report.unrouted.some((l) => l.net === '+9V')) return { level: 'info', text: 'Route (X) from J1 pin 1 (the square pad) to R1 pin 1, right across the pour. Do not refill yet: look at the pour first.' };
+    return azHint(ctx, AZ_TOOLS);
+  },
+};
+
+const PLANES_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, zones: true, refill: true, widths: true };
+
+export const AZ_PLANES: PcbChallengeDef = {
+  id: 'az-planes',
+  title: 'Two zones, one layer',
+  brief: 'The motor board from PCB Layout again: J1 brings 12 V, the motor on J2 draws 2 A. This time no power tracks at all: pour +12V over the top half of the board and GND over the bottom half, both on the top layer (F.Cu). The LED track is routed already. Refill (B) when the zones are drawn.',
+  success: 'Two zones side by side, a clearance between them, and the motor’s 2 A on copper many millimetres wide. Pours make the best power tracks.',
+  board: { w: 40, h: 25 },
+  footprints: [
+    fp('J1', 'TERM_2P', '12 V in', 5.08, 12.7, 90),
+    fp('J2', 'TERM_2P', 'motor', 34.29, 12.7, 90),
+    fp('R1', 'R_THT', '1 kΩ', 19.05, 10.16, 90),
+    fp('D1', 'LED_THT', 'green', 19.05, 20.32, 270),
+  ],
+  start: { tracks: run('l', 'F', [19.05, 15.24], [19.05, 19.05]) },
+  netlist: { '+12V': ['J1.1', 'J2.1', 'R1.1'], LED: ['R1.2', 'D1.2'], GND: ['J2.2', 'J1.2', 'D1.1'] },
+  currents: { '+12V': 2, GND: 2, LED: 0.01 },
+  tools: PLANES_TOOLS,
+  goals: [
+    { id: 'pour-v', label: '+12V joined by a pour, not a track', met: pourJoins('+12V') },
+    POUR_GND,
+    widePaths('wide', 'The motor’s 2 A path (J1 to J2, both nets) on wide copper', MOTOR_PATHS, 2),
+    REFILLED,
+    CLEAN,
+  ],
+  knowledge: [POWER_POUR_CARD, MULTI_ZONE_CARD, REFILL_CARD],
+  hint(ctx) {
+    if (zonesStale(ctx.board)) return pcbHint(ctx, PLANES_TOOLS);
+    const base = pcbHint(ctx, PLANES_TOOLS);
+    if (base.level === 'bad' || base.level === 'warn') return base;
+    const has = (net: string): boolean => (ctx.board.zones ?? []).some((z) => z.net === net);
+    if (!has('+12V')) return { level: 'info', text: 'Zone (Z): tap the four corners of the top half (J1 +, R1 and J2 + lie in it), close it, choose +12V. Then B fills it.' };
+    if (!has('GND')) return { level: 'info', text: 'Now a second zone over the bottom half (J1 −, J2 − and the LED’s cathode), net GND. It may overlap the first: the first zone keeps the higher priority.' };
+    for (const net of ['+12V', 'GND']) {
+      if (!pourJoins(net)(ctx)) return zoneHint(ctx, PLANES_TOOLS, net);
+    }
+    return base;
+  },
+};
+
+const EDGE_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, zones: true, refill: true, boardSetup: true };
+const EDGE_MM = 0.5;
+
+export const AZ_EDGE: PcbChallengeDef = {
+  id: 'az-edge',
+  title: 'Off the edge',
+  brief: `Someone set this board’s copper-to-edge clearance to 0 mm, so the GND pour runs right out to the outline, where the board will be milled out of its panel. Open Board Setup and give copper at least ${EDGE_MM} mm from the edge, then refill (B).`,
+  success: 'The pour stops short of the outline: the cutter only meets bare board, and no copper burr can join anything at the edge.',
+  board: { w: 20, h: 12, edgeClearance: 0 },
+  footprints: SMD_PARTS(),
+  start: { tracks: SMD_TRACKS(), zones: [rectZone('z1', 'F', 'GND', 0, 0, 20, 12)] },
+  netlist: LED_NETS,
+  tools: EDGE_TOOLS,
+  goals: [{ id: 'edge', label: `Copper at least ${EDGE_MM} mm from the board edge (Board Setup)`, met: (ctx) => edgeOf(ctx.board) >= EDGE_MM - 1e-9 }, REFILLED, POUR_GND, CLEAN],
+  knowledge: [EDGE_CARD, REFILL_CARD, POUR_CARD],
+  hint(ctx) {
+    if (edgeOf(ctx.board) < EDGE_MM - 1e-9) return { level: 'info', text: `The pour reaches the very edge (copper to edge: ${edgeOf(ctx.board)} mm). Open Setup in the toolbar and choose ${EDGE_MM} mm or more.` };
+    return azHint(ctx, EDGE_TOOLS);
+  },
+};
+
+const BOTH_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: false, zones: true, refill: true };
+
+export const AZ_BOTH: PcbChallengeDef = {
+  id: 'az-both',
+  title: 'Ground on both sides',
+  brief: 'This board pours GND on the top and +9V on the bottom: the two planes face each other across the edge, 1.6 mm apart, and one scratch there shorts the battery. Make the bottom zone GND too (select it, E), route +9V from J1 to R1 as a track on the top, stitch the two ground pours with at least two vias, and refill (B).',
+  success: 'Ground on both sides, stitched together: a scratch at the edge now joins ground to ground, which does nothing at all.',
+  board: { w: 20, h: 12 },
+  footprints: SMD_PARTS(),
+  start: {
+    tracks: [...run('l', 'F', [13.6125, 3.81], [15.24, 3.81], [15.24, 6.35], [11.7625, 6.35], [11.7625, 8.89]), ...run('p', 'F', [11.7875, 3.81], [11.7875, 1.905])],
+    vias: [{ id: 'v1', at: { x: 11.7875, y: 1.905 }, size: 0.6, drill: 0.3 }],
+    zones: [rectZone('z1', 'F', 'GND', 0.635, 0.635, 19.365, 11.365), rectZone('z2', 'B', '+9V', 0.635, 0.635, 19.365, 11.365)],
+  },
+  netlist: LED_NETS,
+  tools: BOTH_TOOLS,
+  goals: [
+    { id: 'both-gnd', label: 'Both layers poured with GND: no +9V plane facing ground', met: (ctx) => poured(ctx, 'GND', 'F') && poured(ctx, 'GND', 'B') && (ctx.board.zones ?? []).every((z) => z.net === 'GND') },
+    ROUTED,
+    { id: 'stitched', label: 'At least two vias stitch the ground pours', met: (ctx) => stitchingVias(ctx, 'GND') >= 2 },
+    REFILLED,
+    CLEAN,
+  ],
+  knowledge: [BOTH_GND_CARD, STITCH_CARD, REFILL_CARD],
+  hint(ctx) {
+    if (zonesStale(ctx.board)) return pcbHint(ctx, BOTH_TOOLS);
+    if ((ctx.board.zones ?? []).some((z) => z.net !== 'GND'))
+      return { level: 'info', text: 'Switch to the bottom (L), tap the blue pour away from any track to select the zone, press E and set its net to GND. Then refill (B).' };
+    const base = pcbHint(ctx, BOTH_TOOLS);
+    if (base.level === 'bad' || base.level === 'warn') return base;
+    if (ctx.report.unrouted.some((l) => l.net === '+9V')) return { level: 'info', text: '+9V lost its plane: route it on the top (F.Cu) from J1 pin 1 to R1 pin 1 (or to the via beside R1), then refill.' };
+    const n = stitchingVias(ctx, 'GND');
+    if (n < 2) return { level: 'info', text: `${n} stitching via${n === 1 ? '' : 's'} so far: Via (V), tap free spots of the pour, then refill (B) so the pours take them in.` };
+    return zoneHint(ctx, BOTH_TOOLS);
+  },
+};
+
+export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries(
+  [FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH, LAY_WIDE, LAY_FAN, LAY_BLINK, AZ_REFILL, AZ_PLANES, AZ_EDGE, AZ_BOTH].map((d) => [d.id, d]),
+);

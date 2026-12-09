@@ -1,6 +1,6 @@
 import { FOOTPRINTS, type FootprintDef, type PadDef } from './footprints';
 import { dist, gap, pointBox, type Box, type Pt, type Shape } from './geom';
-import { fillZones, ZONE_RULES, type Thermal, type ZoneFill } from './zones';
+import { fillZones, islandTouches, ZONE_RULES, type Thermal, type ZoneFill } from './zones';
 
 export type { Box, Pt } from './geom';
 
@@ -62,6 +62,36 @@ export interface Board {
   tracks: Track[];
   vias: Via[];
   zones?: Zone[];
+  /** Board Setup → Constraints: how far copper keeps from the board edge, mm (RULES.edgeClearance when not set). */
+  edgeClearance?: number;
+  /**
+   * Zones refilled by hand (B), as in KiCad: the board as it was at the last refill. The pours keep
+   * the shape they had then until the next refill, even where new copper now runs through them.
+   * Not set: zones refill by themselves after every change.
+   */
+  fill?: Omit<Board, 'fill'>;
+}
+
+/** How far copper must keep from the board's edge, mm. */
+export function edgeOf(board: Board): number {
+  return board.edgeClearance ?? RULES.edgeClearance;
+}
+
+/** The board without its fill record: what a refill pours against. */
+export function fillSnapshot(board: Board): Omit<Board, 'fill'> {
+  const { fill: _fill, ...rest } = board;
+  return JSON.parse(JSON.stringify(rest)) as Omit<Board, 'fill'>;
+}
+
+/** Zones refilled by hand, and something changed since the last refill (B). */
+export function zonesStale(board: Board): boolean {
+  return !!board.fill && (board.zones?.length || board.fill.zones?.length ? JSON.stringify(board.fill) !== JSON.stringify(fillSnapshot(board)) : false);
+}
+
+/** The board as if its zones refilled by themselves (for checks that change the board and look again). */
+export function liveFill(board: Board): Board {
+  const { fill: _fill, ...rest } = board;
+  return rest;
 }
 
 /** Net name → the pads on it, as "R1.1". */
@@ -214,8 +244,7 @@ function unite(items: CopperItem[], links: [number, number][]): { island: number
   return { island, netsOf };
 }
 
-export function connectivity(board: Board, netlist: Netlist): Connectivity {
-  const items = copperItems(board, netlist);
+function touchingPairs(items: CopperItem[]): [number, number][] {
   const touching: [number, number][] = [];
   for (let i = 0; i < items.length; i++) {
     for (let j = i + 1; j < items.length; j++) {
@@ -225,6 +254,13 @@ export function connectivity(board: Board, netlist: Netlist): Connectivity {
       if (gap(p.shape, q.shape) <= 1e-6) touching.push([i, j]);
     }
   }
+  return touching;
+}
+
+export function connectivity(board: Board, netlist: Netlist): Connectivity {
+  if (board.fill && zonesStale(board)) return staleConnectivity(board, netlist);
+  const items = copperItems(board, netlist);
+  const touching = touchingPairs(items);
   const base = unite(items, touching);
   if (!board.zones?.length) return { items, ...base, touching, fills: [], thermals: [] };
 
@@ -265,6 +301,35 @@ export function connectivity(board: Board, netlist: Netlist): Connectivity {
   const final = unite(finalItems, [...touching, ...links]);
   const keptPads = thermals.filter((th) => fills.some((f) => f.zone.id === th.zoneId && f.islands.some((isl) => isl.kept && isl.touches.includes(th.item))));
   return { items: finalItems, ...final, touching: [...touching, ...links], fills, thermals: keptPads };
+}
+
+/**
+ * Zones not refilled since the board changed: the fill keeps the shape it got at the last refill
+ * (its dead islands stay removed, its net stays the old one), and joins whatever copper now lies
+ * on it, of any net. A track routed through an old pour shorts to it until the next refill.
+ */
+function staleConnectivity(board: Board, netlist: Netlist): Connectivity {
+  const old = connectivity({ ...board.fill!, footprints: board.fill!.footprints }, netlist);
+  const items = copperItems(board, netlist);
+  const touching = touchingPairs(items);
+  const fills: ZoneFill[] = old.fills.map((f) => {
+    const t = islandTouches(f, items);
+    return { ...f, islands: f.islands.map((isl, k) => ({ ...isl, touches: t[k] })) };
+  });
+  const zoneItems: CopperItem[] = [];
+  const links: [number, number][] = [];
+  for (const f of fills) {
+    f.islands.forEach((isl, k) => {
+      if (!isl.kept) return;
+      const c = isl.cells[0];
+      const at = { x: ((c % f.cols) + 0.5) * f.res, y: (Math.floor(c / f.cols) + 0.5) * f.res };
+      const n = items.length + zoneItems.length;
+      zoneItems.push({ kind: 'zone', id: `${f.zone.id}#${k}`, layer: f.zone.layer, shape: { kind: 'cells' }, net: f.zone.net, at });
+      for (const i of isl.touches) links.push([n, i]);
+    });
+  }
+  const all = [...items, ...zoneItems];
+  return { items: all, ...unite(all, [...touching, ...links]), touching: [...touching, ...links], fills, thermals: [] };
 }
 
 // ------------------------------------------------------------------ ratsnest
@@ -309,7 +374,7 @@ export function ratsnest(board: Board, netlist: Netlist, conn = connectivity(boa
 
 // ------------------------------------------------------------------ design rule check
 
-export type DrcKind = 'short' | 'clearance' | 'courtyard' | 'edge' | 'starved';
+export type DrcKind = 'short' | 'clearance' | 'courtyard' | 'edge' | 'starved' | 'refill';
 
 export interface DrcError {
   kind: DrcKind;
@@ -329,6 +394,12 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
   const conn = connectivity(board, netlist);
   const errors: DrcError[] = [];
   const { items, island, netsOf } = conn;
+
+  // KiCad's DRC warns first of all when the zone fills are out of date.
+  if (zonesStale(board)) {
+    const z = board.zones?.[0] ?? board.fill?.zones?.[0];
+    errors.push({ kind: 'refill', at: z ? z.outline[0] : { x: 0, y: 0 }, text: 'Zone fills are out of date: the pours still have the shape of the last refill (B)' });
+  }
 
   // Shorts: one island holding two nets. Marked where the newest piece of copper touches it.
   const shorted = new Set<number>();
@@ -377,8 +448,9 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
       errors.push({ kind: 'edge', at: c.c, text: `${f.ref} is not on the board` });
     }
   }
+  const edge = edgeOf(board);
   for (const t of board.tracks) {
-    const r = t.width / 2 + RULES.edgeClearance;
+    const r = t.width / 2 + edge;
     const xs = [t.a.x, t.b.x];
     const ys = [t.a.y, t.b.y];
     if (Math.min(...xs) < r || Math.min(...ys) < r || Math.max(...xs) > board.w - r || Math.max(...ys) > board.h - r) {
@@ -386,7 +458,7 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
     }
   }
   for (const v of board.vias) {
-    const r = v.size / 2 + RULES.edgeClearance;
+    const r = v.size / 2 + edge;
     if (v.at.x < r || v.at.y < r || v.at.x > board.w - r || v.at.y > board.h - r) errors.push({ kind: 'edge', at: v.at, text: 'A via sits too close to the board edge' });
   }
 
@@ -412,7 +484,7 @@ export function netsOfItem(report: DrcReport, kind: 'track' | 'via', id: string)
  * than that are left out (pads, vias and pours count as wide).
  */
 export function widePath(board: Board, netlist: Netlist, a: string, b: string, minWidth: number): boolean {
-  const wide = { ...board, tracks: board.tracks.filter((t) => t.width >= minWidth - 1e-6) };
+  const wide = { ...liveFill(board), tracks: board.tracks.filter((t) => t.width >= minWidth - 1e-6) };
   const conn = connectivity(wide, netlist);
   const at = (id: string): number => conn.island[conn.items.findIndex((it) => it.kind === 'pad' && it.id === id)];
   return at(a) === at(b);

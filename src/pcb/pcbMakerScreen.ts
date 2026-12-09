@@ -24,6 +24,29 @@ export interface MakerNav {
  * The PCB Maker, KiCad style: the schematic on the left, the board on the right. The board follows
  * the schematic: a symbol's footprint waits beside the board, wires become the ratsnest.
  */
+/** How far the divider between schematic and board may go, as the schematic's share of the width. */
+const SPLIT_MIN = 0.25;
+const SPLIT_MAX = 0.75;
+const SPLIT_KEY = 'embedded-path/pcb-maker-split';
+
+function loadSplit(): number {
+  try {
+    const v = Number(localStorage.getItem(SPLIT_KEY));
+    return v > 0 && v < 1 ? v : 0.5;
+  } catch {
+    return 0.5;
+  }
+}
+
+function saveSplit(v: number): void {
+  try {
+    if (Math.abs(v - 0.5) < 0.005) localStorage.removeItem(SPLIT_KEY);
+    else localStorage.setItem(SPLIT_KEY, String(v));
+  } catch {
+    // Not kept: no harm.
+  }
+}
+
 export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: MakerNav): Screen {
   const start = saved ?? emptyMaker();
   const t = kit.tools;
@@ -233,7 +256,74 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
 
   const tabSch = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'true' }, 'Schematic');
   const tabPcb = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, 'PCB');
-  const workbench = h('main', { class: 'workbench maker-workbench', 'data-view': 'sch' }, schPanel, pcbPanel);
+  const split = splitter();
+  const workbench = h('main', { class: 'workbench maker-workbench', 'data-view': 'sch' }, schPanel, split.el, pcbPanel);
+  split.apply(loadSplit(), false);
+
+  /**
+   * The divider between the panes: drag it (or arrow keys on it) to give one side more room; the
+   * 50/50 button above it, or a double-click on it, shares the width equally again.
+   */
+  function splitter(): { el: HTMLElement; apply: (f: number, save?: boolean) => void } {
+    const reset = h('button', { class: 'maker-split-reset', type: 'button', title: 'Share the width equally (50/50)', 'aria-label': 'Schematic and board 50/50' }, '50/50');
+    const bar = h('div', { class: 'maker-split', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'Drag to share the width between the schematic and the board', 'aria-valuemin': 25, 'aria-valuemax': 75 }, reset, h('span', { class: 'maker-split-grip' }));
+    const apply = (f: number, save = true): void => {
+      const v = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, f));
+      workbench.style.setProperty('--split-a', `${v}fr`);
+      workbench.style.setProperty('--split-b', `${1 - v}fr`);
+      bar.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+      reset.disabled = Math.abs(v - 0.5) < 0.005;
+      if (save) saveSplit(v);
+    };
+    reset.addEventListener('click', () => apply(0.5));
+    bar.addEventListener('dblclick', (e) => {
+      if (e.target !== reset) apply(0.5);
+    });
+    let drag: number | null = null;
+    const fracAt = (x: number): number => {
+      const r = workbench.getBoundingClientRect();
+      const cs = getComputedStyle(workbench);
+      const left = r.left + parseFloat(cs.paddingLeft);
+      const inner = r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - bar.offsetWidth;
+      return (x - left - bar.offsetWidth / 2) / Math.max(1, inner);
+    };
+    // The drag is followed on the window, so it keeps going over the panes and their canvases.
+    const move = (e: PointerEvent): void => {
+      if (drag === e.pointerId) apply(fracAt(e.clientX), false);
+    };
+    const end = (e: PointerEvent): void => {
+      if (drag !== e.pointerId) return;
+      drag = null;
+      bar.classList.remove('dragging');
+      document.body.classList.remove('col-resizing');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      apply(fracAt(e.clientX));
+    };
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || reset.contains(e.target as Node)) return;
+      drag = e.pointerId;
+      bar.classList.add('dragging');
+      document.body.classList.add('col-resizing');
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', end);
+      window.addEventListener('pointercancel', end);
+      // No text selection while dragging; focus by hand, so the arrow keys work on it afterwards.
+      e.preventDefault();
+      bar.focus();
+    });
+    bar.addEventListener('keydown', (e) => {
+      const now = Number(bar.getAttribute('aria-valuenow')) / 100;
+      const step = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key];
+      if (step) apply(now + step);
+      else if (e.key === 'Enter' || e.key === 'Home') apply(0.5);
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    return { el: bar, apply };
+  }
   const showView = (v: 'sch' | 'pcb'): void => {
     workbench.dataset.view = v;
     tabSch.setAttribute('aria-selected', String(v === 'sch'));
@@ -249,8 +339,9 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     `Board: route on ${t.layers.map((l) => LAYER_NAMES[l]).join(' and ')}`,
     ...(t.vias ? ['Vias'] : []),
     ...(t.zones ? [`Copper zones${t.thermal ? ', thermal or solid' : ''}`] : []),
-    ...(t.widths ? ['Track widths (W on the board)'] : []),
-    ...(t.grids ? ['Finer grids (N)'] : []),
+    ...(t.widths ? ['Track widths: pick one, or your own (W)'] : []),
+    ...(t.grids ? ['Grids: pick one, or your own (N)'] : []),
+    ...(t.boardSetup ? ['Board Setup: copper to board edge'] : []),
   ];
   const checkList = h('ul', { class: 'goals' });
   const footer = h(

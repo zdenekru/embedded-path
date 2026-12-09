@@ -7,6 +7,8 @@ import {
   copperAt,
   courtyard,
   drc,
+  edgeOf,
+  fillSnapshot,
   followParts,
   fpDef,
   LAYER_NAMES,
@@ -18,6 +20,7 @@ import {
   TRACK_WIDTHS,
   trackRun,
   GRIDS,
+  zonesStale,
   type Board,
   type DrcReport,
   type Footprint,
@@ -86,6 +89,8 @@ export class PcbView {
   private readonly pz: PanZoom;
   private readonly status: HTMLElement;
   private readonly toolbar: HTMLElement;
+  /** The open drop-down (track width or grid), if any, and how to close it. */
+  private picker: { el: HTMLElement; close: () => void } | null = null;
   private tool: Tool = 'select';
   /** Corners of a zone outline being drawn. */
   private zoneDraft: Pt[] | null = null;
@@ -215,6 +220,7 @@ export class PcbView {
     else if (k === 'n' || k === 'N') this.stepGrid(e.shiftKey ? -1 : 1);
 
     else if (k === 'w' || k === 'W') this.stepWidth(e.shiftKey ? -1 : 1);
+    else if (k === 'b' || k === 'B') this.refill();
     else if ((k === 'z' || k === 'Z') && this.opts.tools.zones) this.setTool('zone');
     else if ((k === 'e' || k === 'E') && this.selection?.kind === 'zone') this.editZone();
     else if (k === 'Enter' && this.zoneDraft) this.finishZone();
@@ -225,7 +231,8 @@ export class PcbView {
       this.renderPreview();
     } else if (k === 'PageUp' || k === 'PageDown' || k === 'l' || k === 'L') this.switchLayer();
     else if (k === 'Escape') {
-      if (this.routing) this.endRoute();
+      if (this.picker) this.picker.close();
+      else if (this.routing) this.endRoute();
       else if (this.zoneDraft) {
         this.zoneDraft = null;
         this.render();
@@ -243,6 +250,7 @@ export class PcbView {
   }
 
   destroy(): void {
+    this.picker?.close();
     this.svg.removeEventListener('pointerdown', this.onDown);
   }
 
@@ -254,7 +262,7 @@ export class PcbView {
     this.zoneDraft = null;
     this.tool = t;
     if (t !== 'select') this.selection = null;
-    if (t === 'zone') this.opts.toast('Zone: tap the corners of the outline, then tap the first corner again (or Enter) to close it.');
+    if (t === 'zone') this.opts.toast(`Zone: tap the corners of the outline, then tap the first corner again (or Enter) to close it.${this.board.fill ? ' Then B fills it.' : ''}`);
     if (t === 'via') this.opts.toast('Via: tap where it goes. A via in a zone with no track of its own joins the zone’s net (a stitching via).');
     this.render();
   }
@@ -322,9 +330,15 @@ export class PcbView {
       return down ?? W[0];
     };
     const sel = this.selection;
+    const run = sel?.kind === 'track' && !this.routing ? trackRun(this.board, sel.id) : [];
+    this.setWidth(next(run[0]?.width ?? this.width));
+  }
+
+  /** A track width picked (W or the drop-down): the selected track's run takes it, or the tracks routed from now on. */
+  private setWidth(w: number): void {
+    const sel = this.selection;
     if (sel?.kind === 'track' && !this.routing) {
       const run = trackRun(this.board, sel.id);
-      const w = next(run[0]?.width ?? this.width);
       this.snapshot();
       for (const t of run) t.width = w;
       this.width = w;
@@ -332,7 +346,7 @@ export class PcbView {
       this.changed();
       return;
     }
-    this.width = next(this.width);
+    this.width = w;
     this.opts.toast(`New tracks: ${this.width} mm wide`);
     this.render();
   }
@@ -347,16 +361,186 @@ export class PcbView {
       this.opts.toast(`The grid is ${RULES.grid} mm here: finer grids come with PCB Layout.`);
       return;
     }
-    const i = GRIDS.findIndex((g) => Math.abs(g - this.grid) < 1e-9);
-    let j = i + dir;
-    if (j >= GRIDS.length) j = wrap ? 0 : GRIDS.length - 1;
-    if (j < 0) j = 0;
-    this.grid = GRIDS[j];
+    // The next grid in the list (a custom grid steps to its neighbours there).
+    const finer = GRIDS.find((g) => g < this.grid - 1e-9);
+    const coarser = [...GRIDS].reverse().find((g) => g > this.grid + 1e-9);
+    this.setGrid(dir > 0 ? (finer ?? (wrap ? GRIDS[0] : GRIDS[GRIDS.length - 1])) : (coarser ?? GRIDS[0]));
+  }
+
+  private setGrid(g: number): void {
+    this.grid = g;
     this.gridPattern.setAttribute('width', String(this.grid));
     this.gridPattern.setAttribute('height', String(this.grid));
     this.gridPattern.firstElementChild?.setAttribute('r', String(Math.min(0.07, this.grid * 0.06)));
     this.opts.toast(`Grid ${this.grid} mm${this.grid < 1 ? `: parts and tracks now move in ${this.grid} mm steps` : ''}`);
     this.render();
+  }
+
+  /**
+   * A drop-down under (or beside) a button: the pre-defined values, the current one ticked, and a
+   * Custom field for any other value.
+   */
+  private openPicker(anchor: HTMLElement, o: { title: string; options: [number, string][]; current: number; min: number; max: number; apply: (v: number) => void }): void {
+    const again = this.picker?.el.dataset.title === o.title;
+    this.picker?.close();
+    if (again) return;
+    const pop = h('div', { class: 'pcb-pop', role: 'dialog', 'aria-label': o.title, 'data-title': o.title });
+    const close = (): void => {
+      pop.remove();
+      document.removeEventListener('pointerdown', outside, true);
+      if (this.picker?.el === pop) this.picker = null;
+    };
+    const outside = (e: PointerEvent): void => {
+      if (!pop.contains(e.target as Node) && !anchor.contains(e.target as Node)) close();
+    };
+    const choose = (v: number): void => {
+      close();
+      o.apply(v);
+    };
+    const list = h('div', { class: 'pcb-pop-list', role: 'listbox' });
+    for (const [v, label] of o.options) {
+      const on = Math.abs(v - o.current) < 1e-9;
+      const b = h('button', { class: 'pcb-pop-item', type: 'button', role: 'option', 'aria-selected': String(on) }, h('span', { class: 'pcb-pop-tick' }, on ? '✓' : ''), h('span', {}, label));
+      b.addEventListener('click', () => choose(v));
+      list.append(b);
+    }
+    const preset = o.options.some(([v]) => Math.abs(v - o.current) < 1e-9);
+    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: o.min, max: o.max, placeholder: `${o.min}–${o.max}`, 'aria-label': `Custom ${o.title.toLowerCase()} in mm`, value: preset ? '' : String(o.current) }) as HTMLInputElement;
+    const err = h('div', { class: 'pcb-pop-err', role: 'alert' });
+    const setCustom = (): void => {
+      const v = Number(input.value.replace(',', '.'));
+      if (!input.value.trim() || !Number.isFinite(v) || v < o.min - 1e-9 || v > o.max + 1e-9) {
+        err.textContent = `Between ${o.min} and ${o.max} mm`;
+        input.focus();
+        return;
+      }
+      choose(Math.round(v * 1e4) / 1e4);
+    };
+    input.addEventListener('focus', () => input.select());
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') setCustom();
+      else if (e.key === 'Escape') close();
+    });
+    const set = h('button', { class: 'btn small primary', type: 'button' }, 'Set');
+    set.addEventListener('click', setCustom);
+    pop.append(
+      h('div', { class: 'pcb-pop-title' }, o.title),
+      list,
+      h('label', { class: 'pcb-pop-custom' }, h('span', { class: !preset ? 'pcb-pop-on' : '' }, `${!preset ? '✓ ' : ''}Custom`), input, h('span', { class: 'pcb-pop-unit' }, 'mm'), set),
+      err,
+    );
+    this.el.append(pop);
+    // Beside the button in the side toolbar, above it in the status bar or a toolbar along the bottom.
+    const r = anchor.getBoundingClientRect();
+    const pw = pop.offsetWidth;
+    const ph = pop.offsetHeight;
+    const side = anchor.closest('.pcb-tools') && getComputedStyle(this.toolbar).flexDirection === 'column';
+    let x = side ? r.right + 6 : r.left;
+    let y = side ? r.top : r.top - ph - 6;
+    x = Math.max(4, Math.min(x, window.innerWidth - pw - 4));
+    y = Math.max(4, Math.min(y, window.innerHeight - ph - 4));
+    pop.style.left = `${x}px`;
+    pop.style.top = `${y}px`;
+    document.addEventListener('pointerdown', outside, true);
+    this.picker = { el: pop, close };
+  }
+
+  private pickWidth(anchor: HTMLElement): void {
+    if (!this.opts.tools.widths) return;
+    const sel = this.selection;
+    const run = sel?.kind === 'track' && !this.routing ? trackRun(this.board, sel.id) : [];
+    this.openPicker(anchor, {
+      title: run.length ? 'Width of the selected track' : 'Track width',
+      options: TRACK_WIDTHS.map((w): [number, string] => [w, `${w} mm`]),
+      current: run[0]?.width ?? this.width,
+      min: 0.1,
+      max: 10,
+      apply: (w) => this.setWidth(w),
+    });
+  }
+
+  private pickGrid(anchor: HTMLElement): void {
+    if (!this.opts.tools.grids) return;
+    this.openPicker(anchor, {
+      title: 'Grid',
+      options: GRIDS.map((g): [number, string] => [g, `${g} mm (${Math.round(g / 0.0254)} mil)`]),
+      current: this.grid,
+      min: 0.01,
+      max: 10,
+      apply: (g) => this.setGrid(g),
+    });
+  }
+
+  /** B: pour every zone again round the copper as it is now (only where zones are refilled by hand). */
+  private refill(): void {
+    if (!this.board.fill) {
+      if (this.opts.tools.zones) this.opts.toast('Zones refill by themselves here.');
+      return;
+    }
+    if (!zonesStale(this.board)) {
+      this.opts.toast('The zones are up to date.');
+      return;
+    }
+    this.snapshot();
+    this.board.fill = fillSnapshot(this.board);
+    this.opts.toast('Zones refilled');
+    this.changed();
+  }
+
+  /** KiCad's Board Setup, the one rule this game lets you change: copper to board edge. */
+  private boardSetup(): void {
+    let v = edgeOf(this.board);
+    const presets: [number, string][] = [
+      [0, '0 mm'],
+      [RULES.edgeClearance, `${RULES.edgeClearance} mm`],
+      [0.5, '0.5 mm'],
+      [1, '1 mm'],
+    ];
+    const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Copper to board edge' });
+    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: 0, max: 5, 'aria-label': 'Custom copper to edge clearance in mm' }) as HTMLInputElement;
+    const paint = (): void => {
+      for (const b of row.children) b.setAttribute('aria-checked', String(Math.abs(Number(b.getAttribute('data-value')) - v) < 1e-9));
+      if (!presets.some(([p]) => Math.abs(p - v) < 1e-9)) input.value = String(v);
+    };
+    for (const [p, label] of presets) {
+      const b = h('button', { class: 'seg-btn', type: 'button', role: 'radio', 'data-value': p }, label);
+      b.addEventListener('click', () => {
+        v = p;
+        input.value = '';
+        paint();
+      });
+      row.append(b);
+    }
+    input.addEventListener('input', () => {
+      const n = Number(input.value.replace(',', '.'));
+      if (input.value.trim() && Number.isFinite(n) && n >= 0 && n <= 5) {
+        v = Math.round(n * 1e4) / 1e4;
+        paint();
+      }
+    });
+    paint();
+    modal(
+      [
+        h('div', { class: 'modal-kicker' }, 'Board Setup'),
+        h('h2', {}, 'Constraints'),
+        h('div', { class: 'zone-field' }, h('div', { class: 'zone-label' }, 'Copper to board edge'), row, h('label', { class: 'pcb-pop-custom' }, h('span', {}, 'Custom'), input, h('span', { class: 'pcb-pop-unit' }, 'mm'))),
+        h('p', { class: 'muted small' }, `Tracks, vias and zone fills keep at least this far from the board outline (Edge.Cuts). KiCad’s default is 0.5 mm; this game started you on ${RULES.edgeClearance} mm.${this.board.fill ? ' Refill the zones (B) after changing it.' : ''}`),
+      ],
+      [
+        { label: 'Cancel', onClick: () => this.render() },
+        {
+          label: 'OK',
+          primary: true,
+          onClick: () => {
+            if (Math.abs(v - edgeOf(this.board)) < 1e-9) return;
+            this.snapshot();
+            this.board.edgeClearance = v;
+            this.changed();
+          },
+        },
+      ],
+    );
   }
 
   private rotateSelected(): void {
@@ -941,6 +1125,7 @@ export class PcbView {
     const { cursor, report } = this;
     const layer = this.routing?.layer ?? this.layer;
     const errs = report.errors.filter((e) => !(e.kind === 'edge' && this.opts.tools.move && this.isWaiting(e.text))).length;
+    const stale = zonesStale(this.board);
     const parts = [
       `X ${cursor.x.toFixed(2)}  Y ${cursor.y.toFixed(2)} mm`,
       `grid ${this.grid}`,
@@ -956,7 +1141,18 @@ export class PcbView {
       const net = netsOfItem(report, 'track', st.id)[0] ?? null;
       parts.push(`selected: ${st.width} mm track${net ? `, ${net}${this.currentOf(net)}` : ''}`);
     }
-    this.status.replaceChildren(...parts.map((t, i) => h('span', { class: i === 5 && errs ? 'bad' : '' }, t)));
+    if (stale) parts.push('zones out of date (B)');
+    const t = this.opts.tools;
+    this.status.replaceChildren(
+      ...parts.map((text, i) => {
+        // Grid and track width open their drop-downs from here too.
+        const pick = i === 1 && t.grids ? (a: HTMLElement) => this.pickGrid(a) : i === 2 && t.widths ? (a: HTMLElement) => this.pickWidth(a) : null;
+        if (!pick) return h('span', { class: (i === 5 && errs) || text.startsWith('zones out') ? 'bad' : '' }, text);
+        const b = h('button', { class: 'pcb-status-pick', type: 'button', title: i === 1 ? 'Choose the grid' : 'Choose the track width', 'aria-haspopup': 'dialog' }, `${text} ▾`);
+        b.addEventListener('click', () => pick(b));
+        return b;
+      }),
+    );
   }
 
   /** " (2 A)" for a net with a known current. */
@@ -977,15 +1173,33 @@ export class PcbView {
     lb.disabled = t.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
-    if (t.grids) items.push(this.toolBtn(ICONS.grid, 'Grid: N finer, Shift+N coarser', `grid ${this.grid}`, false, () => this.stepGrid(1, true), 'pcb-ico-grid'));
+    if (t.grids) {
+      const b = this.toolBtn(ICONS.grid, 'Grid: choose one, or a custom grid (N finer, Shift+N coarser)', `grid ${this.grid}`, false, () => this.pickGrid(b), 'pcb-ico-grid');
+      b.setAttribute('aria-haspopup', 'dialog');
+      items.push(b);
+    }
     if (t.widths) {
-      const selTrack = this.selection?.kind === 'track' && !this.routing;
-      items.push(
-        this.toolBtn(ICONS.width, selTrack ? 'Make the selected track wider (W) or narrower (Shift+W)' : 'Track width for new tracks (W, Shift+W)', `${this.width} mm`, false, () => this.stepWidth(1, true), 'pcb-ico-width'),
+      const sel = this.selection;
+      const selTrack = sel?.kind === 'track' && !this.routing ? this.board.tracks.find((x) => x.id === sel.id) : undefined;
+      const b = this.toolBtn(
+        ICONS.width,
+        selTrack ? 'Width of the selected track: choose one, or a custom width (W wider, Shift+W narrower)' : 'Track width for new tracks: choose one, or a custom width (W, Shift+W)',
+        `${selTrack?.width ?? this.width} mm`,
+        false,
+        () => this.pickWidth(b),
+        'pcb-ico-width',
       );
+      b.setAttribute('aria-haspopup', 'dialog');
+      items.push(b);
     }
     if (t.vias) items.push(this.toolBtn(ICONS.via, this.routing ? 'Drop through to the other layer here (V)' : 'Place vias (V)', 'Via', this.tool === 'via', () => this.placeVia(), 'pcb-ico-via'));
     if (t.zones) items.push(this.toolBtn(ICONS.zone, 'Add a filled copper zone (Z)', 'Zone', this.tool === 'zone', () => this.setTool(this.tool === 'zone' ? 'select' : 'zone'), 'pcb-ico-zone'));
+    if (this.board.fill) {
+      const b = this.toolBtn(ICONS.reset, 'Refill all zones round the copper as it is now (B)', 'Refill', false, () => this.refill(), 'pcb-ico-refill');
+      if (zonesStale(this.board)) b.classList.add('pcb-tool-due');
+      items.push(b);
+    }
+    if (t.boardSetup) items.push(this.toolBtn(ICONS.menu, `Board Setup: copper to board edge, now ${edgeOf(this.board)} mm`, 'Setup', false, () => this.boardSetup(), 'pcb-ico-setup'));
     if (this.zoneDraft) {
       items.push(this.toolBtn(ICONS.back, 'Take back the last corner (Backspace)', 'Back', false, () => this.key(new KeyboardEvent('keydown', { key: 'Backspace' })), 'pcb-ico-back'));
       items.push(this.toolBtn(ICONS.check, 'Close the outline (Enter)', 'Close', false, () => this.finishZone(), 'pcb-ico-done', this.zoneDraft.length < 3));

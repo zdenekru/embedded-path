@@ -1141,6 +1141,89 @@ const LAY: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Advanced Zones
+
+const AZ: QuestionGen[] = [
+  {
+    id: 'az-stale',
+    make: (rng) =>
+      choice(rng, 'In KiCad you route a new +5V track straight through the ground pour and send the board off without refilling the zones. What comes back?', 'A board where the old ground copper runs across the new track: a short', ['A board with the pour opened round the track', 'A board without the ground pour', 'Nothing: the board house refills it'], 'A zone keeps the shape of its last fill. Press B after every change, and always before plotting the Gerbers; DRC warns while fills are out of date.'),
+  },
+  {
+    id: 'az-when',
+    make: (rng) =>
+      choice(rng, 'When must the zones be refilled at the very latest?', 'Right before making the Gerbers for the board house', ['Only when a new zone is drawn', 'Never, the copper follows by itself', 'After soldering'], 'The Gerbers carry the fills exactly as they are. Refill (B), run DRC, then plot.'),
+  },
+  {
+    id: 'az-via',
+    make: (rng) =>
+      choice(rng, 'Zones are refilled by hand. You drop a stitching via into the ground pour. When does the pour take it in?', 'At the next refill (B)', ['At once', 'Never, vias need a track', 'When DRC runs'], 'Until the refill, the pour keeps its old shape; the refill then pours round the via and joins it.'),
+  },
+  {
+    id: 'az-priority',
+    make: (rng) =>
+      choice(rng, 'A +12V zone and a GND zone on the same layer overlap. What does the editor do?', 'The zone with the higher priority fills first; the other keeps its clearance from it', ['It joins them: a short', 'It fills neither', 'It fills both, one on top of the other'], 'Zones of different nets never touch: where outlines overlap, priority decides who gets the copper, and the zone clearance stays between them.'),
+  },
+  {
+    id: 'az-power-pour',
+    make: (rng) =>
+      choice(rng, 'Why pour the supply of a motor board as a zone instead of routing a track?', 'A pour is far wider than a track: less warming and less voltage drop', ['Zones need no clearance', 'Zones carry no current', 'Tracks cannot carry more than 1 A'], 'A zone is the widest track there is. Thin signal tracks still get routed, and the pours flow round them.'),
+  },
+  {
+    id: 'az-drop',
+    make(rng) {
+      const len = pick(rng, [30, 40, 50, 60]);
+      const w = pick(rng, [5, 8, 10, 15]);
+      const amps = pick(rng, [1, 2, 3, 5]);
+      // Copper: 0.0172 Ω·mm²/m; 35 µm thick.
+      const ohm = (0.0172 * (len / 1000)) / (w * 0.035);
+      const mv = amps * ohm * 1000;
+      return {
+        kind: 'number',
+        prompt: `A +12V pour, ${w} mm wide and ${len} mm long, 35 µm copper (0.0172 Ω·mm²/m), carries ${amps} A. How much voltage does it lose along its length?`,
+        unit: 'mV',
+        answer: mv,
+        tolerance: 0.03,
+        explain: `R = ρ · L / A = 0.0172 · ${len / 1000} m / (${w} · 0.035 mm²) ≈ ${nice(ohm * 1000)} mΩ. ΔV = ${amps} A · ${nice(ohm * 1000)} mΩ ≈ ${nice(mv)} mV. A 0.25 mm track would lose ${nice(w / 0.25)} times as much.`,
+      };
+    },
+  },
+  {
+    id: 'az-edge-why',
+    make: (rng) =>
+      choice(rng, 'Why should a pour not run right up to the board edge?', 'The board is milled or V-scored out of its panel: the cut would tear the copper', ['Copper at the edge is not conductive', 'The solder mask cannot cover it', 'The ratsnest cannot reach it'], 'Cut copper leaves burrs and bare copper that corrodes, and smeared copper can join layers. Keep copper back from the outline.'),
+  },
+  {
+    id: 'az-edge-default',
+    make: (rng) => choice(rng, 'What is KiCad’s default copper-to-board-edge clearance (Board Setup → Constraints)?', '0.5 mm', ['0 mm', '0.05 mm', '5 mm'], 'Half a millimetre keeps the cutter off the copper; V-scored panels often want more, about 1 mm.'),
+  },
+  {
+    id: 'az-edge-width',
+    make(rng) {
+      const w = pick(rng, [20, 30, 40, 50]);
+      const e = pick(rng, [0.3, 0.5, 1]);
+      const fill = w - 2 * e;
+      return {
+        kind: 'number',
+        prompt: `A GND zone is drawn exactly on the outline of a ${w} mm wide board; copper to board edge is ${e} mm. How wide is the poured copper from side to side?`,
+        unit: 'mm',
+        answer: fill,
+        tolerance: 0.005,
+        explain: `The rule pulls the fill back on both sides: ${w} − 2 · ${e} = ${nice(fill)} mm.`,
+      };
+    },
+  },
+  {
+    id: 'az-both-gnd',
+    make: (rng) =>
+      choice(rng, 'A two-layer board: GND poured on the top. Which pour is safest on the bottom?', 'GND as well, stitched to the top with vias', ['+V, so the supply has a plane too', 'No copper at all', 'A pour with no net'], 'Top and bottom are only the board’s thickness apart. A burr or scratch at the edge joining GND to GND does nothing; joining GND to +V shorts the supply.'),
+  },
+  {
+    id: 'az-thick',
+    make: (rng) => choice(rng, 'How far apart are the top and bottom copper of a standard two-layer board?', 'About 1.6 mm, the board’s thickness', ['About 0.035 mm', 'About 16 mm', 'About 0.2 mm'], 'A standard FR-4 board is 1.6 mm thick; the copper itself is only 35 µm. At the edge, a scratch easily bridges 1.6 mm.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1155,4 +1238,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },
   zones: { hexId: 'zones', ask: 5, questions: ZON },
   'pcb-layout': { hexId: 'pcb-layout', ask: 5, questions: LAY },
+  'adv-zones': { hexId: 'adv-zones', ask: 5, questions: AZ },
 };

@@ -53,6 +53,7 @@ export function makerKit(isCompleted: (id: string) => boolean, isMastered: (hexI
     thermal: done('thr-solid'),
     widths: done('lay-wide'),
     grids: done('lay-blink'),
+    boardSetup: done('az-edge'),
   };
   return { library, tools };
 }
