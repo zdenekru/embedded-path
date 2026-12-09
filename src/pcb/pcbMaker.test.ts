@@ -1,32 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { courtyard, drc } from './model';
-import { heapBoard, makerKit } from './pcbMaker';
+import { FOOTPRINTS, refPrefix } from './footprints';
+import { drc } from './model';
+import { emptyBoard, makerKit } from './pcbMaker';
 
 const none = (): boolean => false;
 
 describe('PCB Maker', () => {
-  it('grows with the PCB world: circuits from finished challenges, tools from the hexes', () => {
+  it('grows with the PCB world: parts from finished challenges, tools from the hexes', () => {
     const fln = makerKit(none, (h) => h === 'first-lines');
-    // Ground below (fln-sides) is the SMD circuit again, so it is not offered twice.
-    expect(fln.circuits.map((c) => c.id)).toEqual(['fln-first', 'fln-place', 'fln-smd']);
-    expect(fln.tools).toMatchObject({ layers: ['F', 'B'], vias: true, move: true, zones: false, thermal: false, widths: false });
+    expect(fln.library.map((p) => p.fp)).toEqual(['R_THT', 'LED_THT', 'BAT_2P', 'R_0805', 'LED_0805']);
+    expect(fln.library.find((p) => p.fp === 'LED_THT')!.values).toEqual(['red', 'green']);
+    expect(fln.tools).toMatchObject({ layers: ['F', 'B'], vias: true, move: true, zones: false, widths: false, grids: false });
 
-    const more = makerKit((id) => id === 'lay-wide' || id === 'thr-solid', (h) => h === 'first-lines' || h === 'zones');
-    expect(more.tools).toMatchObject({ zones: true, thermal: true, widths: true });
-    expect(more.circuits.map((c) => c.id)).toContain('lay-wide');
-    // Zones reuse First Lines' boards: the same circuit on the same parts is offered once.
-    expect(more.circuits.map((c) => c.id)).not.toContain('zon-pour');
+    const lay = makerKit((id) => id === 'lay-wide' || id === 'lay-blink', (h) => h === 'first-lines');
+    expect(lay.library.map((p) => p.fp)).toEqual(expect.arrayContaining(['TERM_2P', 'DIP8', 'C_DISC', 'CP_RADIAL']));
+    expect(lay.library.map((p) => p.fp)).not.toContain('TO220');
+    expect(lay.tools).toMatchObject({ widths: true, grids: true });
   });
 
-  it('puts every footprint beside the board, none on another', () => {
-    const all = makerKit(() => true, () => true);
-    for (const c of all.circuits) {
-      const b = heapBoard(c);
-      for (const f of b.footprints) {
-        const k = courtyard(f);
-        expect(k.c.x + k.hw, `${c.id} ${f.ref}`).toBeLessThanOrEqual(0);
-      }
-      expect(drc(b, c.netlist).errors.filter((e) => e.kind === 'courtyard'), c.id).toEqual([]);
-    }
+  it('starts empty, and every footprint has a reference letter', () => {
+    const b = emptyBoard();
+    expect(b.footprints).toEqual([]);
+    expect(drc(b, {}).errors).toEqual([]);
+    for (const id of Object.keys(FOOTPRINTS)) expect(refPrefix(id)).toMatch(/^[RDCJQU]$/);
+    expect(refPrefix('DIP8')).toBe('U');
+    expect(refPrefix('TO220')).toBe('Q');
   });
 });

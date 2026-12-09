@@ -53,7 +53,7 @@ function toSandbox(): void {
 /** The free board editor: every circuit and PCB tool met so far. */
 function toPcbMaker(): void {
   const kit = makerKit(store.isCompleted, store.isMastered);
-  if (!kit.circuits.length) return;
+  if (!kit.library.length) return;
   show(pcbMakerScreen(kit, loadMaker(), { toMenu, toMap: () => toMap() }));
 }
 

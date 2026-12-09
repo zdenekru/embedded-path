@@ -19,6 +19,8 @@ export interface PcbTools {
   thermal?: boolean;
   /** May pick the track width (W) from the pre-defined widths; otherwise always 0.25 mm. */
   widths?: boolean;
+  /** May change the grid (N, Shift+N); otherwise always 1.27 mm. */
+  grids?: boolean;
 }
 
 export interface PcbCtx {
@@ -677,22 +679,34 @@ const padGap = (ctx: PcbCtx, a: string, b: string): number => {
 };
 
 /**
- * Decoupling: the capacitor's +9V pad right by the chip's supply pin (pin 8), its GND pad near the
- * chip's ground pin (pin 1), so the loop pin 8 → C2 → pin 1 stays small.
+ * Decoupling: C2's +9V pad right by a +9V pin of the chip (pin 8, the supply, or pin 4, tied to
+ * it), its GND pad right by pin 1. On the 1.27 mm grid the courtyards keep it 4 mm away at best;
+ * a finer grid lets it in to about 3.4 mm.
  */
-const DECOUPLE_VCC_MM = 5;
-const DECOUPLE_GND_MM = 10;
-function decoupled(ctx: PcbCtx): boolean {
+export const DECOUPLE_MM = 3.5;
+function decouplingGaps(ctx: PcbCtx): { vcc: number; vccPin: string; gnd: number } {
   const pad = (net: string): string => ['C2.1', 'C2.2'].find((id) => netOfPad(ctx.netlist, id) === net)!;
-  return padGap(ctx, pad('+9V'), 'U1.8') <= DECOUPLE_VCC_MM && padGap(ctx, pad('GND'), 'U1.1') <= DECOUPLE_GND_MM;
+  const v8 = padGap(ctx, pad('+9V'), 'U1.8');
+  const v4 = padGap(ctx, pad('+9V'), 'U1.4');
+  return { vcc: Math.min(v8, v4), vccPin: v8 <= v4 ? '8' : '4', gnd: padGap(ctx, pad('GND'), 'U1.1') };
 }
+const decoupled = (ctx: PcbCtx): boolean => {
+  const g = decouplingGaps(ctx);
+  return g.vcc <= DECOUPLE_MM && g.gnd <= DECOUPLE_MM;
+};
 
-const BLINK_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zones: true, widths: true };
+const GRID_CARD: KnowledgeCard = {
+  title: 'A finer grid',
+  wiki: 'Printed_circuit_board',
+  html: '<p>Parts and tracks snap to the <b>grid</b>. 1.27 mm (50 mil) suits through-hole parts, whose legs are 2.54 mm apart; but it moves a part in big steps, and the gap you want may lie between two of them.</p><p><b>N</b> steps to a finer grid (0.635, 0.254, 0.127 mm), <b>Shift+N</b> back. Fine-tune with it, then go back to the coarse grid for routing, so tracks stay tidy.</p>',
+};
+
+const BLINK_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zones: true, widths: true, grids: true };
 
 export const LAY_BLINK: PcbChallengeDef = {
   id: 'lay-blink',
   title: 'Blinker board',
-  brief: 'The NE555 blinker from the 555 Timer hex, as a board of its own: the chip U1, timing parts R1, R2 and C1, the LED on R3 and D1, a 9 V battery on J1, and C2, the 100 nF decoupling capacitor. Lay it out from scratch; C2 goes right by the chip: its +9V pad within 5 mm of pin 8, its GND pad within 10 mm of pin 1. Zoom in: every pad shows its pin number and net.',
+  brief: 'The NE555 blinker from the 555 Timer hex, as a board of its own: the chip U1, timing parts R1, R2 and C1, the LED on R3 and D1, a 9 V battery on J1, and C2, the 100 nF decoupling capacitor. Lay it out from scratch; C2 goes right by the chip, as close as the courtyards allow: its +9V pad within 3.5 mm of a +9V pin (8, or 4 which is tied to it), its GND pad within 3.5 mm of pin 1. Zoom in: every pad shows its pin and net. The grid (N) is yours to change now.',
   success: 'A whole schematic turned into a board by you: placed, decoupled and routed clean. Order it, solder it, and it blinks.',
   board: { w: 40, h: 30 },
   footprints: [
@@ -714,17 +728,19 @@ export const LAY_BLINK: PcbChallengeDef = {
     LED: ['R3.2', 'D1.2'],
   },
   tools: BLINK_TOOLS,
-  goals: [PLACED, { id: 'decoupled', label: `C2 by U1: +9V pad within ${DECOUPLE_VCC_MM} mm of pin 8, GND pad within ${DECOUPLE_GND_MM} mm of pin 1`, met: decoupled }, ROUTED, CLEAN],
-  knowledge: [DECOUPLING_CARD, DIP_CARD, NETLIST_CARD, PLANE_CARD],
+  goals: [PLACED, { id: 'decoupled', label: `C2 hugs U1: +9V pad within ${DECOUPLE_MM} mm of pin 8 or 4, GND pad within ${DECOUPLE_MM} mm of pin 1`, met: decoupled }, ROUTED, CLEAN],
+  knowledge: [DECOUPLING_CARD, GRID_CARD, DIP_CARD, NETLIST_CARD],
   hint(ctx) {
     const base = pcbHint(ctx, BLINK_TOOLS);
-    if (base.level === 'bad' || base.level === 'warn' || !onBoard(ctx)) return base;
-    if (!decoupled(ctx)) {
-      const vcc = ['C2.1', 'C2.2'].find((id) => netOfPad(ctx.netlist, id) === '+9V')!;
-      return {
-        level: 'info',
-        text: `C2 is not by the chip yet: its +9V pad is ${padGap(ctx, vcc, 'U1.8').toFixed(1)} mm from U1 pin 8. Pin 1 is U1’s square pad, by the notch; pin 8 is straight across from it. Put C2 just past that end of U1, between pins 1 and 8, and turn it (R) so the pad labelled +9V is on the pin 8 side.`,
-      };
+    if (base.level === 'bad' || base.level === 'warn') return base;
+    // As soon as U1 and C2 are on the board, say how close C2 is.
+    const placed = (ref: string): boolean => !ctx.report.errors.some((e) => e.kind === 'edge' && e.text === `${ref} is not on the board`);
+    if (placed('U1') && placed('C2') && !decoupled(ctx)) {
+      const g = decouplingGaps(ctx);
+      const where = `C2’s +9V pad is ${g.vcc.toFixed(2)} mm from U1 pin ${g.vccPin}, its GND pad ${g.gnd.toFixed(2)} mm from pin 1 (${DECOUPLE_MM} mm at most)`;
+      if (g.vcc > 6 || g.gnd > 6)
+        return { level: 'info', text: `${where}. Put C2 right beside U1’s pin 1, the square pad: along the notch end (pins 1 and 8) or down the side (pins 1 and 4), turned (R) so its +9V pad faces the +9V pin.` };
+      return { level: 'info', text: `${where}. Nearly: on the 1.27 mm grid the courtyards stop it just short. Press N for a finer grid (or the Grid button) and slide C2 in until its courtyard touches U1’s.` };
     }
     return base;
   },

@@ -1,105 +1,75 @@
 /**
- * The PCB Maker: a free board editor, opened by mastering First Lines. The player picks a circuit
- * they have already laid out in a PCB challenge, gets its footprints beside an empty board of the
- * size they like, and lays it out with every tool unlocked so far. It grows with the PCB world:
- * each PCB challenge finished adds its circuit, each hex its tools. Nothing is graded.
+ * The PCB Maker: a free board editor, opened by mastering First Lines. The board starts empty;
+ * Place part (A) opens a library of every footprint met in the PCB challenges so far, and the
+ * player lays out whatever they like with every tool unlocked so far. It grows with the PCB world:
+ * each PCB challenge finished adds its parts, each hex its tools. Nothing is graded.
+ *
+ * There is no schematic behind it, so no netlist: copper that touches is one net, and DRC checks
+ * the gaps between pieces of copper that do not.
  */
 
 import { HEXES } from '../map/hexes';
-import { courtyard, RULES, snap, type Board, type Footprint, type Netlist } from './model';
-import { PCB_CHALLENGES, type PcbChallengeDef, type PcbTools } from './pcbChallenges';
+import { FOOTPRINTS } from './footprints';
+import type { Board } from './model';
+import { PCB_CHALLENGES, type PcbTools } from './pcbChallenges';
 
 /** The hex whose mastery opens the PCB Maker. */
 export const PCB_MAKER_GATE = 'first-lines';
 
-/** A circuit the maker can lay out: a challenge's netlist and parts, without its goals. */
-export interface MakerCircuit {
-  /** The challenge it comes from. */
-  id: string;
-  title: string;
-  footprints: Footprint[];
-  netlist: Netlist;
-  currents?: Record<string, number>;
-  /** The board size the challenge used: the maker starts there. */
-  board: { w: number; h: number };
+/** One entry of the parts library: a footprint, with the value it was met with. */
+export interface LibraryPart {
+  fp: string;
+  /** "470 Ω", "red", "NE555": the values it came with, first one used for a new part. */
+  values: string[];
 }
 
 export interface MakerKit {
-  circuits: MakerCircuit[];
+  library: LibraryPart[];
   tools: PcbTools;
 }
 
 /** What the maker has, from the player's progress: a PCB challenge counts once completed, or when its hex is mastered. */
 export function makerKit(isCompleted: (id: string) => boolean, isMastered: (hexId: string) => boolean): MakerKit {
   const done = (id: string): boolean => isCompleted(id) || HEXES.some((h) => h.challenges.includes(id) && isMastered(h.id));
-  const seen = new Set<string>();
-  const circuits: MakerCircuit[] = [];
+  const parts = new Map<string, string[]>();
   for (const hex of HEXES) {
     for (const id of hex.challenges) {
       const def = PCB_CHALLENGES[id];
       if (!def || !done(id)) continue;
-      // The same circuit on the same parts comes up in several challenges: offer it once.
-      const key = circuitKey(def);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      circuits.push({ id, title: def.title, footprints: def.footprints.map((f) => ({ ...f })), netlist: def.netlist, currents: def.currents, board: { ...def.board } });
+      for (const f of def.footprints) {
+        const vs = parts.get(f.fp) ?? [];
+        if (!vs.includes(f.value)) vs.push(f.value);
+        parts.set(f.fp, vs);
+      }
     }
   }
+  // In the order the footprints are defined: passives, then connectors and semiconductors.
+  const order = Object.keys(FOOTPRINTS);
+  const library = [...parts.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([fp, values]) => ({ fp, values }));
   const tools: PcbTools = {
     layers: done('fln-sides') ? ['F', 'B'] : ['F'],
     vias: done('fln-sides'),
     move: true,
-    zones: done('zon-pour'),
-    thermal: done('thr-solid'),
+    // Zones need a net to pour, and the maker has no schematic to name one yet.
+    zones: false,
     widths: done('lay-wide'),
+    grids: done('lay-blink'),
   };
-  return { circuits, tools };
+  return { library, tools };
 }
 
-function circuitKey(def: PcbChallengeDef): string {
-  const parts = def.footprints.map((f) => `${f.ref}:${f.fp}`).sort().join(',');
-  const nets = Object.entries(def.netlist)
-    .map(([n, pads]) => `${n}=${[...pads].sort().join('+')}`)
-    .sort()
-    .join(';');
-  return `${parts}|${nets}`;
-}
-
-/**
- * A fresh board for a circuit: every footprint unturned, in columns to the left of the board,
- * the way KiCad drops them after reading the netlist.
- */
-export function heapBoard(c: MakerCircuit, w = c.board.w, h = c.board.h): Board {
-  const fps = c.footprints.map((f) => ({ ...f, rot: 0 }));
-  const gap = 1.27;
-  let colRight = -2.54;
-  let colWidth = 0;
-  let y = 0;
-  for (const f of fps) {
-    const c0 = courtyard(f);
-    if (y > 0 && y + 2 * c0.hh > Math.max(h, 20)) {
-      colRight -= colWidth + gap * 2;
-      colWidth = 0;
-      y = 0;
-    }
-    f.x = snap(colRight - c0.hw, RULES.grid);
-    f.y = snap(y + c0.hh, RULES.grid);
-    // Snapping may pull it back towards the board or the part above: step on until clear.
-    while (f.x + c0.hw > colRight + 1e-6) f.x -= RULES.grid;
-    while (f.y - c0.hh < y - 1e-6) f.y += RULES.grid;
-    colWidth = Math.max(colWidth, colRight - (f.x - c0.hw));
-    y = f.y + c0.hh + gap;
-  }
-  return { w, h, footprints: fps, tracks: [], vias: [], zones: [] };
+export function emptyBoard(w = 40, h = 30): Board {
+  return { w, h, footprints: [], tracks: [], vias: [], zones: [] };
 }
 
 /** The maker's board as saved between visits. */
 export interface MakerSave {
-  circuit: string;
   board: Board;
 }
 
-const KEY = 'embedded-path/pcb-maker';
+const KEY = 'embedded-path/pcb-maker2';
+/** The first PCB Maker kept a circuit and its board here; it is simply forgotten. */
+const OLD_KEY = 'embedded-path/pcb-maker';
 
 export function loadMaker(): MakerSave | null {
   try {
@@ -121,6 +91,7 @@ export function saveMaker(save: MakerSave): void {
 export function clearMaker(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(OLD_KEY);
   } catch {
     // Nothing to do.
   }

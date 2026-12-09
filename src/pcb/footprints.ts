@@ -248,3 +248,13 @@ const CAP_RADIAL: FootprintDef = {
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
   [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL].map((f) => [f.id, f]),
 );
+
+/** Reference letter for a footprint, as KiCad names parts: R1, D1, C1, J1, Q1, U1. */
+export function refPrefix(fp: string): string {
+  if (fp.startsWith('R_')) return 'R';
+  if (fp.startsWith('LED_') || fp.startsWith('D_')) return 'D';
+  if (fp.startsWith('C_') || fp.startsWith('CP_')) return 'C';
+  if (fp === 'TO220') return 'Q';
+  if (fp === 'DIP8') return 'U';
+  return 'J';
+}

@@ -91,7 +91,7 @@ describe('PCB Layout', () => {
   it('lay-blink: the 555 from scratch, C2 by the chip, GND poured below', () => {
     const b = startBoard(LAY_BLINK);
     put(b, 'U1', 20.32, 15.24);
-    put(b, 'C2', 20.32, 7.62, 180);
+    put(b, 'C2', 20.32, 8.255, 180);
     put(b, 'J1', 3.81, 7.62);
     put(b, 'R1', 30.48, 8.89, 90);
     put(b, 'R2', 34.29, 19.05, 90);
@@ -100,7 +100,7 @@ describe('PCB Layout', () => {
     put(b, 'D1', 6.35, 26.67);
     route(b, 'F', 0.25, 'J1.1', P(5.08, 5.08), P(29.21, 5.08), 'R1.1');
     route(b, 'F', 0.25, 'C2.1', P(22.82, 5.08));
-    route(b, 'F', 0.25, 'U1.8', P(24.13, 8.93), 'C2.1');
+    route(b, 'F', 0.25, 'U1.8', P(24.13, 9.565), 'C2.1');
     route(b, 'F', 0.25, 'U1.4', 'U1.8');
     route(b, 'F', 0.25, 'U1.7', 'R2.1');
     route(b, 'B', 0.25, 'U1.2', P(21.59, 13.97), 'U1.6');
@@ -115,20 +115,39 @@ describe('PCB Layout', () => {
     const far = startBoard(LAY_BLINK);
     far.footprints = b.footprints.map((f) => (f.ref === 'C2' ? { ...f, x: 20.32, y: 26.67 } : { ...f }));
     expect(unmet(LAY_BLINK, far)).toContain('decoupled');
-    expect(LAY_BLINK.hint(pcbCtx(LAY_BLINK, far)).text).toMatch(/C2 is not by the chip yet.*pin 8/);
+    expect(LAY_BLINK.hint(pcbCtx(LAY_BLINK, far)).text).toMatch(/C2’s \+9V pad is .*beside U1’s pin 1/);
   });
 
-  it('lay-blink: C2 fits in more than one spot above the chip, but not beside pin 1 only', () => {
-    const at = (x: number, y: number, rot: number): string[] => {
-      const b = startBoard(LAY_BLINK);
-      put(b, 'U1', 20.32, 15.24);
-      put(b, 'C2', x, y, rot);
-      return unmet(LAY_BLINK, b);
+  it('lay-blink: C2 cannot get close enough on the 1.27 mm grid, only on a finer one', () => {
+    const fits = (grid: number): { x: number; y: number; rot: number }[] => {
+      const ok: { x: number; y: number; rot: number }[] = [];
+      for (let i = -12; i <= 12; i++) {
+        for (let j = -12; j <= 12; j++) {
+          for (const rot of [0, 90, 180, 270]) {
+            const b = startBoard(LAY_BLINK);
+            put(b, 'U1', 20.32, 15.24);
+            const x = 20.32 + i * grid;
+            const y = 15.24 + j * grid;
+            put(b, 'C2', x, y, rot);
+            const ctx = pcbCtx(LAY_BLINK, b);
+            if (ctx.report.errors.some((e) => e.kind === 'courtyard' && e.text.includes('C2'))) continue;
+            if (LAY_BLINK.goals.find((g) => g.id === 'decoupled')!.met(ctx)) ok.push({ x, y, rot });
+          }
+        }
+      }
+      return ok;
     };
-    for (const x of [19.05, 20.32, 21.59]) expect(at(x, 7.62, 180), `x ${x}`).not.toContain('decoupled');
-    // Turned the wrong way, its GND pad faces pin 8.
-    expect(at(20.32, 7.62, 0)).toContain('decoupled');
-    // Upright left of the chip, by pins 1 to 3 (as a player tried): pin 8 is across the chip.
-    expect(at(12.7, 12.7, 90)).toContain('decoupled');
+    expect(fits(1.27)).toEqual([]);
+    const fine = fits(0.635);
+    // Along the notch end (pins 1 and 8) and down the side (pins 1 and 4), each turned the right way.
+    expect(fine).toContainEqual({ x: 20.32, y: 15.24 - 6.985, rot: 180 });
+    expect(fine.some((f) => f.x < 15 && (f.rot === 90 || f.rot === 270))).toBe(true);
+  });
+
+  it('lay-blink: the hint asks for a finer grid when C2 is just short', () => {
+    const b = startBoard(LAY_BLINK);
+    put(b, 'U1', 20.32, 15.24);
+    put(b, 'C2', 20.32 - 7.62, 15.24, 270);
+    expect(LAY_BLINK.hint(pcbCtx(LAY_BLINK, b)).text).toMatch(/finer grid/);
   });
 });

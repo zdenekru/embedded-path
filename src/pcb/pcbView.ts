@@ -16,6 +16,7 @@ import {
   snap,
   TRACK_WIDTHS,
   trackRun,
+  GRIDS,
   type Board,
   type DrcReport,
   type Footprint,
@@ -24,6 +25,7 @@ import {
   type Pt,
   type Zone,
 } from './model';
+import { refPrefix } from './footprints';
 import { fillPath, pointInPolygon } from './zones';
 import type { PcbTools } from './pcbChallenges';
 
@@ -54,6 +56,8 @@ export interface PcbViewOptions {
   netlist: Netlist;
   /** Currents some nets carry, in amps: the status bar shows them while routing. */
   currents?: Record<string, number>;
+  /** PCB Maker: parts come from a library (Place part, A) and may be deleted. */
+  library?: () => void;
   /** The board changed (a track, a via, a part moved): goals and hints should look again. */
   onChange(): void;
   toast(text: string): void;
@@ -88,10 +92,17 @@ export class PcbView {
   private layer: Layer = 'F';
   /** Width of new tracks, mm. */
   private width: number = RULES.trackWidth;
+  /** Snapping grid, mm. */
+  private grid: number = RULES.grid;
+  private readonly gridPattern = s('pattern', { id: 'pcb-grid', width: RULES.grid, height: RULES.grid, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.07, fill: C.grid }));
+  /** A part from the library, hanging on the cursor until a tap puts it down. */
+  private placing: { ref: string; before: string } | null = null;
   private selection: Selection = null;
   private routing: Routing | null = null;
   private diagonalFirst = false;
   private cursor: Pt = { x: 0, y: 0 };
+  /** Whether the pointer has been over the board yet (a new part appears there). */
+  private cursorKnown = false;
   private drag: { ref: string; dx: number; dy: number; before: string; moved: boolean; id: number } | null = null;
   private readonly undoStack: string[] = [];
   private nextId = 1;
@@ -107,7 +118,7 @@ export class PcbView {
       s(
         'defs',
         {},
-        s('pattern', { id: 'pcb-grid', width: RULES.grid, height: RULES.grid, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.07, fill: C.grid })),
+        this.gridPattern,
       ),
     );
     this.world = s('g', {});
@@ -164,7 +175,23 @@ export class PcbView {
       return true;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
+    const moving = this.placing ?? (this.drag ? { ref: this.drag.ref } : null);
+    if (moving && (k === 'r' || k === 'R' || k === ' ')) {
+      // R or Space turns the part on the cursor (or being dragged).
+      const f = this.board.footprints.find((q) => q.ref === moving.ref);
+      if (f) {
+        f.rot = (f.rot + 90) % 360;
+        this.changed();
+      }
+      return true;
+    }
+    if (this.placing && k === 'Escape') {
+      this.cancelPlacing();
+      return true;
+    }
     if (k === 'x' || k === 'X') this.setTool('route');
+    else if (k === 'n' || k === 'N') this.stepGrid(e.shiftKey ? -1 : 1);
+    else if ((k === 'a' || k === 'A') && this.opts.library) this.opts.library();
     else if (k === 'w' || k === 'W') this.stepWidth(e.shiftKey ? -1 : 1);
     else if ((k === 'z' || k === 'Z') && this.opts.tools.zones) this.setTool('zone');
     else if ((k === 'e' || k === 'E') && this.selection?.kind === 'zone') this.editZone();
@@ -288,6 +315,57 @@ export class PcbView {
     this.render();
   }
 
+  private snapG(v: number): number {
+    return snap(v, this.grid);
+  }
+
+  /** N: a finer grid, Shift+N a coarser one (the button goes round from the finest to the coarsest). */
+  private stepGrid(dir: 1 | -1, wrap = false): void {
+    if (!this.opts.tools.grids) {
+      this.opts.toast(`The grid is ${RULES.grid} mm here: finer grids come with PCB Layout.`);
+      return;
+    }
+    const i = GRIDS.findIndex((g) => Math.abs(g - this.grid) < 1e-9);
+    let j = i + dir;
+    if (j >= GRIDS.length) j = wrap ? 0 : GRIDS.length - 1;
+    if (j < 0) j = 0;
+    this.grid = GRIDS[j];
+    this.gridPattern.setAttribute('width', String(this.grid));
+    this.gridPattern.setAttribute('height', String(this.grid));
+    this.gridPattern.firstElementChild?.setAttribute('r', String(Math.min(0.07, this.grid * 0.06)));
+    this.opts.toast(`Grid ${this.grid} mm${this.grid < 1 ? `: parts and tracks now move in ${this.grid} mm steps` : ''}`);
+    this.render();
+  }
+
+  /** PCB Maker: hang a new part from the library on the cursor; a tap puts it down. */
+  startPlacing(fp: string, value: string): void {
+    this.endRoute();
+    this.zoneDraft = null;
+    this.tool = 'select';
+    if (this.placing) this.cancelPlacing();
+    const prefix = refPrefix(fp);
+    const used = new Set(this.board.footprints.map((f) => f.ref));
+    let n = 1;
+    while (used.has(`${prefix}${n}`)) n++;
+    const ref = `${prefix}${n}`;
+    const before = JSON.stringify(this.board);
+    const at = this.cursorKnown ? this.cursor : { x: this.board.w / 2, y: this.board.h / 2 };
+    this.board.footprints.push({ ref, fp, value, x: this.snapG(at.x), y: this.snapG(at.y), rot: 0 });
+    this.placing = { ref, before };
+    this.selection = { kind: 'fp', ref };
+    this.opts.toast(`${ref}: move it where it goes and tap. R or Space turns it, Esc puts it back.`);
+    this.changed();
+  }
+
+  private cancelPlacing(): void {
+    const p = this.placing;
+    if (!p) return;
+    this.placing = null;
+    this.board = JSON.parse(p.before) as Board;
+    this.selection = null;
+    this.changed();
+  }
+
   private rotateSelected(): void {
     const f = this.selectedFp();
     if (!f) return;
@@ -304,7 +382,14 @@ export class PcbView {
     const sel = this.selection;
     if (!sel) return;
     if (sel.kind === 'fp') {
-      this.opts.toast('Parts come from the schematic and stay: move them instead.');
+      if (!this.opts.library) {
+        this.opts.toast('Parts come from the schematic and stay: move them instead.');
+        return;
+      }
+      this.snapshot();
+      this.board.footprints = this.board.footprints.filter((f) => f.ref !== sel.ref);
+      this.selection = null;
+      this.changed();
       return;
     }
     this.snapshot();
@@ -345,7 +430,7 @@ export class PcbView {
   /** Where a tap at p lands: on copper of the layer (its middle), else on the grid. */
   private target(p: Pt, layer: Layer): { at: Pt; copper: ReturnType<typeof copperAt> } {
     const copper = copperAt(this.board, p, layer, this.reach());
-    return { at: copper ? { ...copper.at } : { x: snap(p.x), y: snap(p.y) }, copper };
+    return { at: copper ? { ...copper.at } : { x: this.snapG(p.x), y: this.snapG(p.y) }, copper };
   }
 
   /** How near (mm) a tap must be to count as on a pad: a few screen pixels, at least a little. */
@@ -428,7 +513,7 @@ export class PcbView {
   }
 
   private readonly onDown = (e: PointerEvent): void => {
-    if (this.tool !== 'select' || e.button !== 0 || !e.isPrimary) return;
+    if (this.tool !== 'select' || e.button !== 0 || !e.isPrimary || this.placing) return;
     const p = this.world_(e);
     const f = this.fpAt(p);
     if (!f || !this.opts.tools.move || this.trackAt(p) || this.viaAt(p)) return;
@@ -438,11 +523,25 @@ export class PcbView {
 
   private readonly onMove = (e: PointerEvent): void => {
     const p = this.world_(e);
+    this.cursorKnown = true;
+    if (this.placing) {
+      const f = this.board.footprints.find((q) => q.ref === this.placing!.ref)!;
+      const x = this.snapG(p.x);
+      const y = this.snapG(p.y);
+      if (x !== f.x || y !== f.y) {
+        f.x = x;
+        f.y = y;
+        this.changed();
+      }
+      this.cursor = { x, y };
+      this.renderStatus();
+      return;
+    }
     const d = this.drag;
     if (d && e.pointerId === d.id) {
       const f = this.board.footprints.find((q) => q.ref === d.ref)!;
-      const x = snap(p.x + d.dx);
-      const y = snap(p.y + d.dy);
+      const x = this.snapG(p.x + d.dx);
+      const y = this.snapG(p.y + d.dy);
       if (x !== f.x || y !== f.y) {
         f.x = x;
         f.y = y;
@@ -456,7 +555,7 @@ export class PcbView {
       this.cursor = this.target(p, this.routing?.layer ?? this.layer).at;
       this.renderPreview();
     } else {
-      this.cursor = { x: snap(p.x), y: snap(p.y) };
+      this.cursor = { x: this.snapG(p.x), y: this.snapG(p.y) };
       if (this.tool === 'zone' || this.tool === 'via') this.renderPreview();
     }
     this.renderStatus();
@@ -484,6 +583,17 @@ export class PcbView {
 
   private onTap(e: PointerEvent): void {
     const p = this.world_(e);
+    if (this.placing) {
+      // Put it down where tapped (on touch there was no hover to follow).
+      const f = this.board.footprints.find((q) => q.ref === this.placing!.ref)!;
+      f.x = this.snapG(p.x);
+      f.y = this.snapG(p.y);
+      this.undoStack.push(this.placing.before);
+      this.placing = null;
+      this.selection = { kind: 'fp', ref: f.ref };
+      this.changed();
+      return;
+    }
     if (this.tool === 'route') {
       this.routeTap(p);
       return;
@@ -494,7 +604,7 @@ export class PcbView {
     }
     if (this.tool === 'via') {
       this.snapshot();
-      this.board.vias.push({ id: `v${this.nextId++}`, at: { x: snap(p.x), y: snap(p.y) }, size: RULES.viaSize, drill: RULES.viaDrill });
+      this.board.vias.push({ id: `v${this.nextId++}`, at: { x: this.snapG(p.x), y: this.snapG(p.y) }, size: RULES.viaSize, drill: RULES.viaDrill });
       this.changed();
       return;
     }
@@ -525,7 +635,7 @@ export class PcbView {
   // ---------------------------------------------------------------- zones
 
   private zoneTap(p: Pt): void {
-    const at = { x: snap(p.x), y: snap(p.y) };
+    const at = { x: this.snapG(p.x), y: this.snapG(p.y) };
     const d = this.zoneDraft;
     if (!d) {
       this.zoneDraft = [at];
@@ -868,7 +978,7 @@ export class PcbView {
     const errs = report.errors.filter((e) => !(e.kind === 'edge' && this.opts.tools.move && this.isWaiting(e.text))).length;
     const parts = [
       `X ${cursor.x.toFixed(2)}  Y ${cursor.y.toFixed(2)} mm`,
-      `grid ${RULES.grid}`,
+      `grid ${this.grid}`,
       `track ${this.width} mm`,
       this.routing ? `routing ${this.routing.net ?? ''}${this.currentOf(this.routing.net)} on ${LAYER_NAMES[layer]}` : this.tool === 'zone' ? `zone on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
       `unrouted ${report.unrouted.length}`,
@@ -902,6 +1012,8 @@ export class PcbView {
     lb.disabled = t.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
+    if (this.opts.library) items.unshift(this.toolBtn(ICONS.part, 'Place a part from the library (A)', 'Place part', this.placing !== null, () => this.opts.library!(), 'pcb-ico-part'));
+    if (t.grids) items.push(this.toolBtn(ICONS.grid, 'Grid: N finer, Shift+N coarser', `grid ${this.grid}`, false, () => this.stepGrid(1, true), 'pcb-ico-grid'));
     if (t.widths) {
       const selTrack = this.selection?.kind === 'track' && !this.routing;
       items.push(
@@ -925,7 +1037,7 @@ export class PcbView {
     const sel = this.selection;
     if (t.move && sel?.kind === 'fp') items.push(this.toolBtn(ICONS.rotate, 'Turn the part 90° (R)', 'Rotate', false, () => this.rotateSelected(), 'pcb-ico-rotate'));
     if (sel?.kind === 'zone') items.push(this.toolBtn(ICONS.menu, 'Zone properties: net, layer, pad connections (E)', 'Properties', false, () => this.editZone(), 'pcb-ico-props'));
-    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, 'Delete the selected track, via or zone (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
+    if (sel && (sel.kind !== 'fp' || (this.opts.library && !this.placing))) items.push(this.toolBtn(ICONS.trash, 'Delete the selection (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
     items.push(this.toolBtn(ICONS.undo, 'Undo (Ctrl+Z)', 'Undo', false, () => this.undo(), 'pcb-ico-undo', this.undoStack.length === 0));
     this.toolbar.replaceChildren(...items);
   }
@@ -948,6 +1060,7 @@ export class PcbView {
 }
 
 // ------------------------------------------------------------------ helpers
+
 
 function dist(a: Pt, b: Pt): number {
   return Math.hypot(a.x - b.x, a.y - b.y);

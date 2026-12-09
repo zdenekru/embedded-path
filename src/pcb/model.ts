@@ -471,8 +471,12 @@ export function posture(a: Pt, b: Pt, diagonalFirst = false): Pt[] {
 }
 
 export function snap(v: number, grid: number = RULES.grid): number {
-  return Math.round(v / grid) * grid;
+  // Rounded to 0.1 µm, so 13 · 0.635 is 8.255 and not 8.254999….
+  return Math.round(Math.round(v / grid) * grid * 1e4) / 1e4;
 }
+
+/** KiCad's grids in inch steps (100, 50, 25, 10, 5 mil), in mm; N steps finer, Shift+N coarser. */
+export const GRIDS = [2.54, 1.27, 0.635, 0.254, 0.127] as const;
 
 /** Copper of the given layer under a point: a pad, via or track end it would join. */
 export function copperAt(board: Board, p: Pt, layer: Layer, reach: number): { at: Pt; kind: 'pad' | 'via' | 'track'; id: string } | null {
