@@ -28,7 +28,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     toastTimer = window.setTimeout(() => (toastEl.hidden = true), 2600);
   };
 
-  const view = new PcbView(fresh(), { tools: def.tools, netlist: def.netlist, onChange: () => update(), toast });
+  const view = new PcbView(fresh(), { tools: def.tools, netlist: def.netlist, currents: def.currents, onChange: () => update(), toast });
   view.stage.append(toastEl, hintEl);
 
   const restartBtn = iconButton(ICONS.reset, 'Start the board again (every track goes)', () => {

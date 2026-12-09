@@ -14,6 +14,8 @@ import {
   posture,
   RULES,
   snap,
+  TRACK_WIDTHS,
+  trackRun,
   type Board,
   type DrcReport,
   type Footprint,
@@ -50,6 +52,8 @@ const C = {
 export interface PcbViewOptions {
   tools: PcbTools;
   netlist: Netlist;
+  /** Currents some nets carry, in amps: the status bar shows them while routing. */
+  currents?: Record<string, number>;
   /** The board changed (a track, a via, a part moved): goals and hints should look again. */
   onChange(): void;
   toast(text: string): void;
@@ -82,6 +86,8 @@ export class PcbView {
   /** Corners of a zone outline being drawn. */
   private zoneDraft: Pt[] | null = null;
   private layer: Layer = 'F';
+  /** Width of new tracks, mm. */
+  private width: number = RULES.trackWidth;
   private selection: Selection = null;
   private routing: Routing | null = null;
   private diagonalFirst = false;
@@ -159,6 +165,7 @@ export class PcbView {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     if (k === 'x' || k === 'X') this.setTool('route');
+    else if (k === 'w' || k === 'W') this.stepWidth(e.shiftKey ? -1 : 1);
     else if ((k === 'z' || k === 'Z') && this.opts.tools.zones) this.setTool('zone');
     else if ((k === 'e' || k === 'E') && this.selection?.kind === 'zone') this.editZone();
     else if (k === 'Enter' && this.zoneDraft) this.finishZone();
@@ -246,6 +253,39 @@ export class PcbView {
     r.layer = this.other(r.layer);
     this.layer = r.layer;
     this.changed();
+  }
+
+  /**
+   * W: the next pre-defined track width (Shift+W the one before). With a track selected, its whole
+   * run (pad to pad) takes it; otherwise it is the width of the tracks routed from now on.
+   */
+  private stepWidth(dir: 1 | -1, wrap = false): void {
+    if (!this.opts.tools.widths) {
+      this.opts.toast(`Tracks are ${RULES.trackWidth} mm here: other widths come with PCB Layout.`);
+      return;
+    }
+    const W = TRACK_WIDTHS;
+    const next = (w: number): number => {
+      // The next width up (or down) the list; the button wraps round from the widest to the thinnest.
+      const up = W.find((x) => x > w + 1e-6);
+      const down = [...W].reverse().find((x) => x < w - 1e-6);
+      if (dir > 0) return up ?? (wrap ? W[0] : W[W.length - 1]);
+      return down ?? W[0];
+    };
+    const sel = this.selection;
+    if (sel?.kind === 'track' && !this.routing) {
+      const run = trackRun(this.board, sel.id);
+      const w = next(run[0]?.width ?? this.width);
+      this.snapshot();
+      for (const t of run) t.width = w;
+      this.width = w;
+      this.opts.toast(`Track ${w} mm wide (${run.length} segment${run.length === 1 ? '' : 's'})`);
+      this.changed();
+      return;
+    }
+    this.width = next(this.width);
+    this.opts.toast(`New tracks: ${this.width} mm wide`);
+    this.render();
   }
 
   private rotateSelected(): void {
@@ -347,7 +387,7 @@ export class PcbView {
     let from = r.last;
     for (const pt of posture(from, to, this.diagonalFirst)) {
       const id = `t${this.nextId++}`;
-      this.board.tracks.push({ id, layer: r.layer, a: { ...from }, b: { ...pt }, width: RULES.trackWidth });
+      this.board.tracks.push({ id, layer: r.layer, a: { ...from }, b: { ...pt }, width: this.width });
       r.laid.push({ kind: 'track', id, prevLast: { ...from }, prevLayer: r.layer });
       from = pt;
     }
@@ -808,7 +848,7 @@ export class PcbView {
     if (!r) return;
     let from = r.last;
     for (const pt of posture(from, c, this.diagonalFirst)) {
-      this.preview.append(s('line', { x1: from.x, y1: from.y, x2: pt.x, y2: pt.y, stroke: lighten(C[r.layer]), 'stroke-width': RULES.trackWidth, 'stroke-linecap': 'round', opacity: 0.75 }));
+      this.preview.append(s('line', { x1: from.x, y1: from.y, x2: pt.x, y2: pt.y, stroke: lighten(C[r.layer]), 'stroke-width': this.width, 'stroke-linecap': 'round', opacity: 0.75 }));
       from = pt;
     }
   }
@@ -820,14 +860,25 @@ export class PcbView {
     const parts = [
       `X ${cursor.x.toFixed(2)}  Y ${cursor.y.toFixed(2)} mm`,
       `grid ${RULES.grid}`,
-      `track ${RULES.trackWidth} mm`,
-      this.routing ? `routing ${this.routing.net ?? ''} on ${LAYER_NAMES[layer]}` : this.tool === 'zone' ? `zone on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
+      `track ${this.width} mm`,
+      this.routing ? `routing ${this.routing.net ?? ''}${this.currentOf(this.routing.net)} on ${LAYER_NAMES[layer]}` : this.tool === 'zone' ? `zone on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
       `unrouted ${report.unrouted.length}`,
       `DRC ${errs}`,
     ];
     const sel = this.selectedFp();
     if (sel) parts.push(`${sel.ref} · ${fpDef(sel).lib}`);
+    const st = this.selection?.kind === 'track' ? this.board.tracks.find((t) => this.selection?.kind === 'track' && t.id === this.selection.id) : undefined;
+    if (st) {
+      const net = netsOfItem(report, 'track', st.id)[0] ?? null;
+      parts.push(`selected: ${st.width} mm track${net ? `, ${net}${this.currentOf(net)}` : ''}`);
+    }
     this.status.replaceChildren(...parts.map((t, i) => h('span', { class: i === 5 && errs ? 'bad' : '' }, t)));
+  }
+
+  /** " (2 A)" for a net with a known current. */
+  private currentOf(net: string | null): string {
+    const a = net ? this.opts.currents?.[net] : undefined;
+    return a === undefined ? '' : ` (${a} A)`;
   }
 
   private renderTools(): void {
@@ -842,6 +893,12 @@ export class PcbView {
     lb.disabled = t.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
+    if (t.widths) {
+      const selTrack = this.selection?.kind === 'track' && !this.routing;
+      items.push(
+        this.toolBtn(ICONS.width, selTrack ? 'Make the selected track wider (W) or narrower (Shift+W)' : 'Track width for new tracks (W, Shift+W)', `${this.width} mm`, false, () => this.stepWidth(1, true), 'pcb-ico-width'),
+      );
+    }
     if (t.vias) items.push(this.toolBtn(ICONS.via, this.routing ? 'Drop through to the other layer here (V)' : 'Place vias (V)', 'Via', this.tool === 'via', () => this.placeVia(), 'pcb-ico-via'));
     if (t.zones) items.push(this.toolBtn(ICONS.zone, 'Add a filled copper zone (Z)', 'Zone', this.tool === 'zone', () => this.setTool(this.tool === 'zone' ? 'select' : 'zone'), 'pcb-ico-zone'));
     if (this.zoneDraft) {

@@ -3,6 +3,7 @@ import { clearSandbox } from '../challenge/sandbox';
 import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
+import { VERSION } from '../version';
 
 export interface MenuNav {
   play(): void;
@@ -42,6 +43,7 @@ export function menuScreen(nav: MenuNav): Screen {
       h('div', { class: 'menu-actions' }, play),
       h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, 'Sound'), soundButton(), h('span', { class: 'muted' }, 'Night mode'), nightButton(), h('span', { class: 'muted' }, 'Fullscreen'), fullscreenButton()),
       reset,
+      h('div', { class: 'menu-version muted' }, `Version ${VERSION}`),
     ),
   );
   return { el, destroy: () => undefined };

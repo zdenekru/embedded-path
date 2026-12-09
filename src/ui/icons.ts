@@ -10,6 +10,7 @@ export const ICONS = {
   via: icon('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/>'),
   back: icon('<path d="M10 7l-5 5 5 5M5 12h14"/>'),
   posture: icon('<path d="M3 17h9l7-7"/><path d="M15 10h4v4"/>'),
+  width: icon('<path d="M3 7h18M3 12h18" stroke-width="1.5"/><path d="M3 18h18" stroke-width="4"/>'),
   zone: icon('<path d="M4 5h16v14H4z"/><path d="M4 10l5-5M4 15l10-10M6 19L20 5M11 19l9-9M16 19l4-4"/>'),
   undo: icon('<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'),
   fullscreen: icon('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),

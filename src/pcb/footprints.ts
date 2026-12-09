@@ -124,6 +124,127 @@ const SMD_LED: FootprintDef = {
   court: { hw: 1.68, hh: 0.95 },
 };
 
+const TERMINAL_BLOCK: FootprintDef = {
+  id: 'TERM_2P',
+  lib: 'TerminalBlock:TerminalBlock_bornier-2_P5.08mm',
+  title: 'Screw terminal, 2 ways (5.08 mm pitch)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.54, y: 0, w: 3, h: 3, shape: 'rect', tht: true, drill: 1.52 },
+    { num: '2', x: 2.54, y: 0, w: 3, h: 3, shape: 'circle', tht: true, drill: 1.52 },
+  ],
+  silk: [
+    { kind: 'rect', x: -5.1, y: -3.8, w: 10.2, h: 7.6 },
+    { kind: 'line', x1: -5.1, y1: 2.5, x2: 5.1, y2: 2.5 },
+  ],
+  court: { hw: 5.35, hh: 4.05 },
+};
+
+const PIN_HEADER_2: FootprintDef = {
+  id: 'HDR_2P',
+  lib: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
+  title: 'Pin header, 2 pins (2.54 mm)',
+  smd: false,
+  pads: [
+    { num: '1', x: 0, y: -1.27, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0 },
+    { num: '2', x: 0, y: 1.27, w: 1.7, h: 1.7, shape: 'circle', tht: true, drill: 1.0 },
+  ],
+  silk: [{ kind: 'rect', x: -1.33, y: -2.6, w: 2.66, h: 5.2 }],
+  court: { hw: 1.8, hh: 3.05 },
+};
+
+const TO220: FootprintDef = {
+  id: 'TO220',
+  lib: 'Package_TO_SOT_THT:TO-220-3_Vertical',
+  title: 'TO-220, 3 legs, standing (power transistor)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.54, y: 0, w: 1.905, h: 2.0, shape: 'rect', tht: true, drill: 1.1, name: 'G' },
+    { num: '2', x: 0, y: 0, w: 1.905, h: 2.0, shape: 'roundrect', tht: true, drill: 1.1, name: 'D' },
+    { num: '3', x: 2.54, y: 0, w: 1.905, h: 2.0, shape: 'roundrect', tht: true, drill: 1.1, name: 'S' },
+  ],
+  silk: [
+    { kind: 'rect', x: -5.1, y: -2.6, w: 10.2, h: 4.4 },
+    // The metal tab at the back.
+    { kind: 'line', x1: -5.1, y1: -1.4, x2: 5.1, y2: -1.4 },
+  ],
+  court: { hw: 5.35, hh: 2.85 },
+};
+
+const DIODE_DO41: FootprintDef = {
+  id: 'D_DO41',
+  lib: 'Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal',
+  title: 'Diode, through-hole (DO-41, 10.16 mm pitch)',
+  smd: false,
+  pads: [
+    // Pad 1 is the cathode, square, on the side of the band.
+    { num: '1', x: -5.08, y: 0, w: 2.2, h: 2.2, shape: 'rect', tht: true, drill: 1.1, name: 'K' },
+    { num: '2', x: 5.08, y: 0, w: 2.2, h: 2.2, shape: 'circle', tht: true, drill: 1.1, name: 'A' },
+  ],
+  silk: [
+    { kind: 'rect', x: -2.6, y: -1.35, w: 5.2, h: 2.7 },
+    { kind: 'line', x1: -1.8, y1: -1.35, x2: -1.8, y2: 1.35 },
+    { kind: 'line', x1: -1.6, y1: -1.35, x2: -1.6, y2: 1.35 },
+  ],
+  court: { hw: 6.45, hh: 1.65 },
+};
+
+const DIP8: FootprintDef = {
+  id: 'DIP8',
+  lib: 'Package_DIP:DIP-8_W7.62mm',
+  title: 'DIP-8 chip (two rows of 4, 7.62 mm apart)',
+  smd: false,
+  // Pin 1 top left, counting down the left row and back up the right one, as on the chip.
+  pads: [0, 1, 2, 3, 4, 5, 6, 7].map(
+    (i): PadDef => ({
+      num: String(i + 1),
+      x: i < 4 ? -3.81 : 3.81,
+      y: i < 4 ? -3.81 + 2.54 * i : -3.81 + 2.54 * (7 - i),
+      w: 1.6,
+      h: 1.6,
+      shape: i === 0 ? 'rect' : 'circle',
+      tht: true,
+      drill: 0.8,
+    }),
+  ),
+  silk: [
+    { kind: 'rect', x: -2.6, y: -5.1, w: 5.2, h: 10.2 },
+    // The notch at the pin-1 end.
+    { kind: 'circle', x: 0, y: -5.1, r: 0.9 },
+  ],
+  court: { hw: 4.9, hh: 5.35 },
+};
+
+const CAP_DISC: FootprintDef = {
+  id: 'C_DISC',
+  lib: 'Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm',
+  title: 'Ceramic capacitor, through-hole (disc, 5 mm pitch)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.5, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
+    { num: '2', x: 2.5, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
+  ],
+  silk: [{ kind: 'rect', x: -2.5, y: -1.25, w: 5, h: 2.5 }],
+  court: { hw: 3.55, hh: 1.5 },
+};
+
+const CAP_RADIAL: FootprintDef = {
+  id: 'CP_RADIAL',
+  lib: 'Capacitor_THT:CP_Radial_D5.0mm_P2.50mm',
+  title: 'Electrolytic capacitor, through-hole (5 mm, 2.5 mm pitch)',
+  smd: false,
+  pads: [
+    // Pad 1 is +, square, as on every KiCad polarised capacitor.
+    { num: '1', x: -1.25, y: 0, w: 1.6, h: 1.6, shape: 'rect', tht: true, drill: 0.8, name: '+' },
+    { num: '2', x: 1.25, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8, name: '−' },
+  ],
+  silk: [
+    { kind: 'circle', x: 0, y: 0, r: 2.6 },
+    { kind: 'text', x: -2.9, y: -1.6, text: '+', size: 1.2 },
+  ],
+  court: { hw: 2.85, hh: 2.85 },
+};
+
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL].map((f) => [f.id, f]),
 );

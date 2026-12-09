@@ -70,6 +70,20 @@ export type Netlist = Record<string, string[]>;
 /** KiCad's defaults for a new board (netclass Default). */
 export const RULES = { trackWidth: 0.25, clearance: 0.2, viaSize: 0.6, viaDrill: 0.3, edgeClearance: 0.3, grid: 1.27 } as const;
 
+/** Pre-defined track widths (KiCad's Board Setup → Tracks), in mm; W steps through them. */
+export const TRACK_WIDTHS = [0.25, 0.5, 0.8, 1.0, 1.5, 2.0] as const;
+
+/**
+ * IPC-2221: the narrowest outer-layer track that carries `amps` warming up by at most `rise` °C,
+ * in copper `oz` ounces per square foot thick (1 oz = 35 µm). I = 0.048 · ΔT^0.44 · A^0.725 with
+ * the cross-section A in square mils; width = A / thickness.
+ */
+export function ipcWidth(amps: number, rise = 10, oz = 1): number {
+  const area = (amps / (0.048 * rise ** 0.44)) ** (1 / 0.725);
+  const mils = area / (1.378 * oz);
+  return mils * 0.0254;
+}
+
 // ------------------------------------------------------------------ geometry
 
 
@@ -391,6 +405,51 @@ export function netsOfItem(report: DrcReport, kind: 'track' | 'via', id: string)
   const { items, island, netsOf } = report.conn;
   const i = items.findIndex((it) => it.kind === kind && it.id === id);
   return i < 0 ? [] : [...(netsOf.get(island[i]) ?? [])];
+}
+
+/**
+ * Whether two pads are joined by copper at least `minWidth` wide all the way: tracks narrower
+ * than that are left out (pads, vias and pours count as wide).
+ */
+export function widePath(board: Board, netlist: Netlist, a: string, b: string, minWidth: number): boolean {
+  const wide = { ...board, tracks: board.tracks.filter((t) => t.width >= minWidth - 1e-6) };
+  const conn = connectivity(wide, netlist);
+  const at = (id: string): number => conn.island[conn.items.findIndex((it) => it.kind === 'pad' && it.id === id)];
+  return at(a) === at(b);
+}
+
+/** Tracks of a net (through what they touch) narrower than `minWidth`. */
+export function thinTracks(report: DrcReport, board: Board, net: string, minWidth: number): Track[] {
+  return board.tracks.filter((t) => t.width < minWidth - 1e-6 && netsOfItem(report, 'track', t.id).includes(net));
+}
+
+/**
+ * The run a track belongs to: it and the tracks of its layer that meet it end to end, up to a pad,
+ * a via or a junction of three. What KiCad selects with U, and what W widens at once.
+ */
+export function trackRun(board: Board, id: string): Track[] {
+  const start = board.tracks.find((t) => t.id === id);
+  if (!start) return [];
+  const same = (p: Pt, q: Pt): boolean => dist(p, q) < 1e-6;
+  const pads = allPads(board);
+  const stop = (p: Pt): boolean =>
+    board.vias.some((v) => same(v.at, p)) ||
+    pads.some((q) => q.layers.includes(start.layer) && pointBox(p, { c: q.at, hw: q.hw, hh: q.hh }) < 1e-6) ||
+    board.tracks.filter((t) => t.layer === start.layer && (same(t.a, p) || same(t.b, p))).length > 2;
+  const run = new Set([start]);
+  const todo = [start];
+  while (todo.length) {
+    const t = todo.pop()!;
+    for (const end of [t.a, t.b]) {
+      if (stop(end)) continue;
+      for (const o of board.tracks) {
+        if (o.layer !== t.layer || run.has(o) || !(same(o.a, end) || same(o.b, end))) continue;
+        run.add(o);
+        todo.push(o);
+      }
+    }
+  }
+  return [...run];
 }
 
 // ------------------------------------------------------------------ routing helpers

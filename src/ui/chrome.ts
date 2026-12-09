@@ -1,5 +1,6 @@
 import { clearSandbox } from '../challenge/sandbox';
 import { DEV_MODE } from '../devMode';
+import { VERSION } from '../version';
 import { store } from '../state/store';
 import { fragment, h } from './dom';
 import { ICONS } from './icons';
@@ -18,7 +19,7 @@ export interface TopbarOptions {
 
 /** The bar on top of the map and challenge screens. */
 export function topbar(opts: TopbarOptions): HTMLElement {
-  const home = h('button', { class: 'brand', type: 'button', title: 'Main menu' }, 'Embedded Path');
+  const home = h('button', { class: 'brand', type: 'button', title: `Main menu (version ${VERSION})` }, 'Embedded Path', h('span', { class: 'brand-version' }, `v${VERSION}`));
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
   const dev = DEV_MODE ? [devRestartButton(opts.devRestart)] : [];

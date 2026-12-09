@@ -1,5 +1,5 @@
 import type { Hint, KnowledgeCard } from '../challenge/challenges';
-import { courtyard, drc, LAYER_NAMES, netsOfItem, type Board, type DrcReport, type Footprint, type Layer, type Netlist, type Track, type Via, type Zone } from './model';
+import { allPads, courtyard, drc, ipcWidth, LAYER_NAMES, netOfPad, netsOfItem, thinTracks, widePath, type Board, type DrcReport, type Footprint, type Layer, type Netlist, type Track, type Via, type Zone } from './model';
 import { pourAt } from './zones';
 
 /**
@@ -17,6 +17,8 @@ export interface PcbTools {
   zones?: boolean;
   /** May choose how pads join a zone (thermal reliefs or solid); otherwise always thermal. */
   thermal?: boolean;
+  /** May pick the track width (W) from the pre-defined widths; otherwise always 0.25 mm. */
+  widths?: boolean;
 }
 
 export interface PcbCtx {
@@ -42,6 +44,8 @@ export interface PcbChallengeDef {
   /** Copper already on the board when the challenge starts. */
   start?: { tracks?: Track[]; vias?: Via[]; zones?: Zone[] };
   netlist: Netlist;
+  /** Currents some nets carry, in amps, shown while routing them. */
+  currents?: Record<string, number>;
   tools: PcbTools;
   goals: PcbGoal[];
   knowledge: KnowledgeCard[];
@@ -507,4 +511,215 @@ export const STI_BOTH: PcbChallengeDef = {
   },
 };
 
-export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries([FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH].map((d) => [d.id, d]));
+// ------------------------------------------------------------------ PCB Layout
+
+/** Copper joined pad to pad by tracks at least this wide (memoised per board state, since zones refill). */
+const wideCache = new WeakMap<PcbCtx, Map<string, boolean>>();
+function wideJoined(ctx: PcbCtx, a: string, b: string, minWidth: number): boolean {
+  let m = wideCache.get(ctx);
+  if (!m) wideCache.set(ctx, (m = new Map()));
+  const key = `${a}|${b}|${minWidth}`;
+  if (!m.has(key)) m.set(key, widePath(ctx.board, ctx.netlist, a, b, minWidth));
+  return m.get(key)!;
+}
+
+/** A path a big current takes: from pad to pad, on one net. */
+interface PowerPath {
+  net: string;
+  from: string;
+  to: string;
+}
+
+/** Every power path joined by copper wide enough for `amps` (IPC-2221, 10 °C rise, 1 oz outer copper). */
+const widePaths = (id: string, label: string, paths: PowerPath[], amps: number): PcbGoal => ({
+  id,
+  label,
+  met: (ctx) => paths.every((p) => wideJoined(ctx, p.from, p.to, ipcWidth(amps))),
+});
+
+/** The usual hints, then: which power path is still too thin, and how to widen it. */
+function layHint(ctx: PcbCtx, tools: PcbTools, paths: PowerPath[], amps: number, tellWidth: boolean): Hint {
+  const base = pcbHint(ctx, tools);
+  if (base.level !== 'good' && !(base.level === 'info' && ctx.report.unrouted.length === 0)) return base;
+  const need = ipcWidth(amps);
+  for (const p of paths) {
+    if (wideJoined(ctx, p.from, p.to, need)) continue;
+    const thin = thinTracks(ctx.report, ctx.board, p.net, need);
+    const w = thin.length ? Math.min(...thin.map((t) => t.width)) : null;
+    const what = w === null ? `${p.from} and ${p.to} are not joined by wide copper` : `a ${w} mm track on ${p.net} is too thin for ${amps} A`;
+    const how = tellWidth ? `IPC-2221 wants at least ${need.toFixed(2)} mm: ` : 'Work out the width it needs (the IPC-2221 card, and the calculator), then ';
+    return { level: 'info', text: `Between ${p.from} and ${p.to}, ${what}. ${how}select the track and press W until it is wide enough (Shift+W goes back), or pick the width (W) before routing.` };
+  }
+  return base;
+}
+
+const CURRENT_CARD: KnowledgeCard = {
+  title: 'Wide tracks for big currents',
+  wiki: 'Ampacity',
+  html: '<p>A track is a very thin, flat wire: 35 µm of copper (“1 oz”) on most boards. The more current it carries, the more it warms up, and a thin one carrying amps can glow, lift off the board or burn through.</p><p>So power tracks are <b>wide</b> and signal tracks stay thin: an LED’s 10 mA is happy on 0.25 mm; a motor’s amps need a millimetre or so.</p>',
+};
+const WIDTH_TOOL_CARD: KnowledgeCard = {
+  title: 'Choosing a track width',
+  wiki: 'Printed_circuit_board',
+  html: '<p>KiCad keeps a list of <b>pre-defined track widths</b>; <b>W</b> steps to the next one, <b>Shift+W</b> back. Pick the width before routing, and every new track takes it.</p><p>Already routed? Select the track and press <b>W</b>: its whole run from pad to pad gets wider. The status bar shows the width, and the current a net carries while you route it.</p>',
+};
+const IPC_CARD: KnowledgeCard = {
+  title: 'How wide: IPC-2221',
+  wiki: 'IPC_(electronics)',
+  html: '<p>The standard IPC-2221 gives the current a track carries for a given warming ΔT (°C):</p><p><b>I = 0.048 · ΔT<sup>0.44</sup> · A<sup>0.725</sup></b></p><p>with A the cross-section in square mils (1 mil = 0.0254 mm). Turned round for ΔT = 10 °C: <b>A = (I / 0.1322)<sup>1.379</sup></b>; 1 oz copper is 1.378 mil thick, so <b>width = A / 1.378</b> mil.</p><p>For example 0.5 A needs about 0.12 mm, 2 A about 0.78 mm. Tracks on inner layers cool worse and need about twice as much.</p>',
+};
+const RETURN_CARD: KnowledgeCard = {
+  title: 'The current comes back',
+  wiki: 'Ground_(electricity)',
+  html: '<p>Every amp that goes out on + comes back on ground. The return path carries exactly the same current, so it needs the same width (or a pour, which is wide anyway).</p><p>A thick + track with a thin ground track is as weak as the thin one.</p>',
+};
+const NETLIST_CARD: KnowledgeCard = {
+  title: 'From the schematic',
+  wiki: 'Netlist',
+  html: '<p>KiCad reads the schematic as a <b>netlist</b>: every part with its <b>footprint</b>, and every net with the pads on it. The footprints arrive in a heap beside the board, joined by the ratsnest; the layout starts there.</p><p>Place the connectors at the edge first, then the parts that carry the big currents, then the rest, close to what they connect to.</p>',
+};
+const TO220_CARD: KnowledgeCard = {
+  title: 'A power MOSFET in TO-220',
+  wiki: 'TO-220',
+  html: '<p>The <b>TO-220</b> package stands upright on three legs with a metal tab for a heatsink. For an N-channel MOSFET they are <b>G</b>ate, <b>D</b>rain, <b>S</b>ource (pads 1, 2, 3).</p><p>Here it switches the fan on its low side: the fan sits between +12 V and the drain; the source goes to ground. The gate gets a resistor in series, and a 10 kΩ to ground keeps the fan off when nothing drives it.</p>',
+};
+const FAN_FLYBACK_CARD: KnowledgeCard = {
+  title: 'The diode across the fan',
+  wiki: 'Flyback_diode',
+  html: '<p>A fan’s motor is a coil: switched off, it kicks back. The diode across it (cathode to +12 V) catches the kick, as on the relay in Diodes.</p><p>It carries the current only for a moment, so its tracks may stay thin; the fan’s own path, + to fan to drain, source to ground, needs the width.</p>',
+};
+const DECOUPLING_CARD: KnowledgeCard = {
+  title: 'Decoupling capacitors',
+  wiki: 'Decoupling_capacitor',
+  html: '<p>Every chip gets a small ceramic capacitor (100 nF) between its supply pin and ground, <b>as close to the pins as it will go</b>. When the chip switches, it gulps current in nanoseconds; the capacitor delivers it on the spot, so the supply line does not dip and ring.</p><p>Far away, the tracks to it act as coils, and it helps hardly at all.</p>',
+};
+const DIP_CARD: KnowledgeCard = {
+  title: 'Counting the pins of a chip',
+  wiki: 'Dual_in-line_package',
+  html: '<p>A <b>DIP</b> chip has two rows of legs, 2.54 mm apart, the rows 7.62 mm apart. Pin 1 is next to the notch (the square pad); the count runs down one side and back up the other, so on an 8-pin chip pin 8 is opposite pin 1.</p><p>On the 555: 1 GND, 2 trigger, 3 output, 4 reset, 5 control, 6 threshold, 7 discharge, 8 +V.</p>',
+};
+
+const LAY_TOOLS: PcbTools = { layers: ['F'], vias: false, move: false, widths: true };
+const MOTOR_PATHS: PowerPath[] = [
+  { net: '+12V', from: 'J1.1', to: 'J2.1' },
+  { net: 'GND', from: 'J2.2', to: 'J1.2' },
+];
+
+export const LAY_WIDE: PcbChallengeDef = {
+  id: 'lay-wide',
+  title: 'Wide for the current',
+  brief: 'A 12 V motor on J2 draws 2 A; a green LED on R1 and D1 shows the power is on. The motor’s current flows from J1 + to J2 and back from J2 to J1 −: route those two paths wide enough for 2 A, and the LED thin.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'PCB Layout',
+    body: 'So far every track was 0.25 mm: plenty for LEDs. A motor, a heater or a fan draws amps, and a thin track would cook. Now you choose how wide each track is, then lay out whole circuits from their netlist.',
+    tools: ['Track width (W, Shift+W): pick it before routing, or widen a routed track', 'Screw terminals, power MOSFETs, chips'],
+    knowledge: ['How wide a track must be for its current (IPC-2221)', 'Placement from the netlist', 'Decoupling capacitors'],
+  },
+  success: 'The motor’s 2 A has its own wide road, and the LED’s 10 mA its thin path. Thin where it may be, wide where it must be: that is most of a power layout.',
+  board: { w: 40, h: 25 },
+  footprints: [
+    fp('J1', 'TERM_2P', '12 V in', 5.08, 12.7, 90),
+    fp('J2', 'TERM_2P', 'motor', 34.29, 12.7, 90),
+    fp('R1', 'R_THT', '1 kΩ', 19.05, 10.16, 90),
+    fp('D1', 'LED_THT', 'green', 19.05, 20.32, 270),
+  ],
+  netlist: { '+12V': ['J1.1', 'J2.1', 'R1.1'], LED: ['R1.2', 'D1.2'], GND: ['J2.2', 'J1.2', 'D1.1'] },
+  currents: { '+12V': 2, GND: 2, LED: 0.01 },
+  tools: LAY_TOOLS,
+  goals: [widePaths('wide', 'The motor’s path (+12V and GND, J1 to J2) at least 0.8 mm wide: 2 A', MOTOR_PATHS, 2), ROUTED, CLEAN],
+  knowledge: [CURRENT_CARD, WIDTH_TOOL_CARD, RETURN_CARD],
+  hint: (ctx) => layHint(ctx, LAY_TOOLS, MOTOR_PATHS, 2, true),
+};
+
+const FAN_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zones: true, widths: true };
+const FAN_PATHS: PowerPath[] = [
+  { net: '+12V', from: 'J1.1', to: 'J2.1' },
+  { net: 'FAN', from: 'J2.2', to: 'Q1.2' },
+  { net: 'GND', from: 'Q1.3', to: 'J1.2' },
+];
+
+export const LAY_FAN: PcbChallengeDef = {
+  id: 'lay-fan',
+  title: 'Fan driver',
+  brief: 'A board that switches a 12 V, 1 A fan from a 5 V control signal: power in on J1, the fan on J2, the signal on J3, the MOSFET Q1, gate resistor R1, pull-down R2 and the 1N4001 across the fan. The parts arrive from the schematic beside the board: place them, work out how wide the fan’s 1 A path must be, and route. Both layers are yours.',
+  success: 'A real little power board: connectors at the edge, the fan’s current on short wide tracks, the control signals thin. Bolt the MOSFET to a heatsink and it would run for years.',
+  board: { w: 40, h: 30 },
+  footprints: [
+    fp('J1', 'TERM_2P', '12 V in', -8.89, 3.81),
+    fp('J2', 'TERM_2P', 'fan', -8.89, 13.97),
+    fp('Q1', 'TO220', 'N-MOSFET', -8.89, 22.86),
+    fp('D2', 'D_DO41', '1N4001', -22.86, 3.81),
+    fp('R1', 'R_THT', '100 Ω', -22.86, 10.16),
+    fp('R2', 'R_THT', '10 kΩ', -22.86, 15.24),
+    fp('J3', 'HDR_2P', 'control', -22.86, 22.86),
+  ],
+  netlist: {
+    '+12V': ['J1.1', 'J2.1', 'D2.1'],
+    FAN: ['J2.2', 'Q1.2', 'D2.2'],
+    GND: ['J1.2', 'Q1.3', 'R2.2', 'J3.2'],
+    CTRL: ['J3.1', 'R1.1'],
+    GATE: ['R1.2', 'Q1.1', 'R2.1'],
+  },
+  currents: { '+12V': 1, FAN: 1, GND: 1, CTRL: 0.005, GATE: 0.005 },
+  tools: FAN_TOOLS,
+  goals: [PLACED, widePaths('wide', 'The fan’s 1 A path (J1 + → fan → Q1 drain, Q1 source → J1 −) wide enough by IPC-2221', FAN_PATHS, 1), ROUTED, CLEAN],
+  knowledge: [IPC_CARD, NETLIST_CARD, TO220_CARD, FAN_FLYBACK_CARD],
+  hint: (ctx) => layHint(ctx, FAN_TOOLS, FAN_PATHS, 1, false),
+};
+
+/** How far apart two pads' centres are. */
+const padGap = (ctx: PcbCtx, a: string, b: string): number => {
+  const pads = allPads(ctx.board);
+  const p = pads.find((q) => q.id === a)!.at;
+  const q = pads.find((x) => x.id === b)!.at;
+  return Math.hypot(p.x - q.x, p.y - q.y);
+};
+
+/** The decoupling capacitor's +9V pad by the chip's supply pin, its GND pad by the chip's ground pin. */
+const DECOUPLE_MM = 5;
+function decoupled(ctx: PcbCtx): boolean {
+  const pad = (net: string): string => ['C2.1', 'C2.2'].find((id) => netOfPad(ctx.netlist, id) === net)!;
+  return padGap(ctx, pad('+9V'), 'U1.8') <= DECOUPLE_MM && padGap(ctx, pad('GND'), 'U1.1') <= DECOUPLE_MM;
+}
+
+const BLINK_TOOLS: PcbTools = { layers: ['F', 'B'], vias: true, move: true, zones: true, widths: true };
+
+export const LAY_BLINK: PcbChallengeDef = {
+  id: 'lay-blink',
+  title: 'Blinker board',
+  brief: 'The NE555 blinker from the 555 Timer hex, as a board of its own: the chip U1, timing parts R1, R2 and C1, the LED on R3 and D1, a 9 V battery on J1, and C2, the 100 nF decoupling capacitor. Lay it out from scratch; C2 goes right by the chip: within 5 mm of pin 8 (+9V) and pin 1 (GND).',
+  success: 'A whole schematic turned into a board by you: placed, decoupled and routed clean. Order it, solder it, and it blinks.',
+  board: { w: 40, h: 30 },
+  footprints: [
+    fp('U1', 'DIP8', 'NE555', -8.89, 6.35),
+    fp('J1', 'BAT_2P', '9 V', -8.89, 17.78),
+    fp('C1', 'CP_RADIAL', '10 µF', -8.89, 25.4),
+    fp('C2', 'C_DISC', '100 nF', -19.05, 25.4),
+    fp('R1', 'R_THT', '1 kΩ', -21.59, 3.81),
+    fp('R2', 'R_THT', '47 kΩ', -21.59, 8.89),
+    fp('R3', 'R_THT', '470 Ω', -21.59, 13.97),
+    fp('D1', 'LED_THT', 'red', -19.05, 20.32),
+  ],
+  netlist: {
+    '+9V': ['J1.1', 'U1.8', 'U1.4', 'R1.1', 'C2.1'],
+    GND: ['J1.2', 'U1.1', 'C1.2', 'C2.2', 'D1.1'],
+    DIS: ['U1.7', 'R1.2', 'R2.1'],
+    THR: ['U1.6', 'U1.2', 'R2.2', 'C1.1'],
+    OUT: ['U1.3', 'R3.1'],
+    LED: ['R3.2', 'D1.2'],
+  },
+  tools: BLINK_TOOLS,
+  goals: [PLACED, { id: 'decoupled', label: `C2 within ${DECOUPLE_MM} mm of U1’s pins 8 (+9V) and 1 (GND)`, met: decoupled }, ROUTED, CLEAN],
+  knowledge: [DECOUPLING_CARD, DIP_CARD, NETLIST_CARD, PLANE_CARD],
+  hint(ctx) {
+    const base = pcbHint(ctx, BLINK_TOOLS);
+    if (base.level === 'bad' || base.level === 'warn' || !onBoard(ctx)) return base;
+    if (!decoupled(ctx)) {
+      return { level: 'info', text: `C2 is too far from the chip. Pin 1 of U1 is the square pad, pin 8 is opposite it: put C2 just beyond that end of U1, its pads within ${DECOUPLE_MM} mm of pins 8 and 1 (turn it with R so +9V faces pin 8).` };
+    }
+    return base;
+  },
+};
+
+export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries([FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH, LAY_WIDE, LAY_FAN, LAY_BLINK].map((d) => [d.id, d]));

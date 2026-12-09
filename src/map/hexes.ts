@@ -102,7 +102,7 @@ const MAIN: HexDef[] = [
   // PCB, opened by Measuring: the circuit leaves the breadboard.
   { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: 'First Lines', blurb: 'Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
   { id: 'zones', code: 'ZON', realm: 'pcb', q: -3, r: 2, title: 'Zones', blurb: 'Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
-  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -2, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current.', requires: ['zones'], phase: 7, challenges: [] },
+  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -2, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, a chip and its decoupling capacitor.', requires: ['zones'], phase: 6, challenges: ['lay-wide', 'lay-fan', 'lay-blink'] },
   { id: 'soldering', code: 'SLD', realm: 'pcb', q: -1, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
   // Radio & Electromagnetism, opened by Transformers.
   { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['transformers'], phase: 7, challenges: [] },
@@ -174,6 +174,7 @@ const QUIZZES: [string, number][] = [
   ['transformers', 1],
   ['first-lines', 1],
   ['zones', 5],
+  ['pcb-layout', 5],
 ];
 
 export const HEXES: HexDef[] = [

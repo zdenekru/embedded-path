@@ -1040,6 +1040,107 @@ const ZON: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ PCB Layout
+
+/** IPC-2221 outer-layer width in mm for a current, a warming and copper weight (see src/pcb/model.ts). */
+const ipcMm = (amps: number, rise = 10, oz = 1): number => ((amps / (0.048 * rise ** 0.44)) ** (1 / 0.725) / (1.378 * oz)) * 0.0254;
+
+const LAY: QuestionGen[] = [
+  {
+    id: 'lay-ipc',
+    make(rng) {
+      const a = pick(rng, [0.5, 1, 1.5, 2, 2.5, 3]);
+      const w = ipcMm(a);
+      const area = (a / 0.1322) ** (1 / 0.725);
+      return {
+        kind: 'number',
+        prompt: `By IPC-2221 (outer layer, 1 oz = 1.378 mil copper, 10 °C warming: A = (I / 0.1322)^1.379 square mils), how wide must a track be for ${a} A?`,
+        unit: 'mm',
+        answer: w,
+        tolerance: 0.05,
+        explain: `A = (${a} / 0.1322)^1.379 ≈ ${nice(area)} mil². Width = ${nice(area)} / 1.378 ≈ ${nice(area / 1.378)} mil = ${nice(w)} mm.`,
+      };
+    },
+  },
+  {
+    id: 'lay-pick',
+    make(rng) {
+      const a = pick(rng, [1, 2, 3]);
+      const [right, ...wrong] = { 1: ['0.5 mm', '0.25 mm', '0.8 mm', '1.5 mm'], 2: ['0.8 mm', '0.25 mm', '0.5 mm', '1.5 mm'], 3: ['1.5 mm', '0.5 mm', '1.0 mm', '2.0 mm'] }[a]!;
+      return choice(rng, `A track must carry ${a} A (IPC-2221 asks ${nice(ipcMm(a))} mm). Which is the narrowest of KiCad’s usual widths that will do?`, right, wrong, `Round up, never down: ${right} is the first width at or above ${nice(ipcMm(a))} mm. Wider is fine too, just uses more room.`);
+    },
+  },
+  {
+    id: 'lay-return',
+    make: (rng) =>
+      choice(rng, 'A motor draws 2 A through a wide + track. How wide must its ground (return) track be?', 'Just as wide: the same 2 A comes back', ['Thin: ground carries no current', 'Half as wide', 'It does not matter, ground is everywhere'], 'Every amp that goes out comes back. A thin return is as bad as a thin + track; a ground pour is wide anyway.'),
+  },
+  {
+    id: 'lay-why-wide',
+    make: (rng) =>
+      choice(rng, 'Why does a track carrying amps need to be wide?', 'A thin one heats up: its resistance turns the current into heat', ['Wide tracks look better', 'Current flows only along the edges', 'So the solder sticks'], 'Copper on a board is only 35 µm thick. P = I²·R: more current in the same thin track means much more heat.'),
+  },
+  {
+    id: 'lay-drop',
+    make(rng) {
+      const w = pick(rng, [0.25, 0.5, 1.0]);
+      const len = pick(rng, [40, 60, 100]);
+      const a = pick(rng, [1, 2, 3]);
+      const r = (1.72e-8 * (len / 1000)) / ((w / 1000) * 35e-6);
+      const mv = r * a * 1000;
+      return {
+        kind: 'number',
+        prompt: `A ${w} mm wide, ${len} mm long track (35 µm copper, 1.72·10⁻⁸ Ω·m) carries ${a} A. How much voltage does it lose?`,
+        unit: 'mV',
+        answer: mv,
+        tolerance: 0.03,
+        explain: `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} / (${w / 1000} · 35·10⁻⁶) ≈ ${nice(r * 1000)} mΩ. V = I·R = ${a} A · ${nice(r * 1000)} mΩ ≈ ${nice(mv)} mV.`,
+      };
+    },
+  },
+  {
+    id: 'lay-heat',
+    make(rng) {
+      const w = pick(rng, [0.25, 0.5]);
+      const len = pick(rng, [50, 100]);
+      const a = pick(rng, [1, 2, 3]);
+      const r = (1.72e-8 * (len / 1000)) / ((w / 1000) * 35e-6);
+      const mw = a * a * r * 1000;
+      return {
+        kind: 'number',
+        prompt: `A ${w} mm, ${len} mm long track in 35 µm copper (1.72·10⁻⁸ Ω·m) carries ${a} A. How much heat does it make?`,
+        unit: 'mW',
+        answer: mw,
+        tolerance: 0.03,
+        explain: `R ≈ ${nice(r * 1000)} mΩ; P = I²·R = ${a}² · ${nice(r)} Ω ≈ ${nice(mw)} mW, all of it in a strip of copper thinner than a hair.`,
+      };
+    },
+  },
+  {
+    id: 'lay-2oz',
+    make: (rng) =>
+      choice(rng, 'The board house offers 2 oz copper (70 µm) instead of 1 oz (35 µm). What does it do for a power track?', 'The same current fits in about half the width', ['Nothing, only the width counts', 'It needs twice the width', 'It makes the track solder better'], 'Twice as thick, twice the cross-section per millimetre of width: the track can be about half as wide for the same current.'),
+  },
+  {
+    id: 'lay-decouple',
+    make: (rng) =>
+      choice(rng, 'Where does a chip’s 100 nF decoupling capacitor go?', 'Right next to its supply and ground pins, with short tracks', ['Anywhere on the + line', 'Next to the battery connector', 'Under the chip on the far side of the board, as far as possible'], 'It delivers the chip’s quick gulps of current on the spot. Long tracks to it act as coils and make it useless.'),
+  },
+  {
+    id: 'lay-dip',
+    make(rng) {
+      const n = pick(rng, [8, 14, 16]);
+      const k = pick(rng, [1, 2, 3]);
+      return choice(rng, `On a DIP-${n} chip seen from the top, pin 1 is top left by the notch. Which pin sits opposite pin ${k}, in the other row?`, `Pin ${n + 1 - k}`, [...new Set([k + n / 2, n - k, k + 1, n / 2 + 1 - k, n])].filter((x) => x !== n + 1 - k && x !== k && x > 0).slice(0, 3).map((x) => `Pin ${x}`), `The count runs down the left row and back up the right one, so opposite pins add up to ${n + 1}: ${k} + ${n + 1 - k}.`);
+    },
+  },
+  {
+    id: 'lay-place',
+    make: (rng) =>
+      choice(rng, 'You start a layout from the netlist: all footprints lie in a heap beside the board. What do you place first?', 'The connectors, at the board’s edge, then the parts with big currents', ['The smallest resistors', 'The silkscreen text', 'The ground pour'], 'Connectors are fixed by the case and the cables; then power parts close together, so the big-current paths are short; the small parts fill in round them.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1053,4 +1154,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   logic: { hexId: 'logic', ask: 5, questions: LG },
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },
   zones: { hexId: 'zones', ask: 5, questions: ZON },
+  'pcb-layout': { hexId: 'pcb-layout', ask: 5, questions: LAY },
 };
