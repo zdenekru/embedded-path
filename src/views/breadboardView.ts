@@ -20,7 +20,8 @@ import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LED_MODEL, NPN, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
-import { drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
+import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
+import { METER_FRAME, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
@@ -42,7 +43,9 @@ type Drag =
   /** `under`: the jumper lying across `from`; a tap (no drag) selects it instead of starting a wire. */
   | { t: 'wire'; from: HoleId; pointerId: number; touch: boolean; start: Point; moved: boolean; to: HoleId | null; end: Point; under?: string }
   | { t: 'new'; spec: PartSpec; touch: boolean; moved: boolean; legs: [HoleId, HoleId] | null; rot: number; client: Point }
-  | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos };
+  | { t: 'probe'; which: 'red' | 'black'; pointerId: number; touch: boolean; start: Point; offset: Point; moved: boolean; pos: ProbePos }
+  /** A cursor line on the bench scope's screen. */
+  | { t: 'cursor'; id: CursorId; pointerId: number; touch: boolean; start: Point; moved: boolean };
 
 interface Preview {
   part: Part;
@@ -74,7 +77,7 @@ export class BreadboardView {
 
   constructor(
     private readonly actions: BenchActions,
-    private readonly opts: { meter: boolean; scope?: { single: boolean } },
+    private readonly opts: { meter: boolean; scope?: { single: boolean; bench?: boolean } },
   ) {
     this.world = { ...(opts.meter ? WORLD_WITH_METER : WORLD) };
     this.boardLayer = s('g');
@@ -115,12 +118,17 @@ export class BreadboardView {
         e.preventDefault();
         this.actions.setMeterMode(dial.getAttribute('data-dial') as MeterMode);
       }
+      const knob = (e.target as Element).closest('[data-scope]');
+      if (knob && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        this.actions.scopeCommand(knob.getAttribute('data-scope') as ScopeCommand);
+      }
     });
 
     document.addEventListener('keydown', this.onKey, true);
 
     this.pz = new PanZoom(this.svg, this.world, {
-      canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe]'),
+      canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe], [data-scope], [data-cursor], .dso .scope-screen'),
       onPinchStart: () => this.cancelDrag(),
       minWidth: 120,
       maxWidth: 1400,
@@ -315,9 +323,29 @@ export class BreadboardView {
     const partEl = target.closest('[data-part-id]');
     const dialEl = target.closest('[data-dial]');
     const probeEl = target.closest('[data-probe]');
+    const knobEl = target.closest('[data-scope]');
+    const cursorEl = target.closest('[data-cursor]');
 
     if (dialEl) {
       this.actions.setMeterMode(dialEl.getAttribute('data-dial') as MeterMode);
+      e.preventDefault();
+      return;
+    }
+    if (knobEl) {
+      this.actions.scopeCommand(knobEl.getAttribute('data-scope') as ScopeCommand);
+      e.preventDefault();
+      return;
+    }
+    const scope = this.state.scope;
+    if (!probeEl && scope && scope.cursors !== 'off' && (cursorEl || onDsoScreen(p))) {
+      // Grab a cursor line, or the nearer one of the pair and bring it here.
+      const at = screenDivs(p);
+      const pair: [CursorId, CursorId] = scope.cursors === 'time' ? ['x1', 'x2'] : ['y1', 'y2'];
+      const coord = scope.cursors === 'time' ? at.x : at.y;
+      const id = (cursorEl?.getAttribute('data-cursor') as CursorId | null) ?? (Math.abs(scope[pair[0]] - coord) <= Math.abs(scope[pair[1]] - coord) ? pair[0] : pair[1]);
+      this.drag = { t: 'cursor', id, pointerId: e.pointerId, touch, start, moved: true };
+      if (!cursorEl) this.actions.moveCursor(id, coord);
+      this.svg.setPointerCapture(e.pointerId);
       e.preventDefault();
       return;
     }
@@ -374,6 +402,11 @@ export class BreadboardView {
     if (!drag.moved && Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) < 5) return;
     drag.moved = true;
 
+    if (drag.t === 'cursor') {
+      const at = screenDivs(p);
+      this.actions.moveCursor(drag.id, drag.id[0] === 'x' ? at.x : at.y);
+      return;
+    }
     if (drag.t === 'probe') {
       const tip = { x: p.x - drag.offset.x, y: p.y - drag.offset.y };
       const hole = nearestHole(tip.x, tip.y, 12, this.boards());
@@ -419,6 +452,7 @@ export class BreadboardView {
       else this.renderParts();
       return;
     }
+    if (drag.t === 'cursor') return;
 
     if (!drag.moved) {
       if (drag.t === 'wire' && drag.under) {
@@ -516,7 +550,7 @@ export class BreadboardView {
       const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV };
       return { part, valid: legsValid(state.circuit, kind, drag.legs) };
     }
-    if (drag.t === 'probe') return null;
+    if (drag.t === 'probe' || drag.t === 'cursor') return null;
     if (drag.t === 'wire') {
       const to = drag.to ?? drag.from;
       const part: Part = { id: '__wire', kind: 'wire', label: '', legs: [drag.from, to], color: '#2856C4' };
@@ -638,9 +672,17 @@ export class BreadboardView {
       const posOf = (which: 'red' | 'black'): ProbePos => (drag?.t === 'probe' && drag.which === which ? drag.pos : meter[which]);
       // Leads run under the meter into its jacks; probes lie on top. The dragged probe is drawn last.
       const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
-      for (const which of order) this.meterLayer.append(drawLead(which, posOf(which)));
-      this.meterLayer.append(this.opts.scope ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null }) : drawMeterBody(meter, sim.meter));
-      for (const which of order) this.meterLayer.append(drawPlug(which));
+      const bench = this.opts.scope?.bench && state.scope;
+      const frame = bench ? DSO_FRAME : METER_FRAME;
+      for (const which of order) this.meterLayer.append(drawLead(which, posOf(which), frame));
+      this.meterLayer.append(
+        bench
+          ? drawDsoBody(sim.scope, state.circuit.battery.ac?.hz, state.scope!, state.roll ?? null)
+          : this.opts.scope
+            ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null })
+            : drawMeterBody(meter, sim.meter),
+      );
+      for (const which of order) this.meterLayer.append(drawPlug(which, frame));
       for (const which of order) this.meterLayer.append(drawProbe(which, posOf(which), drag?.t === 'probe' && drag.which === which));
     }
   }
@@ -1053,8 +1095,8 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
     g.append(
       s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#5E646B', filter: 'url(#bb-shadow)' }),
       s('rect', { x: x + 8, y: y + 40, width: w - 16, height: 36, rx: 3, fill: '#474C52' }),
-      s('text', { class: 'batt-big', x: x + 16, y: y + 28, fill: '#F1F1F1' }, `${volts}V~`),
-      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, `AC ${battery.ac.hz} Hz · peak`),
+      s('text', { class: 'batt-big', x: x + 16, y: y + 28, fill: '#F1F1F1' }, battery.mystery ? '?? V~' : `${volts}V~`),
+      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, battery.mystery ? 'AC ?? Hz · label worn off' : `AC ${battery.ac.hz} Hz · peak`),
       s('rect', { x: t.plus.x - 9, y: t.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
       s('rect', { x: t.minus.x - 9, y: t.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
       s('text', { class: 'batt-pol', x: t.plus.x - 17, y: t.plus.y + 6, 'text-anchor': 'middle' }, '~'),

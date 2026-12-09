@@ -81,7 +81,7 @@ const MAIN: HexDef[] = [
   { id: 'series-parallel', code: 'SP', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
   { id: 'switches', code: 'SW', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
   { id: 'divider', code: 'VD', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
-  { id: 'oscilloscope', code: 'OSC', q: 2, r: -3, title: 'Oscilloscope', blurb: 'See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', requires: ['measuring'], phase: 3, challenges: [] },
+  { id: 'oscilloscope', code: 'OSC', q: 3, r: 1, title: 'Oscilloscope', blurb: 'See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
   { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
   { id: 'rlc', code: 'RLC', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
   { id: 'filters', code: 'FI', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
@@ -99,15 +99,15 @@ const MAIN: HexDef[] = [
   { id: 'relay-logic', code: 'RLY', realm: 'automation', q: 3, r: -1, title: 'Relay Logic', blurb: 'Relay logic control: contacts and coils wired into interlocks, self-holding circuits and sequences, the way machines were run before chips.', requires: ['relays'], phase: 7, challenges: [] },
   { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: 'Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', requires: ['relay-logic'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
-  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
+  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -4, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
   // PCB, opened by Measuring: the circuit leaves the breadboard.
   { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: 'First Lines', blurb: 'Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
   { id: 'zones', code: 'ZON', realm: 'pcb', q: -3, r: 2, title: 'Zones', blurb: 'Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
   { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -2, r: 2, title: 'PCB Layout', blurb: 'Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, a chip and its decoupling capacitor.', requires: ['zones'], phase: 6, challenges: ['lay-wide', 'lay-fan', 'lay-blink'] },
   { id: 'adv-zones', code: 'AZ', realm: 'pcb', q: -2, r: 3, title: 'Advanced Zones', blurb: 'Pours the way KiCad does them: refill by hand before a stale pour shorts a track, several zones on one layer instead of power tracks, copper kept off the board edge, and ground on both sides.', requires: ['pcb-layout'], phase: 6, challenges: ['az-refill', 'az-planes', 'az-edge', 'az-both'] },
   { id: 'soldering', code: 'SLD', realm: 'pcb', q: -1, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
-  // Radio & Electromagnetism, opened by Transformers.
-  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -2, r: -2, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['oscilloscope'], phase: 7, challenges: [] },
+  // Radio & Electromagnetism, opened by Oscilloscope.
+  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['oscilloscope'], phase: 7, challenges: [] },
   { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: 'Radio', blurb: 'An antenna, a tuned circuit and a diode: hear a station from thin air.', requires: ['electromagnets'], phase: 7, challenges: [] },
   // IoT, opened by Logic Gates: first a bare microcontroller, then boards built around one.
   { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: -2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic'], phase: 5, challenges: [] },
@@ -178,6 +178,7 @@ const QUIZZES: [string, number][] = [
   ['zones', 5],
   ['pcb-layout', 5],
   ['adv-zones', 0],
+  ['oscilloscope', 2],
 ];
 
 export const HEXES: HexDef[] = [

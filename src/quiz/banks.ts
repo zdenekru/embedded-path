@@ -1224,6 +1224,114 @@ const AZ: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Oscilloscope
+
+const OSC: QuestionGen[] = [
+  {
+    id: 'osc-read-v',
+    make(rng) {
+      const vdiv = pick(rng, [0.5, 1, 2, 5]);
+      const divs = pick(rng, [1.5, 2, 2.5, 3, 3.5]);
+      const v = vdiv * divs;
+      return {
+        kind: 'number',
+        prompt: `The scope is set to ${nice(vdiv)} V/div. The top of a sine wave is ${nice(divs)} divisions above the middle line. What is its peak voltage?`,
+        unit: 'V',
+        answer: v,
+        explain: `Divisions times volts per division: ${nice(divs)} × ${nice(vdiv)} V = ${nice(v)} V.`,
+      };
+    },
+  },
+  {
+    id: 'osc-period',
+    make(rng) {
+      const tdiv = pick(rng, [0.5, 1, 2, 5]);
+      const divs = pick(rng, [2, 4, 5, 8]);
+      const ms = tdiv * divs;
+      const hz = 1000 / ms;
+      return {
+        kind: 'number',
+        prompt: `At ${nice(tdiv)} ms/div, one whole period of a wave spans ${divs} divisions. What is its frequency?`,
+        unit: 'Hz',
+        answer: hz,
+        explain: `T = ${divs} × ${nice(tdiv)} ms = ${nice(ms)} ms, and f = 1 / T = 1 / ${nice(ms / 1000)} s = ${nice(hz)} Hz.`,
+      };
+    },
+  },
+  {
+    id: 'osc-fit',
+    make(rng) {
+      const hz = pick(rng, [50, 100, 250, 500]);
+      const tdiv = pick(rng, [1, 2, 5, 10]);
+      const periods = (10 * tdiv * hz) / 1000;
+      return {
+        kind: 'number',
+        prompt: `A ${hz} Hz signal on a scope with 10 divisions across, set to ${tdiv} ms/div. How many whole periods are on the screen?`,
+        unit: 'periods',
+        answer: periods,
+        explain: `The screen shows 10 × ${tdiv} ms = ${10 * tdiv} ms. One period is 1 / ${hz} Hz = ${nice(1000 / hz)} ms, so ${10 * tdiv} / ${nice(1000 / hz)} = ${nice(periods)} periods.`,
+      };
+    },
+  },
+  {
+    id: 'osc-rms',
+    make(rng) {
+      const peak = pick(rng, [5, 9, 12, 17, 325]);
+      const rms = peak / Math.SQRT2;
+      return {
+        kind: 'number',
+        prompt: `A sine wave peaks at ${peak} V. What is its RMS voltage?`,
+        unit: 'V',
+        answer: rms,
+        tolerance: 0.02,
+        explain: `For a sine, RMS = peak / √2 = ${peak} / 1.414 ≈ ${nice(rms)} V.${peak === 325 ? ' That is mains: 230 V RMS.' : ''}`,
+      };
+    },
+  },
+  {
+    id: 'osc-pp',
+    make(rng) {
+      const peak = pick(rng, [3, 4.5, 6, 9, 12]);
+      return {
+        kind: 'number',
+        prompt: `A sine wave goes from −${nice(peak)} V to +${nice(peak)} V. What is its peak-to-peak voltage?`,
+        unit: 'V',
+        answer: 2 * peak,
+        explain: `From the bottom to the top: ${nice(peak)} V − (−${nice(peak)} V) = ${nice(2 * peak)} V, twice the peak.`,
+      };
+    },
+  },
+  {
+    id: 'osc-clip',
+    make: (rng) =>
+      choice(rng, 'The scope shows the wave with flat tops and bottoms, cut off at the edges of the screen. What do you turn?', 'VOLTS/DIV up, so each division is worth more volts', ['TIME/DIV up', 'The trigger level down', 'Nothing: the signal really is flat-topped'], 'The wave is taller than the 8 divisions at this setting. More volts per division makes it smaller on screen, so the peaks come back into view.'),
+  },
+  {
+    id: 'osc-runs',
+    make: (rng) =>
+      choice(rng, 'The wave on the scope keeps sliding across the screen and will not stand still. What is wrong?', 'The trigger level is outside the wave, so no sweep is triggered', ['The volts per division are too small', 'The probes are the wrong way round', 'The signal has no frequency'], 'Every sweep starts where the wave crosses the trigger level going up. With the level above or below the whole wave there is no such point, and each sweep starts somewhere else.'),
+  },
+  {
+    id: 'osc-swap',
+    make: (rng) =>
+      choice(rng, 'You swap the red and the black probe on an AC signal. What happens on the screen?', 'The wave turns upside down', ['Nothing changes', 'The wave doubles in height', 'The frequency halves'], 'The scope draws red measured from black. Swapped, every value changes sign.'),
+  },
+  {
+    id: 'osc-dc-meter',
+    make: (rng) =>
+      choice(rng, 'A DC multimeter across a 9 V-peak, 50 Hz sine shows nearly 0 V. Why?', 'A DC meter shows the average, and the + and − halves cancel', ['The meter is broken', 'The sine is only 0 V', 'The meter reads RMS'], 'Half of each period is +, half is −: the average is 0 V. A scope shows the whole wave; a true-RMS AC meter would show 6.4 V.'),
+  },
+  {
+    id: 'osc-mains',
+    make: (rng) => choice(rng, 'How long is one period of 50 Hz mains?', '20 ms', ['50 ms', '2 ms', '5 ms'], 'T = 1 / f = 1 / 50 Hz = 0.02 s = 20 ms. (60 Hz mains in America: 16.7 ms.)'),
+  },
+  {
+    id: 'osc-auto',
+    make: (rng) =>
+      choice(rng, 'What does the AUTO (autoset) button of a scope do?', 'Picks volts/div, time/div and the trigger level to fit the signal', ['Measures the frequency on its own', 'Turns the scope off when idle', 'Swaps the probes'], 'Autoset looks at the signal and sets the three main knobs. Good to start from, but it can only guess what you want to see.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1239,4 +1347,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   zones: { hexId: 'zones', ask: 5, questions: ZON },
   'pcb-layout': { hexId: 'pcb-layout', ask: 5, questions: LAY },
   'adv-zones': { hexId: 'adv-zones', ask: 5, questions: AZ },
+  oscilloscope: { hexId: 'oscilloscope', ask: 5, questions: OSC },
 };

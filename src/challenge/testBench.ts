@@ -2,6 +2,7 @@ import type { HoleId } from '../circuit/breadboard';
 import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
 import { coilKey, rememberTimers, simulate, type SimResult } from '../sim/analyze';
+import { effectiveScope, type ScopeSettings } from '../sim/scope';
 import type { ChallengeDef, GoalCtx } from './challenges';
 
 /** Test helpers only (imported by *.test.ts, never by the game). */
@@ -16,6 +17,8 @@ export class Bench {
   sim!: SimResult;
   readonly latched = new Set<string>();
   private readonly since = new Map<string, number>();
+  /** The bench scope's knobs (AUTO applied when goals look), when the test puts one on the desk. */
+  scope: ScopeSettings | null = null;
   constructor(
     readonly def: ChallengeDef,
     parts: Part[],
@@ -52,8 +55,12 @@ export class Bench {
     this.step(1e-4);
     return this;
   }
+  ctx(): GoalCtx {
+    const scope = this.scope ? effectiveScope(this.scope, this.sim.scope, this.circuit.battery.ac?.hz) : null;
+    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope };
+  }
   goals(): Record<string, boolean> {
-    const ctx: GoalCtx = { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched };
+    const ctx = this.ctx();
     return Object.fromEntries(
       this.def.goals.map((g) => {
         if (this.latched.has(g.id)) return [g.id, true];

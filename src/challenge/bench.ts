@@ -2,6 +2,8 @@ import type { HoleId } from '../circuit/breadboard';
 import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
 import type { Circuit, Component, LedColor } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
+import type { ScopeSettings } from '../sim/scope';
+import type { CursorId, ScopeCommand } from '../views/dsoDraw';
 import type { ScopeCapture } from '../views/meterDraw';
 
 /** A part as it comes out of the parts bin. */
@@ -29,6 +31,8 @@ export interface BenchState {
   capture?: ScopeCapture | null;
   /** Oscilloscope on DC, rolling: the last few seconds of the probe voltage, `t` in seconds up to `now`. */
   roll?: { now: number; points: { t: number; v: number }[] } | null;
+  /** The bench oscilloscope's settings as they act now (AUTO already applied). */
+  scope?: ScopeSettings | null;
 }
 
 /** What the views can ask the workbench to do. */
@@ -44,6 +48,10 @@ export interface BenchActions {
   hover(id: string | null): void;
   setMeterMode(mode: MeterMode): void;
   moveProbe(which: 'red' | 'black', pos: ProbePos): void;
+  /** The bench scope: a button on its panel. */
+  scopeCommand(cmd: ScopeCommand): void;
+  /** The bench scope: put a cursor here (divisions: x from the left, y above the middle). */
+  moveCursor(id: CursorId, at: number): void;
   /** Short message for the player, e.g. why a drop did not work. */
   notify(text: string): void;
 }

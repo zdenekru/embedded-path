@@ -2755,6 +2755,135 @@ p.small {
   fill: #cfd9e4;
 }
 
+/* The bench scope: knobs on a panel, cursors, a trigger marker. */
+.dso-panel {
+  fill: #2f3b49;
+  stroke: #24303d;
+}
+
+.dso-label {
+  font: 700 7.5px var(--mono);
+  letter-spacing: 0.06em;
+  fill: #aebccb;
+}
+
+.dso-value {
+  font: 700 10px var(--mono);
+  fill: #f0f4f8;
+}
+
+.dso-btn {
+  cursor: pointer;
+}
+
+.dso-btn:focus {
+  outline: none;
+}
+
+.dso-btn rect {
+  fill: #4a5a6d;
+  stroke: #1d2631;
+}
+
+.dso-btn text {
+  font: 700 9px var(--mono);
+  fill: #e6edf4;
+  pointer-events: none;
+}
+
+.dso-btn:hover rect,
+.dso-btn:focus-visible rect {
+  fill: #5d708a;
+}
+
+.dso-btn:active rect {
+  fill: #6d84a3;
+}
+
+.dso-btn.on rect {
+  fill: #e8a33d;
+}
+
+.dso-btn.on text {
+  fill: #2a1d05;
+}
+
+.dso-band {
+  fill: rgba(109, 252, 154, 0.55);
+}
+
+.dso-trig {
+  fill: #ffcc55;
+}
+
+.dso-trig.off {
+  fill: #ff7a59;
+}
+
+.dso-cursor {
+  stroke: #7fd0ff;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+.dso-cursor-hit {
+  stroke: transparent;
+  stroke-width: 10;
+  cursor: grab;
+}
+
+.dso .scope-screen {
+  cursor: crosshair;
+}
+
+.dso-cursor-tag {
+  font: 700 7px var(--mono);
+  fill: #7fd0ff;
+  pointer-events: none;
+}
+
+.dso-readout-bg {
+  fill: #0d1a14;
+}
+
+.dso .scope-text {
+  pointer-events: none;
+}
+
+/* Untriggered: three sweeps, each starting elsewhere, take turns: the picture runs and flickers. */
+.scope-trace.run {
+  opacity: 0;
+  animation: dso-run 0.36s steps(1, end) infinite;
+}
+
+.scope-trace.run-1 {
+  animation-delay: -0.12s;
+}
+
+.scope-trace.run-2 {
+  animation-delay: -0.24s;
+}
+
+@keyframes dso-run {
+  0% {
+    opacity: 1;
+  }
+  33% {
+    opacity: 0.25;
+  }
+  66% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope-trace.run {
+    animation: none;
+    opacity: 0.6;
+  }
+}
+
 /* Diodes: 1N4001 (black epoxy, silver band) and a glass zener (orange, black band). */
 .diode-body {
   fill: #232323;

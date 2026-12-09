@@ -223,7 +223,7 @@ export class SchematicView {
         id: BATTERY_ID,
         kind: 'battery',
         label: 'B1',
-        value: circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
+        value: circuit.battery.mystery ? '? V~' : circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
         nets: [nl.plus, nl.minus],
         x: X0,
         simId: BATTERY_ID,
@@ -487,7 +487,7 @@ export class SchematicView {
       }
       // A loose end has no meaningful voltage: label only nets that connect something.
       if (connections === 1 && net !== nl.plus && net !== nl.minus) continue;
-      const name = net === nl.minus ? '0 V' : formatVolts(volt(net));
+      const name = net === nl.minus ? '0 V' : state.circuit.battery.mystery ? '? V' : formatVolts(volt(net));
       labels.append(s('text', { class: 'sch-volt', 'data-net': net, x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
     }
 

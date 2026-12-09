@@ -6,6 +6,7 @@ import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { coilKey, rememberTimers, simulate } from '../sim/analyze';
+import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
@@ -18,9 +19,10 @@ import { ICONS } from '../ui/icons';
 import { playBeep, playBurn, playChime, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
 import type { ScopeCapture } from '../views/meterDraw';
+import { DSO_PARK } from '../views/dsoDraw';
 import { SchematicView } from '../views/schematicView';
 import type { BenchActions, BenchState } from './bench';
-import type { ChallengeDef, GoalCtx, ToolItem } from './challenges';
+import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
 import { INSTRUMENT_NAMES, sandboxDef, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
@@ -36,8 +38,8 @@ export interface Screen {
 
 /** A change the player makes takes no time: the step is this short (seconds). */
 const INSTANT_S = 1e-4;
-/** A rolling scope shows this many seconds. */
-const ROLL_S = 5;
+/** A rolling scope keeps this many seconds (the bench scope at 1 s/div shows them all). */
+const ROLL_S = 10;
 
 const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9E9E9'];
 
@@ -67,6 +69,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let completedShown = false;
   let beeping = false;
   let capture: ScopeCapture | null = null;
+  let scopeSet: ScopeSettings = { ...newScope(), ...def.scopeStart };
+  /** The bench scope instead of the simple one: in its own hex, and everywhere once it is earned. */
+  function benchScope(): boolean {
+    return def.instrument === 'scope' && !def.scopeSingle && (Boolean(def.benchScope) || store.isCompleted(BENCH_SCOPE_FROM));
+  }
   // Live time (DC with capacitors, goals held for a while, a rolling scope): seconds on the bench clock.
   let clock = 0;
   const heldSince = new Map<string, number>();
@@ -84,6 +91,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     // The sandbox keeps its source (DC or AC, either way round) when the board is cleared.
     circuit.battery = sandbox ? { ...circuit.battery } : { ...def.battery };
     capture = null;
+    scopeSet = { ...newScope(), ...def.scopeStart };
     burntCount = 0;
     latched.clear();
     heldSince.clear();
@@ -101,7 +109,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     }
   }
   function freshMeter(): MeterState | null {
-    return def.meter ? { ...newMeter(), ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart } : null;
+    if (!def.meter) return null;
+    const parked = benchScope() ? { red: { park: { ...DSO_PARK.red } }, black: { park: { ...DSO_PARK.black } } } : {};
+    return { ...newMeter(), ...parked, ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart };
   }
   restart();
   if (sandbox?.saved) {
@@ -115,8 +125,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let sim = simulate(circuit, meter, INSTANT_S);
 
   const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture });
+  /** The scope as it acts now: AUTO follows the signal. */
+  const scopeNow = (): ScopeSettings | null => (benchScope() ? effectiveScope(scopeSet, sim.scope, circuit.battery.ac?.hz, rolling() ? roll.filter((r) => r.t >= clock - scopeSet.tdiv * SCREEN_DIVS.x).map((r) => r.v) : undefined) : null);
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow() });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow() });
+  /** Knobs, buttons and cursors changed: the circuit did not, but goals may look at the settings. */
+  function scopeChanged(): void {
+    render();
+    checkComplete();
+  }
 
   const actions: BenchActions = {
     addPart(spec, legs) {
@@ -187,6 +204,27 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       meter[which] = pos;
       update();
     },
+    scopeCommand(cmd) {
+      const now = scopeNow();
+      if (!now) return;
+      const [knob, dir] = cmd.split(':') as [string, string | undefined];
+      const d = dir === '+1' ? 1 : -1;
+      if (knob === 'vdiv') scopeSet = { ...now, auto: false, vdiv: stepIn(V_DIVS, now.vdiv, d) };
+      else if (knob === 'tdiv') scopeSet = { ...now, auto: false, tdiv: stepIn(T_DIVS, now.tdiv, d) };
+      else if (knob === 'trig') scopeSet = { ...now, auto: false, trig: Math.round((now.trig + d * TRIG_STEP) / TRIG_STEP) * TRIG_STEP };
+      else if (knob === 'auto') scopeSet = autoset(scopeSet, sim.scope, circuit.battery.ac?.hz);
+      else if (knob === 'cursors') scopeSet = { ...scopeSet, cursors: scopeSet.cursors === 'off' ? 'time' : scopeSet.cursors === 'time' ? 'volts' : 'off' };
+      playClick();
+      scopeChanged();
+    },
+    moveCursor(id, at) {
+      const half = SCREEN_DIVS.y / 2;
+      const v = Math.round(at / CURSOR_SNAP) * CURSOR_SNAP;
+      const clamped = id[0] === 'x' ? Math.max(0, Math.min(SCREEN_DIVS.x, v)) : Math.max(-half, Math.min(half, v));
+      if (Math.abs(scopeSet[id] - clamped) < 1e-9) return;
+      scopeSet = { ...scopeSet, [id]: Number(clamped.toFixed(2)) };
+      scopeChanged();
+    },
     notify(text) {
       toast(text);
     },
@@ -202,7 +240,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   // ---------------------------------------------------------------- views
 
   const newBreadboard = (): BreadboardView =>
-    new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle) } : undefined });
+    new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle), bench: benchScope() } : undefined });
   let bb = newBreadboard();
   const sch = new SchematicView(actions);
 
@@ -222,6 +260,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         const legs = findFreeSpot(circuit, item.kind);
         if (legs) actions.addPart(item, legs);
       },
+      benchScope(),
       sandbox ? { openGroups, instruments: instrumentButtons() } : undefined,
     );
   let toolbox = makeToolbox();
@@ -848,6 +887,7 @@ function buildToolbox(
   def: ChallengeDef,
   onDrag: (item: ToolItem, e: PointerEvent, btn: HTMLElement) => void,
   onKeyboard: (item: ToolItem) => void,
+  bench: boolean,
   extras?: ToolboxExtras,
 ): HTMLElement {
   const list = h('div', { class: 'toolbox-items' });
@@ -913,6 +953,7 @@ function buildToolbox(
   const tips: HTMLElement[] = [];
   if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Wires:'), ' drag from one hole to another.'));
   if (def.instrument === 'scope') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Scope:'), ' drag CH1 (red) to what you want to see, GND (black) to the − rail.'));
+  if (bench) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Knobs:'), ' − and + set volts and time per division and the trigger level; AUTO fits the signal. CURS adds two cursors: drag them on the screen.'));
   else if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Meter:'), ' click the dial, drag the probe tips into holes.'));
   return h(
     'aside',

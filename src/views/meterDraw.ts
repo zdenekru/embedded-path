@@ -12,6 +12,13 @@ const JACKS = {
   black: { x: METER_BOX.x + 52, y: METER_BOX.y + 164 },
   red: { x: METER_BOX.x + 98, y: METER_BOX.y + 164 },
 };
+/** Where an instrument sits on the desk and where its two leads plug in. */
+export interface InstrumentFrame {
+  box: { x: number; y: number; w: number; h: number };
+  jacks: { black: Point; red: Point };
+}
+export const METER_FRAME: InstrumentFrame = { box: METER_BOX, jacks: JACKS };
+
 /** Probes lie diagonally, tip up-left, handle down-right towards the meter. */
 const DIR = normalize({ x: 0.75, y: 1 });
 
@@ -91,13 +98,14 @@ export function drawMeterBody(meter: MeterState, reading: MeterReading | null): 
  * A probe's lead, from its handle round the side of the instrument (whichever is nearer) to the
  * case's bottom edge below its jack. Drawn under the instrument; drawPlug finishes it into the jack.
  */
-export function drawLead(which: 'red' | 'black', pos: ProbePos): SVGGElement {
+export function drawLead(which: 'red' | 'black', pos: ProbePos, frame: InstrumentFrame = METER_FRAME): SVGGElement {
+  const { box } = frame;
   const back = add(probeTip(pos), DIR, 58);
-  const jack = JACKS[which];
-  const bottom = METER_BOX.y + METER_BOX.h + 4;
-  const left = back.x < METER_BOX.x + METER_BOX.w / 2;
+  const jack = frame.jacks[which];
+  const bottom = box.y + box.h + 4;
+  const left = back.x < box.x + box.w / 2;
   // Beside the case, below it, so the lead never passes behind it.
-  const side = { x: left ? METER_BOX.x - 22 : METER_BOX.x + METER_BOX.w + 22, y: bottom + 26 };
+  const side = { x: left ? box.x - 22 : box.x + box.w + 22, y: bottom + 26 };
   const c1 = add(back, DIR, 50);
   const d =
     `M${back.x} ${back.y} C ${c1.x} ${c1.y}, ${side.x} ${Math.min(c1.y, side.y - 40)}, ${side.x} ${side.y}` +
@@ -109,9 +117,9 @@ export function drawLead(which: 'red' | 'black', pos: ProbePos): SVGGElement {
  * The end of a lead plugged into its jack, drawn over the instrument: the cable comes up from
  * under the case's bottom edge (where the lead underneath leaves off) into a plug in the jack.
  */
-export function drawPlug(which: 'red' | 'black'): SVGGElement {
-  const jack = JACKS[which];
-  const bottom = METER_BOX.y + METER_BOX.h + 4;
+export function drawPlug(which: 'red' | 'black', frame: InstrumentFrame = METER_FRAME): SVGGElement {
+  const jack = frame.jacks[which];
+  const bottom = frame.box.y + frame.box.h + 4;
   return s(
     'g',
     { class: `probe ${which}`, 'pointer-events': 'none' },

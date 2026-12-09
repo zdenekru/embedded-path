@@ -65,6 +65,8 @@ export interface Battery {
   volts: number;
   /** An AC source (a small transformer) instead of a battery: a sine of this frequency. */
   ac?: { hz: number };
+  /** A source whose label is covered: its voltage and frequency are for the player to measure. */
+  mystery?: boolean;
   /** Internal resistance in ohms; limits the current of a short circuit. */
   rInternal: number;
   plus: HoleId;

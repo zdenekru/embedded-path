@@ -1,9 +1,10 @@
 import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
+import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, rgbPins, timerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
-import { LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { AC_SAMPLES, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
 export type ToolItem =
@@ -33,6 +34,8 @@ export interface GoalCtx {
   latched?: ReadonlySet<string>;
   /** Single-shot scope: the last kick it caught. */
   capture?: ScopeCapture | null;
+  /** The bench scope's settings as they act now (AUTO applied); null with any other instrument. */
+  scope?: ScopeSettings | null;
 }
 
 export interface Goal {
@@ -79,6 +82,10 @@ export interface ChallengeDef {
   instrument?: 'scope';
   /** The scope waits for one event (a coil's kick) and freezes it on screen. */
   scopeSingle?: boolean;
+  /** The bench scope (knobs, trigger, cursors) even before it is earned (see BENCH_SCOPE_FROM). */
+  benchScope?: boolean;
+  /** How the bench scope's knobs start. */
+  scopeStart?: Partial<ScopeSettings>;
   /** The player may swap the source's leads (a button in the top bar of the board). */
   reversible?: boolean;
   toolbox: ToolItem[];
@@ -4070,6 +4077,262 @@ export const CL_BOOST: ChallengeDef = {
   },
 };
 
+// ====================================================================== Oscilloscope
+
+/** Completing this challenge puts the bench scope on every bench (and in the sandbox). */
+export const BENCH_SCOPE_FROM = 'osc-knobs';
+
+/** The probes on the source's two nets, either way round. */
+function probesOnSource(ctx: GoalCtx): boolean {
+  const r = ctx.reading;
+  const nl = ctx.sim.netlist;
+  if (!r?.redNet || !r.blackNet) return false;
+  return (r.redNet === nl.plus && r.blackNet === nl.minus) || (r.redNet === nl.minus && r.blackNet === nl.plus);
+}
+/** Both probe tips sit in holes. */
+const probesIn = (ctx: GoalCtx): boolean => Boolean(ctx.reading?.redNet && ctx.reading.blackNet);
+/** What the bench scope's screen shows now. */
+const benchView = (ctx: GoalCtx): ScopeView | null => (ctx.scope ? scopeView(ctx.scope, ctx.sim.scope, ctx.circuit.battery.ac?.hz) : null);
+/** The probes see a wave (not a flat line). */
+const seesWave = (ctx: GoalCtx): boolean => {
+  const t = ctx.sim.scope;
+  return Boolean(t && probesIn(ctx) && t.length > 1 && Math.max(...t) - Math.min(...t) > 1);
+};
+const sourceHz = (ctx: GoalCtx): number => ctx.circuit.battery.ac?.hz ?? 0;
+const peakToPeak = (ctx: GoalCtx): number => {
+  const t = ctx.sim.scope;
+  return t ? Math.max(...t) - Math.min(...t) : 0;
+};
+
+const SCREEN_CARD: KnowledgeCard = {
+  title: 'Reading the screen',
+  wiki: 'Oscilloscope',
+  html: '<p>The screen is a grid of <b>divisions</b>. Up and down is voltage: the label says how many volts one division is worth (<b>V/div</b>). Left to right is time: <b>time/div</b>.</p><p>Count divisions and multiply: 3 divisions at 2 V/div is 6 V. The little scope picks its own V/div, so always read the label before the picture.</p>',
+};
+const INVERT_CARD: KnowledgeCard = {
+  title: 'Red minus black',
+  wiki: 'Voltage',
+  html: '<p>A scope draws the voltage of the red probe <b>measured from</b> the black one. Swap them and every value changes sign: the picture turns upside down.</p><p>On a bench scope the black clip is usually tied to earth, so it goes on the circuit’s 0 V and stays there.</p>',
+};
+const VDIV_CARD: KnowledgeCard = {
+  title: 'Volts per division',
+  wiki: 'Oscilloscope',
+  html: '<p>Too few volts per division and the wave runs off the top and bottom: the scope shows <b>CLIP</b> and you cannot see the peaks. Too many and the wave is a flat wiggle you cannot read.</p><p>Aim for a wave that fills most of the 8 divisions: a 6 V peak at 2 V/div reaches 3 divisions above the middle line.</p>',
+};
+const TIMEBASE_CARD: KnowledgeCard = {
+  title: 'Time per division',
+  wiki: 'Time_base_generator',
+  html: '<p>The <b>timebase</b> sets how fast the dot sweeps across the 10 divisions. Mains is 50 Hz: one period lasts 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>That is exactly one period on screen; 5 ms/div shows two and a half. At 0.5 ms/div you see only a sliver of one wave.</p>',
+};
+const TRIGGER_CARD: KnowledgeCard = {
+  title: 'The trigger',
+  wiki: 'Oscilloscope',
+  html: '<p>The scope draws the wave again and again, many times a second. The <b>trigger</b> makes every sweep start at the same point of the wave: where it crosses the trigger level going up. Then each picture lands on the last one and it stands still.</p><p>With the level above or below the whole wave, nothing ever crosses it: each sweep starts anywhere and the picture runs.</p>',
+};
+const PERIOD_CARD: KnowledgeCard = {
+  title: 'Period and frequency',
+  wiki: 'Frequency',
+  html: '<p>The <b>period</b> T is the time one whole wave takes, from one rising crossing to the next. The <b>frequency</b> is how many periods fit in a second:</p><p class="formula">f = 1 / T</p><p>20 ms gives 50 Hz; 2 ms gives 500 Hz. Two <b>time cursors</b> one period apart give T, and the scope works out 1/T for you.</p>',
+};
+const PEAK_CARD: KnowledgeCard = {
+  title: 'Peak, peak to peak, RMS',
+  wiki: 'Root_mean_square',
+  html: '<p><b>Peak</b>: from 0 V to the top. <b>Peak to peak</b>: from the bottom to the top, twice the peak for a sine.</p><p>Mains is quoted as <b>RMS</b>, the DC voltage that would heat a resistor just as much: for a sine, peak ÷ √2. The 230 V in a socket peaks at about 325 V.</p>',
+};
+const BENCH_CARD: KnowledgeCard = {
+  title: 'The bench scope',
+  wiki: 'Oscilloscope',
+  html: '<p>Knobs on the right: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> and the <b>TRIGGER</b> level, each with − and +. <b>AUTO</b> sets all three to fit the signal; turning any knob takes over by hand again.</p><p><b>CURS</b> switches the cursors: time (t), voltage (V), off. Drag them on the screen; the readout shows the difference.</p>',
+};
+
+/** R1 and R2, 1 kΩ each, in series across the source: R2 gets half. */
+const OSC_SERIES_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h10'], ohms: 1000 },
+  { id: 'r2', kind: 'resistor', label: 'R2', legs: ['g10', 'g15'], ohms: 1000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j15', 'bn15'], color: '#1F1F1F' },
+];
+/** One resistor across the source. */
+const OSC_LOAD_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h12'], ohms: 1000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j12', 'bn12'], color: '#1F1F1F' },
+];
+
+export const OSC_FIRST: ChallengeDef = {
+  id: 'osc-first',
+  title: 'A picture of AC',
+  brief: 'The source is AC from a small transformer, feeding R1 and R2 in series. Look at the whole source on the scope, then at R2 alone. Then swap the probes.',
+  intro: {
+    kicker: 'New hex · new tool',
+    headline: 'Oscilloscope',
+    body: 'A multimeter gives you one number. An oscilloscope draws the voltage as it changes, many times a second: up is +, the middle line is 0 V, time runs to the right. You start with a simple one that sets itself; a proper bench scope with knobs comes next.',
+    tools: ['Oscilloscope: CH1 (red) and GND (black)', 'AC source, 9 V peak, 50 Hz'],
+    knowledge: ['Reading the screen: V/div, time/div', 'AC: + and − in turn', 'Red minus black'],
+  },
+  success: 'AC swings to +9 V and down to −9 V, 50 times a second. R2 gets half of it, and the little scope quietly changed its V/div to show it big. Swapping the probes turns the picture upside down: the scope draws red measured from black.',
+  battery: AC_9V,
+  initial: OSC_SERIES_PARTS,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [],
+  goals: [
+    { id: 'whole', label: 'Probes across the whole source: the wave swings from +9 V to −9 V', latch: true, met: (ctx) => probesOnSource(ctx) && isSwing(ctx.sim.scope) },
+    {
+      id: 'half',
+      label: 'Across R2 alone: the same wave, half as tall',
+      latch: true,
+      met: (ctx) => {
+        const t = traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2'));
+        return Boolean(t && Math.max(...t.map(Math.abs)) > 4 && Math.max(...t.map(Math.abs)) < 5);
+      },
+    },
+    {
+      id: 'flip',
+      label: 'Swap red and black: the wave turns upside down',
+      latch: true,
+      met: (ctx) => {
+        const t = ctx.sim.scope;
+        return Boolean(t && t.length > 1 && seesWave(ctx) && t[AC_SAMPLES / 8] < -1);
+      },
+    },
+  ],
+  knowledge: [SCOPE_CARD, SCREEN_CARD, AC_CARD, INVERT_CARD],
+  hint(ctx) {
+    const t = ctx.sim.scope;
+    const l = ctx.latched ?? new Set<string>();
+    if (!t || !probesIn(ctx)) return { level: 'info', text: 'Drag both probe tips into holes: red on the + side of what you look at, black on its − side.' };
+    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line at 0 V: both probes touch the same strip. Put them on two different points of the circuit.' };
+    const hi = Math.max(...t);
+    const lo = Math.min(...t);
+    const flipped = t[AC_SAMPLES / 8] < -1;
+    const what = probesOnSource(ctx) ? 'the whole source' : traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2')) ? 'R2' : 'that';
+    const shape = `${signed(hi, 1)} V to ${signed(lo, 1)} V across ${what}`;
+    if (!l.has('whole')) return { level: 'info', text: `${shape}. Now the whole source: red on column 5 (or the + rail), black on the − rail.` };
+    if (!l.has('half')) return { level: 'info', text: `${shape}. Now R2 alone: its legs are in columns 10 and 15. Watch the V/div label.` };
+    if (!l.has('flip')) return { level: flipped ? 'good' : 'info', text: flipped ? `${shape}, upside down.` : `${shape}. Now swap them: red where black is, black where red is.` };
+    return { level: 'good', text: `${shape}${flipped ? ', upside down' : ''}.` };
+  },
+};
+
+export const OSC_KNOBS: ChallengeDef = {
+  id: 'osc-knobs',
+  title: 'Turn the knobs',
+  brief: 'The bench scope is already on R1, but set all wrong: the wave is clipped, a sliver of it fills the screen and it will not stand still. Set it up by hand: volts per division, time per division, then the trigger.',
+  intro: {
+    kicker: 'New tool',
+    headline: 'The bench scope',
+    body: 'A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.',
+    tools: ['Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'AC source, 6 V peak, 50 Hz'],
+    knowledge: ['Volts per division and clipping', 'Timebase: periods on screen', 'The trigger'],
+  },
+  success: '2 V/div puts the 6 V peak three divisions up. At 2 or 5 ms/div one or two and a half periods fit, and with the trigger level inside the wave every sweep starts at the same place. From now on the bench scope is yours, on every bench.',
+  battery: { ...BATTERY, volts: 6, ac: { hz: 50 } },
+  initial: OSC_LOAD_PARTS,
+  meter: true,
+  meterStart: { red: { hole: 'g5' }, black: { hole: 'g12' } },
+  instrument: 'scope',
+  benchScope: true,
+  scopeStart: { auto: false, vdiv: 0.5, tdiv: 5e-4, trig: 7.5 },
+  toolbox: [],
+  goals: [
+    {
+      id: 'vdiv',
+      label: 'Volts/div: the wave fills at least half the height, and nothing is clipped',
+      met: (ctx) => {
+        const v = benchView(ctx);
+        return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && !v.clipped && Math.max(v.hi, -v.lo) / ctx.scope.vdiv >= 2);
+      },
+    },
+    {
+      id: 'tdiv',
+      label: 'Time/div: one to three whole periods across the screen',
+      met: (ctx) => {
+        const v = benchView(ctx);
+        return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && v.periods >= 0.999 && v.periods <= 3.001);
+      },
+    },
+    {
+      id: 'trig',
+      label: 'Trigger: the picture stands still',
+      met: (ctx) => {
+        const v = benchView(ctx);
+        return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && v.triggered);
+      },
+    },
+  ],
+  knowledge: [BENCH_CARD, VDIV_CARD, TIMEBASE_CARD, TRIGGER_CARD],
+  hint(ctx) {
+    const v = benchView(ctx);
+    const st = ctx.scope;
+    if (!st || !v || v.kind === 'none' || !probesIn(ctx)) return { level: 'info', text: 'Put the probes back across R1: red on column 5, black on column 12.' };
+    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line: both probes on the same strip. Red on column 5, black on column 12.' };
+    if (st.auto) return { level: 'info', text: 'AUTO set it all for you. Nice, but this time do it by hand: turn any knob to take over.' };
+    const peakDivs = Math.max(v.hi, -v.lo) / st.vdiv;
+    if (v.clipped) return { level: 'info', text: `The wave runs off the screen (CLIP): at ${voltText(st.vdiv)}/div the 6 V peak would need ${peakDivs.toFixed(0)} divisions, and there are only 4 above the middle. Press + under VOLTS/DIV.` };
+    if (peakDivs < 2) return { level: 'info', text: `A small wiggle: the peak reaches only ${peakDivs.toFixed(1)} divisions. Press − under VOLTS/DIV to make it taller.` };
+    if (v.periods < 0.999) return { level: 'info', text: `Only ${(v.periods * 100).toFixed(0)} % of one period fits: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, a period is 20 ms. Press + under TIME/DIV.` };
+    if (v.periods > 3.001) return { level: 'info', text: `${v.periods.toFixed(1)} periods squeezed in. Press − under TIME/DIV until one to three fit.` };
+    if (!v.triggered) return { level: 'info', text: `The picture runs: the trigger level (${voltText(st.trig)}, the arrow on the right) is ${st.trig >= v.hi ? 'above' : 'below'} the whole wave, so nothing triggers a sweep. Move it into the wave with ${st.trig >= v.hi ? '−' : '+'} under TRIGGER.` };
+    return { level: 'good', text: `Clear and steady: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, triggered at ${voltText(st.trig)} going up.` };
+  },
+};
+
+export const OSC_MEASURE: ChallengeDef = {
+  id: 'osc-measure',
+  title: 'Mystery signal',
+  brief: 'The label on this source is worn off. Find out what it gives: probes across R1, then the time cursors on one whole period (the scope works out the frequency), and the voltage cursors from the bottom of the wave to the top.',
+  success: 'One period is 4 ms, so f = 1 / 4 ms = 250 Hz. The wave runs from −4 V to +4 V: 8 V peak to peak, 4 V peak, about 2.8 V RMS. A scope and two pairs of cursors tell you what a label can.',
+  battery: { ...BATTERY, volts: 4, ac: { hz: 250 }, mystery: true },
+  initial: OSC_LOAD_PARTS,
+  meter: true,
+  instrument: 'scope',
+  benchScope: true,
+  toolbox: [],
+  goals: [
+    { id: 'look', label: 'Probes across R1: the mystery wave on screen', latch: true, met: (ctx) => Boolean(ctx.scope) && seesWave(ctx) },
+    {
+      id: 'period',
+      label: 'Time cursors exactly one period apart: read the frequency',
+      latch: true,
+      met: (ctx) => {
+        const hz = sourceHz(ctx);
+        return Boolean(ctx.scope?.cursors === 'time' && seesWave(ctx) && hz && Math.abs(cursorReadout(ctx.scope).dt * hz - 1) <= 0.03);
+      },
+    },
+    {
+      id: 'pp',
+      label: 'Voltage cursors on the bottom and the top of the wave: peak to peak',
+      latch: true,
+      met: (ctx) => {
+        const pp = peakToPeak(ctx);
+        return Boolean(ctx.scope?.cursors === 'volts' && seesWave(ctx) && Math.abs(cursorReadout(ctx.scope).dv - pp) <= pp * 0.04);
+      },
+    },
+  ],
+  knowledge: [PERIOD_CARD, PEAK_CARD, BENCH_CARD, TIMEBASE_CARD],
+  hint(ctx) {
+    const st = ctx.scope;
+    const l = ctx.latched ?? new Set<string>();
+    if (!st || !ctx.sim.scope || !probesIn(ctx)) return { level: 'info', text: 'Put the probes across R1: red on column 5, black on column 12.' };
+    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line: both probes on the same strip. Red on column 5, black on column 12.' };
+    const r = cursorReadout(st);
+    const hz = sourceHz(ctx);
+    const T = 1 / hz;
+    if (!l.has('period')) {
+      if (st.cursors !== 'time') return { level: 'info', text: 'Press CURS until it says CURS t: two upright cursor lines appear. Drag them onto the screen.' };
+      const ratio = r.dt / T;
+      if (Math.abs(ratio - Math.round(ratio)) <= 0.03 && Math.round(ratio) > 1) return { level: 'info', text: `Δt ${timeText(r.dt)}: that is ${Math.round(ratio)} periods. Bring the cursors closer: from one rising crossing of the middle line to the very next.` };
+      return { level: 'info', text: `Δt ${timeText(r.dt)}. Put cursor 1 where the wave crosses the middle line going up, cursor 2 where it next does the same. A slower time/div gives more room; the middle of the screen is the trigger point.` };
+    }
+    if (!l.has('pp')) {
+      if (st.cursors !== 'volts') return { level: 'info', text: `Period found: ${timeText(T)}, so ${hzText(hz)}. Now press CURS again for CURS V: two level cursors.` };
+      return { level: 'info', text: `ΔV ${voltText(r.dv)}. Put one cursor on the lowest point of the wave and the other on the highest.${st.auto ? '' : ' If the tops are clipped, turn VOLTS/DIV up first.'}` };
+    }
+    return { level: 'good', text: `${hzText(hz)}, ${voltText(peakToPeak(ctx))} peak to peak.` };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
@@ -4138,5 +4401,8 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     SMD_FOUR,
     CL_DC,
     CL_BOOST,
+    OSC_FIRST,
+    OSC_KNOBS,
+    OSC_MEASURE,
   ].map((c) => [c.id, c]),
 );
