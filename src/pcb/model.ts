@@ -492,3 +492,41 @@ export function copperAt(board: Board, p: Pt, layer: Layer, reach: number): { at
   }
   return best;
 }
+
+// ------------------------------------------------------------------ following a schematic
+
+/**
+ * The footprints a board should have for the given parts (from a schematic): deleted ones go,
+ * values follow, new ones wait left of the board, each below the last one waiting there.
+ * Returns null when nothing changes.
+ */
+export function followParts(current: Footprint[], parts: { ref: string; fp: string; value: string }[]): Footprint[] | null {
+  const want = new Map(parts.map((p) => [p.ref, p]));
+  let changed = false;
+  const kept = current
+    .filter((f) => {
+      const ok = want.get(f.ref)?.fp === f.fp;
+      if (!ok) changed = true;
+      return ok;
+    })
+    .map((f) => {
+      const v = want.get(f.ref)!.value;
+      if (v === f.value) return f;
+      changed = true;
+      return { ...f, value: v };
+    });
+  for (const p of parts) {
+    if (kept.some((f) => f.ref === p.ref)) continue;
+    const f: Footprint = { ref: p.ref, fp: p.fp, value: p.value, x: 0, y: 0, rot: 0 };
+    const c = courtyard(f);
+    const waiting = kept.map(courtyard).filter((q) => q.c.x + q.hw <= 1e-6);
+    const bottom = waiting.length ? Math.max(...waiting.map((q) => q.c.y + q.hh)) : -1.27;
+    f.x = snap(-2.54 - c.hw);
+    while (f.x + c.hw > -1.27) f.x = snap(f.x - RULES.grid);
+    f.y = snap(bottom + 1.27 + c.hh);
+    while (f.y - c.hh < bottom + 1.27 - 1e-6) f.y = snap(f.y + RULES.grid);
+    kept.push(f);
+    changed = true;
+  }
+  return changed ? kept : null;
+}

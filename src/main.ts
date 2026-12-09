@@ -54,7 +54,7 @@ function toSandbox(): void {
 function toPcbMaker(): void {
   const kit = makerKit(store.isCompleted, store.isMastered);
   if (!kit.library.length) return;
-  show(pcbMakerScreen(kit, loadMaker(), { toMenu, toMap: () => toMap() }));
+  show(pcbMakerScreen(kit, loadMaker(), { toMenu, toMap: () => toMap(), reopen: toPcbMaker }));
 }
 
 function toQuiz(hexId: string): void {

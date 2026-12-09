@@ -7,6 +7,7 @@ import {
   copperAt,
   courtyard,
   drc,
+  followParts,
   fpDef,
   LAYER_NAMES,
   netOfPad,
@@ -25,7 +26,6 @@ import {
   type Pt,
   type Zone,
 } from './model';
-import { refPrefix } from './footprints';
 import { fillPath, pointInPolygon } from './zones';
 import type { PcbTools } from './pcbChallenges';
 
@@ -56,8 +56,8 @@ export interface PcbViewOptions {
   netlist: Netlist;
   /** Currents some nets carry, in amps: the status bar shows them while routing. */
   currents?: Record<string, number>;
-  /** PCB Maker: parts come from a library (Place part, A) and may be deleted. */
-  library?: () => void;
+  /** A footprint was selected (or nothing): the schematic selects its symbol. */
+  onSelect?(ref: string | null): void;
   /** The board changed (a track, a via, a part moved): goals and hints should look again. */
   onChange(): void;
   toast(text: string): void;
@@ -95,14 +95,10 @@ export class PcbView {
   /** Snapping grid, mm. */
   private grid: number = RULES.grid;
   private readonly gridPattern = s('pattern', { id: 'pcb-grid', width: RULES.grid, height: RULES.grid, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.07, fill: C.grid }));
-  /** A part from the library, hanging on the cursor until a tap puts it down. */
-  private placing: { ref: string; before: string } | null = null;
   private selection: Selection = null;
   private routing: Routing | null = null;
   private diagonalFirst = false;
   private cursor: Pt = { x: 0, y: 0 };
-  /** Whether the pointer has been over the board yet (a new part appears there). */
-  private cursorKnown = false;
   private drag: { ref: string; dx: number; dy: number; before: string; moved: boolean; id: number } | null = null;
   private readonly undoStack: string[] = [];
   private nextId = 1;
@@ -167,6 +163,36 @@ export class PcbView {
     this.changed();
   }
 
+  /** The schematic changed its nets: ratsnest, DRC and zones follow. */
+  setNetlist(netlist: Netlist): void {
+    this.opts.netlist = netlist;
+    this.changed();
+  }
+
+  /**
+   * The schematic's symbols, as footprints: new ones wait beside the board (left of it, below
+   * the others waiting there), deleted ones go, values follow. Tracks stay.
+   */
+  syncFootprints(parts: { ref: string; fp: string; value: string }[]): void {
+    const next = followParts(this.board.footprints, parts);
+    if (!next) return;
+    this.board.footprints = next;
+    const sel = this.selection;
+    if (sel?.kind === 'fp' && !next.some((f) => f.ref === sel.ref)) this.selection = null;
+    // The undo history holds boards with the old set of parts: it would bring them back.
+    this.undoStack.length = 0;
+    this.changed();
+  }
+
+  /** The schematic selected a symbol: select its footprint. */
+  selectRef(ref: string | null): void {
+    const next = ref && this.board.footprints.some((f) => f.ref === ref) ? ({ kind: 'fp', ref } as const) : null;
+    if (JSON.stringify(next) === JSON.stringify(this.selection)) return;
+    if (this.routing) return;
+    this.selection = next;
+    this.render();
+  }
+
   /** Keyboard shortcuts, KiCad's where it has them. Returns whether the key was used. */
   key(e: KeyboardEvent): boolean {
     const k = e.key;
@@ -175,7 +201,7 @@ export class PcbView {
       return true;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const moving = this.placing ?? (this.drag ? { ref: this.drag.ref } : null);
+    const moving = this.drag ? { ref: this.drag.ref } : null;
     if (moving && (k === 'r' || k === 'R' || k === ' ')) {
       // R or Space turns the part on the cursor (or being dragged).
       const f = this.board.footprints.find((q) => q.ref === moving.ref);
@@ -185,13 +211,9 @@ export class PcbView {
       }
       return true;
     }
-    if (this.placing && k === 'Escape') {
-      this.cancelPlacing();
-      return true;
-    }
     if (k === 'x' || k === 'X') this.setTool('route');
     else if (k === 'n' || k === 'N') this.stepGrid(e.shiftKey ? -1 : 1);
-    else if ((k === 'a' || k === 'A') && this.opts.library) this.opts.library();
+
     else if (k === 'w' || k === 'W') this.stepWidth(e.shiftKey ? -1 : 1);
     else if ((k === 'z' || k === 'Z') && this.opts.tools.zones) this.setTool('zone');
     else if ((k === 'e' || k === 'E') && this.selection?.kind === 'zone') this.editZone();
@@ -337,35 +359,6 @@ export class PcbView {
     this.render();
   }
 
-  /** PCB Maker: hang a new part from the library on the cursor; a tap puts it down. */
-  startPlacing(fp: string, value: string): void {
-    this.endRoute();
-    this.zoneDraft = null;
-    this.tool = 'select';
-    if (this.placing) this.cancelPlacing();
-    const prefix = refPrefix(fp);
-    const used = new Set(this.board.footprints.map((f) => f.ref));
-    let n = 1;
-    while (used.has(`${prefix}${n}`)) n++;
-    const ref = `${prefix}${n}`;
-    const before = JSON.stringify(this.board);
-    const at = this.cursorKnown ? this.cursor : { x: this.board.w / 2, y: this.board.h / 2 };
-    this.board.footprints.push({ ref, fp, value, x: this.snapG(at.x), y: this.snapG(at.y), rot: 0 });
-    this.placing = { ref, before };
-    this.selection = { kind: 'fp', ref };
-    this.opts.toast(`${ref}: move it where it goes and tap. R or Space turns it, Esc puts it back.`);
-    this.changed();
-  }
-
-  private cancelPlacing(): void {
-    const p = this.placing;
-    if (!p) return;
-    this.placing = null;
-    this.board = JSON.parse(p.before) as Board;
-    this.selection = null;
-    this.changed();
-  }
-
   private rotateSelected(): void {
     const f = this.selectedFp();
     if (!f) return;
@@ -382,14 +375,7 @@ export class PcbView {
     const sel = this.selection;
     if (!sel) return;
     if (sel.kind === 'fp') {
-      if (!this.opts.library) {
-        this.opts.toast('Parts come from the schematic and stay: move them instead.');
-        return;
-      }
-      this.snapshot();
-      this.board.footprints = this.board.footprints.filter((f) => f.ref !== sel.ref);
-      this.selection = null;
-      this.changed();
+      this.opts.toast('Parts come from the schematic and stay: move them instead (delete the symbol to remove one).');
       return;
     }
     this.snapshot();
@@ -417,6 +403,7 @@ export class PcbView {
 
   private select(sel: Selection): void {
     this.selection = sel;
+    this.opts.onSelect?.(sel?.kind === 'fp' ? sel.ref : null);
     this.render();
   }
 
@@ -513,7 +500,7 @@ export class PcbView {
   }
 
   private readonly onDown = (e: PointerEvent): void => {
-    if (this.tool !== 'select' || e.button !== 0 || !e.isPrimary || this.placing) return;
+    if (this.tool !== 'select' || e.button !== 0 || !e.isPrimary) return;
     const p = this.world_(e);
     const f = this.fpAt(p);
     if (!f || !this.opts.tools.move || this.trackAt(p) || this.viaAt(p)) return;
@@ -523,20 +510,6 @@ export class PcbView {
 
   private readonly onMove = (e: PointerEvent): void => {
     const p = this.world_(e);
-    this.cursorKnown = true;
-    if (this.placing) {
-      const f = this.board.footprints.find((q) => q.ref === this.placing!.ref)!;
-      const x = this.snapG(p.x);
-      const y = this.snapG(p.y);
-      if (x !== f.x || y !== f.y) {
-        f.x = x;
-        f.y = y;
-        this.changed();
-      }
-      this.cursor = { x, y };
-      this.renderStatus();
-      return;
-    }
     const d = this.drag;
     if (d && e.pointerId === d.id) {
       const f = this.board.footprints.find((q) => q.ref === d.ref)!;
@@ -546,6 +519,7 @@ export class PcbView {
         f.x = x;
         f.y = y;
         d.moved = true;
+        if (this.selection?.kind !== 'fp' || this.selection.ref !== f.ref) this.opts.onSelect?.(f.ref);
         this.selection = { kind: 'fp', ref: f.ref };
         this.changed();
       }
@@ -583,17 +557,6 @@ export class PcbView {
 
   private onTap(e: PointerEvent): void {
     const p = this.world_(e);
-    if (this.placing) {
-      // Put it down where tapped (on touch there was no hover to follow).
-      const f = this.board.footprints.find((q) => q.ref === this.placing!.ref)!;
-      f.x = this.snapG(p.x);
-      f.y = this.snapG(p.y);
-      this.undoStack.push(this.placing.before);
-      this.placing = null;
-      this.selection = { kind: 'fp', ref: f.ref };
-      this.changed();
-      return;
-    }
     if (this.tool === 'route') {
       this.routeTap(p);
       return;
@@ -852,7 +815,9 @@ export class PcbView {
       const label = (y: number, text: string, weight: number): SVGTextElement =>
         s('text', { x: p.at.x, y, 'font-size': size, class: 'pcb-padnum pcb-padlabel', fill: '#ffffff', stroke: '#000000', 'stroke-width': size * 0.18, 'paint-order': 'stroke', 'font-weight': weight }, text);
       g.append(label(p.at.y - r * 0.42, p.def.num, 700));
-      if (net) g.append(label(p.at.y + r * 0.42 + size * 0.36, net, 500));
+      // Auto names are long: KiCad's Net-(R1-Pad2) is written R1-Pad2; unconnected pads get none.
+      const shown = net && !net.startsWith('unconnected-') ? net.replace(/^Net-\((.*)\)$/, '$1') : null;
+      if (shown) g.append(label(p.at.y + r * 0.42 + size * 0.36, shown, 500));
     }
     return g;
   }
@@ -1012,7 +977,6 @@ export class PcbView {
     lb.disabled = t.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
-    if (this.opts.library) items.unshift(this.toolBtn(ICONS.part, 'Place a part from the library (A)', 'Place part', this.placing !== null, () => this.opts.library!(), 'pcb-ico-part'));
     if (t.grids) items.push(this.toolBtn(ICONS.grid, 'Grid: N finer, Shift+N coarser', `grid ${this.grid}`, false, () => this.stepGrid(1, true), 'pcb-ico-grid'));
     if (t.widths) {
       const selTrack = this.selection?.kind === 'track' && !this.routing;
@@ -1037,7 +1001,7 @@ export class PcbView {
     const sel = this.selection;
     if (t.move && sel?.kind === 'fp') items.push(this.toolBtn(ICONS.rotate, 'Turn the part 90° (R)', 'Rotate', false, () => this.rotateSelected(), 'pcb-ico-rotate'));
     if (sel?.kind === 'zone') items.push(this.toolBtn(ICONS.menu, 'Zone properties: net, layer, pad connections (E)', 'Properties', false, () => this.editZone(), 'pcb-ico-props'));
-    if (sel && (sel.kind !== 'fp' || (this.opts.library && !this.placing))) items.push(this.toolBtn(ICONS.trash, 'Delete the selection (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
+    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, 'Delete the selection (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
     items.push(this.toolBtn(ICONS.undo, 'Undo (Ctrl+Z)', 'Undo', false, () => this.undo(), 'pcb-ico-undo', this.undoStack.length === 0));
     this.toolbar.replaceChildren(...items);
   }

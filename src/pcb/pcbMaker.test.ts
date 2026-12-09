@@ -10,7 +10,7 @@ describe('PCB Maker', () => {
     const fln = makerKit(none, (h) => h === 'first-lines');
     expect(fln.library.map((p) => p.fp)).toEqual(['R_THT', 'LED_THT', 'BAT_2P', 'R_0805', 'LED_0805']);
     expect(fln.library.find((p) => p.fp === 'LED_THT')!.values).toEqual(['red', 'green']);
-    expect(fln.tools).toMatchObject({ layers: ['F', 'B'], vias: true, move: true, zones: false, widths: false, grids: false });
+    expect(fln.tools).toMatchObject({ layers: ['F', 'B'], vias: true, move: true, zones: false, thermal: false, widths: false, grids: false });
 
     const lay = makerKit((id) => id === 'lay-wide' || id === 'lay-blink', (h) => h === 'first-lines');
     expect(lay.library.map((p) => p.fp)).toEqual(expect.arrayContaining(['TERM_2P', 'DIP8', 'C_DISC', 'CP_RADIAL']));

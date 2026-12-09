@@ -7,17 +7,27 @@ import { fragment, h } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { FOOTPRINTS } from './footprints';
 import { drc, LAYER_NAMES, type Board } from './model';
-import { clearMaker, emptyBoard, MAKER_SIZE, saveMaker, type LibraryPart, type MakerKit, type MakerSave } from './pcbMaker';
+import { pcbHint } from './pcbChallenges';
+import { clearMaker, emptyMaker, MAKER_SIZE, saveMaker, type LibraryPart, type MakerKit, type MakerSave } from './pcbMaker';
 import { PcbView } from './pcbView';
+import { readNets, type Schematic } from './schematic';
+import { SchEditor } from './schEditor';
 
 export interface MakerNav {
   toMenu(): void;
   toMap(): void;
+  /** Open the maker again from its saved state (after Dev: Restart). */
+  reopen(): void;
 }
 
-/** The PCB Maker: an empty board, a library of every footprint met so far, and every tool unlocked. */
+/**
+ * The PCB Maker, KiCad style: the schematic on the left, the board on the right. The board follows
+ * the schematic: a symbol's footprint waits beside the board, wires become the ratsnest.
+ */
 export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: MakerNav): Screen {
-  const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
+  const start = saved ?? emptyMaker();
+  const t = kit.tools;
+
   const toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
   let toastTimer = 0;
   const toast = (text: string): void => {
@@ -26,15 +36,41 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => (toastEl.hidden = true), 2600);
   };
+  const schToast = h('div', { class: 'toast', role: 'status', hidden: true });
+  let schToastTimer = 0;
+  const toastSch = (text: string): void => {
+    schToast.textContent = text;
+    schToast.hidden = false;
+    window.clearTimeout(schToastTimer);
+    schToastTimer = window.setTimeout(() => (schToast.hidden = true), 2600);
+  };
+  const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
+  const schHint = h('div', { class: 'hint info', role: 'status' });
 
-  const t = kit.tools;
-  const view = new PcbView(saved?.board ?? emptyBoard(), { tools: t, netlist: {}, onChange: () => update(), toast, library: () => openLibrary() });
+  let ready = false;
+  const view = new PcbView(start.board, { tools: t, netlist: readNets(start.sch).netlist, onChange: () => ready && update(), toast, onSelect: (ref) => sch.selectRef(ref) });
   view.stage.append(toastEl, hintEl);
+  const sch: SchEditor = new SchEditor(start.sch, {
+    library: () => openLibrary(),
+    onChange: (s, nets) => {
+      const before = view.board.footprints.length;
+      view.syncFootprints(s.symbols);
+      // New footprints wait beside the board: bring them into view while the player is drawing.
+      if (view.board.footprints.length > before && active === 'sch') requestAnimationFrame(() => view.fit());
+      view.setNetlist(nets.netlist);
+      update();
+    },
+    onSelect: (ref) => view.selectRef(ref),
+    toast: toastSch,
+  });
+  sch.stage.append(schToast, schHint);
+  view.syncFootprints(start.sch.symbols);
+  ready = true;
 
   /** The last part picked, so the library opens on it again. */
   let lastPick = kit.library[0]?.fp ?? '';
 
-  /** KiCad's footprint chooser, small: a filter, the list, a value; double-click places. */
+  /** KiCad's symbol chooser, small: a filter, the list, a value; double-click places. */
   function openLibrary(): void {
     if (document.querySelector('dialog[open]')) return;
     let pick: LibraryPart = kit.library.find((p) => p.fp === lastPick) ?? kit.library[0];
@@ -46,7 +82,8 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     const place = (): void => {
       close();
       lastPick = pick.fp;
-      view.startPlacing(pick.fp, value);
+      setActive('sch');
+      sch.startSymbol(pick.fp, value);
     };
     const paintValues = (): void => {
       valueSel.replaceChildren(...pick.values.map((v) => h('option', { value: v }, v)));
@@ -66,7 +103,7 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
             'li',
             { class: 'maker-lib-item', role: 'option', 'aria-selected': String(p === pick), tabindex: 0, title: 'Double-click to place' },
             h('span', { class: 'maker-lib-title' }, d.title),
-            h('span', { class: 'maker-lib-meta' }, `${d.lib} · ${d.pads.length} pads, ${d.smd ? 'SMD' : 'through-hole'}`),
+            h('span', { class: 'maker-lib-meta' }, `Footprint ${d.lib} · ${d.pads.length} pads, ${d.smd ? 'SMD' : 'through-hole'}`),
             linkPartNumbers(h('span', { class: 'maker-lib-meta' }, `Met as: ${p.values.join(', ')}`)),
           );
           const choose = (): void => {
@@ -96,8 +133,8 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     close = modal(
       [
         h('div', { class: 'modal-kicker' }, 'Library'),
-        h('h2', {}, 'Place a part'),
-        h('p', { class: 'muted small' }, 'Double-click a part, then move it on the board and tap to put it down. R or Space turns it, Esc puts it back. Every PCB challenge you finish adds its parts here.'),
+        h('h2', {}, 'Add a symbol'),
+        h('p', { class: 'muted small' }, 'Double-click a part, then move it on the schematic and tap to put it down (R or Space turns it). Its footprint appears beside the board. Every PCB challenge you finish adds its parts here.'),
         filter,
         list,
         h('div', { class: 'desk-row' }, h('span', { class: 'desk-label' }, 'Value'), valueSel),
@@ -109,6 +146,8 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     );
     filter.focus();
   }
+
+  // ---------------------------------------------------------------- panels
 
   const sizeEl = h('span', { class: 'panel-sub' });
   const resize = (dw: number, dh: number): void => {
@@ -125,44 +164,92 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     b.addEventListener('click', run);
     return b;
   };
-
-  const clearBtn = iconButton(
+  const clearCopper = iconButton(
     ICONS.reset,
-    'Empty the board: every part and track goes',
+    'Take every track, via and zone off the board (the parts stay where they are)',
     () => {
-      modal([h('h2', {}, 'Empty the board?'), h('p', {}, 'Every part, track and via goes. The board size stays.')], [
+      modal([h('h2', {}, 'Clear the copper?'), h('p', {}, 'Every track, via and zone goes. The parts stay where they are, and the schematic is not touched.')], [
         { label: 'Cancel', onClick: () => undefined },
-        { label: 'Empty it', primary: true, onClick: () => view.setBoard(emptyBoard(view.board.w, view.board.h)) },
+        { label: 'Clear', primary: true, onClick: () => view.setBoard({ ...view.board, tracks: [], vias: [], zones: [] }) },
       ]);
     },
     { text: 'Clear', cls: 'small' },
   );
-
-  const panel = h(
+  const pcbPanel = h(
     'section',
-    { class: 'panel pcb-panel', 'aria-label': 'PCB Maker' },
+    { class: 'panel pcb-panel maker-pcb', 'aria-label': 'Board' },
     h(
       'div',
       { class: 'panel-head' },
-      h('span', { class: 'panel-title' }, 'PCB Maker'),
+      h('span', { class: 'panel-title' }, 'PCB'),
       sizeEl,
       h('div', { class: 'spacer' }),
-      h('span', { class: 'muted small' }, 'Width'),
+      h('span', { class: 'maker-size-label' }, 'W'),
       sizeBtn('−', `Board ${step} mm narrower`, () => resize(-step, 0)),
       sizeBtn('+', `Board ${step} mm wider`, () => resize(step, 0)),
-      h('span', { class: 'muted small' }, 'Height'),
+      h('span', { class: 'maker-size-label' }, 'H'),
       sizeBtn('−', `Board ${step} mm lower`, () => resize(0, -step)),
       sizeBtn('+', `Board ${step} mm taller`, () => resize(0, step)),
-      clearBtn,
+      clearCopper,
     ),
     view.el,
   );
 
+  const newBtn = iconButton(
+    ICONS.reset,
+    'Start a new design: empty schematic and board',
+    () => {
+      modal([h('h2', {}, 'Start a new design?'), h('p', {}, 'The schematic and the board are both emptied.')], [
+        { label: 'Cancel', onClick: () => undefined },
+        {
+          label: 'Start new',
+          primary: true,
+          onClick: () => {
+            clearMaker();
+            nav.reopen();
+          },
+        },
+      ]);
+    },
+    { text: 'New', cls: 'small' },
+  );
+  const schPanel = h(
+    'section',
+    { class: 'panel sch-panel maker-sch', 'aria-label': 'Schematic' },
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'the board follows it'), h('div', { class: 'spacer' }), newBtn),
+    sch.el,
+  );
+
+  /** Keys go to the pane last touched; it wears a frame. */
+  let active: 'sch' | 'pcb' = 'sch';
+  const setActive = (v: 'sch' | 'pcb'): void => {
+    active = v;
+    schPanel.classList.toggle('maker-active', v === 'sch');
+    pcbPanel.classList.toggle('maker-active', v === 'pcb');
+  };
+  schPanel.addEventListener('pointerdown', () => setActive('sch'), true);
+  pcbPanel.addEventListener('pointerdown', () => setActive('pcb'), true);
+  setActive('sch');
+
+  const tabSch = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'true' }, 'Schematic');
+  const tabPcb = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, 'PCB');
+  const workbench = h('main', { class: 'workbench maker-workbench', 'data-view': 'sch' }, schPanel, pcbPanel);
+  const showView = (v: 'sch' | 'pcb'): void => {
+    workbench.dataset.view = v;
+    tabSch.setAttribute('aria-selected', String(v === 'sch'));
+    tabPcb.setAttribute('aria-selected', String(v === 'pcb'));
+    setActive(v);
+    requestAnimationFrame(() => (v === 'sch' ? sch.fit() : view.fit()));
+  };
+  tabSch.addEventListener('click', () => showView('sch'));
+  tabPcb.addEventListener('click', () => showView('pcb'));
+
   const toolNames = [
-    'Place parts from the library (A), turn them (R, Space), delete them',
-    `Route tracks on ${t.layers.map((l) => LAYER_NAMES[l]).join(' and ')}`,
+    'Schematic: symbols (A), power (P), wires (W)',
+    `Board: route on ${t.layers.map((l) => LAYER_NAMES[l]).join(' and ')}`,
     ...(t.vias ? ['Vias'] : []),
-    ...(t.widths ? ['Track widths (W)'] : []),
+    ...(t.zones ? [`Copper zones${t.thermal ? ', thermal or solid' : ''}`] : []),
+    ...(t.widths ? ['Track widths (W on the board)'] : []),
     ...(t.grids ? ['Finer grids (N)'] : []),
   ];
   const checkList = h('ul', { class: 'goals' });
@@ -173,17 +260,17 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
       'div',
       { class: 'card brief' },
       h('div', { class: 'card-kicker' }, 'PCB Maker'),
-      h('h2', {}, 'Your own board'),
-      h('p', {}, 'Place parts from the library, size the board, and route it your way: copper that touches is one net. Nothing is graded; the board is kept for next time.'),
+      h('h2', {}, 'Your own design'),
+      h('p', {}, 'Draw the circuit on the left, lay out the board on the right: each symbol’s footprint waits beside the board, and the wires become its ratsnest. Nothing is graded; both are kept for next time.'),
       h('p', { class: 'muted' }, `${kit.library.length} part${kit.library.length === 1 ? '' : 's'} in the library. Every PCB challenge you finish adds its parts, every PCB hex its tools.`),
     ),
     h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Your tools'), h('ul', { class: 'maker-tools' }, ...toolNames.map((x) => h('li', {}, x)))),
-    h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Board check'), checkList),
+    h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Design check'), checkList),
   );
 
   const el = h(
     'div',
-    { class: 'screen challenge-screen pcb-screen' },
+    { class: 'screen challenge-screen pcb-screen maker-screen' },
     topbar({
       crumbs: ['Map', 'PCB Maker'],
       onHome: nav.toMenu,
@@ -192,56 +279,62 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
         title: 'Dev mode: empty the PCB Maker (the rest of the game stays)',
         run: () => {
           clearMaker();
-          view.setBoard(emptyBoard());
-          requestAnimationFrame(() => view.fit());
+          nav.reopen();
         },
       },
     }),
-    h('main', { class: 'workbench pcb-workbench' }, panel),
+    h('div', { class: 'view-tabs', role: 'tablist' }, tabSch, tabPcb),
+    workbench,
     footer,
   );
 
   function update(): void {
     const board = view.board;
-    sizeEl.textContent = `${board.w} × ${board.h} mm, ${t.layers.length === 2 ? 'two layers' : 'top copper'}`;
-    const report = drc(board, {});
+    const s: Schematic = sch.sch;
+    const nets = sch.nets;
+    sizeEl.textContent = `${board.w} × ${board.h} mm`;
+    const report = drc(board, nets.netlist);
     const off = board.footprints.filter((f) => report.errors.some((e) => e.kind === 'edge' && e.text === `${f.ref} is not on the board`)).map((f) => f.ref);
-    const errs = report.errors.length;
-    const n = board.footprints.length;
+    const errs = report.errors.filter((e) => !(e.kind === 'edge' && / is not on the board$/.test(e.text))).length;
+    const n = s.symbols.length;
     const rows: [boolean, string][] = [
-      [n > 0 && off.length === 0, n === 0 ? 'No parts yet' : off.length ? `Off the board: ${off.join(', ')}` : `${n} part${n === 1 ? '' : 's'} on the board`],
-      [errs === 0, errs ? `${errs} DRC problem${errs === 1 ? '' : 's'}` : 'DRC clean'],
+      [n > 0 && nets.unconnected.length === 0 && nets.clashes.length === 0, n === 0 ? 'Schematic: no symbols yet' : nets.clashes.length ? `Schematic: ${nets.clashes[0].join(' and ')} wired together` : nets.unconnected.length ? `Schematic: unconnected pins ${nets.unconnected.join(', ')}` : 'Schematic: every pin wired'],
+      [n > 0 && off.length === 0, n === 0 ? 'Board: no parts yet' : off.length ? `Board: ${off.join(', ')} still beside the board` : 'Board: every part placed'],
+      [n > 0 && report.unrouted.length === 0, report.unrouted.length ? `Board: ${report.unrouted.length} connection${report.unrouted.length === 1 ? '' : 's'} to route` : 'Board: every connection routed'],
+      [errs === 0, errs ? `Board: ${errs} DRC problem${errs === 1 ? '' : 's'}` : 'Board: DRC clean'],
     ];
     checkList.replaceChildren(...rows.map(([ok, text]) => h('li', { class: ok ? 'met' : '' }, fragment(ok ? ICONS.check : ICONS.circle), h('span', {}, text))));
-    const first = report.errors[0];
-    const hint =
-      n === 0
-        ? { level: 'info', text: 'An empty board. Place part (A) opens the library: double-click a part, move it onto the board and tap. R or Space turns it.' }
-        : first
-          ? { level: 'warn', text: `DRC: ${first.text}.` }
-          : { level: 'good', text: 'DRC clean. Route your tracks (X): copper that touches is one net, so mind the gaps.' };
+
+    schHint.style.display = n > 0 ? 'none' : '';
+    schHint.replaceChildren(fragment(ICONS.info), h('span', {}, 'Start here: Symbol (A) adds a part, Wire (W) joins pins, Power (P) adds GND or +V. The board on the right follows.'));
+    const hint = n === 0 ? { level: 'info', text: 'Parts arrive here from the schematic: add a symbol on the left first.' } : pcbHint({ board, netlist: nets.netlist, report }, t);
     hintEl.className = `hint ${hint.level}`;
-    hintEl.replaceChildren(fragment(hint.level === 'good' ? ICONS.check : hint.level === 'info' ? ICONS.info : ICONS.warning), h('span', {}, hint.text));
-    saveMaker({ board });
+    hintEl.replaceChildren(fragment(hint.level === 'good' ? ICONS.check : hint.level === 'info' ? ICONS.info : ICONS.warning), h('span', {}, hint.level === 'good' ? 'Placed, routed and DRC clean: ready to send to a board house.' : hint.text));
+    saveMaker({ sch: s, board });
   }
 
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('dialog[open]')) return;
     const target = e.target as HTMLElement;
     if (target.closest('input, textarea, select, .calculator')) return;
-    if (view.key(e)) e.preventDefault();
+    if ((active === 'sch' ? sch.key(e) : view.key(e))) e.preventDefault();
   };
   document.addEventListener('keydown', onKey);
 
   track('pcb-maker-open');
   update();
-  requestAnimationFrame(() => view.fit());
+  requestAnimationFrame(() => {
+    sch.fit();
+    view.fit();
+  });
 
   return {
     el,
     destroy() {
       document.removeEventListener('keydown', onKey);
       window.clearTimeout(toastTimer);
+      window.clearTimeout(schToastTimer);
+      sch.destroy();
       view.destroy();
     },
   };

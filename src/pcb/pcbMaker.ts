@@ -1,16 +1,15 @@
 /**
- * The PCB Maker: a free board editor, opened by mastering First Lines. The board starts empty;
- * Place part (A) opens a library of every footprint met in the PCB challenges so far, and the
- * player lays out whatever they like with every tool unlocked so far. It grows with the PCB world:
- * each PCB challenge finished adds its parts, each hex its tools. Nothing is graded.
- *
- * There is no schematic behind it, so no netlist: copper that touches is one net, and DRC checks
- * the gaps between pieces of copper that do not.
+ * The PCB Maker: KiCad in small, opened by mastering First Lines. A schematic on the left (place
+ * symbols from a library of every part met in the PCB challenges so far, wire them, add power
+ * symbols) and the board on the right, which follows it: each symbol's footprint waits beside the
+ * board, the wires become its ratsnest. It grows with the PCB world: each PCB challenge finished
+ * adds its parts, each hex its tools. Nothing is graded.
  */
 
 import { HEXES } from '../map/hexes';
 import { FOOTPRINTS } from './footprints';
 import type { Board } from './model';
+import { emptySchematic, type Schematic } from './schematic';
 import { PCB_CHALLENGES, type PcbTools } from './pcbChallenges';
 
 /** The hex whose mastery opens the PCB Maker. */
@@ -50,8 +49,8 @@ export function makerKit(isCompleted: (id: string) => boolean, isMastered: (hexI
     layers: done('fln-sides') ? ['F', 'B'] : ['F'],
     vias: done('fln-sides'),
     move: true,
-    // Zones need a net to pour, and the maker has no schematic to name one yet.
-    zones: false,
+    zones: done('zon-pour'),
+    thermal: done('thr-solid'),
     widths: done('lay-wide'),
     grids: done('lay-blink'),
   };
@@ -64,12 +63,17 @@ export function emptyBoard(w = 40, h = 30): Board {
 
 /** The maker's board as saved between visits. */
 export interface MakerSave {
+  sch: Schematic;
   board: Board;
 }
 
-const KEY = 'embedded-path/pcb-maker2';
-/** The first PCB Maker kept a circuit and its board here; it is simply forgotten. */
-const OLD_KEY = 'embedded-path/pcb-maker';
+export function emptyMaker(): MakerSave {
+  return { sch: emptySchematic(), board: emptyBoard() };
+}
+
+const KEY = 'embedded-path/pcb-maker3';
+/** Earlier PCB Makers kept their boards here (without a schematic); they are simply forgotten. */
+const OLD_KEYS = ['embedded-path/pcb-maker', 'embedded-path/pcb-maker2'];
 
 export function loadMaker(): MakerSave | null {
   try {
@@ -90,8 +94,7 @@ export function saveMaker(save: MakerSave): void {
 
 export function clearMaker(): void {
   try {
-    localStorage.removeItem(KEY);
-    localStorage.removeItem(OLD_KEY);
+    for (const k of [KEY, ...OLD_KEYS]) localStorage.removeItem(k);
   } catch {
     // Nothing to do.
   }
