@@ -131,6 +131,141 @@ const CHIP8: SymbolDef = {
   valueAt: [0, 3 * G + 2.2],
 };
 
+/** A zener: a diode whose bar has its ends bent, the Z. */
+const ZENER: SymbolDef = {
+  ...diode(false),
+  gfx: [
+    L([-2 * G, 0], [-1.27, 0]),
+    { k: 'poly', pts: [[-1.27, -1.27], [-1.27, 1.27], [1.27, 0]], fill: true },
+    L([0.7, -1.6], [1.27, -1.27], [1.27, 1.27], [1.84, 1.6]),
+    L([1.27, 0], [2 * G, 0]),
+  ],
+};
+
+/** Four half-turns of wire. */
+const INDUCTOR: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: 0 },
+    { num: '2', x: 2 * G, y: 0 },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-G * 1.6, 0]),
+    ...[0, 1, 2, 3].map((k): SymGfx => {
+      const cx = -G * 1.2 + k * G * 0.8;
+      const r = G * 0.4;
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= 8; i++) {
+        const a = Math.PI - (Math.PI * i) / 8;
+        pts.push([Math.round((cx + r * Math.cos(a)) * 1e3) / 1e3, Math.round(-r * Math.sin(a) * 1e3) / 1e3]);
+      }
+      return { k: 'line', pts };
+    }),
+    L([G * 1.6, 0], [2 * G, 0]),
+  ],
+  refAt: [0, -2.2],
+  valueAt: [0, 2.2],
+};
+
+/** Two contacts and a lever (SPST), or a bar pushed onto them (a button). */
+const switchSym = (button: boolean): SymbolDef => ({
+  pins: [
+    { num: '1', x: -2 * G, y: 0 },
+    { num: '2', x: 2 * G, y: 0 },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-1.67, 0]),
+    { k: 'circle', x: -1.27, y: 0, r: 0.4 },
+    { k: 'circle', x: 1.27, y: 0, r: 0.4 },
+    L([1.67, 0], [2 * G, 0]),
+    ...(button ? [L([-1.9, -1.2], [1.9, -1.2]), L([0, -1.2], [0, -2.5]), L([-0.8, -2.5], [0.8, -2.5])] : [L([-0.9, -0.2], [1.5, -1.6])]),
+  ],
+  refAt: [0, button ? -3.6 : -2.8],
+  valueAt: [0, 2],
+});
+
+/** A change-over switch: the common contact on the left swings between A (top) and B (bottom). */
+const SPDT: SymbolDef = {
+  pins: [
+    { num: '1', x: 2 * G, y: -G, name: 'A' },
+    { num: '2', x: -2 * G, y: 0, name: 'C' },
+    { num: '3', x: 2 * G, y: G, name: 'B' },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-1.67, 0]),
+    { k: 'circle', x: -1.27, y: 0, r: 0.4 },
+    { k: 'circle', x: 1.27, y: -G, r: 0.4 },
+    { k: 'circle', x: 1.27, y: G, r: 0.4 },
+    L([-0.9, -0.2], [1.0, -2.0]),
+    L([1.67, -G], [2 * G, -G]),
+    L([1.67, G], [2 * G, G]),
+  ],
+  refAt: [0, -4.2],
+  valueAt: [0, 4.2],
+};
+
+/** NPN: base on the left, collector up, emitter down with its arrow pointing out. */
+const NPN: SymbolDef = {
+  pins: [
+    { num: '1', x: G, y: 2 * G, name: 'E' },
+    { num: '2', x: -2 * G, y: 0, name: 'B' },
+    { num: '3', x: G, y: -2 * G, name: 'C' },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-0.6, 0]),
+    L([-0.6, -1.6], [-0.6, 1.6]),
+    L([-0.6, -0.7], [G, -1.9], [G, -2 * G]),
+    L([-0.6, 0.7], [G, 1.9], [G, 2 * G]),
+    { k: 'poly', pts: [[G, 1.9], [1.2, 1.0], [0.6, 1.8]], fill: true },
+    { k: 'circle', x: 0.5, y: 0, r: 3.1 },
+  ],
+  refAt: [4.4, -0.6],
+  valueAt: [4.4, 1.6],
+};
+
+/** RGB LED, common cathode: three anodes on the left, the cathode on the right. */
+const RGB: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: -G, name: 'R' },
+    { num: '2', x: 2 * G, y: 0, name: 'K' },
+    { num: '3', x: -2 * G, y: 0, name: 'G' },
+    { num: '4', x: -2 * G, y: G, name: 'B' },
+  ],
+  gfx: [
+    { k: 'rect', x: -G, y: -2 * G + 0.6, w: 2 * G, h: 4 * G - 1.2 },
+    L([-2 * G, -G], [-G, -G]),
+    L([-2 * G, 0], [-G, 0]),
+    L([-2 * G, G], [-G, G]),
+    L([G, 0], [2 * G, 0]),
+    { k: 'text', x: -1.6, y: -G + 0.45, t: 'R', size: 1 },
+    { k: 'text', x: -1.6, y: 0.45, t: 'G', size: 1 },
+    { k: 'text', x: -1.6, y: G + 0.45, t: 'B', size: 1 },
+    { k: 'text', x: 1.6, y: 0.45, t: 'K', size: 1 },
+  ],
+  refAt: [0, -2 * G - 0.4],
+  valueAt: [0, 2 * G + 1.6],
+};
+
+/** Relay: the coil (a box) on the left, its contact (COM, NO) on the right. */
+const RELAY: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: -G },
+    { num: '2', x: -2 * G, y: G },
+    { num: '3', x: 2 * G, y: -G, name: 'C' },
+    { num: '4', x: 2 * G, y: G, name: 'NO' },
+  ],
+  gfx: [
+    { k: 'rect', x: -2 * G, y: -2 * G + 0.6, w: 4 * G, h: 4 * G - 1.2 },
+    { k: 'rect', x: -1.27 * 1.6, y: -0.9, w: 2, h: 1.8 },
+    L([-2 * G, -G], [-1.0, -G], [-1.0, -0.9]),
+    L([-2 * G, G], [-1.0, G], [-1.0, 0.9]),
+    L([2 * G, -G], [1.0, -G], [1.0, -0.4]),
+    L([1.0, -0.4], [2.2, 0.8]),
+    L([2 * G, G], [1.0, G], [1.0, 0.9]),
+  ],
+  refAt: [0, -2 * G - 0.4],
+  valueAt: [0, 2 * G + 1.6],
+};
+
 /** The symbol drawn for each footprint. */
 export const SYMBOLS: Record<string, SymbolDef> = {
   R_THT: RESISTOR,
@@ -145,6 +280,14 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   TERM_2P: CONNECTOR,
   TO220: NMOS,
   DIP8: CHIP8,
+  D_DO35: ZENER,
+  L_AXIAL: INDUCTOR,
+  SW_SPST: switchSym(false),
+  SW_PUSH: switchSym(true),
+  SW_SPDT: SPDT,
+  TO92: NPN,
+  LED_RGB: RGB,
+  RELAY_4P: RELAY,
 };
 
 /** Pin names of chips the game knows, by value: written inside the box. */

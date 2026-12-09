@@ -45,6 +45,12 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 export interface SandboxSetup {
   kit: SandboxKit;
   saved: SandboxSave | null;
+  /** Once the PCB Maker is open: send this circuit there as a schematic. */
+  pcbMaker?: {
+    /** The maker already holds a design, which the move replaces. */
+    inUse(): boolean;
+    move(circuit: Circuit): void;
+  };
 }
 
 export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: ChallengeNav, sandbox?: SandboxSetup): Screen {
@@ -449,6 +455,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
   const topExtra = [mapBtn, calculatorButton()];
+  if (sandbox?.pcbMaker) topExtra.unshift(moveToMakerButton(sandbox.pcbMaker));
   // Dev mode only (npm run dev): finish the challenge without building anything.
   if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
   const el = h(
@@ -669,6 +676,33 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   }
 
   let toastTimer = 0;
+  /** Sandbox: the breadboard's circuit, drawn as a schematic in the PCB Maker, ready for a board. */
+  function moveToMakerButton(maker: NonNullable<SandboxSetup['pcbMaker']>): HTMLButtonElement {
+    const go = (): void => {
+      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
+      maker.move(circuit);
+    };
+    return iconButton(
+      ICONS.route,
+      'Draw this circuit as a schematic in the PCB Maker, its parts waiting beside a new board',
+      () => {
+        if (!circuit.parts.some((p) => p.kind !== 'wire')) {
+          toast('Put some parts on the breadboard first: the PCB Maker draws them as a schematic.');
+          return;
+        }
+        if (!maker.inUse()) return go();
+        modal(
+          [h('h2', {}, 'Replace the PCB Maker design?'), h('p', {}, 'The PCB Maker already holds a schematic and a board. Moving this circuit there replaces them. The breadboard stays as it is.')],
+          [
+            { label: 'Cancel', onClick: () => undefined },
+            { label: 'Replace', primary: true, onClick: go },
+          ],
+        );
+      },
+      { text: 'Move to PCB Maker' },
+    );
+  }
+
   function toast(text: string): void {
     toastEl.textContent = text;
     toastEl.hidden = false;

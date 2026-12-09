@@ -22,7 +22,7 @@ describe('PCB Maker', () => {
     const b = emptyBoard();
     expect(b.footprints).toEqual([]);
     expect(drc(b, {}).errors).toEqual([]);
-    for (const id of Object.keys(FOOTPRINTS)) expect(refPrefix(id)).toMatch(/^[RDCJQU]$/);
+    for (const id of Object.keys(FOOTPRINTS)) expect(refPrefix(id)).toMatch(/^(?:R|D|C|L|SW|K|J|Q|U)$/);
     expect(refPrefix('DIP8')).toBe('U');
     expect(refPrefix('TO220')).toBe('Q');
   });

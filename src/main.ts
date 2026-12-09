@@ -1,6 +1,7 @@
 import './analytics';
 import { CHALLENGES } from './challenge/challenges';
 import { encounteredChallenges, loadSandbox, sandboxKit } from './challenge/sandbox';
+import type { Circuit } from './circuit/types';
 import { store } from './state/store';
 import { challengeScreen, type Screen } from './challenge/challengeScreen';
 import { HEXES } from './map/hexes';
@@ -9,7 +10,8 @@ import './styles.css';
 import { quizScreen } from './quiz/quizScreen';
 import { PCB_CHALLENGES } from './pcb/pcbChallenges';
 import { pcbScreen } from './pcb/pcbScreen';
-import { loadMaker, makerKit } from './pcb/pcbMaker';
+import { makerFromBreadboard } from './pcb/fromBreadboard';
+import { PCB_MAKER_GATE, loadMaker, makerKit, saveMaker } from './pcb/pcbMaker';
 import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
 import { applyTheme } from './ui/theme';
@@ -47,7 +49,17 @@ function toChallenge(hexId: string, challengeId: string): void {
 /** The free bench: every part and instrument met so far. */
 function toSandbox(): void {
   const kit = sandboxKit(encounteredChallenges(store.isCompleted, store.isMastered));
-  show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, { kit, saved: loadSandbox() }));
+  // Once the PCB Maker is open, the sandbox can send its circuit there.
+  const pcbMaker = store.isMastered(PCB_MAKER_GATE)
+    ? {
+        inUse: () => Boolean(loadMaker()?.sch.symbols.length),
+        move: (circuit: Circuit) => {
+          saveMaker(makerFromBreadboard(circuit));
+          toPcbMaker();
+        },
+      }
+    : undefined;
+  show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, { kit, saved: loadSandbox(), pcbMaker }));
 }
 
 /** The free board editor: every circuit and PCB tool met so far. */

@@ -245,16 +245,151 @@ const CAP_RADIAL: FootprintDef = {
   court: { hw: 2.85, hh: 2.85 },
 };
 
+// Footprints for the breadboard parts the sandbox can send to the PCB Maker.
+
+const DIODE_DO35: FootprintDef = {
+  id: 'D_DO35',
+  lib: 'Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal',
+  title: 'Zener diode, through-hole (DO-35 glass, 7.62 mm pitch)',
+  smd: false,
+  pads: [
+    { num: '1', x: -3.81, y: 0, w: 1.6, h: 1.6, shape: 'rect', tht: true, drill: 0.8, name: 'K' },
+    { num: '2', x: 3.81, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8, name: 'A' },
+  ],
+  silk: [
+    { kind: 'rect', x: -2, y: -0.95, w: 4, h: 1.9 },
+    { kind: 'line', x1: -1.4, y1: -0.95, x2: -1.4, y2: 0.95 },
+  ],
+  court: { hw: 4.85, hh: 1.25 },
+};
+
+const INDUCTOR_AXIAL: FootprintDef = {
+  id: 'L_AXIAL',
+  lib: 'Inductor_THT:L_Axial_L9.5mm_D4.0mm_P12.70mm_Horizontal',
+  title: 'Inductor, through-hole (axial choke, 12.7 mm pitch)',
+  smd: false,
+  pads: [
+    { num: '1', x: -6.35, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
+    { num: '2', x: 6.35, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
+  ],
+  silk: [
+    { kind: 'rect', x: -4.75, y: -2, w: 9.5, h: 4 },
+    { kind: 'line', x1: -5.4, y1: 0, x2: -4.75, y2: 0 },
+    { kind: 'line', x1: 4.75, y1: 0, x2: 5.4, y2: 0 },
+  ],
+  court: { hw: 7.4, hh: 2.25 },
+};
+
+const SWITCH_SPST: FootprintDef = {
+  id: 'SW_SPST',
+  lib: 'Button_Switch_THT:SW_Slide_SPST_P2.54mm',
+  title: 'On/off switch, through-hole (2 legs)',
+  smd: false,
+  pads: [
+    { num: '1', x: -1.27, y: 0, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0 },
+    { num: '2', x: 1.27, y: 0, w: 1.7, h: 1.7, shape: 'circle', tht: true, drill: 1.0 },
+  ],
+  silk: [
+    { kind: 'rect', x: -3.4, y: -1.6, w: 6.8, h: 3.2 },
+    { kind: 'rect', x: -1, y: -2.6, w: 2, h: 1 },
+  ],
+  court: { hw: 3.65, hh: 2.85 },
+};
+
+const SWITCH_SPDT: FootprintDef = {
+  id: 'SW_SPDT',
+  lib: 'Button_Switch_THT:SW_Slide_SPDT_P2.54mm',
+  title: 'Change-over switch, through-hole (3 legs, middle one common)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.54, y: 0, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0, name: 'A' },
+    { num: '2', x: 0, y: 0, w: 1.7, h: 1.7, shape: 'circle', tht: true, drill: 1.0, name: 'C' },
+    { num: '3', x: 2.54, y: 0, w: 1.7, h: 1.7, shape: 'circle', tht: true, drill: 1.0, name: 'B' },
+  ],
+  silk: [
+    { kind: 'rect', x: -4.6, y: -1.6, w: 9.2, h: 3.2 },
+    { kind: 'rect', x: -1, y: -2.6, w: 2, h: 1 },
+  ],
+  court: { hw: 4.85, hh: 2.85 },
+};
+
+const PUSH_BUTTON: FootprintDef = {
+  id: 'SW_PUSH',
+  lib: 'Button_Switch_THT:SW_PUSH_6mm_2pin',
+  title: 'Push button, through-hole (6 mm tactile, 2 legs)',
+  smd: false,
+  pads: [
+    { num: '1', x: -3.25, y: 0, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1 },
+    { num: '2', x: 3.25, y: 0, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1 },
+  ],
+  silk: [
+    { kind: 'rect', x: -3, y: -3, w: 6, h: 6 },
+    { kind: 'circle', x: 0, y: 0, r: 1.75 },
+  ],
+  court: { hw: 4.5, hh: 3.25 },
+};
+
+const TO92: FootprintDef = {
+  id: 'TO92',
+  lib: 'Package_TO_SOT_THT:TO-92_Inline_Wide',
+  title: 'TO-92, 3 legs in a row (small transistor)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.54, y: 0, w: 1.5, h: 1.5, shape: 'rect', tht: true, drill: 0.8, name: 'E' },
+    { num: '2', x: 0, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.8, name: 'B' },
+    { num: '3', x: 2.54, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.8, name: 'C' },
+  ],
+  silk: [
+    // The flat face at the front, the round back behind it.
+    { kind: 'line', x1: -2.6, y1: 1.6, x2: 2.6, y2: 1.6 },
+    { kind: 'circle', x: 0, y: 0, r: 2.6 },
+  ],
+  court: { hw: 3.6, hh: 2.85 },
+};
+
+const LED_RGB: FootprintDef = {
+  id: 'LED_RGB',
+  lib: 'LED_THT:LED_D5.0mm-4_RGB',
+  title: 'RGB LED, through-hole (5 mm, 4 legs, common cathode)',
+  smd: false,
+  pads: [
+    { num: '1', x: -3.81, y: 0, w: 1.5, h: 1.5, shape: 'rect', tht: true, drill: 0.8, name: 'R' },
+    { num: '2', x: -1.27, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.8, name: 'K' },
+    { num: '3', x: 1.27, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.8, name: 'G' },
+    { num: '4', x: 3.81, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.8, name: 'B' },
+  ],
+  silk: [{ kind: 'circle', x: 0, y: 0, r: 4.6 }],
+  court: { hw: 4.85, hh: 4.85 },
+};
+
+const RELAY: FootprintDef = {
+  id: 'RELAY_4P',
+  lib: 'Relay_THT:Relay_SPST-NO_4pin',
+  title: 'Relay, through-hole (coil on the left, switch COM and NO on the right)',
+  smd: false,
+  pads: [
+    { num: '1', x: -3.81, y: -3.81, w: 2, h: 2, shape: 'rect', tht: true, drill: 1.1 },
+    { num: '2', x: -3.81, y: 3.81, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1 },
+    { num: '3', x: 3.81, y: -3.81, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1, name: 'C' },
+    { num: '4', x: 3.81, y: 3.81, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1, name: 'NO' },
+  ],
+  silk: [{ kind: 'rect', x: -5.5, y: -5.5, w: 11, h: 11 }],
+  court: { hw: 5.75, hh: 5.75 },
+};
+
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY].map((f) => [f.id, f]),
 );
 
-/** Reference letter for a footprint, as KiCad names parts: R1, D1, C1, J1, Q1, U1. */
+/** Reference letter for a footprint, as KiCad names parts: R1, D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
   if (fp.startsWith('R_')) return 'R';
+  if (fp.startsWith('L_')) return 'L';
+  if (fp.startsWith('SW_')) return 'SW';
+  if (fp.startsWith('RELAY')) return 'K';
   if (fp.startsWith('LED_') || fp.startsWith('D_')) return 'D';
   if (fp.startsWith('C_') || fp.startsWith('CP_')) return 'C';
-  if (fp === 'TO220') return 'Q';
+  if (fp === 'TO220' || fp === 'TO92') return 'Q';
   if (fp === 'DIP8') return 'U';
   return 'J';
 }
