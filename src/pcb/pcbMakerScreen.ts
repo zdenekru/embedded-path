@@ -262,23 +262,18 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
 
   /**
    * The divider between the panes: drag it (or arrow keys on it) to give one side more room; the
-   * 50/50 button above it, or a double-click on it, shares the width equally again.
+   * double-click on it (or Enter) shares the width equally again.
    */
   function splitter(): { el: HTMLElement; apply: (f: number, save?: boolean) => void } {
-    const reset = h('button', { class: 'maker-split-reset', type: 'button', title: 'Share the width equally (50/50)', 'aria-label': 'Schematic and board 50/50' }, '50/50');
-    const bar = h('div', { class: 'maker-split', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'Drag to share the width between the schematic and the board', 'aria-valuemin': 25, 'aria-valuemax': 75 }, reset, h('span', { class: 'maker-split-grip' }));
+    const bar = h('div', { class: 'maker-split', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'Drag to share the width between the schematic and the board', 'aria-valuemin': 25, 'aria-valuemax': 75, title: 'Drag to resize; double-click for 50/50' }, h('span', { class: 'maker-split-grip' }));
     const apply = (f: number, save = true): void => {
       const v = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, f));
       workbench.style.setProperty('--split-a', `${v}fr`);
       workbench.style.setProperty('--split-b', `${1 - v}fr`);
       bar.setAttribute('aria-valuenow', String(Math.round(v * 100)));
-      reset.disabled = Math.abs(v - 0.5) < 0.005;
       if (save) saveSplit(v);
     };
-    reset.addEventListener('click', () => apply(0.5));
-    bar.addEventListener('dblclick', (e) => {
-      if (e.target !== reset) apply(0.5);
-    });
+    bar.addEventListener('dblclick', () => apply(0.5));
     let drag: number | null = null;
     const fracAt = (x: number): number => {
       const r = workbench.getBoundingClientRect();
@@ -302,7 +297,7 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
       apply(fracAt(e.clientX));
     };
     bar.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || reset.contains(e.target as Node)) return;
+      if (e.button !== 0) return;
       drag = e.pointerId;
       bar.classList.add('dragging');
       document.body.classList.add('col-resizing');
