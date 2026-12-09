@@ -23,7 +23,7 @@ export const REALMS: RealmDef[] = [
   { id: 'automation', code: 'AUT', title: 'Automation', blurb: 'Machines that run themselves: control with relay logic, then with programmable logic controllers.', gate: 'relays', dir: 3 },
   { id: 'analog', code: 'AN', title: 'Analog Devices', blurb: 'Amplify, compare, filter and shape signals: op-amps and their friends.', gate: 'transistors', dir: 2 },
   { id: 'pcb', code: 'PCB', title: 'PCB', blurb: 'From the breadboard to a real board: lay out your schematic as copper tracks on a printed circuit board, then solder it together.', gate: 'measuring', dir: 5 },
-  { id: 'radio', code: 'RF', title: 'Radio & Electromagnetism', blurb: 'Magnets, coils and waves: electromagnets and motors, then a radio that picks one station out of the air.', gate: 'transformers', dir: 0 },
+  { id: 'radio', code: 'RF', title: 'Radio & Electromagnetism', blurb: 'Magnets, coils and waves: electromagnets and motors, then a radio that picks one station out of the air.', gate: 'oscilloscope', dir: 0 },
   { id: 'iot', code: 'IOT', title: 'IoT', blurb: 'Chips that run your code and boards that sense, decide and talk: a microcontroller, Arduino, then the Wi-Fi ESP32.', gate: 'logic', dir: 1 },
 ];
 
@@ -81,6 +81,7 @@ const MAIN: HexDef[] = [
   { id: 'series-parallel', code: 'SP', q: 0, r: 1, title: 'Series & Parallel', blurb: 'Several resistors and LEDs: predict how voltage and current split.', requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
   { id: 'switches', code: 'SW', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
   { id: 'divider', code: 'VD', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: [] },
+  { id: 'oscilloscope', code: 'OSC', q: 2, r: -3, title: 'Oscilloscope', blurb: 'See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', requires: ['measuring'], phase: 3, challenges: [] },
   { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
   { id: 'rlc', code: 'RLC', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
   { id: 'filters', code: 'FI', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
@@ -106,7 +107,7 @@ const MAIN: HexDef[] = [
   { id: 'adv-zones', code: 'AZ', realm: 'pcb', q: -2, r: 3, title: 'Advanced Zones', blurb: 'Pours the way KiCad does them: refill by hand before a stale pour shorts a track, several zones on one layer instead of power tracks, copper kept off the board edge, and ground on both sides.', requires: ['pcb-layout'], phase: 6, challenges: ['az-refill', 'az-planes', 'az-edge', 'az-both'] },
   { id: 'soldering', code: 'SLD', realm: 'pcb', q: -1, r: 2, title: 'Soldering', blurb: 'Build the board for real: a hot iron, solder that flows, and joints that hold.', requires: ['pcb-layout'], phase: 7, challenges: [] },
   // Radio & Electromagnetism, opened by Transformers.
-  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['transformers'], phase: 7, challenges: [] },
+  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -2, r: -2, title: 'Electromagnets', blurb: 'A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', requires: ['oscilloscope'], phase: 7, challenges: [] },
   { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: 'Radio', blurb: 'An antenna, a tuned circuit and a diode: hear a station from thin air.', requires: ['electromagnets'], phase: 7, challenges: [] },
   // IoT, opened by Logic Gates: first a bare microcontroller, then boards built around one.
   { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: -2, title: 'Microcontroller', blurb: 'Write code that blinks an LED.', requires: ['logic'], phase: 5, challenges: [] },
