@@ -2,9 +2,9 @@ import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
 import { probeHole, type MeterState } from '../circuit/meter';
-import { npnPins, rgbPins, timerPins } from '../circuit/rules';
-import type { Battery, Circuit, LedColor, Part } from '../circuit/types';
-import { AC_SAMPLES, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
+import type { Battery, Circuit, LedColor, LightLevel, Part } from '../circuit/types';
+import { AC_SAMPLES, LDR_OHMS, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 
 export type ToolItem =
@@ -20,7 +20,9 @@ export type ToolItem =
   | { kind: 'diode' }
   | { kind: 'zener' }
   | { kind: 'capacitor'; uf: number; ratedV?: number }
-  | { kind: 'inductor' };
+  | { kind: 'inductor' }
+  | { kind: 'pot'; ohms: number }
+  | { kind: 'ldr' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -4333,10 +4335,500 @@ export const OSC_MEASURE: ChallengeDef = {
   },
 };
 
+// ====================================================================== Voltage Divider
+
+/** A two-legged stretch of resistance between two nets: a resistor, an LDR, or one half of a pot. */
+interface Link {
+  part: Part;
+  a: string;
+  b: string;
+}
+
+function resistiveLinks(ctx: GoalCtx, kinds: readonly Part['kind'][] = ['resistor', 'ldr', 'pot']): Link[] {
+  const nl = ctx.sim.netlist;
+  const out: Link[] = [];
+  for (const p of ctx.circuit.parts) {
+    if (p.burnt || !kinds.includes(p.kind)) continue;
+    if (p.kind === 'pot') {
+      const pins = potPins(p.legs);
+      if (!pins) continue;
+      const [n1, w, n3] = pins.map((h) => nl.netOfHole(h));
+      out.push({ part: p, a: n1, b: w }, { part: p, a: w, b: n3 });
+    } else out.push({ part: p, a: nl.netOfHole(p.legs[0]), b: nl.netOfHole(p.legs[1]) });
+  }
+  return out;
+}
+
+const joins = (l: Link, x: string, y: string): boolean => (l.a === x && l.b === y) || (l.a === y && l.b === x);
+
+/** Middle strips of dividers: a net that is not a rail, joined by something resistive to + and by something else to −. */
+function dividerTaps(ctx: GoalCtx, kinds?: readonly Part['kind'][]): string[] {
+  const nl = ctx.sim.netlist;
+  const links = resistiveLinks(ctx, kinds);
+  const nets = new Set(links.flatMap((l) => [l.a, l.b]).filter((n) => n !== nl.plus && n !== nl.minus));
+  return [...nets].filter((n) => links.some((l) => joins(l, nl.plus, n)) && links.some((l) => joins(l, n, nl.minus)));
+}
+
+const netV = (ctx: GoalCtx, net: string): number => ctx.sim.netVolts.get(net) ?? 0;
+const inside = (v: number, lo: number, hi: number): boolean => v >= lo && v <= hi;
+
+/** The meter on V⎓, black on −, red on one of these nets: the reading (null otherwise). */
+function readingOn(ctx: GoalCtx, nets: readonly string[]): number | null {
+  const r = ctx.reading;
+  if (!vMode(ctx) || !r || r.blackNet !== ctx.sim.netlist.minus || !r.redNet || !nets.includes(r.redNet)) return null;
+  return r.value ?? 0;
+}
+
+/** Where the probes are, in words, when they are not where the job wants them. */
+function probeAdvice(ctx: GoalCtx, what: string): string {
+  const r = ctx.reading;
+  if (ctx.meter?.mode !== 'V') return `Set the dial to V⎓, then measure ${what}: red probe there, black on the − rail.`;
+  if (!r?.redNet || !r?.blackNet) return `Put the probes in: red on ${what}, black on the − rail.`;
+  if (r.blackNet !== ctx.sim.netlist.minus) return 'Measure against −: the black probe goes on the − rail.';
+  return `The red probe is not on ${what} yet.`;
+}
+
+const DIVIDER_CARD: KnowledgeCard = {
+  title: 'The voltage divider',
+  wiki: 'Voltage_divider',
+  html: '<p>Two resistors in series share the voltage in proportion to their resistance. Tap the strip between them:</p><p class="formula">V<sub>out</sub> = V<sub>in</sub> · R<sub>2</sub> / (R<sub>1</sub> + R<sub>2</sub>)</p><p>R<sub>1</sub> goes to +, R<sub>2</sub> to −. Equal resistors give half; a bigger R<sub>2</sub> gives more.</p>',
+};
+const RATIO_CARD: KnowledgeCard = {
+  title: 'Only the ratio counts',
+  wiki: 'Ratio',
+  html: '<p>1 kΩ and 1 kΩ give half, and so do 10 kΩ and 10 kΩ: the divider cares about R<sub>2</sub> : R<sub>1</sub>, not the size.</p><p>The size decides the current: 9 V across 2 kΩ is 4.5 mA, across 20 kΩ only 0.45 mA. Bigger values waste less.</p>',
+};
+const POT_CARD: KnowledgeCard = {
+  title: 'Potentiometer',
+  wiki: 'Potentiometer',
+  html: '<p>A pot is a divider you can turn: a resistive track between pins 1 and 3, and a <b>wiper</b> (the middle pin) that slides along it. Ends on + and −, and the wiper gives anything from 0 V to the full supply.</p><p>Select the pot and use its slider, or <b>[</b> and <b>]</b> (Shift for big steps).</p>',
+};
+const RHEOSTAT_CARD: KnowledgeCard = {
+  title: 'A pot as a variable resistor',
+  wiki: 'Potentiometer#Rheostat',
+  html: '<p>Use just one end and the wiper, and a pot is a resistor you can set: anything from 0 to its full value. Old-fashioned name: a <b>rheostat</b>.</p>',
+};
+
+/** The two resistors of the simplest divider on the board, if there is one, for hints. */
+function dividerPair(ctx: GoalCtx, tap: string): [Part, Part] | null {
+  const nl = ctx.sim.netlist;
+  const links = resistiveLinks(ctx, ['resistor']);
+  const top = links.find((l) => joins(l, nl.plus, tap));
+  const bottom = links.find((l) => joins(l, tap, nl.minus));
+  return top && bottom ? [top.part, bottom.part] : null;
+}
+
+/** Hint for the fixed-resistor dividers: build it, then measure the tap. */
+function dividerHint(ctx: GoalCtx, lo: number, hi: number, target: string): Hint {
+  const t = meterTrouble(ctx) ?? troubleHint(ctx);
+  if (t) return t;
+  const taps = dividerTaps(ctx, ['resistor']);
+  if (taps.length === 0) {
+    if (resistors(ctx.circuit).length < 2) return { level: 'info', text: 'Two resistors in series from the + rail to the − rail, sharing a middle strip: + → R1 → middle → R2 → −.' };
+    return { level: 'info', text: 'Not a divider yet: one resistor from the + rail to a middle strip, the other from that same strip to the − rail.' };
+  }
+  const good = taps.find((n) => inside(netV(ctx, n), lo, hi));
+  if (!good) {
+    const n = taps[0];
+    const pair = dividerPair(ctx, n);
+    const v = netV(ctx, n);
+    const formula = pair ? ` = 9 V × ${formatOhms(pair[1].ohms ?? 0)} / (${formatOhms(pair[0].ohms ?? 0)} + ${formatOhms(pair[1].ohms ?? 0)})` : '';
+    return { level: 'info', text: `The middle sits at ${v.toFixed(2)} V${formula}. ${v > hi ? 'Too high: make the lower resistor smaller, or the upper one bigger.' : 'Too low: make the lower resistor bigger, or the upper one smaller.'}` };
+  }
+  const m = readingOn(ctx, [good]);
+  if (m === null) return { level: 'info', text: `The middle should be at ${target}. Check it: ${probeAdvice(ctx, 'the middle strip')}` };
+  return { level: 'good', text: `${m.toFixed(2)} V in the middle, measured.` };
+}
+
+export const VD_HALF: ChallengeDef = {
+  id: 'vd-half',
+  title: 'Halfway',
+  brief: 'A part needs 4.5 V, but you only have a 9 V battery. Put two resistors in series from + to −: the strip between them sits somewhere in between. Make it 4.5 V (±0.1 V) and measure it.',
+  intro: {
+    kicker: 'New hex',
+    headline: 'Voltage Divider',
+    body: 'Two resistors in series share the battery’s voltage, and the strip between them carries a voltage of its own. Pick the pair and you can make any voltage below the supply. Then the same trick with a knob: the potentiometer.',
+    tools: ['Resistors 1 kΩ to 10 kΩ', 'A 10 kΩ potentiometer', 'Pocket multimeter'],
+    knowledge: ['The divider formula', 'Only the ratio counts', 'Potentiometers'],
+  },
+  success: 'Equal resistors share equally: the middle sits at half the supply, whatever their value. That is a voltage divider.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [1000, 2200, 4700, 10000].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
+  goals: [
+    { id: 'divider', label: '+ → resistor → middle strip → resistor → −', met: (ctx) => dividerTaps(ctx, ['resistor']).length > 0 },
+    { id: 'half', label: 'The middle sits at 4.4–4.6 V', met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.4, 4.6)) },
+    {
+      id: 'measured',
+      label: 'Measured: red on the middle, black on −',
+      latch: true,
+      met: (ctx) => inside(readingOn(ctx, dividerTaps(ctx, ['resistor']).filter((n) => inside(netV(ctx, n), 4.4, 4.6))) ?? -1, 4.4, 4.6),
+    },
+    noBurnt,
+  ],
+  knowledge: [DIVIDER_CARD, RATIO_CARD, MULTIMETER_CARD],
+  hint: (ctx) => dividerHint(ctx, 4.4, 4.6, '4.5 V'),
+};
+
+export const VD_FIVE: ChallengeDef = {
+  id: 'vd-five',
+  title: 'Five from nine',
+  brief: 'A sensor wants 5 V (±0.15 V) from the 9 V battery. Equal resistors will not do: work out a pair from the drawer with the divider formula, build it and measure the middle.',
+  success: 'R2 / (R1 + R2) = 5 / 9 ≈ 0.56, so R2 a little bigger than R1: 1.2 kΩ over 1.5 kΩ gives exactly 5.0 V, 1 kΩ over 1.2 kΩ 4.9 V.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [1000, 1200, 1500, 2200, 3300, 4700].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
+  goals: [
+    { id: 'five', label: 'A divider’s middle at 4.85–5.15 V', met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.85, 5.15)) },
+    {
+      id: 'measured',
+      label: 'Measured with the meter',
+      latch: true,
+      met: (ctx) => inside(readingOn(ctx, dividerTaps(ctx, ['resistor']).filter((n) => inside(netV(ctx, n), 4.85, 5.15))) ?? -1, 4.85, 5.15),
+    },
+    noBurnt,
+  ],
+  knowledge: [DIVIDER_CARD, RATIO_CARD, E_SERIES_CARD],
+  hint: (ctx) => dividerHint(ctx, 4.85, 5.15, '5 V'),
+};
+
+/** The pot with its ends across the battery, and its wiper's net. */
+function potAcross(ctx: GoalCtx): { pot: Part; wiper: string } | null {
+  const nl = ctx.sim.netlist;
+  for (const p of ctx.circuit.parts) {
+    if (p.kind !== 'pot' || p.burnt) continue;
+    const pins = potPins(p.legs);
+    if (!pins) continue;
+    const [a, w, b] = pins.map((h) => nl.netOfHole(h));
+    if ([a, b].sort().join() === [nl.plus, nl.minus].sort().join() && w !== nl.plus && w !== nl.minus) return { pot: p, wiper: w };
+  }
+  return null;
+}
+const wiperReads = (ctx: GoalCtx, lo: number, hi: number): boolean => {
+  const at = potAcross(ctx);
+  return Boolean(at && inside(readingOn(ctx, [at.wiper]) ?? -1, lo, hi));
+};
+
+export const VD_POT: ChallengeDef = {
+  id: 'vd-pot',
+  title: 'Turn the knob',
+  brief: 'A potentiometer is a divider with a knob. Put its two outer pins on + and −, then turn the wiper (the middle pin) to 1.5 V and measure it, then to 7.5 V and measure again (±0.1 V each).',
+  success: 'One part, any voltage from 0 to 9 V. Pots set the volume, the brightness, the speed: anything a knob adjusts.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'pot', ohms: 10000 }],
+  goals: [
+    { id: 'ends', label: 'Pins 1 and 3 on + and −, the wiper on a strip of its own', met: (ctx) => Boolean(potAcross(ctx)) },
+    { id: 'low', label: 'Wiper measured at 1.4–1.6 V', latch: true, met: (ctx) => wiperReads(ctx, 1.4, 1.6) },
+    { id: 'high', label: 'Wiper measured at 7.4–7.6 V', latch: true, met: (ctx) => wiperReads(ctx, 7.4, 7.6) },
+    noBurnt,
+  ],
+  knowledge: [POT_CARD, DIVIDER_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (t) return t;
+    const pot = ctx.circuit.parts.find((p) => p.kind === 'pot');
+    if (!pot) return { level: 'info', text: 'Drag the pot onto the board: its three pins go in three neighbouring holes of one row.' };
+    if (pot.burnt) return { level: 'warn', text: `${pot.label} burned out. Remove it and place a fresh one.` };
+    const at = potAcross(ctx);
+    if (!at) return { level: 'info', text: `Wire ${pot.label}’s outer pins to the + and − rails, and keep the middle pin (the wiper) on a strip of its own.` };
+    const v = netV(ctx, at.wiper);
+    const m = readingOn(ctx, [at.wiper]);
+    const done = ctx.latched ?? new Set<string>();
+    if (done.has('low') && done.has('high')) return { level: 'good', text: `Both measured: the wiper gives anything from 0 to 9 V. Now ${v.toFixed(2)} V.` };
+    const goal = done.has('low') ? 7.5 : done.has('high') ? 1.5 : Math.abs(v - 7.5) < Math.abs(v - 1.5) ? 7.5 : 1.5;
+    if (m === null) return { level: 'info', text: `The wiper is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'the wiper’s strip')}` };
+    if (Math.abs(m - goal) <= 0.1) return { level: 'good', text: `${m.toFixed(2)} V on the wiper. Now turn it ${goal === 1.5 ? 'up to 7.5 V' : 'down to 1.5 V'}.` };
+    return { level: 'info', text: `${m.toFixed(2)} V on the wiper. Select ${pot.label} and turn it ${m < goal ? 'towards the pin on +' : 'towards the pin on −'} for ${goal} V.` };
+  },
+};
+
+// ====================================================================== Side hex: Light Sensor
+
+const LDR_CARD: KnowledgeCard = {
+  title: 'Light-dependent resistor',
+  wiki: 'Photoresistor',
+  html: `<p>A photocell’s resistance falls as light falls on it: about ${formatOhms(LDR_OHMS.dark)} in the dark, ${formatOhms(LDR_OHMS.dusk)} at dusk, ${formatOhms(LDR_OHMS.room)} in a lit room, ${formatOhms(LDR_OHMS.torch)} under a torch.</p><p>Select it and pick the light (or press <b>L</b>).</p>`,
+};
+const SENSOR_DIVIDER_CARD: KnowledgeCard = {
+  title: 'Resistance into voltage',
+  wiki: 'Voltage_divider#Resistive_divider',
+  html: '<p>Most circuits read voltages, not resistances. Put the sensor in a divider with a fixed resistor and the middle voltage follows the light.</p><p>Sensor at the <b>bottom</b>: more resistance, higher voltage (high in the dark). At the <b>top</b>: the other way round. The fixed resistor works best near the sensor’s resistance in the middle of its range.</p>',
+};
+
+/** The LDR, if its one leg is on a rail and the other on a strip of its own: that strip. */
+function ldrTap(ctx: GoalCtx): { ldr: Part; tap: string } | null {
+  const nl = ctx.sim.netlist;
+  const ldr = ctx.circuit.parts.find((p) => p.kind === 'ldr' && !p.burnt);
+  if (!ldr) return null;
+  const [a, b] = ldr.legs.map((h) => nl.netOfHole(h));
+  const rail = (n: string): boolean => n === nl.plus || n === nl.minus;
+  if (rail(a) === rail(b)) return null;
+  return { ldr, tap: rail(a) ? b : a };
+}
+
+/** The voltage on the LDR's strip with every LDR in this light. */
+function tapIn(ctx: GoalCtx, light: LightLevel): number | null {
+  const at = ldrTap(ctx);
+  if (!at) return null;
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'ldr' ? { ...p, light } : p));
+  const sim = simulate({ ...ctx.circuit, parts });
+  return sim.netVolts.get(at.tap) ?? 0;
+}
+
+/** The LDR's rail leg is on −: it is the lower half of the divider. */
+const ldrOnMinus = (ctx: GoalCtx): boolean => {
+  const at = ldrTap(ctx);
+  return Boolean(at && at.ldr.legs.some((h) => ctx.sim.netlist.netOfHole(h) === ctx.sim.netlist.minus));
+};
+
+const lightNow = (ctx: GoalCtx): LightLevel => ldrTap(ctx)?.ldr.light ?? 'room';
+
+export const LS_DARK: ChallengeDef = {
+  id: 'ls-dark',
+  title: 'Dark means high',
+  brief: 'A night light needs a signal that is high in the dark: above 6 V with the LDR covered, below 3 V under a torch. Build a divider from the LDR and one resistor, then cover the LDR and measure.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Light Sensor',
+    body: 'A light-dependent resistor (LDR) changes its resistance with the light. Put it in a divider and the light becomes a voltage: the first sensor of many.',
+    tools: ['LDR, with the light you choose', 'Resistors', 'A 100 kΩ potentiometer', 'Pocket multimeter'],
+    knowledge: ['Photoresistors', 'A sensor in a divider', 'Setting the threshold'],
+  },
+  success: 'LDR at the bottom, 10 kΩ on top: the dark pushes the middle up to almost 9 V, a torch drags it below 0.5 V. 100 Ω is far too small and 1 MΩ far too big for the LDR’s range.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'ldr' }, ...[100, 10000, 1000000].map((ohms): ToolItem => ({ kind: 'resistor', ohms }))],
+  goals: [
+    { id: 'dark', label: 'Covered (dark): the middle above 6 V', met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 },
+    { id: 'torch', label: 'Under a torch: the middle below 3 V', met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 && (tapIn(ctx, 'torch') ?? 9) < 3 },
+    {
+      id: 'measured',
+      label: 'The LDR covered, measured above 6 V',
+      latch: true,
+      met: (ctx) => {
+        const at = ldrTap(ctx);
+        return Boolean(at && lightNow(ctx) === 'dark' && (tapIn(ctx, 'torch') ?? 9) < 3 && (readingOn(ctx, [at.tap]) ?? 0) > 6);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [LDR_CARD, SENSOR_DIVIDER_CARD, DIVIDER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (t) return t;
+    const ldr = ctx.circuit.parts.find((p) => p.kind === 'ldr');
+    if (!ldr) return { level: 'info', text: 'Put the LDR on the board, from a middle strip to one of the rails.' };
+    const at = ldrTap(ctx);
+    if (!at) return { level: 'info', text: `${ldr.label} needs one leg on a rail and the other on a strip of its own: that strip is the divider’s middle.` };
+    const dark = tapIn(ctx, 'dark') ?? 0;
+    const torch = tapIn(ctx, 'torch') ?? 0;
+    const both = `In the dark the middle would be at ${dark.toFixed(2)} V, under a torch at ${torch.toFixed(2)} V.`;
+    if (dark < torch) return { level: 'info', text: `${both} Backwards: the LDR is on top. Move it to the bottom (to the − rail), the resistor on top.` };
+    if (Math.abs(dark - torch) < 0.5) return { level: 'info', text: `${both} The middle hardly moves: ${resistors(ctx.circuit).length ? 'the fixed resistor is far from the LDR’s values, or missing from the divider' : 'add a fixed resistor from the other rail to the LDR’s strip'}.` };
+    if (dark <= 6 || torch >= 3) return { level: 'info', text: `${both} Not enough swing: pick a resistor nearer the LDR’s room-light value.` };
+    if (lightNow(ctx) !== 'dark') return { level: 'info', text: `${both} Now cover the LDR: select it and pick Dark (or press L).` };
+    const m = readingOn(ctx, [at.tap]);
+    if (m === null) return { level: 'info', text: `Covered. ${probeAdvice(ctx, 'the LDR’s middle strip')}` };
+    return { level: 'good', text: `${m.toFixed(2)} V in the dark: the night light would switch on.` };
+  },
+};
+
+/** The pot is part of the divider: without it, the LDR's strip loses its feed. */
+function potInDivider(ctx: GoalCtx): boolean {
+  const at = ldrTap(ctx);
+  const pot = ctx.circuit.parts.find((p) => p.kind === 'pot' && !p.burnt);
+  if (!at || !pot) return false;
+  const without = simulate({ ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p !== pot) });
+  return Math.abs((without.netVolts.get(at.tap) ?? 0) - netV(ctx, at.tap)) > 0.5;
+}
+
+export const LS_DUSK: ChallengeDef = {
+  id: 'ls-dusk',
+  title: 'Pick the moment',
+  brief: 'A street lamp should come on at dusk, when its controller sees 6 V (±0.3 V) from the sensor. Build the divider with the LDR at the bottom and the 100 kΩ pot on top as a variable resistor, set the light to Dusk, and turn the pot until the middle reads 6 V. In room light it must stay below 3 V.',
+  success: 'About 25 kΩ on top: 9 V × 50 kΩ / 75 kΩ = 6 V at dusk, 2.6 V in a lit room. The pot sets the moment, the way the little screw on a real dusk sensor does.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'ldr' }, { kind: 'pot', ohms: 100000 }],
+  goals: [
+    { id: 'pot', label: 'The pot on top, the LDR at the bottom', met: (ctx) => potInDivider(ctx) && ldrOnMinus(ctx) },
+    { id: 'dusk', label: 'At dusk the middle is at 5.7–6.3 V', met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) },
+    { id: 'room', label: 'In room light it is below 3 V', met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) && (tapIn(ctx, 'room') ?? 9) < 3 },
+    {
+      id: 'measured',
+      label: 'Measured at dusk: 5.7–6.3 V',
+      latch: true,
+      met: (ctx) => {
+        const at = ldrTap(ctx);
+        return Boolean(at && potInDivider(ctx) && lightNow(ctx) === 'dusk' && inside(readingOn(ctx, [at.tap]) ?? 0, 5.7, 6.3));
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [RHEOSTAT_CARD, SENSOR_DIVIDER_CARD, LDR_CARD, POT_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (t) return t;
+    const ldr = ctx.circuit.parts.find((p) => p.kind === 'ldr');
+    const pot = ctx.circuit.parts.find((p) => p.kind === 'pot');
+    if (!ldr || !pot) return { level: 'info', text: 'You need both: the LDR from a middle strip to the − rail, the pot from the + rail to that same strip.' };
+    const at = ldrTap(ctx);
+    if (!at) return { level: 'info', text: `${ldr.label}: one leg on the − rail, the other on a middle strip.` };
+    if (!potInDivider(ctx)) return { level: 'info', text: `${pot.label} must feed the LDR’s strip from +: one end pin on the + rail, the wiper on the LDR’s strip (the third pin may stay free).` };
+    const dark = tapIn(ctx, 'dark') ?? 0;
+    const torch = tapIn(ctx, 'torch') ?? 0;
+    if (!ldrOnMinus(ctx) || dark < torch) return { level: 'info', text: 'Backwards: the LDR must be at the bottom (to −), the pot on top.' };
+    const dusk = tapIn(ctx, 'dusk') ?? 0;
+    if (!inside(dusk, 5.7, 6.3)) return { level: 'info', text: `At dusk the middle would be at ${dusk.toFixed(2)} V. ${dusk < 6 ? 'Too low: less resistance on top' : 'Too high: more resistance on top'}. Turn ${pot.label} (select it, then the slider or [ and ]).` };
+    if ((tapIn(ctx, 'room') ?? 9) >= 3) return { level: 'info', text: 'At dusk it is right, but in room light it stays too high. Check that nothing else feeds the middle strip.' };
+    if (lightNow(ctx) !== 'dusk') return { level: 'info', text: `Set: ${dusk.toFixed(2)} V at dusk. Now make it dusk: select ${ldr.label} and pick Dusk, then measure.` };
+    const m = readingOn(ctx, [at.tap]);
+    if (m === null) return { level: 'info', text: `Dusk. ${probeAdvice(ctx, 'the LDR’s middle strip')}` };
+    return { level: 'good', text: `${m.toFixed(2)} V at dusk: the lamp comes on right now.` };
+  },
+};
+
+// ====================================================================== Side hex: Loading
+
+const LOADING_CARD: KnowledgeCard = {
+  title: 'Loading a divider',
+  wiki: 'Voltage_divider#Loading_effect',
+  html: '<p>Hang a load on the middle and it sits <b>in parallel</b> with the lower resistor: together they are less than R<sub>2</sub>, so the middle drops.</p><p class="formula">R<sub>2</sub> ∥ R<sub>L</sub> = R<sub>2</sub>·R<sub>L</sub> / (R<sub>2</sub> + R<sub>L</sub>)</p><p>A load much bigger than R<sub>2</sub> barely changes anything; one about the same size, or smaller, pulls the voltage down.</p>',
+};
+const STIFF_CARD: KnowledgeCard = {
+  title: 'A stiff divider',
+  wiki: 'Voltage_divider#Loading_effect',
+  html: '<p>Rule of thumb: let at least <b>ten times</b> the load’s current run down the divider. Then the load is a small change and the voltage holds.</p><p>The price: that current runs all the time, load or not, and turns into heat. To feed real loads, circuits use a regulator instead.</p>',
+};
+
+const LD_SAG_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h12'], ohms: 10000 },
+  { id: 'r2', kind: 'resistor', label: 'R2', legs: ['g12', 'g19'], ohms: 10000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j19', 'bn19'], color: '#1F1F1F' },
+];
+const SAG_TAP = 'f12' as HoleId;
+
+/** Resistors from the divider's middle to −, other than R2: the loads. */
+function sagLoads(ctx: GoalCtx): Part[] {
+  const nl = ctx.sim.netlist;
+  const tap = nl.netOfHole(SAG_TAP);
+  return resistiveLinks(ctx, ['resistor']).filter((l) => l.part.id !== 'r2' && joins(l, tap, nl.minus)).map((l) => l.part);
+}
+const sagIntact = (ctx: GoalCtx): boolean => dividerTaps(ctx, ['resistor']).includes(ctx.sim.netlist.netOfHole(SAG_TAP));
+const sagReading = (ctx: GoalCtx): number | null => (sagIntact(ctx) ? readingOn(ctx, [ctx.sim.netlist.netOfHole(SAG_TAP)]) : null);
+const onlyLoad = (ctx: GoalCtx, ohms: number): boolean => {
+  const l = sagLoads(ctx);
+  return l.length === 1 && l[0].ohms === ohms;
+};
+
+export const LD_SAG: ChallengeDef = {
+  id: 'ld-sag',
+  title: 'The sag',
+  brief: 'R1 and R2 (10 kΩ each) make 4.5 V in column 12. Measure it. Then hang a 1 kΩ load from column 12 to the − rail and measure again. Swap it for 100 kΩ and measure once more.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Loading',
+    body: 'A divider gives the right voltage only while nothing takes current from its middle. Connect a load and the voltage sags. How much depends on the load: see it, then build a divider that holds.',
+    tools: ['A prebuilt 10 kΩ divider', 'Loads from 1 kΩ to 100 kΩ', 'Pocket multimeter'],
+    knowledge: ['The loading effect', 'Resistors in parallel', 'A stiff divider'],
+  },
+  success: '4.5 V unloaded; 1 kΩ in parallel with R2 is only 909 Ω, so the middle falls to 0.75 V; 100 kΩ barely matters (4.29 V). A divider is only as good as its load is light.',
+  battery: BATTERY,
+  initial: LD_SAG_PARTS,
+  meter: true,
+  meterStart: { mode: 'V', black: { hole: 'bn14' } },
+  toolbox: [{ kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 100000 }],
+  goals: [
+    { id: 'bare', label: 'No load: 4.4–4.6 V measured in column 12', latch: true, met: (ctx) => sagLoads(ctx).length === 0 && inside(sagReading(ctx) ?? -1, 4.4, 4.6) },
+    { id: 'heavy', label: '1 kΩ load: measured below 1 V', latch: true, met: (ctx) => onlyLoad(ctx, 1000) && inside(sagReading(ctx) ?? -1, 0.5, 1) },
+    { id: 'light', label: '100 kΩ load instead: measured 4.2–4.4 V', latch: true, met: (ctx) => onlyLoad(ctx, 100000) && inside(sagReading(ctx) ?? -1, 4.2, 4.4) },
+    noBurnt,
+  ],
+  knowledge: [LOADING_CARD, PARALLEL_CARD, DIVIDER_CARD],
+  hint(ctx) {
+    const t = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (t) return t;
+    if (!sagIntact(ctx)) return { level: 'warn', text: 'The divider is broken: R1 from + to column 12, R2 from column 12 to −. Press Reset to rebuild it.' };
+    const loads = sagLoads(ctx);
+    const m = sagReading(ctx);
+    const where = probeAdvice(ctx, 'column 12');
+    const done = ctx.latched ?? new Set<string>();
+    if (loads.length > 1) return { level: 'info', text: 'One load at a time: take the extra one away.' };
+    if (loads.length === 0) {
+      if (!done.has('bare')) return m === null ? { level: 'info', text: `First, unloaded. ${where}` } : { level: 'good', text: `${m.toFixed(2)} V with nothing attached. Now hang the 1 kΩ load from column 12 to −.` };
+      return { level: 'info', text: `Hang ${done.has('heavy') ? 'the 100 kΩ' : 'the 1 kΩ'} load from column 12 (a free hole in rows f–j) to the − rail.` };
+    }
+    const load = loads[0];
+    if (m === null) return { level: 'info', text: `${formatOhms(load.ohms ?? 0)} attached. ${where}` };
+    if (load.ohms === 1000) return { level: 'good', text: `${m.toFixed(2)} V: the load in parallel with R2 makes 909 Ω, and the middle collapses.${done.has('light') ? '' : ' Now swap it for 100 kΩ.'}` };
+    return { level: 'good', text: `${m.toFixed(2)} V: 100 kΩ hardly changes R2.${done.has('heavy') ? '' : ' Now try the 1 kΩ load.'}` };
+  },
+};
+
+const LD_STIFF_PARTS: Part[] = [
+  { id: 'rl', kind: 'resistor', label: 'RL', legs: ['h20', 'h25'], ohms: 1000 },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j25', 'bn25'], color: '#1F1F1F' },
+];
+const STIFF_TAP = 'f20' as HoleId;
+const STIFF_LO = 4.2;
+const STIFF_HI = 4.8;
+
+/** The voltage the gadget's strip would have with the gadget unplugged. */
+function stiffUnloaded(ctx: GoalCtx): number {
+  const sim = simulate({ ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p.id !== 'rl') });
+  return sim.netVolts.get(sim.netlist.netOfHole(STIFF_TAP)) ?? 0;
+}
+const stiffLoaded = (ctx: GoalCtx): number => netV(ctx, ctx.sim.netlist.netOfHole(STIFF_TAP));
+const gadgetFed = (ctx: GoalCtx): boolean => {
+  const rl = ctx.circuit.parts.find((p) => p.id === 'rl');
+  return Boolean(rl && !rl.burnt && dividerTaps(ctx, ['resistor']).includes(ctx.sim.netlist.netOfHole(STIFF_TAP)));
+};
+
+export const LD_STIFF: ChallengeDef = {
+  id: 'ld-stiff',
+  title: 'Hold it steady',
+  brief: 'RL (1 kΩ, from column 20 to −) stands for a gadget that needs 4.5 V (±0.3 V), plugged in or not. Feed column 20 from a divider that holds the voltage either way, without any resistor running hot (¼ W).',
+  success: '100 Ω over 100 Ω: 4.5 V unplugged, 4.29 V with the gadget. It works, but over 40 mA runs down the divider all the time to feed a gadget that takes 4 mA. That waste is why real circuits use a regulator.',
+  battery: BATTERY,
+  initial: LD_STIFF_PARTS,
+  meter: true,
+  toolbox: [47, 100, 220, 470, 1000, 10000].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
+  goals: [
+    { id: 'loaded', label: 'With RL: 4.2–4.8 V on column 20', met: (ctx) => gadgetFed(ctx) && inside(stiffLoaded(ctx), STIFF_LO, STIFF_HI) },
+    { id: 'unloaded', label: 'Without RL it would still be 4.2–4.8 V', met: (ctx) => gadgetFed(ctx) && inside(stiffUnloaded(ctx), STIFF_LO, STIFF_HI) },
+    { id: 'cool', label: 'No resistor over ¼ W', met: (ctx) => gadgetFed(ctx) && ctx.sim.hotResistors.size === 0 },
+    noBurnt,
+  ],
+  knowledge: [STIFF_CARD, LOADING_CARD, DIVIDER_CARD],
+  hint(ctx) {
+    const hot = [...ctx.sim.hotResistors].map((id) => ctx.circuit.parts.find((p) => p.id === id)).find(Boolean);
+    if (hot && gadgetFed(ctx)) return { level: 'warn', text: `${hot.label} runs hot (${formatWatts(ctx.sim.resistorPower.get(hot.id) ?? 0)}): too much current down the divider. Go one step bigger.` };
+    const t = troubleHint(ctx);
+    if (t) return t;
+    if (!ctx.circuit.parts.some((p) => p.id === 'rl')) return { level: 'warn', text: 'RL is gone: press Reset to put the gadget back.' };
+    if (!gadgetFed(ctx)) return { level: 'info', text: 'Build a divider whose middle is column 20: + → resistor → column 20 → resistor → −. RL already hangs there.' };
+    const on = stiffLoaded(ctx);
+    const off = stiffUnloaded(ctx);
+    const both = `Plugged in: ${on.toFixed(2)} V; unplugged: ${off.toFixed(2)} V.`;
+    if (!inside(off, STIFF_LO, STIFF_HI)) return { level: 'info', text: `${both} Unplugged it must be about 4.5 V too: two equal resistors.` };
+    if (!inside(on, STIFF_LO, STIFF_HI)) return { level: 'info', text: `${both} RL pulls it down: the divider is too weak for a 1 kΩ load. Use smaller resistors, so much more current flows down the divider than into RL.` };
+    return { level: 'good', text: `${both} Steady either way.` };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     FIRST_LIGHT,
     MEASURE_BATTERY,
+    VD_HALF,
+    VD_FIVE,
+    VD_POT,
+    LS_DARK,
+    LS_DUSK,
+    LD_SAG,
+    LD_STIFF,
     MEASURE_DROPS,
     MEASURE_CURRENT,
     MYSTERY_RESISTORS,

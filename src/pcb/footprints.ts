@@ -377,12 +377,43 @@ const RELAY: FootprintDef = {
   court: { hw: 5.75, hh: 5.75 },
 };
 
+const TRIMMER: FootprintDef = {
+  id: 'R_POT',
+  lib: 'Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical',
+  title: 'Trimmer potentiometer, through-hole (3 legs in a row, wiper in the middle)',
+  smd: false,
+  pads: [
+    { num: '1', x: -2.54, y: 0, w: 1.44, h: 1.44, shape: 'rect', tht: true, drill: 0.8 },
+    { num: '2', x: 0, y: 0, w: 1.44, h: 1.44, shape: 'circle', tht: true, drill: 0.8, name: 'W' },
+    { num: '3', x: 2.54, y: 0, w: 1.44, h: 1.44, shape: 'circle', tht: true, drill: 0.8 },
+  ],
+  silk: [
+    { kind: 'rect', x: -4.8, y: -3.6, w: 9.6, h: 4.8 },
+    { kind: 'circle', x: -3.6, y: -2.6, r: 0.6 },
+  ],
+  court: { hw: 5.05, hh: 3.85 },
+};
+
+const PHOTORESISTOR: FootprintDef = {
+  id: 'R_LDR',
+  lib: 'OptoDevice:R_LDR_5.1x4.3mm_P3.4mm_Vertical',
+  title: 'Light-dependent resistor, through-hole (5 mm photocell)',
+  smd: false,
+  pads: [
+    { num: '1', x: -1.7, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.75 },
+    { num: '2', x: 1.7, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.75 },
+  ],
+  silk: [{ kind: 'circle', x: 0, y: 0, r: 2.6 }],
+  court: { hw: 2.85, hh: 2.85 },
+};
+
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR].map((f) => [f.id, f]),
 );
 
-/** Reference letter for a footprint, as KiCad names parts: R1, D1, C1, L1, SW1, K1, J1, Q1, U1. */
+/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
+  if (fp === 'R_POT') return 'RV';
   if (fp.startsWith('R_')) return 'R';
   if (fp.startsWith('L_')) return 'L';
   if (fp.startsWith('SW_')) return 'SW';

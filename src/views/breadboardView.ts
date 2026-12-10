@@ -17,7 +17,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LED_MODEL, NPN, type SimResult } from '../sim/analyze';
+import { LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
 import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
@@ -508,6 +508,7 @@ export class BreadboardView {
       else if (kind === 'relay') this.actions.notify('All four relay pins need free holes in one straight row.');
       else if (kind === 'npn') this.actions.notify('All three transistor pins need free holes side by side in one row.');
       else if (kind === 'spdt') this.actions.notify('All three switch pins need free holes side by side in one row.');
+      else if (kind === 'pot') this.actions.notify('All three pot pins need free holes side by side in one row.');
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
       else this.actions.notify('That spot is taken or out of reach.');
     }
@@ -632,6 +633,15 @@ export class BreadboardView {
         const c = partCentre(part);
         const out = part.burnt ? 'burnt' : part.timer === 'high' ? 'OUT high' : part.timer === 'low' ? 'OUT low' : 'off';
         this.labelsLayer.append(tag(c.x, c.y + 58, `${part.label} 555 · ${out}`, part.timer === 'high' ? '' : 'muted'));
+      }
+      if (part.kind === 'pot' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const tagText = `${part.label} ${formatOhms(part.ohms ?? POT.defaultOhms)} · ${Math.round((part.pos ?? 0.5) * 100)} %`;
+        this.labelsLayer.append(tag(c.x, c.y + 26, tagText, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
+      }
+      if (part.kind === 'ldr' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} LDR · ${LIGHT_NAMES[part.light ?? 'room']}`, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
       }
       if (part.kind === 'resistor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -959,6 +969,41 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
+  } else if (part.kind === 'pot') {
+    // A trimmer potentiometer from above: pins 1, wiper, 3 in a row, a white rotor whose slot shows the wiper.
+    const pins = pinsOf(part).map(holePos);
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -29, y: -17, width: 58, height: 34, rx: 6 }));
+    // pos 0: the slot points at pin 1 (lower left), 1: at pin 3 (lower right), turning over the top.
+    const th = ((225 - 270 * Math.min(1, Math.max(0, part.pos ?? 0.5))) * Math.PI) / 180;
+    const ux = Math.cos(th);
+    const uy = -Math.sin(th);
+    body.append(
+      s('rect', { class: o.burnt ? 'pot-case burnt' : 'pot-case', x: -25, y: -13, width: 50, height: 26, rx: 3, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('path', { class: 'pot-scale', d: 'M -8.5 8.5 A 12 12 0 1 1 8.5 8.5' }),
+      s('circle', { class: 'pot-rotor', r: 9 }),
+      s('line', { class: 'pot-slot', x1: -ux * 7, y1: -uy * 7, x2: ux * 7, y2: uy * 7 }),
+      s('circle', { class: 'pot-tip', cx: ux * 6, cy: uy * 6, r: 1.6 }),
+    );
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-20 -8 L-14 -2 L-17 5 M14 -9 L18 -3 L15 5' }));
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
+  } else if (part.kind === 'ldr') {
+    // A photocell from above: a round ceramic disc with its zigzag track under clear lacquer.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 15 }));
+    body.append(
+      s('circle', { class: o.burnt ? 'res-charred' : 'ldr-disc', r: 11, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('path', { class: 'ldr-track', d: 'M-7 -5 H6 V-2.5 H-6 V0 H6 V2.5 H-6 V5 H7' }),
+      s('circle', { class: 'ldr-lens', r: 11 }),
+    );
+    const light = part.light ?? 'room';
+    if (light === 'dark') body.append(s('circle', { class: 'ldr-shade', r: 14 }));
+    else if (light === 'dusk') body.append(s('circle', { class: 'ldr-shade dusk', r: 14 }));
+    else if (light === 'torch') body.append(s('circle', { class: 'ldr-beam', r: 17 }));
+    g.append(body);
   } else if (part.kind === 'spdt') {
     // Three-pin slide switch (A, COM, B): the knob slides over the pin COM is joined to.
     const pins = pinsOf(part).map(holePos);

@@ -266,6 +266,37 @@ const RELAY: SymbolDef = {
   valueAt: [0, 2 * G + 1.6],
 };
 
+/** Potentiometer: the track from pin 1 (left) to pin 3 (right), the wiper's arrow pressing down from pin 2 above. */
+const POT: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: 0 },
+    { num: '2', x: 0, y: -2 * G, name: 'W' },
+    { num: '3', x: 2 * G, y: 0 },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-G, 0]),
+    { k: 'rect', x: -G, y: -1.016, w: 2 * G, h: 2.032 },
+    L([G, 0], [2 * G, 0]),
+    L([0, -2 * G], [0, -1.9]),
+    { k: 'poly', pts: [[0, -1.016], [-0.6, -2.0], [0.6, -2.0]], fill: true },
+  ],
+  refAt: [3.4, -3.4],
+  valueAt: [0, 3.2],
+};
+
+/** Light-dependent resistor: a resistor with two arrows of light falling on it. */
+const LDR: SymbolDef = {
+  ...RESISTOR,
+  gfx: [
+    ...RESISTOR.gfx,
+    L([-2.2, -3.6], [-0.9, -1.6]),
+    { k: 'poly', pts: [[-0.6, -1.2], [-1.3, -1.8], [-0.7, -2.1]], fill: true },
+    L([-0.2, -3.6], [1.1, -1.6]),
+    { k: 'poly', pts: [[1.4, -1.2], [0.7, -1.8], [1.3, -2.1]], fill: true },
+  ],
+  refAt: [0, -4.4],
+};
+
 /** The symbol drawn for each footprint. */
 export const SYMBOLS: Record<string, SymbolDef> = {
   R_THT: RESISTOR,
@@ -288,6 +319,8 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   TO92: NPN,
   LED_RGB: RGB,
   RELAY_4P: RELAY,
+  R_POT: POT,
+  R_LDR: LDR,
 };
 
 /** Pin names of chips the game knows, by value: written inside the box. */

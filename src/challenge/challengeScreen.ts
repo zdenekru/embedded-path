@@ -3,9 +3,9 @@ import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterState } from '../circuit/meter';
 import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
-import type { Circuit, Part } from '../circuit/types';
+import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { coilKey, rememberTimers, simulate } from '../sim/analyze';
+import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, coilKey, ldrOhms, rememberTimers, simulate } from '../sim/analyze';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
@@ -59,7 +59,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -138,9 +138,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
+      if (kind === 'pot') {
+        part.ohms = spec.ohms ?? POT.defaultOhms;
+        part.pos = 0.5;
+      }
       if (kind === 'resistor') {
         part.ohms = spec.ohms;
         if (spec.unmarked) part.unmarked = spec.unmarked;
@@ -672,6 +676,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · 100 mH inductor, 25 Ω winding${burnt}`
             : part.kind === 'zener'
               ? `${part.label} · 5.1 V zener BZX55C5V1 (band = cathode)${burnt}`
+          : part.kind === 'pot'
+            ? `${part.label} · ${formatOhms(part.ohms ?? POT.defaultOhms)} pot, ${Math.round((part.pos ?? 0.5) * 100)} %${burnt}`
+          : part.kind === 'ldr'
+            ? `${part.label} · LDR, ${LIGHT_NAMES[part.light ?? 'room']}: ${formatOhms(ldrOhms(part))}${burnt}`
           : part.kind === 'spdt'
             ? `${part.label} · change-over switch, COM to ${part.closed ? 'B' : 'A'}`
           : part.kind === 'switch'
@@ -679,10 +687,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'button'
               ? `${part.label} · push button`
               : 'Wire';
-    const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}`;
+    const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}|${part.light ?? ''}`;
     const nameEl = selectionBar.querySelector('.sel-name');
     if (key === selectionKey && nameEl) {
       if (nameEl.textContent !== name) nameEl.textContent = name;
+      // The slider may be held: only move it when the pot was turned some other way.
+      const slider = selectionBar.querySelector<HTMLInputElement>('.pot-slider');
+      const pct = String(Math.round((part.pos ?? 0.5) * 100));
+      if (slider && slider.value !== pct && document.activeElement !== slider) slider.value = pct;
       return;
     }
     selectionKey = key;
@@ -694,9 +706,46 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, 'Turn it around: swap anode and cathode (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
+    if (part.kind === 'pot') {
+      const pct = Math.round((part.pos ?? 0.5) * 100);
+      const slider = h('input', { class: 'pot-slider', type: 'range', min: '0', max: '100', step: '1', value: String(pct), 'aria-label': `${part.label} wiper position, % of the way from pin 1 to pin 3` }) as HTMLInputElement;
+      slider.addEventListener('input', () => turnPot(part.id, Number(slider.value) / 100));
+      items.push(
+        iconButton(ICONS.minus, 'Turn towards pin 1 ([, Shift for 10 %)', () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) - 0.01), { cls: 'small' }),
+        slider,
+        iconButton(ICONS.plus, 'Turn towards pin 3 (], Shift for 10 %)', () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) + 0.01), { cls: 'small' }),
+      );
+    }
+    if (part.kind === 'ldr') {
+      const seg = h('div', { class: 'seg light-seg', role: 'group', 'aria-label': 'Light on the LDR (L)' });
+      for (const lv of LIGHT_LEVELS) {
+        const b = h('button', { class: `seg-btn${(part.light ?? 'room') === lv ? ' on' : ''}`, type: 'button', 'aria-pressed': String((part.light ?? 'room') === lv), title: `${LIGHT_NAMES[lv]}: about ${formatOhms(LDR_OHMS[lv])}` }, LIGHT_LABELS[lv]);
+        b.addEventListener('click', () => setLight(part.id, lv));
+        seg.append(b);
+      }
+      items.push(seg);
+    }
     if (part.kind === 'spdt') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Flip to A' : 'Flip to B', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
+  }
+
+  /** Turn a pot's wiper to `pos` (0–1, in whole percent). */
+  function turnPot(id: string, pos: number): void {
+    const part = circuit.parts.find((p) => p.id === id);
+    if (!part || part.kind !== 'pot') return;
+    const next = Math.round(Math.min(1, Math.max(0, pos)) * 100) / 100;
+    if (next === (part.pos ?? 0.5)) return;
+    part.pos = next;
+    update();
+  }
+
+  function setLight(id: string, light: LightLevel): void {
+    const part = circuit.parts.find((p) => p.id === id);
+    if (!part || part.kind !== 'ldr' || (part.light ?? 'room') === light) return;
+    part.light = light;
+    playClick();
+    update();
   }
 
   function deleteSelected(): void {
@@ -804,6 +853,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       // Space holds the selected push button down.
       e.preventDefault();
       actions.pressButton(selectedId!, true);
+    } else if ((e.key === '[' || e.key === ']' || e.key === '{' || e.key === '}') && selected()?.kind === 'pot') {
+      e.preventDefault();
+      const step = (e.shiftKey ? 0.1 : 0.01) * (e.key === '[' || e.key === '{' ? -1 : 1);
+      turnPot(selectedId!, (selected()!.pos ?? 0.5) + step);
+    } else if ((e.key === 'l' || e.key === 'L') && selected()?.kind === 'ldr' && !e.ctrlKey && !e.metaKey) {
+      const k = LIGHT_LEVELS.indexOf(selected()!.light ?? 'room');
+      setLight(selectedId!, LIGHT_LEVELS[(k + 1) % LIGHT_LEVELS.length]);
     } else if (e.key === 'Escape') {
       actions.select(null);
     }
@@ -936,6 +992,10 @@ function buildToolbox(
             ? `${item.uf} µF${item.ratedV ? ` ${item.ratedV} V` : ''}`
           : item.kind === 'inductor'
             ? 'Inductor 100 mH'
+          : item.kind === 'pot'
+            ? `Pot ${formatOhms(item.ohms)}`
+          : item.kind === 'ldr'
+            ? 'LDR (light sensor)'
           : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.smd ? `SMD “${item.unmarked}”` : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -982,6 +1042,9 @@ function instrumentIcon(i: SandboxInstrument): SVGSVGElement {
 function capitalize(s: string): string {
   return s[0].toUpperCase() + s.slice(1);
 }
+
+/** Short names on the LDR's light buttons. */
+const LIGHT_LABELS: Record<LightLevel, string> = { dark: 'Dark', dusk: 'Dusk', room: 'Room', torch: 'Torch' };
 
 const LED_ICON_COLORS = { red: ['#E0402E', '#B8261A'], yellow: ['#F2C21B', '#B58B07'], green: ['#3FBF55', '#23873A'], blue: ['#3D7BEA', '#2353B0'] } as const;
 
@@ -1088,6 +1151,26 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('rect', { x: 16, y: 4, width: 20, height: 12, fill: '#c46a2c' }),
         ...[6, 9, 12].map((y) => s('line', { x1: 16, y1: y, x2: 36, y2: y + 1, stroke: '#8a4518', 'stroke-width': 0.8 })),
         s('rect', { x: 14, y: 16, width: 24, height: 3, rx: 1, fill: '#3a3a3a' }),
+      );
+    case 'pot':
+      // A trimmer: blue body, white rotor with its slot, three legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[17, 26, 35].map((x) => s('line', { x1: x, y1: 18, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('rect', { x: 12, y: 1, width: 28, height: 19, rx: 2, fill: '#2F62B8' }),
+        s('circle', { cx: 26, cy: 10.5, r: 6.5, fill: '#EDEDED' }),
+        s('line', { x1: 22, y1: 14.5, x2: 30, y2: 6.5, stroke: '#555', 'stroke-width': 1.6 }),
+      );
+    case 'ldr':
+      // A photocell: an orange disc with its zigzag track, two legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('line', { x1: 22, y1: 18, x2: 22, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('line', { x1: 30, y1: 18, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('circle', { cx: 26, cy: 10, r: 9, fill: '#E0A15A' }),
+        s('path', { d: 'M20 6 H31 V8.5 H21 V11 H31 V13.5 H20', fill: 'none', stroke: '#8A2E1A', 'stroke-width': 1.3 }),
       );
     case 'button':
       return s(

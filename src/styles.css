@@ -356,6 +356,25 @@ p {
   padding: 0 4px;
 }
 
+/* A pot's wiper slider and an LDR's light buttons, in the selection bar. */
+.pot-slider {
+  width: 140px;
+  accent-color: #2f62b8;
+}
+.seg.light-seg {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+.light-seg .seg-btn {
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+.light-seg .seg-btn.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
 .bb-body {
   flex: 1;
   min-height: 0;
@@ -2414,6 +2433,66 @@ p.small {
 
 .sch-coil.on {
   fill: color-mix(in srgb, var(--sch-paper) 70%, #2f62b8 30%);
+}
+
+/* Trimmer potentiometer */
+.pot-case {
+  fill: #2f62b8;
+  stroke: #1c3f7a;
+  stroke-width: 1;
+}
+.pot-case.burnt {
+  fill: #3b3530;
+}
+.pot-scale {
+  fill: none;
+  stroke: #a9c1ee;
+  stroke-width: 1.2;
+  stroke-dasharray: 1.5 2.2;
+}
+.pot-rotor {
+  fill: #ededed;
+  stroke: #9a9a9a;
+  stroke-width: 1;
+}
+.pot-slot {
+  stroke: #555;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.pot-tip {
+  fill: #e0402e;
+}
+
+/* Light-dependent resistor */
+.ldr-disc {
+  fill: #e0a15a;
+  stroke: #9a6a30;
+  stroke-width: 1;
+}
+.ldr-track {
+  fill: none;
+  stroke: #8a2e1a;
+  stroke-width: 1.4;
+}
+.ldr-lens {
+  fill: rgba(255, 255, 255, 0.18);
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-width: 0.8;
+}
+.ldr-shade {
+  fill: rgba(10, 12, 20, 0.72);
+  pointer-events: none;
+}
+.ldr-shade.dusk {
+  fill: rgba(30, 30, 70, 0.4);
+}
+.ldr-beam {
+  fill: rgba(255, 228, 110, 0.38);
+  stroke: rgba(255, 210, 60, 0.85);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
 }
 
 /* NPN transistor (TO-92) */

@@ -1,7 +1,7 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { npnPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
-import { LED_MODEL, RELAY, ledChannels } from '../sim/analyze';
+import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import { LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
 import { PanZoom, type Rect } from './panzoom';
@@ -35,7 +35,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -47,7 +47,7 @@ interface Item {
   color?: LedColor;
   /** Overrides the part's own `closed` (each half of a change-over switch). */
   closed?: boolean;
-  /** Transistors: the base's net (nets holds collector, emitter). */
+  /** Transistors: the base's net (nets holds collector, emitter). Pots: the wiper's (nets holds pin 1, pin 3). */
   baseNet?: string;
   /** A 555: its side pins and their nets (nets holds pin 8 and pin 1). */
   pins?: { name: string; net: string }[];
@@ -316,6 +316,37 @@ export class SchematicView {
           col += 2;
           return;
         }
+        if (p.kind === 'pot') {
+          // Drawn between its two ends; the wiper reaches across to its own net, its arrow on the track.
+          const pins = potPins(p.legs);
+          if (!pins) return;
+          col++;
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'pot',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : `${formatOhms(p.ohms ?? 10000)} · ${Math.round((p.pos ?? 0.5) * 100)} %`,
+            nets: [nl.netOfHole(pins[0]), nl.netOfHole(pins[2])],
+            baseNet: nl.netOfHole(pins[1]),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
+        if (p.kind === 'ldr') {
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'ldr',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : `LDR · ${LIGHT_NAMES[p.light ?? 'room']}`,
+            nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         if (p.kind === 'npn') {
           // Drawn between collector and emitter; the base reaches across to its own net.
           const pins = npnPins(p.legs);
@@ -439,11 +470,12 @@ export class SchematicView {
         geom.set(key, { x: it.x, top, bottom, f });
       }
       if (it.baseNet) {
-        // Base lead: left from the symbol, then up or down to the base net.
+        // Base (or wiper) lead: left from the symbol, then up or down to its net.
         const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
         const yb = levelY.get(it.baseNet)!;
         const bx = it.x - NPN_BASE_DX;
-        g.append(s('path', { class: 'sch-line', d: `M${it.x - 14} ${ym} H${bx} V${yb}` }));
+        const from = it.kind === 'pot' ? it.x - 22 : it.x - 14;
+        g.append(s('path', { class: 'sch-line', d: `M${from} ${ym} H${bx} V${yb}` }));
         addTerminal(it.baseNet, bx);
       }
       if (it.pins) {
@@ -511,7 +543,7 @@ function itemKey(it: Item): string {
 /** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
-  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.nets[0] !== it.nets[1];
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'pot' && it.nets[0] !== it.nets[1];
 }
 
 /** Half the length of a lying symbol, end to end. */
@@ -630,6 +662,25 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
   const current = sim.current.get(it.simId) ?? 0;
   if (it.kind === 'resistor') {
     g.append(line(yTop, ym - 24), line(ym + 24, yBottom), s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }));
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'pot') {
+    // A resistor with the wiper's arrow pressing on it from the left.
+    g.append(
+      line(yTop, ym - 24),
+      line(ym + 24, yBottom),
+      s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }),
+      s('line', { class: 'sch-line', x1: x - 22, y1: ym, x2: x - 16, y2: ym }),
+      s('path', { class: 'sch-arrowhead', d: `M${x - 9} ${ym} L${x - 17} ${ym - 4.5} L${x - 17} ${ym + 4.5} Z` }),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'ldr') {
+    // A resistor with two arrows of light falling on it.
+    g.append(
+      line(yTop, ym - 24),
+      line(ym + 24, yBottom),
+      s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }),
+      s('path', { class: 'sch-arrows', d: `M${x - 32} ${ym - 22} l14 10 m-6 0 l6 0 l0 -6 M${x - 32} ${ym - 6} l14 10 m-6 0 l6 0 l0 -6` }),
+    );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'coil') {
     const on = Math.abs(current) >= RELAY.pullInA * 0.9;

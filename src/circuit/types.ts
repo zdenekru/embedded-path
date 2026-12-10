@@ -1,11 +1,14 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr';
 
 /** A 555 timer's output stage: unpowered, low (discharge on) or high. */
 export type TimerState = 'off' | 'low' | 'high';
 
 export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
+
+/** How much light falls on a light-dependent resistor. */
+export type LightLevel = 'dark' | 'dusk' | 'room' | 'torch';
 
 /** Parts that come from the parts bin (everything but wires). */
 export type Component = Exclude<PartKind, 'wire'>;
@@ -20,6 +23,7 @@ export interface Part {
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
    * A relay likewise: coil, coil, COM, NO. An NPN transistor has three: emitter, base, collector;
    * a change-over switch (spdt) too: A, COM, B. An electrolytic capacitor: legs[0] is +, legs[1] − (the stripe).
+   * A potentiometer (pot): pin 1, wiper, pin 3, in a row; legs are pins 1 and 3.
    * A 555 timer (8-pin DIP across the centre gap): legs[0] is pin 1, legs[1] pin 8, in the same column on
    * either side of the gap; pins 1–4 run along pin 1's row away from the notch, 5–8 come back along pin 8's.
    */
@@ -30,8 +34,12 @@ export interface Part {
   ratedV?: number;
   /** Capacitors: the voltage they hold now (+ leg minus − leg), carried from one moment to the next. */
   vC?: number;
-  /** Resistance in ohms (resistors only). */
+  /** Resistance in ohms (resistors; a pot's whole track, end to end). */
   ohms?: number;
+  /** Pots: where the wiper sits along the track, 0 at pin 1 (legs[0]) to 1 at pin 3 (legs[1]). 0.5 when missing. */
+  pos?: number;
+  /** Light-dependent resistors: the light on them (room light when missing). */
+  light?: LightLevel;
   /** A resistor whose colour bands are worn off, known only by this letter (or, with `smd`, its printed code). */
   unmarked?: string;
   /** A surface-mount resistor: `unmarked` holds its printed code, such as "472". */

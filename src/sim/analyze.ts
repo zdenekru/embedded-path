@@ -10,8 +10,8 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
-import type { Circuit, LedColor, Part, TimerState } from '../circuit/types';
+import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import type { Circuit, LedColor, LightLevel, Part, TimerState } from '../circuit/types';
 import { bjtCurrents, diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
 
 /**
@@ -134,6 +134,23 @@ export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005, henries: 
  * cut its current off and it kicks like the relay's coil.
  */
 export const INDUCTOR = { henries: 0.1, ohms: 25 } as const;
+
+/**
+ * A light-dependent resistor (a cadmium-sulphide photocell): the more light, the lower its
+ * resistance. About 10 kΩ in a lit room, a megohm in the dark, a few hundred ohms under a torch.
+ */
+export const LDR_OHMS: Record<LightLevel, number> = { dark: 1e6, dusk: 50e3, room: 10e3, torch: 500 };
+export const LIGHT_LEVELS: LightLevel[] = ['dark', 'dusk', 'room', 'torch'];
+export const LIGHT_NAMES: Record<LightLevel, string> = { dark: 'dark', dusk: 'dusk', room: 'room light', torch: 'torch' };
+export const ldrOhms = (p: Pick<Part, 'light'>): number => LDR_OHMS[p.light ?? 'room'];
+
+/** A pot's two halves: pin 1 to the wiper, the wiper to pin 3. Never quite zero: the wiper's own contact. */
+export const POT = { defaultOhms: 10000, endOhms: 1 } as const;
+export function potHalves(p: Pick<Part, 'ohms' | 'pos'>): [number, number] {
+  const r = p.ohms ?? POT.defaultOhms;
+  const k = Math.min(1, Math.max(0, p.pos ?? 0.5));
+  return [Math.max(POT.endOhms, r * k), Math.max(POT.endOhms, r * (1 - k))];
+}
 
 /** Rectifier diode, 1N4001: about 0.7 V at 10 mA, 0.93 V at 1 A; 1 A average rating. */
 export const DIODE = { is: 8.3e-9, nvt: 0.05, maxA: 1, burnA: 2 } as const;
@@ -421,7 +438,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
     }
     const over = new Set<string>();
     for (const ch of ledChannels(circuit)) if ((result.current.get(ch.id) ?? 0) > LED_MODEL.burnA) over.add(ch.part.id);
-    for (const p of circuit.parts) if (p.kind === 'resistor' && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
+    for (const p of circuit.parts) if ((p.kind === 'resistor' || p.kind === 'ldr' || p.kind === 'pot') && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
     for (const [id, t] of result.transistors) {
       if (Math.abs(t.ib) > NPN.burnIb || Math.abs(t.ic) > NPN.burnIc || t.power > NPN.burnW) over.add(id);
     }
@@ -570,7 +587,8 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot');
+  const potParts = circuit.parts.filter((p) => p.kind === 'pot');
   const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
   const npnParts = circuit.parts.filter((p) => p.kind === 'npn');
@@ -611,6 +629,12 @@ function solveOnce(
     const pins = spdtPins(p.legs);
     if (pins) spdtNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
   }
+  // Pot pins: 1, wiper, 3.
+  const potNodes = new Map<string, number[]>();
+  for (const p of potParts) {
+    const pins = potPins(p.legs);
+    if (pins) potNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
   // 555 pins 1–8, and an inner node of its divider (between 1/3 and 2/3).
   const timerNodes = new Map<string, number[]>();
   for (const p of timerParts) {
@@ -631,6 +655,7 @@ function solveOnce(
     const [a, b] = legNodes.get(p.id)!;
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
+    else if (p.kind === 'ldr') elems.push({ kind: 'G', a, b, g: 1 / ldrOhms(p) });
     else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
     else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
@@ -653,6 +678,14 @@ function solveOnce(
       if (n[0] !== n[1]) elems.push({ kind: 'I', a: n[1], b: n[0], i: kick.amps }, { kind: 'G', a: n[0], b: n[1], g: 1e-6 });
     } else if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
     if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
+  }
+
+  for (const p of potParts) {
+    const n = potNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    const [r1, r2] = potHalves(p);
+    if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / r1 });
+    if (n[1] !== n[2]) elems.push({ kind: 'G', a: n[1], b: n[2], g: 1 / r2 });
   }
 
   for (const p of spdtParts) {
@@ -725,6 +758,12 @@ function solveOnce(
       current.set(p.id, i);
       resistorPower.set(p.id, power);
       if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
+    } else if (p.kind === 'ldr') {
+      const r = ldrOhms(p);
+      const i = a === b || isBurnt ? 0 : vab / r;
+      current.set(p.id, i);
+      resistorPower.set(p.id, i * i * r);
+      if (i * i * r > RESISTOR_MAX_W) hotResistors.add(p.id);
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
     } else if (p.kind === 'inductor') {
@@ -758,6 +797,21 @@ function solveOnce(
     current.set(`${p.id}:coil`, off || n[0] === n[1] ? 0 : (volts(n[0]) - volts(n[1])) / RELAY.coilOhms);
     // The part's own id carries the contact current, COM → NO.
     current.set(p.id, !off && relays.get(p.id) && n[2] !== n[3] ? (volts(n[2]) - volts(n[3])) / SWITCH_OHMS : 0);
+  }
+
+  // A pot's id carries the current from pin 1 into the wiper; "<id>:b" from the wiper to pin 3. Its power is both halves'.
+  for (const p of potParts) {
+    const n = potNodes.get(p.id);
+    if (!n) continue;
+    const off = burnt.has(p.id);
+    const [r1, r2] = potHalves(p);
+    const i1 = off || n[0] === n[1] ? 0 : (volts(n[0]) - volts(n[1])) / r1;
+    const i2 = off || n[1] === n[2] ? 0 : (volts(n[1]) - volts(n[2])) / r2;
+    current.set(p.id, i1);
+    current.set(`${p.id}:b`, i2);
+    const power = i1 * i1 * r1 + i2 * i2 * r2;
+    resistorPower.set(p.id, power);
+    if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
   }
 
   for (const p of spdtParts) {

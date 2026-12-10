@@ -45,6 +45,11 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
       return { fp: 'CP_RADIAL', value: `${p.uf ?? 100} µF`, pads: ['1', '2'] };
     case 'inductor':
       return { fp: 'L_AXIAL', value: '100 mH', pads: ['1', '2'] };
+    // Pin 1, wiper, pin 3.
+    case 'pot':
+      return { fp: 'R_POT', value: formatOhms(p.ohms ?? 10000), pads: ['1', '2', '3'] };
+    case 'ldr':
+      return { fp: 'R_LDR', value: 'LDR', pads: ['1', '2'] };
     case 'switch':
       return { fp: 'SW_SPST', value: 'switch', pads: ['1', '2'] };
     case 'button':

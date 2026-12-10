@@ -100,7 +100,8 @@ describe('hex map layout', () => {
     mastered.add('measuring');
     expect(st('continuity')).toBe('available');
     mastered.add('series-parallel');
-    expect(st('light-sensor')).toBe('soon'); // no challenges yet; parent Voltage Divider is revealed
+    expect(st('light-sensor')).toBe('locked'); // has challenges; parent Voltage Divider revealed but not mastered
+    expect(st('lamp-curve')).toBe('soon'); // no challenges yet; parent V-A Curves is revealed
     expect(st('zener')).toBe('hidden'); // Diodes not revealed yet
     // Only a world's gate may be a side hex (Relays opens Automation).
     const gates = new Set(REALMS.map((r) => r.gate));

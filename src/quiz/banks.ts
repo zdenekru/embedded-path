@@ -1332,6 +1332,122 @@ const OSC: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Voltage Divider
+
+const DIV_R = [1000, 2200, 3300, 4700, 10000];
+
+const VD: QuestionGen[] = [
+  {
+    id: 'vd-out',
+    make(rng) {
+      const vin = pick(rng, [5, 9, 12]);
+      const r1 = pick(rng, DIV_R);
+      const r2 = pick(rng, DIV_R.filter((r) => r !== r1));
+      const v = (vin * r2) / (r1 + r2);
+      return {
+        kind: 'number',
+        prompt: `${ohms(r1)} from +${vin} V to a middle strip, ${ohms(r2)} from there to 0 V. What voltage is on the middle strip?`,
+        unit: 'V',
+        answer: v,
+        explain: `V = ${vin} V × ${ohms(r2)} / (${ohms(r1)} + ${ohms(r2)}) ≈ ${nice(v)} V. The lower resistor’s share of the total sets the voltage.`,
+      };
+    },
+  },
+  {
+    id: 'vd-r2',
+    make(rng) {
+      const [vin, vout] = pick(rng, [[9, 3], [12, 4], [12, 3], [9, 6], [12, 8], [5, 1]] as const);
+      const r1 = pick(rng, [1000, 2000, 10000]);
+      const r2 = (r1 * vout) / (vin - vout);
+      return {
+        kind: 'number',
+        prompt: `A divider from ${vin} V should give ${vout} V. The upper resistor is ${ohms(r1)}. Which lower resistor does it need?`,
+        unit: 'Ω',
+        answer: r2,
+        explain: `The lower one takes ${vout} V, the upper one the other ${vin - vout} V, and the same current runs through both, so R₂ / R₁ = ${vout} / ${vin - vout}: R₂ = ${ohms(r1)} × ${vout} / ${vin - vout} ≈ ${ohms(Math.round(r2))}.`,
+      };
+    },
+  },
+  {
+    id: 'vd-current',
+    make(rng) {
+      const vin = pick(rng, [9, 12]);
+      const r = pick(rng, [1000, 2200, 4700, 10000]);
+      const ma = (vin / (2 * r)) * 1000;
+      return {
+        kind: 'number',
+        prompt: `Two ${ohms(r)} resistors divide ${vin} V in half. How much current runs down the divider?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `They are in series: ${ohms(2 * r)} in total. I = ${vin} V / ${2 * r} Ω ≈ ${nice(ma)} mA, all the time, whether anything uses the middle or not.`,
+      };
+    },
+  },
+  {
+    id: 'vd-scale',
+    make: (rng) =>
+      choice(rng, 'A 1 kΩ + 1 kΩ divider is swapped for 10 kΩ + 10 kΩ. With nothing connected to the middle, what changes?', 'The voltage stays the same; ten times less current flows', ['The voltage drops to a tenth', 'The voltage rises ten times', 'Nothing at all, not even the current'], 'Only the ratio sets the voltage. The total resistance sets the current, so bigger values waste less power, but they sag more under a load.'),
+  },
+  {
+    id: 'vd-load',
+    make(rng) {
+      const vin = pick(rng, [9, 12]);
+      const r = pick(rng, [1000, 10000]);
+      const k = pick(rng, [1, 2, 4]);
+      const load = r * k;
+      const par = (r * load) / (r + load);
+      const v = (vin * par) / (r + par);
+      return {
+        kind: 'number',
+        prompt: `Two ${ohms(r)} resistors divide ${vin} V. A ${ohms(load)} load is connected from the middle to 0 V. What is the middle voltage now?`,
+        unit: 'V',
+        answer: v,
+        explain: `The load sits in parallel with the lower resistor: ${ohms(r)} ∥ ${ohms(load)} = ${ohms(Math.round(par))}. Then V = ${vin} V × ${ohms(Math.round(par))} / (${ohms(r)} + ${ohms(Math.round(par))}) ≈ ${nice(v)} V, not ${nice(vin / 2)} V.`,
+      };
+    },
+  },
+  {
+    id: 'vd-sag',
+    make: (rng) =>
+      choice(rng, 'Why does a divider’s output drop when a load is connected to it?', 'The load is in parallel with the lower resistor, which lowers its resistance', ['The load raises the battery’s voltage', 'The load is in series with the upper resistor', 'The divider’s resistors heat up and change value'], 'Current into the load comes through the upper resistor too, while the lower half now has two paths: less resistance below, so a smaller share of the voltage.'),
+  },
+  {
+    id: 'vd-stiff',
+    make: (rng) =>
+      choice(rng, 'A rule of thumb for a divider that holds its voltage under a load:', 'Let at least ten times the load’s current run down the divider', ['Make the upper resistor ten times the lower one', 'Make both resistors ten times the load’s resistance', 'Put a resistor in series with the load'], 'If the divider carries much more current than the load takes, the load is a small change. The price is power wasted all the time.'),
+  },
+  {
+    id: 'vd-wiper',
+    make(rng) {
+      const vin = pick(rng, [5, 9, 12]);
+      const pct = pick(rng, [20, 25, 40, 60, 75]);
+      const v = (vin * pct) / 100;
+      return {
+        kind: 'number',
+        prompt: `A pot has its ends on 0 V and ${vin} V. Its wiper is turned ${pct} % of the way from the 0 V end. What voltage is on the wiper?`,
+        unit: 'V',
+        answer: v,
+        explain: `The wiper splits the track: ${pct} % of it lies below, so it gets ${pct} % of ${vin} V = ${nice(v)} V.`,
+      };
+    },
+  },
+  {
+    id: 'vd-ldr',
+    make: (rng) =>
+      choice(rng, 'An LDR from a middle strip to 0 V, a 10 kΩ resistor from +9 V to that strip. The room gets darker. What does the middle do?', 'It rises: the LDR’s resistance grows, so it takes a bigger share', ['It falls: less light, less voltage', 'Nothing: a divider always gives half', 'It rises, but only if the LDR is at the top'], 'In the dark the LDR’s resistance shoots up. As the lower part of the divider, a bigger resistance means a bigger share of the 9 V.'),
+  },
+  {
+    id: 'vd-rheostat',
+    make: (rng) =>
+      choice(rng, 'A pot is wired with only its wiper and one end pin. What has it become?', 'A variable resistor: from 0 Ω up to its full value', ['A short circuit', 'A fixed resistor of its full value', 'A voltage divider with three outputs'], 'With the third pin free, only the stretch of track between the end and the wiper counts. Turning it sets the resistance (a rheostat).'),
+  },
+  {
+    id: 'vd-power',
+    make: (rng) =>
+      choice(rng, 'Why don’t circuits power a motor or a lamp from a voltage divider?', 'The voltage sags under the load, and the divider wastes power all the time', ['Dividers only work on AC', 'A divider can only make half the supply', 'The motor would see a higher voltage than the battery'], 'A load comparable to the divider pulls the middle down; a stiff divider must carry far more current than the load. To feed real loads, use a regulator.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1348,4 +1464,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'pcb-layout': { hexId: 'pcb-layout', ask: 5, questions: LAY },
   'adv-zones': { hexId: 'adv-zones', ask: 5, questions: AZ },
   oscilloscope: { hexId: 'oscilloscope', ask: 5, questions: OSC },
+  divider: { hexId: 'divider', ask: 5, questions: VD },
 };

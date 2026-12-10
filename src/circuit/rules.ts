@@ -12,6 +12,8 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   relay: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
   npn: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   spdt: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
+  pot: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
+  ldr: { min: PITCH - 1, max: 4 * PITCH + 1 },
   diode: { min: 2 * PITCH - 1, max: 6 * PITCH + 1 },
   zener: { min: 2 * PITCH - 1, max: 6 * PITCH + 1 },
   capacitor: { min: PITCH - 1, max: 3 * PITCH + 1 },
@@ -21,7 +23,7 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
 };
 
 /** How many pins a part has. Parts with more than two have them in a straight row; legs are the outer two. */
-export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' ? 3 : 2);
+export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' || kind === 'pot' ? 3 : 2);
 export const isMultiPin = (kind: PartKind): boolean => pinCount(kind) > 2;
 
 /** `count` pins evenly between two outer legs; null if they miss the holes. */
@@ -49,6 +51,11 @@ export function npnPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleI
 
 /** The three pins of a change-over switch: A, COM, B. */
 export function spdtPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleId] | null {
+  return rowPins(legs, 3) as [HoleId, HoleId, HoleId] | null;
+}
+
+/** The three pins of a potentiometer: pin 1, wiper, pin 3. */
+export function potPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleId] | null {
   return rowPins(legs, 3) as [HoleId, HoleId, HoleId] | null;
 }
 
@@ -80,7 +87,7 @@ export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
