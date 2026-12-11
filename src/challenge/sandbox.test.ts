@@ -34,7 +34,7 @@ describe('sandbox kit', () => {
     const keys = kit.toolbox.map((t) => JSON.stringify(t));
     expect(new Set(keys).size).toBe(keys.length);
     expect(kit.toolbox.some((t) => t.kind === 'resistor' && t.unmarked)).toBe(false);
-    expect(kit.instruments).toEqual(['none', 'meter', 'scope', 'single']);
+    expect(kit.instruments).toEqual(['none', 'meter', 'scope', 'single', 'tracer']);
     const resistors = kit.toolbox.filter((t) => t.kind === 'resistor').map((t) => (t.kind === 'resistor' ? t.ohms : 0));
     expect(resistors).toEqual([...resistors].sort((a, b) => a - b));
   });

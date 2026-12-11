@@ -284,6 +284,23 @@ const POT: SymbolDef = {
   valueAt: [0, 3.2],
 };
 
+/** Filament lamp: a circle with a cross in it. */
+const LAMP: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: 0 },
+    { num: '2', x: 2 * G, y: 0 },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-1.8, 0]),
+    { k: 'circle', x: 0, y: 0, r: 1.8 },
+    L([-1.27, -1.27], [1.27, 1.27]),
+    L([-1.27, 1.27], [1.27, -1.27]),
+    L([1.8, 0], [2 * G, 0]),
+  ],
+  refAt: [0, -2.8],
+  valueAt: [0, 3.2],
+};
+
 /** Light-dependent resistor: a resistor with two arrows of light falling on it. */
 const LDR: SymbolDef = {
   ...RESISTOR,
@@ -321,6 +338,7 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   RELAY_4P: RELAY,
   R_POT: POT,
   R_LDR: LDR,
+  LAMP,
 };
 
 /** Pin names of chips the game knows, by value: written inside the box. */

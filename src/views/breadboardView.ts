@@ -17,10 +17,11 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, resistorBands } from '../ui/format';
 import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
+import { drawTracerBody } from './tracerDraw';
 import { METER_FRAME, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
@@ -77,7 +78,7 @@ export class BreadboardView {
 
   constructor(
     private readonly actions: BenchActions,
-    private readonly opts: { meter: boolean; scope?: { single: boolean; bench?: boolean } },
+    private readonly opts: { meter: boolean; scope?: { single: boolean; bench?: boolean }; tracer?: boolean },
   ) {
     this.world = { ...(opts.meter ? WORLD_WITH_METER : WORLD) };
     this.boardLayer = s('g');
@@ -589,6 +590,7 @@ export class BreadboardView {
         invalid: Boolean(isDragged && !preview.valid),
         hot: sim.hotResistors.has(part.id),
         ledCurrent: sim.current.get(part.id) ?? 0,
+        glow: part.kind === 'lamp' ? lampGlow(sim.lamps.get(part.id)?.power ?? 0) : 0,
         rgb: rgbCurrents(sim, part.id),
         burnt: Boolean(part.burnt),
       });
@@ -639,6 +641,14 @@ export class BreadboardView {
         const tagText = `${part.label} ${formatOhms(part.ohms ?? POT.defaultOhms)} · ${Math.round((part.pos ?? 0.5) * 100)} %`;
         this.labelsLayer.append(tag(c.x, c.y + 26, tagText, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
       }
+      if (part.kind === 'lamp' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const l = sim.lamps.get(part.id);
+        const k = part.burnt ? 0 : lampGlow(l?.power ?? 0);
+        if (k > 0) this.glowLayer.append(drawGlow(c, 0.002 + 0.013 * k, 'yellow'));
+        const now = l && Math.abs(l.i) >= 1e-4 && !state.hideCurrents ? ` · ${formatAmps(Math.abs(l.i))}` : '';
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} 6 V lamp${now}`, (l?.power ?? 0) > LAMP.volts * LAMP.amps * 1.2 ? 'warn' : 'muted'));
+      }
       if (part.kind === 'ldr' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} LDR · ${LIGHT_NAMES[part.light ?? 'room']}`, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
@@ -683,10 +693,13 @@ export class BreadboardView {
       // Leads run under the meter into its jacks; probes lie on top. The dragged probe is drawn last.
       const order: ('red' | 'black')[] = drag?.t === 'probe' && drag.which === 'black' ? ['red', 'black'] : ['black', 'red'];
       const bench = this.opts.scope?.bench && state.scope;
-      const frame = bench ? DSO_FRAME : METER_FRAME;
+      const tracer = this.opts.tracer && state.tracer;
+      const frame = bench || tracer ? DSO_FRAME : METER_FRAME;
       for (const which of order) this.meterLayer.append(drawLead(which, posOf(which), frame));
       this.meterLayer.append(
-        bench
+        tracer
+          ? drawTracerBody(tracer)
+          : bench
           ? drawDsoBody(sim.scope, state.circuit.battery.ac?.hz, state.scope!, state.roll ?? null)
           : this.opts.scope
             ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null })
@@ -833,6 +846,13 @@ interface DrawOpts {
   /** RGB LEDs: current of the red, green and blue junctions. */
   rgb: [number, number, number];
   burnt: boolean;
+  /** Lamps: how brightly the filament glows, 0–1. */
+  glow?: number;
+}
+
+/** A lamp's brightness, 0–1: from first glow to full (its rated 0.3 W) and beyond. */
+function lampGlow(power: number): number {
+  return power < LAMP.glowW ? 0 : Math.min(1, (power - LAMP.glowW) / (LAMP.volts * LAMP.amps - LAMP.glowW));
 }
 
 function drawPart(part: Part, o: DrawOpts): SVGGElement {
@@ -989,6 +1009,21 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
+  } else if (part.kind === 'lamp') {
+    // A wire-ended bulb from above: the glass globe, the filament across its two posts, glowing.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 15 }));
+    const k = o.burnt ? 0 : (o.glow ?? 0);
+    body.append(
+      s('circle', { class: 'lamp-glass', r: 11, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('circle', { class: 'lamp-heat', r: 10, opacity: (0.9 * k).toFixed(2) }),
+      s('path', { class: 'lamp-post', d: 'M-6 6 V-1 M6 6 V-1' }),
+      s('path', { class: o.burnt ? 'lamp-filament broken' : 'lamp-filament', d: o.burnt ? 'M-6 -1 L-4 -4 L-2 -1 M2 -4 L4 -1 L6 -1' : 'M-6 -1 L-4 -4 L-2 -1 L0 -4 L2 -1 L4 -4 L6 -1', style: k > 0 ? `stroke: rgb(255, ${Math.round(120 + 135 * k)}, ${Math.round(40 + 160 * k)})` : null }),
+      s('circle', { class: 'lamp-shine', cx: -4, cy: -5, r: 2.6 }),
+    );
+    if (o.burnt) body.append(s('circle', { class: 'lamp-smoked', r: 11 }));
+    g.append(body);
   } else if (part.kind === 'ldr') {
     // A photocell from above: a round ceramic disc with its zigzag track under clear lacquer.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));

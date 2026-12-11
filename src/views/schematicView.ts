@@ -1,7 +1,7 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
-import { LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
 import { PanZoom, type Rect } from './panzoom';
@@ -35,7 +35,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -329,6 +329,19 @@ export class SchematicView {
             value: p.burnt ? 'burnt out' : `${formatOhms(p.ohms ?? 10000)} · ${Math.round((p.pos ?? 0.5) * 100)} %`,
             nets: [nl.netOfHole(pins[0]), nl.netOfHole(pins[2])],
             baseNet: nl.netOfHole(pins[1]),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
+        if (p.kind === 'lamp') {
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'lamp',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : '6 V 50 mA',
+            nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
             part: p,
           });
@@ -671,6 +684,16 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }),
       s('line', { class: 'sch-line', x1: x - 22, y1: ym, x2: x - 16, y2: ym }),
       s('path', { class: 'sch-arrowhead', d: `M${x - 9} ${ym} L${x - 17} ${ym - 4.5} L${x - 17} ${ym + 4.5} Z` }),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'lamp') {
+    // A circle with a cross: a filament lamp. It fills with light as it glows.
+    const power = sim.lamps.get(it.id)?.power ?? 0;
+    g.append(
+      line(yTop, ym - 14),
+      line(ym + 14, yBottom),
+      s('circle', { class: `sch-lamp${power >= LAMP.glowW && !it.part?.burnt ? ' on' : ''}`, cx: x, cy: ym, r: 14 }),
+      s('path', { class: 'sch-line', d: `M${x - 9.9} ${ym - 9.9} L${x + 9.9} ${ym + 9.9} M${x + 9.9} ${ym - 9.9} L${x - 9.9} ${ym + 9.9}` }),
     );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'ldr') {

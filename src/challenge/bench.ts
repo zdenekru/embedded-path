@@ -3,6 +3,7 @@ import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
 import type { Circuit, Component, LedColor } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
 import type { ScopeSettings } from '../sim/scope';
+import type { TracerView } from '../sim/tracer';
 import type { CursorId, ScopeCommand } from '../views/dsoDraw';
 import type { ScopeCapture } from '../views/meterDraw';
 
@@ -33,6 +34,8 @@ export interface BenchState {
   roll?: { now: number; points: { t: number; v: number }[] } | null;
   /** The bench oscilloscope's settings as they act now (AUTO already applied). */
   scope?: ScopeSettings | null;
+  /** The curve tracer's screen, when it is on the desk. */
+  tracer?: TracerView | null;
 }
 
 /** What the views can ask the workbench to do. */

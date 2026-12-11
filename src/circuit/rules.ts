@@ -14,6 +14,7 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   spdt: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   pot: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   ldr: { min: PITCH - 1, max: 4 * PITCH + 1 },
+  lamp: { min: PITCH - 1, max: 4 * PITCH + 1 },
   diode: { min: 2 * PITCH - 1, max: 6 * PITCH + 1 },
   zener: { min: 2 * PITCH - 1, max: 6 * PITCH + 1 },
   capacitor: { min: PITCH - 1, max: 3 * PITCH + 1 },
@@ -87,7 +88,7 @@ export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2, lamp: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {

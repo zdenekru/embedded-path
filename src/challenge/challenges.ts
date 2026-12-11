@@ -4,8 +4,9 @@ import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSetting
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, LightLevel, Part } from '../circuit/types';
-import { AC_SAMPLES, LDR_OHMS, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
+import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
 export type ToolItem =
   | { kind: 'resistor'; ohms: number; unmarked?: string; smd?: boolean }
@@ -22,7 +23,8 @@ export type ToolItem =
   | { kind: 'capacitor'; uf: number; ratedV?: number }
   | { kind: 'inductor' }
   | { kind: 'pot'; ohms: number }
-  | { kind: 'ldr' };
+  | { kind: 'ldr' }
+  | { kind: 'lamp' };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -38,6 +40,8 @@ export interface GoalCtx {
   capture?: ScopeCapture | null;
   /** The bench scope's settings as they act now (AUTO applied); null with any other instrument. */
   scope?: ScopeSettings | null;
+  /** The curve tracer's screen; null with any other instrument. */
+  tracer?: TracerView | null;
 }
 
 export interface Goal {
@@ -80,8 +84,13 @@ export interface ChallengeDef {
   meterStart?: Partial<MeterState>;
   /** Hide the current readouts on the board and the schematic: the meter is the only way to know. */
   hideCurrents?: boolean;
-  /** An oscilloscope on the desk instead of the multimeter (same probes; `meter` must be true). */
-  instrument?: 'scope';
+  /**
+   * An oscilloscope, or a curve tracer, on the desk instead of the multimeter (same probes; `meter`
+   * must be true).
+   */
+  instrument?: 'scope' | 'tracer';
+  /** The curve tracer's screen (±volts, ±amps) and the crosses drawn on it. */
+  tracer?: { range: TracerRange; targets?: TracerTarget[] };
   /** The scope waits for one event (a coil's kick) and freezes it on screen. */
   scopeSingle?: boolean;
   /** The bench scope (knobs, trigger, cursors) even before it is earned (see BENCH_SCOPE_FROM). */
@@ -4818,8 +4827,416 @@ export const LD_STIFF: ChallengeDef = {
   },
 };
 
+// ====================================================================== V-A Curves
+
+const TRACER_CARD: KnowledgeCard = {
+  title: 'The curve tracer',
+  wiki: 'Semiconductor_curve_tracer',
+  html: '<p>Clip red (+) and black (COM) on either side of a part. The tracer sweeps its own voltage from − to + and draws the current that flows at each step: <b>across</b> the voltage on the part, <b>up</b> the current into it. One picture shows how the part behaves at every voltage.</p><p><b>HOLD</b> keeps the curve on the screen (dashed) while you trace another; <b>CLR</b> wipes it. The sweep is a short pulse: nothing burns on the tracer.</p>',
+};
+const VA_LINE_CARD: KnowledgeCard = {
+  title: 'A resistor is a straight line',
+  wiki: 'Current%E2%80%93voltage_characteristic',
+  html: '<p>Ohm’s law, I = V / R, says the current grows in step with the voltage: double the volts, double the current. Drawn, that is a straight line through zero, the same both ways.</p><p>The <b>slope</b> is the resistance turned upside down: a steep line is a small resistance, a flat one a big resistance. Read any point on it: R = V / I.</p>',
+};
+const VA_PARALLEL_CARD: KnowledgeCard = {
+  title: 'Side by side, currents add',
+  wiki: 'Series_and_parallel_circuits',
+  html: '<p>Two parts side by side get the same voltage, and each takes its own current: at every voltage, add the two currents. Two equal resistors make a line twice as steep: half the resistance.</p>',
+};
+const KNEE_CARD: KnowledgeCard = {
+  title: 'The diode’s knee',
+  wiki: 'Diode#Current%E2%80%93voltage_characteristic',
+  html: '<p>A diode’s curve is not a line. Backwards: nothing, a flat line along zero. Forwards: almost nothing until the <b>knee</b>, then the current shoots up while the voltage hardly moves. A silicon diode such as the 1N4001 bends at about 0.6–0.7 V.</p><p>That is why a diode “drops about 0.7 V”: whatever the current, its voltage stays near the knee.</p>',
+};
+const LED_KNEE_CARD: KnowledgeCard = {
+  title: 'Every LED colour has its knee',
+  wiki: 'Light-emitting_diode#Colors_and_materials',
+  html: '<p>An LED is a diode too, made of other materials: its knee sits higher, and the colour decides where. Red about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) 2.9–3.1 V.</p><p>The knee is the LED’s <b>forward voltage</b>, the number in every datasheet and every resistor calculation.</p>',
+};
+const SERIES_CURVES_CARD: KnowledgeCard = {
+  title: 'In a row, volts add',
+  wiki: 'Series_and_parallel_circuits',
+  html: '<p>Parts in a row carry the same current, and their voltages add. To draw the pair, take each current and add up the voltage each part needs for it.</p><p>An LED with a resistor: the LED’s knee, leaning over. At 5 mA a 100 Ω resistor adds 0.5 V; at 15 mA, 1.5 V.</p>',
+};
+
+/** Whether the tracer's live curve passes cross k. */
+const passes = (ctx: GoalCtx, k: number): boolean => Boolean(ctx.tracer && through(ctx.tracer.live, ctx.tracer.targets[k], ctx.tracer.range));
+/** Whether the held curve passes cross k. */
+const heldPasses = (ctx: GoalCtx, k: number): boolean => Boolean(ctx.tracer && through(ctx.tracer.held, ctx.tracer.targets[k], ctx.tracer.range));
+const liveStraight = (ctx: GoalCtx): boolean => Boolean(ctx.tracer && straight(ctx.tracer.live, ctx.tracer.range));
+const mA = (a: number): string => `${(a * 1000).toFixed(a < 0.01 ? 1 : 0)} mA`;
+const crossName = (ctx: GoalCtx, k: number): string => {
+  const t = ctx.tracer!.targets[k];
+  return `cross ${k + 1} (${Number(t.v.toFixed(2))} V, ${mA(t.i)})`;
+};
+
+/** The resistance a straight live curve stands for: V / I at its far end on screen. */
+function liveOhms(ctx: GoalCtx): number | null {
+  const t = ctx.tracer;
+  if (!t?.live || !straight(t.live, t.range)) return null;
+  const pts = t.live.filter((p) => Math.abs(p.v) <= t.range.v && Math.abs(p.i) <= t.range.i);
+  const far = pts.reduce((a, b) => (Math.hypot(b.v / t.range.v, b.i / t.range.i) > Math.hypot(a.v / t.range.v, a.i / t.range.i) ? b : a));
+  return Math.abs(far.i) < 1e-9 ? null : far.v / far.i;
+}
+
+/** Problems with the tracer and its clips, before anything else. */
+function tracerTrouble(ctx: GoalCtx): Hint | null {
+  const t = ctx.tracer;
+  if (!t) return null;
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  if (!t.live) return { level: 'info', text: 'Clip the tracer on: drag red (+) into a hole on the strip of one leg, black (COM) onto the strip of the other leg.' };
+  const onScreen = t.live.filter((p) => Math.abs(p.v) <= t.range.v && Math.abs(p.i) <= t.range.i);
+  if (t.live.every((p) => Math.abs(p.v) < t.range.v * 0.01)) return { level: 'warn', text: 'A vertical line: the clips are joined straight by a wire, so current flows at 0 V (a short). Put a part between the two strips instead.' };
+  if (onScreen.every((p) => Math.abs(p.i) < t.range.i * 0.01)) return { level: 'info', text: 'A flat line along zero: no current flows between the clips at any voltage. Is a part bridging the two strips the clips are on?' };
+  return null;
+}
+
+/** "your curve passes 4 V at 2.3 mA" for cross k. */
+function missText(ctx: GoalCtx, k: number): string {
+  const t = ctx.tracer!;
+  const target = t.targets[k];
+  const i = currentAt(t.live, target.v);
+  return i === null ? `It never reaches ${target.v} V on screen.` : `At ${target.v} V it passes ${mA(i)}, ${crossName(ctx, k)} wants ${mA(target.i)}.`;
+}
+
+export const VA_LINE: ChallengeDef = {
+  id: 'va-line',
+  title: 'A straight line',
+  brief: 'Meet the curve tracer. Trace a resistor through cross 1 on its screen, then make a line twice as steep through cross 2.',
+  intro: {
+    kicker: 'New hex · new tool',
+    headline: 'V-A Curves',
+    body: 'A multimeter gives one voltage and one current. A curve tracer asks a part a hundred questions at once: it sweeps the voltage from − to + and draws the current at every step. A resistor turns out to be a straight line; a diode, an LED and a lamp do not.',
+    tools: ['Curve tracer: + (red) and COM (black)', 'Resistors 100 Ω to 10 kΩ'],
+    knowledge: ['Reading a V-A curve', 'Slope and resistance', 'Parallel parts'],
+  },
+  success: 'Straight lines through zero, the same both ways: that is Ohm’s law drawn. 1 kΩ gives 4 mA at 4 V; two of them side by side take twice the current: 500 Ω, twice as steep.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 10, i: 0.02 }, targets: [{ v: 4, i: 0.004 }, { v: 5, i: 0.01 }] },
+  toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 2200 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'one', label: 'A straight line through cross 1 (4 V, 4 mA)', latch: true, met: (ctx) => passes(ctx, 0) && liveStraight(ctx) },
+    { id: 'two', label: 'Twice as steep: through cross 2 (5 V, 10 mA)', latch: true, met: (ctx) => passes(ctx, 1) && liveStraight(ctx) },
+  ],
+  knowledge: [TRACER_CARD, VA_LINE_CARD, VA_PARALLEL_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    if (!ctx.circuit.parts.some((p) => p.kind === 'resistor')) return { level: 'info', text: 'Put a resistor on the board, then clip the tracer’s red and black on its two strips.' };
+    const t = tracerTrouble(ctx);
+    if (t) return t;
+    const r = liveOhms(ctx);
+    if (r === null) return { level: 'info', text: 'Clip the tracer across one resistor (or a group of them) and nothing else.' };
+    const k = done.has('one') ? 1 : 0;
+    if (done.has('one') && done.has('two')) return { level: 'good', text: `Both crosses met. This line is ${formatOhms(Math.abs(r))}: R = V / I anywhere along it.` };
+    if (passes(ctx, k)) return { level: 'good', text: `${formatOhms(Math.abs(r))}: through ${crossName(ctx, k)}.` };
+    const want = ctx.tracer!.targets[k].v / ctx.tracer!.targets[k].i;
+    const steeper = Math.abs(r) > want;
+    const more = k === 1 && steeper ? ' No resistor in the bin is that small, but two side by side share the current: their curves add up.' : '';
+    return { level: 'info', text: `A straight line: ${formatOhms(Math.abs(r))}. ${missText(ctx, k)} ${steeper ? 'It needs to be steeper: less resistance.' : 'It needs to be flatter: more resistance.'}${more}` };
+  },
+};
+
+export const VA_KNEE: ChallengeDef = {
+  id: 'va-knee',
+  title: 'The knee',
+  brief: 'Trace the 1N4001 diode through cross 1. HOLD its curve and trace a red LED through cross 2 beside it. Then find the LED whose knee goes through cross 3.',
+  success: 'Backwards nothing, forwards nothing until the knee, then the current shoots up. The 1N4001 bends at 0.7 V, a red LED at 2 V, green at 2.9 V: the forward voltage is where the knee sits.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 5, i: 0.02 }, targets: [{ v: 0.7, i: 0.01 }, { v: 2, i: 0.015 }, { v: 2.9, i: 0.015 }] },
+  toolbox: [{ kind: 'diode' }, { kind: 'led', ledColor: 'red' }, { kind: 'led', ledColor: 'green' }, { kind: 'led', ledColor: 'blue' }],
+  goals: [
+    { id: 'diode', label: 'The diode’s knee through cross 1 (0.7 V, 10 mA)', latch: true, met: (ctx) => passes(ctx, 0) },
+    { id: 'red', label: 'Diode on HOLD, a red LED through cross 2 (2 V, 15 mA)', latch: true, met: (ctx) => heldPasses(ctx, 0) && passes(ctx, 1) },
+    { id: 'green', label: 'The LED whose knee crosses 3 (2.9 V, 15 mA)', latch: true, met: (ctx) => passes(ctx, 2) },
+  ],
+  knowledge: [KNEE_CARD, LED_KNEE_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    if (!ctx.circuit.parts.some((p) => p.kind === 'diode' || p.kind === 'led')) return { level: 'info', text: 'Put the diode on the board, then clip red on its anode’s strip and black on the cathode’s (the band).' };
+    const t = tracerTrouble(ctx);
+    if (t) return t;
+    const tr = ctx.tracer!;
+    const live = tr.live!;
+    const forward = live.some((p) => p.v > 0 && p.v <= tr.range.v && p.i > tr.range.i * 0.05);
+    const backward = live.some((p) => p.v < 0 && p.v >= -tr.range.v && p.i < -tr.range.i * 0.05);
+    if (!forward && backward) return { level: 'info', text: 'The current only flows at negative voltage: the part sits backwards between the clips. Swap red and black (or turn the part round).' };
+    const knee = voltsAt(live, 0.01);
+    if (done.has('diode') && done.has('red') && done.has('green')) return { level: 'good', text: 'Three knees: 0.7 V for silicon, 2 V for red, 2.9 V for green.' };
+    if (!done.has('diode')) {
+      if (passes(ctx, 0)) return { level: 'good', text: 'The diode’s knee.' };
+      return { level: 'info', text: knee === null ? 'Trace the 1N4001 diode: red on the anode, black on the band.' : `This knee passes 10 mA at ${knee.toFixed(2)} V. Cross 1 is for the plain 1N4001 diode, at 0.7 V.` };
+    }
+    if (!done.has('red')) {
+      if (!heldPasses(ctx, 0)) return { level: 'info', text: 'Trace the diode again and press HOLD on the tracer: its curve stays on the screen, dashed. Then clip onto a red LED.' };
+      return { level: 'info', text: knee === null ? 'Now clip onto a red LED (red on its long leg, the anode).' : `This one passes 10 mA at ${knee.toFixed(2)} V. Cross 2 wants the red LED.` };
+    }
+    if (passes(ctx, 2)) return { level: 'good', text: 'That is the knee through cross 3.' };
+    const at = voltsAt(live, 0.015);
+    return { level: 'info', text: at === null ? 'Which LED reaches 15 mA at 2.9 V? Trace them one by one.' : `This knee passes 15 mA at ${at.toFixed(2)} V; cross 3 is at 2.9 V. ${at < 2.9 ? 'Try an LED with a higher knee.' : 'Try one with a lower knee.'}` };
+  },
+};
+
+export const VA_ADD: ChallengeDef = {
+  id: 'va-add',
+  title: 'Curves add up',
+  brief: 'Build one curve through crosses 1 and 2 with a red LED and a resistor in a row. Then a straight line through cross 3 from resistors side by side.',
+  success: 'In a row, the same current flows through both, so the volts add: the LED’s knee leans over by the resistor’s share. Side by side, both get the same voltage and the currents add: two 220 Ω make 110 Ω.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 5, i: 0.02 }, targets: [{ v: 3.5, i: 0.015 }, { v: 2.45, i: 0.005 }, { v: 1.65, i: 0.015 }] },
+  toolbox: [{ kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 47 }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }],
+  goals: [
+    { id: 'series', label: 'LED and resistor in a row: through crosses 1 and 2', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'parallel', label: 'Resistors side by side: a straight line through cross 3', latch: true, met: (ctx) => passes(ctx, 2) && liveStraight(ctx) },
+  ],
+  knowledge: [SERIES_CURVES_CARD, VA_PARALLEL_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    const t = tracerTrouble(ctx);
+    if (t) return t;
+    if (done.has('series') && done.has('parallel')) return { level: 'good', text: 'Both done: volts add in a row, currents add side by side.' };
+    const tr = ctx.tracer!;
+    if (!done.has('series')) {
+      if (passes(ctx, 0) || passes(ctx, 1)) return { level: 'info', text: `Through one cross, not both. ${passes(ctx, 0) ? missText(ctx, 1) : missText(ctx, 0)}` };
+      const at = voltsAt(tr.live, 0.015);
+      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: only resistors. Crosses 1 and 2 need the LED’s knee, leaned over by a resistor in a row with it.' };
+      if (at !== null && at < 2.2) return { level: 'info', text: `The bare knee: 15 mA at ${at.toFixed(2)} V. Cross 1 needs 3.5 V at 15 mA: a resistor in a row adds 1.5 V at that current. Which value is that?` };
+      return { level: 'info', text: at === null ? 'Put the red LED and a resistor in a row and clip the tracer across both ends.' : `This pair passes 15 mA at ${at.toFixed(2)} V; cross 1 wants 3.5 V. ${at < 3.5 ? 'More resistance in the row.' : 'Less resistance in the row.'}` };
+    }
+    const r = liveOhms(ctx);
+    if (r === null) return { level: 'info', text: 'Now only resistors between the clips: cross 3 wants a straight line, 1.65 V at 15 mA. That is 110 Ω.' };
+    return { level: 'info', text: `A straight line: ${formatOhms(Math.abs(r))}. Cross 3 wants 110 Ω. Two equal resistors side by side halve the resistance.` };
+  },
+};
+
+// ====================================================================== Side hex: Lamp Curve
+
+const LAMP_CARD: KnowledgeCard = {
+  title: 'A filament lamp',
+  wiki: 'Incandescent_light_bulb',
+  html: `<p>A thin tungsten wire glowing white-hot. Tungsten’s resistance rises as it heats: this ${LAMP.volts} V ${LAMP.amps * 1000} mA bulb measures about ${LAMP.coldOhms} Ω cold but ${LAMP.hotOhms} Ω glowing at ${LAMP.volts} V.</p><p>So its curve starts steep (little resistance, cold) and bends over (more and more resistance as it heats). Read R = V / I at any point: it is different at every point.</p>`,
+};
+const LAMP_SURGE_CARD: KnowledgeCard = {
+  title: 'Switch-on surge',
+  wiki: 'Inrush_current',
+  html: '<p>Switched on cold, a bulb takes ten times its running current for a few milliseconds, until the filament heats up. That surge is why old bulbs usually failed at the moment they were switched on.</p>',
+};
+
+export const LP_CURVE: ChallengeDef = {
+  id: 'lp-curve',
+  title: 'A bending line',
+  brief: 'Trace the lamp through crosses 1 and 2. HOLD its curve, then find the resistor whose straight line meets it at cross 1.',
+  intro: {
+    kicker: 'Side hex · new part',
+    headline: 'Lamp Curve',
+    body: 'A light bulb is a resistor that heats up, and hot tungsten resists more. Its curve on the tracer starts steep and bends over: at every voltage it is a different resistance.',
+    tools: ['Lamp 6 V 50 mA', 'Resistors 47 Ω to 470 Ω', 'Curve tracer'],
+    knowledge: ['Hot filaments resist more', 'Switch-on surge'],
+  },
+  success: `At ${LAMP.volts} V the lamp is ${LAMP.hotOhms} Ω, the same as the resistor: their curves meet. But at 1 V it passes 20 mA where 120 Ω would pass 8: cold, the filament is only about ${LAMP.coldOhms} Ω.`,
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 10, i: 0.08 }, targets: [{ v: 6, i: 0.05 }, { v: 1, i: 0.0204 }] },
+  toolbox: [{ kind: 'lamp' }, { kind: 'resistor', ohms: 47 }, { kind: 'resistor', ohms: 120 }, { kind: 'resistor', ohms: 470 }],
+  goals: [
+    { id: 'lamp', label: 'The lamp through crosses 1 and 2 (6 V, 50 mA and 1 V, 20 mA)', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'match', label: 'Lamp on HOLD, a resistor’s straight line through cross 1', latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 0) && liveStraight(ctx) },
+  ],
+  knowledge: [LAMP_CARD, LAMP_SURGE_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    if (!ctx.circuit.parts.some((p) => p.kind === 'lamp')) return { level: 'info', text: 'Put the lamp on the board and clip the tracer across its two legs.' };
+    const t = tracerTrouble(ctx);
+    if (t) return t;
+    if (done.has('lamp') && done.has('match')) return { level: 'good', text: 'Same at 6 V, very different below: the lamp is not one resistance but many.' };
+    if (!done.has('lamp')) {
+      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: that is a resistor. Clip onto the lamp first.' };
+      return { level: 'info', text: 'Clip onto the lamp alone: crosses 1 and 2 are points on its curve.' };
+    }
+    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: 'Trace the lamp and press HOLD: its curve stays on the screen. Then clip onto a resistor.' };
+    const r = liveOhms(ctx);
+    if (r === null) return { level: 'info', text: 'The lamp is on HOLD. Now clip onto a resistor alone: which straight line meets the lamp at 6 V, 50 mA?' };
+    return { level: 'info', text: `${formatOhms(Math.abs(r))}. ${missText(ctx, 0)} R = V / I at cross 1: 6 V / 50 mA.` };
+  },
+};
+
+export const LP_PAIR: ChallengeDef = {
+  id: 'lp-pair',
+  title: 'Two in a row',
+  brief: 'Trace two lamps in a row through crosses 1 and 2. HOLD that curve, then trace one lamp alone through cross 3.',
+  success: 'Two 120 Ω resistors in a row would pass 25 mA at 6 V. The two lamps pass 36 mA: each gets only 3 V, runs cooler and resists less. Half the voltage is far more than half the current.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 10, i: 0.08 }, targets: [{ v: 6, i: 0.036 }, { v: 2, i: 0.0205 }, { v: 6, i: 0.05 }] },
+  toolbox: [{ kind: 'lamp' }, { kind: 'resistor', ohms: 120 }],
+  goals: [
+    { id: 'pair', label: 'Two lamps in a row through crosses 1 and 2 (6 V, 36 mA and 2 V, 20 mA)', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'one', label: 'The pair on HOLD, one lamp alone through cross 3 (6 V, 50 mA)', latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 2) },
+  ],
+  knowledge: [LAMP_CARD, SERIES_CURVES_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    const lamps = ctx.circuit.parts.filter((p) => p.kind === 'lamp');
+    if (lamps.length < 2 && !done.has('pair')) return { level: 'info', text: 'Two lamps in a row: one strip shared between them, the tracer across the far ends.' };
+    const t = tracerTrouble(ctx);
+    if (t) return t;
+    if (done.has('pair') && done.has('one')) return { level: 'good', text: 'At 6 V one lamp takes 50 mA, two in a row 36 mA: not half.' };
+    if (!done.has('pair')) {
+      if (passes(ctx, 2)) return { level: 'info', text: 'That is one lamp alone (cross 3). Crosses 1 and 2 want two lamps in a row, the clips across both.' };
+      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: a resistor. Crosses 1 and 2 are for two lamps in a row.' };
+      return { level: 'info', text: `${missText(ctx, 0)} Two lamps in a row, nothing else between the clips.` };
+    }
+    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: 'Trace the pair again and press HOLD. Then clip across one lamp alone.' };
+    return { level: 'info', text: `The pair is on HOLD. ${missText(ctx, 2)} Clip across a single lamp.` };
+  },
+};
+
+// ====================================================================== Side hex: Load Line
+
+const LOAD_LINE_CARD: KnowledgeCard = {
+  title: 'The load line',
+  wiki: 'Load_line_(electronics)',
+  html: '<p>A battery with a resistor in front of it has a straight-line curve of its own: open, it gives the full voltage and no current; shorted, the most current (V / R) at 0 V. Everything it can feed lies on the line between those two ends.</p><p>The part it feeds has its own curve. Only one point lies on both: the <b>operating point</b> (Q), where the circuit will sit.</p>',
+};
+const MINUS_I_CARD: KnowledgeCard = {
+  title: '−I: tracing a supply',
+  wiki: 'Th%C3%A9venin%27s_theorem',
+  html: '<p>A part takes current in; a supply pushes it out. Traced as it is, a supply’s line runs below zero. <b>−I</b> turns the current over, so the supply’s line and the part’s curve share the same corner of the screen and cross.</p>',
+};
+
+/** The LED-like held curve: dark below 1.5 V, about 15 mA at 2 V. */
+function heldIsLed(ctx: GoalCtx): boolean {
+  const t = ctx.tracer;
+  if (!t?.held) return false;
+  return through(t.held, { v: 2, i: 0.015 }, t.range, 0.03) && Math.abs(currentAt(t.held, 1.5) ?? 1) < 0.0005;
+}
+
+/** Red LEDs with the anode on `net` and the cathode on the − rail: their current. */
+function ledInGap(ctx: GoalCtx, net: string | null): number | null {
+  const nl = ctx.sim.netlist;
+  const led = leds(ctx.circuit).find((p) => !p.burnt && (net === null || nl.netOfHole(p.legs[0]) === net) && nl.netOfHole(p.legs[1]) === nl.minus);
+  return led ? ledCurrent(ctx, led) : null;
+}
+
+export const LL_MEET: ChallengeDef = {
+  id: 'll-meet',
+  title: 'Where they meet',
+  brief: 'R1 hangs from + with its far end free. Trace the red LED and HOLD it. Then clip across the gap (red on R1’s free end, black on −) with −I on: the circuit’s own line. Where they cross, the LED will sit: plug it in and see.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'Load Line',
+    body: 'A part does not choose its own current: the circuit feeding it has a curve too, a straight line. Draw both on one screen and the operating point is where they cross. Engineers did this with a ruler and a datasheet long before simulators.',
+    tools: ['Red LED', 'Curve tracer with −I'],
+    knowledge: ['The load line', '−I: tracing a supply'],
+  },
+  success: 'The circuit’s line runs from 9 V (nothing connected) to 19 mA (the gap shorted). The LED’s curve crosses it at about 2 V and 15 mA, and that is just what it runs at once plugged in.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 10, i: 0.02 } },
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp10', 'j10'], color: '#C9281C' },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h10', 'h15'], ohms: 470 },
+  ],
+  toolbox: [{ kind: 'led', ledColor: 'red' }],
+  goals: [
+    { id: 'held', label: 'The red LED’s curve on HOLD', latch: true, met: heldIsLed },
+    {
+      id: 'line',
+      label: 'The circuit’s line (−I on) across the gap, crossing the LED’s curve',
+      latch: true,
+      met: (ctx) => {
+        const t = ctx.tracer;
+        return Boolean(t && t.flip && heldIsLed(ctx) && through(t.live, { v: 0, i: 9 / 470.5 }, t.range) && through(t.live, { v: 9, i: 0 }, t.range) && crossing(t.held, t.live, t.range));
+      },
+    },
+    { id: 'lit', label: 'The LED in the gap, lit at the crossing (14–16 mA)', met: (ctx) => { const i = ledInGap(ctx, ctx.sim.netlist.netOfHole('h15')); return i !== null && i >= 0.014 && i <= 0.016; } },
+  ],
+  knowledge: [LOAD_LINE_CARD, MINUS_I_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    const t = ctx.tracer!;
+    const i = ledInGap(ctx, ctx.sim.netlist.netOfHole('h15'));
+    if (done.has('held') && done.has('line')) {
+      if (i !== null && i >= 0.014 && i <= 0.016) return { level: 'good', text: `${mA(i)} through the LED: the operating point the two curves predicted.` };
+      return { level: 'info', text: 'Now plug the LED into the gap: anode (long leg) on R1’s free strip, cathode to the − rail.' };
+    }
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    if (!done.has('held')) {
+      if (!ctx.circuit.parts.some((p) => p.kind === 'led')) return { level: 'info', text: 'Put the red LED on the board away from R1, clip the tracer across it (red on the long leg) and press HOLD.' };
+      if (!t.live) return { level: 'info', text: 'Clip the tracer across the LED: red on the anode’s strip, black on the cathode’s.' };
+      if (t.flip) return { level: 'info', text: '−I is on: the LED’s curve is drawn upside down. Turn −I off for the LED, then HOLD.' };
+      return { level: 'info', text: 'When the LED’s knee is on the screen, press HOLD.' };
+    }
+    if (!t.live) return { level: 'info', text: 'Now clip across the gap: red on R1’s free strip (column 15), black on the − rail.' };
+    if (!t.flip) return { level: 'info', text: 'That line runs below zero: the circuit pushes current out of red. Press −I to turn it over.' };
+    return { level: 'info', text: 'Clip red on R1’s free end and black on the − rail, nothing else between them.' };
+  },
+};
+
+export const LL_PICK: ChallengeDef = {
+  id: 'll-pick',
+  title: 'Pick the line',
+  brief: 'This time you choose the resistor. Hold the red LED’s curve, then find the resistor (from + to the gap) whose line crosses it on cross 1: 2 V, 10 mA. Then plug the LED in.',
+  success: 'The line runs from 9 V down to 9 V / R at 0 V: a bigger resistor makes it flatter, and the crossing slides down the LED’s knee. 680 Ω puts it at 10 mA. Without the tracer: (9 − 2) V / 10 mA = 700 Ω, and 680 Ω is the nearest standard value.',
+  battery: BATTERY,
+  meter: true,
+  instrument: 'tracer',
+  tracer: { range: { v: 10, i: 0.02 }, targets: [{ v: 2, i: 0.01 }] },
+  initial: [{ id: 'w1', kind: 'wire', label: 'W1', legs: ['bp10', 'j10'], color: '#C9281C' }],
+  toolbox: [{ kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 680 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    {
+      id: 'q',
+      label: 'The LED’s curve and the circuit’s line meet on cross 1 (2 V, 10 mA)',
+      latch: true,
+      met: (ctx) => {
+        const t = ctx.tracer;
+        const q = t && crossing(t.held, t.live, t.range);
+        return Boolean(q && t && heldIsLed(ctx) && Math.hypot((q.v - 2) / t.range.v, (q.i - 0.01) / t.range.i) < TARGET_TOL);
+      },
+    },
+    { id: 'lit', label: 'Built: the LED from the gap to −, lit at 9.5–11 mA', met: (ctx) => { const i = ledInGap(ctx, null); return i !== null && i >= 0.0095 && i <= 0.011; } },
+  ],
+  knowledge: [LOAD_LINE_CARD, MINUS_I_CARD, TRACER_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    const t = ctx.tracer!;
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    if (done.has('q')) {
+      const i = ledInGap(ctx, null);
+      if (i !== null && i >= 0.0095 && i <= 0.011) return { level: 'good', text: `${mA(i)}: right on the crossing.` };
+      return { level: 'info', text: i === null ? 'Plug the LED in: anode on the resistor’s free strip, cathode to the − rail.' : `The LED runs at ${mA(i)}. Use the resistor whose line crossed at 10 mA.` };
+    }
+    if (!heldIsLed(ctx)) return { level: 'info', text: 'First the LED alone: clip across it (red on the long leg), −I off, and press HOLD.' };
+    const q = crossing(t.held, t.live, t.range);
+    if (!t.live) return { level: 'info', text: 'Put a resistor from the end of W1 (column 10) to a free strip, then clip across the gap: red on its free end, black on −. −I on.' };
+    if (!t.flip) return { level: 'info', text: 'Press −I to turn the supply’s line over, so it crosses the LED’s curve.' };
+    if (!q) return { level: 'info', text: 'No crossing yet: clip red on the resistor’s free end, black on the − rail.' };
+    return { level: 'info', text: `They cross at ${q.v.toFixed(2)} V, ${mA(q.i)}. ${q.i > 0.01 ? 'Too much current: a bigger resistor makes the line flatter.' : 'Too little: a smaller resistor makes the line steeper.'}` };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
+    VA_LINE,
+    VA_KNEE,
+    VA_ADD,
+    LP_CURVE,
+    LP_PAIR,
+    LL_MEET,
+    LL_PICK,
     FIRST_LIGHT,
     MEASURE_BATTERY,
     VD_HALF,

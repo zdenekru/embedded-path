@@ -12,7 +12,7 @@ import {
 import { buildNetlist, type Netlist } from '../circuit/netlist';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
 import type { Circuit, LedColor, LightLevel, Part, TimerState } from '../circuit/types';
-import { bjtCurrents, diodeCurrent, nodeVoltage, solveDC, type Elem } from './solver';
+import { bjtCurrents, diodeCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type LampModel } from './solver';
 
 /**
  * NE555 timer, a behavioural model. Inside: three 5 kΩ from VCC to GND (CTRL, pin 5, at 2/3 of the
@@ -152,6 +152,12 @@ export function potHalves(p: Pick<Part, 'ohms' | 'pos'>): [number, number] {
   return [Math.max(POT.endOhms, r * k), Math.max(POT.endOhms, r * (1 - k))];
 }
 
+/**
+ * A miniature filament bulb, 6 V 50 mA (0.3 W). Cold, its tungsten filament has a tenth of its hot
+ * resistance: 12 Ω at first, 120 Ω glowing at 6 V. It starts to glow at about 20 mW and burns out above 1 W.
+ */
+export const LAMP: LampModel & { amps: number; glowW: number; burnW: number } = { volts: 6, amps: 0.05, coldOhms: 12, hotOhms: 120, p: 0.6, glowW: 0.02, burnW: 1 };
+
 /** Rectifier diode, 1N4001: about 0.7 V at 10 mA, 0.93 V at 1 A; 1 A average rating. */
 export const DIODE = { is: 8.3e-9, nvt: 0.05, maxA: 1, burnA: 2 } as const;
 
@@ -265,6 +271,8 @@ export interface SimResult {
   meter: MeterReading | null;
   /** Diodes and zeners by part id: current anode → cathode, voltage, power. */
   diodes: Map<string, { i: number; v: number; power: number }>;
+  /** Lamps by part id: current legs[0] → legs[1], voltage, power. */
+  lamps: Map<string, { i: number; v: number; power: number }>;
   /** Relays whose coil current was just cut off: the kick (see Kick). */
   kicks: Map<string, Kick>;
   /**
@@ -283,8 +291,11 @@ interface Probes {
   black: HoleId;
 }
 
-/** What the meter puts between its probes: a conductance, or a test current pushed from red to black. */
-type MeterLoad = { g: number } | { i: number } | null;
+/**
+ * What the meter puts between its probes: a conductance, a test current pushed from red to black,
+ * or both (a curve tracer's source: `i` behind the conductance `g`, its Norton equivalent).
+ */
+type MeterLoad = { g: number; i?: number } | { i: number } | null;
 
 interface Solved extends SimResult {
   /** V(red) − V(black), when both probes are in holes. */
@@ -339,6 +350,8 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
   for (const key of peak.resistorPower.keys()) resistorPower.set(key, avg((s) => s.resistorPower.get(key) ?? 0));
   const diodes = new Map<string, { i: number; v: number; power: number }>();
   for (const [key, d] of peak.diodes) diodes.set(key, { i: current.get(key) ?? 0, v: d.v, power: avg((s) => s.diodes.get(key)?.power ?? 0) });
+  const lamps = new Map<string, { i: number; v: number; power: number }>();
+  for (const [key, d] of peak.lamps) lamps.set(key, { i: current.get(key) ?? 0, v: d.v, power: avg((s) => s.lamps.get(key)?.power ?? 0) });
 
   let reading = peak.meter;
   if (reading && meter && reading.status === 'ok' && (meter.mode === 'V' || meter.mode === 'mA')) {
@@ -353,6 +366,7 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
     resistorPower,
     hotResistors: new Set([...resistorPower].filter(([, w]) => w > RESISTOR_MAX_W).map(([id]) => id)),
     diodes,
+    lamps,
     batteryCurrent: avg((s) => Math.abs(s.batteryCurrent)),
     short: samples.some((s) => s.short),
     newlyBurnt,
@@ -456,6 +470,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       if (p.kind === 'diode' && Math.abs(d.i) > DIODE.burnA) over.add(p.id);
       if (p.kind === 'zener' && (d.power > ZENER.burnW || Math.abs(d.i) > DIODE.burnA)) over.add(p.id);
     }
+    for (const [id, l] of result.lamps) if (l.power > LAMP.burnW) over.add(id);
     // An electrolytic backwards, or over its rating, pops.
     for (const [id, v] of result.caps) {
       const rated = circuit.parts.find((p) => p.id === id)?.ratedV ?? CAPACITOR.ratedV;
@@ -656,6 +671,7 @@ function solveOnce(
     if (a === b || burnt.has(p.id)) continue;
     if (p.kind === 'resistor') elems.push({ kind: 'G', a, b, g: 1 / (p.ohms ?? 1) });
     else if (p.kind === 'ldr') elems.push({ kind: 'G', a, b, g: 1 / ldrOhms(p) });
+    else if (p.kind === 'lamp') elems.push({ kind: 'T', a, b, lamp: LAMP });
     else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
     else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
@@ -729,8 +745,10 @@ function solveOnce(
 
   if (probeNodes && load && probeNodes[0] !== probeNodes[1]) {
     const [a, b] = probeNodes;
-    if ('g' in load) elems.push({ kind: 'G', a, b, g: load.g });
-    else elems.push({ kind: 'I', a, b, i: load.i });
+    if ('g' in load) {
+      elems.push({ kind: 'G', a, b, g: load.g });
+      if (load.i) elems.push({ kind: 'I', a, b, i: load.i });
+    } else elems.push({ kind: 'I', a, b, i: load.i });
   }
 
   const start = guess ? Float64Array.from([...index.keys()], (net) => guess.get(net) ?? 0) : undefined;
@@ -746,6 +764,7 @@ function solveOnce(
   const resistorPower = new Map<string, number>();
   const hotResistors = new Set<string>();
   const diodes = new Map<string, { i: number; v: number; power: number }>();
+  const lamps = new Map<string, { i: number; v: number; power: number }>();
   const capVolts = new Map<string, number>();
 
   for (const p of components) {
@@ -764,6 +783,10 @@ function solveOnce(
       current.set(p.id, i);
       resistorPower.set(p.id, i * i * r);
       if (i * i * r > RESISTOR_MAX_W) hotResistors.add(p.id);
+    } else if (p.kind === 'lamp') {
+      const i = a === b || isBurnt ? 0 : lampCurrent(vab, LAMP).i;
+      current.set(p.id, i);
+      lamps.set(p.id, { i, v: vab, power: Math.abs(i * vab) });
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
     } else if (p.kind === 'inductor') {
@@ -866,6 +889,7 @@ function solveOnce(
     transistors,
     meter: null,
     diodes,
+    lamps,
     caps: capVolts,
     kicks: new Map(),
     scope: null,
@@ -881,4 +905,35 @@ function ledState(i: number, vd: number, burnt: boolean, shorted: boolean): LedS
   if (i >= LED_MODEL.dimA) return 'dim';
   if (vd < -1) return 'reversed';
   return 'off';
+}
+
+/** One point of a V-A curve: volts across the probes (red − black), amps into the red probe. */
+export interface TracePoint {
+  v: number;
+  i: number;
+}
+
+/** Steps of one curve-tracer sweep. */
+export const TRACE_STEPS = 96;
+
+/**
+ * A curve tracer on the probes: its source sweeps from −2·vmax to +2·vmax behind a series resistor
+ * of vmax/imax, so every point of the screen (±vmax, ±imax) can be reached. At each step it reads
+ * the voltage between the probes and the current it pushes into red. The sweep is a quick pulse:
+ * nothing burns, and capacitors are left out (open). An AC source counts as switched off.
+ */
+export function traceCurve(circuit: Circuit, red: HoleId, black: HoleId, vmax: number, imax: number): TracePoint[] {
+  const c: Circuit = circuit.battery.ac ? { ...circuit, battery: { ...circuit.battery, volts: 0, ac: undefined } } : circuit;
+  const burnt = new Set(c.parts.filter((p) => p.burnt).map((p) => p.id));
+  const relays = new Map(c.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
+  const rs = vmax / imax;
+  const out: TracePoint[] = [];
+  let guess: ReadonlyMap<string, number> | undefined;
+  for (let k = 0; k <= TRACE_STEPS; k++) {
+    const vs = -2 * vmax + (4 * vmax * k) / TRACE_STEPS;
+    const r = solveOnce(c, burnt, { red, black }, { g: 1 / rs, i: vs / rs }, relays, undefined, undefined, guess);
+    guess = r.netVolts;
+    out.push({ v: r.probeDiff, i: (vs - r.probeDiff) / rs });
+  }
+  return out;
 }

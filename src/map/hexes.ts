@@ -82,7 +82,7 @@ const MAIN: HexDef[] = [
   { id: 'switches', code: 'SW', q: -1, r: 1, title: 'Switches', blurb: 'Take control with switches and push buttons.', requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
   { id: 'divider', code: 'VD', q: 2, r: 0, title: 'Voltage Divider', blurb: 'Two resistors make any voltage you need. Then a potentiometer.', requires: ['measuring', 'series-parallel'], phase: 2, challenges: ['vd-half', 'vd-five', 'vd-pot'] },
   { id: 'oscilloscope', code: 'OSC', q: 3, r: 1, title: 'Oscilloscope', blurb: 'See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
-  { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: [] },
+  { id: 'va-curves', code: 'VA', q: 2, r: -1, title: 'V-A Curves', blurb: 'V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', requires: ['measuring'], phase: 3, challenges: ['va-line', 'va-knee', 'va-add'] },
   { id: 'rlc', code: 'RLC', q: 1, r: 1, title: 'RLC Passives', blurb: 'Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
   { id: 'filters', code: 'FI', q: 2, r: 1, title: 'Filters', blurb: 'RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', requires: ['rlc', 'divider'], phase: 3, challenges: [] },
   { id: 'transformers', code: 'TF', q: 1, r: 2, title: 'Transformers', blurb: 'Two coils on one iron core: AC in on one side, more or fewer volts out on the other, with no wire between them.', requires: ['rlc'], phase: 3, challenges: [] },
@@ -127,8 +127,8 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['switches', 2, 'relays', 'SW-2', 'Relays', 'A switch flipped by an electromagnet: click, then make it hold itself.', ['rl-click', 'rl-latch']],
   ['divider', 0, 'light-sensor', 'VD-1', 'Light Sensor', 'A light-dependent resistor in a divider: voltage that follows the light.', ['ls-dark', 'ls-dusk']],
   ['divider', 5, 'loading', 'VD-2', 'Loading', 'Why a divider’s voltage sags when you connect something to it.', ['ld-sag', 'ld-stiff']],
-  ['va-curves', 0, 'lamp-curve', 'VA-1', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.'],
-  ['va-curves', 4, 'load-line', 'VA-2', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.'],
+  ['va-curves', 0, 'lamp-curve', 'VA-1', 'Lamp Curve', 'A light bulb is not a resistor: its resistance rises as it heats up.', ['lp-curve', 'lp-pair']],
+  ['va-curves', 4, 'load-line', 'VA-2', 'Load Line', 'Find the operating point where a part’s curve meets the circuit’s line.', ['ll-meet', 'll-pick']],
   ['diodes', 0, 'zener', 'DI-1', 'Zener', 'A diode that breaks down on purpose: a simple voltage regulator.', ['zn-reg', 'zn-load']],
   ['diodes', 1, 'diode-logic', 'DI-2', 'Diode Logic', 'Gates without transistors: diodes and a resistor make AND.', ['dl-and']],
   ['rectifiers', 1, 'bridge', 'RE-1', 'Bridge', 'Four diodes turn both halves of AC into DC, and any battery the right way round.', ['br-full', 'br-polarity']],
@@ -180,6 +180,7 @@ const QUIZZES: [string, number][] = [
   ['adv-zones', 0],
   ['oscilloscope', 2],
   ['divider', 0],
+  ['va-curves', 5],
 ];
 
 export const HEXES: HexDef[] = [

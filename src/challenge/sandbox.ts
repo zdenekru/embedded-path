@@ -7,7 +7,7 @@ import type { Battery, Part } from '../circuit/types';
 import { HEXES } from '../map/hexes';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
 
-export type SandboxInstrument = 'none' | 'meter' | 'scope' | 'single';
+export type SandboxInstrument = 'none' | 'meter' | 'scope' | 'single' | 'tracer';
 
 /** What the player has unlocked for the sandbox. */
 export interface SandboxKit {
@@ -36,7 +36,7 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 
 function toolKey(t: ToolItem): string {
@@ -87,11 +87,11 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
       const tool: ToolItem = t.kind === 'led' ? { kind: 'led', ledColor: t.ledColor ?? 'red' } : t;
       tools.set(toolKey(tool), tool);
     }
-    if (def.meter) instruments.add(def.instrument === 'scope' ? (def.scopeSingle ? 'single' : 'scope') : 'meter');
+    if (def.meter) instruments.add(def.instrument === 'scope' ? (def.scopeSingle ? 'single' : 'scope') : def.instrument === 'tracer' ? 'tracer' : 'meter');
     if (def.battery.ac) ac = true;
   }
   const toolbox = [...tools.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || sortValue(a) - sortValue(b));
-  const order: SandboxInstrument[] = ['none', 'meter', 'scope', 'single'];
+  const order: SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
   return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, from: defs.length };
 }
 
@@ -100,7 +100,11 @@ export const INSTRUMENT_NAMES: Record<SandboxInstrument, string> = {
   meter: 'Multimeter',
   scope: 'Oscilloscope',
   single: 'Scope, single shot',
+  tracer: 'Curve tracer',
 };
+
+/** The sandbox's curve tracer: ±10 V across, ±50 mA up and down. */
+export const SANDBOX_TRACER = { v: 10, i: 0.05 } as const;
 
 function sandboxHint(ctx: GoalCtx): Hint {
   const { sim, circuit } = ctx;
@@ -120,7 +124,8 @@ export function sandboxDef(kit: SandboxKit, instrument: SandboxInstrument): Chal
     success: '',
     battery: { ...BATTERY },
     meter: instrument !== 'none',
-    instrument: instrument === 'scope' || instrument === 'single' ? 'scope' : undefined,
+    instrument: instrument === 'scope' || instrument === 'single' ? 'scope' : instrument === 'tracer' ? 'tracer' : undefined,
+    tracer: instrument === 'tracer' ? { range: { ...SANDBOX_TRACER } } : undefined,
     scopeSingle: instrument === 'single',
     reversible: true,
     toolbox: kit.toolbox,

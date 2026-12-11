@@ -50,6 +50,8 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
       return { fp: 'R_POT', value: formatOhms(p.ohms ?? 10000), pads: ['1', '2', '3'] };
     case 'ldr':
       return { fp: 'R_LDR', value: 'LDR', pads: ['1', '2'] };
+    case 'lamp':
+      return { fp: 'LAMP', value: '6V 50mA', pads: ['1', '2'] };
     case 'switch':
       return { fp: 'SW_SPST', value: 'switch', pads: ['1', '2'] };
     case 'button':

@@ -6,6 +6,7 @@ import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, coilKey, ldrOhms, rememberTimers, simulate } from '../sim/analyze';
+import { newTracer, tracerView, type TracerView } from '../sim/tracer';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
@@ -59,7 +60,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0, LA: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -70,6 +71,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let beeping = false;
   let capture: ScopeCapture | null = null;
   let scopeSet: ScopeSettings = { ...newScope(), ...def.scopeStart };
+  let tracerSet = newTracer();
+  /** The curve tracer's screen, swept again whenever the circuit, the clips or its buttons change. */
+  let trace: TracerView | null = null;
+  const tracerOn = (): boolean => def.instrument === 'tracer' && Boolean(def.tracer);
+  function sweep(): void {
+    trace = tracerOn() ? tracerView(circuit, meter, tracerSet, def.tracer!.range, def.tracer!.targets) : null;
+  }
   /** The bench scope instead of the simple one: in its own hex, and everywhere once it is earned. */
   function benchScope(): boolean {
     return def.instrument === 'scope' && !def.scopeSingle && (Boolean(def.benchScope) || store.isCompleted(BENCH_SCOPE_FROM));
@@ -92,6 +100,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     circuit.battery = sandbox ? { ...circuit.battery } : { ...def.battery };
     capture = null;
     scopeSet = { ...newScope(), ...def.scopeStart };
+    tracerSet = newTracer();
     burntCount = 0;
     latched.clear();
     heldSince.clear();
@@ -110,7 +119,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   }
   function freshMeter(): MeterState | null {
     if (!def.meter) return null;
-    const parked = benchScope() ? { red: { park: { ...DSO_PARK.red } }, black: { park: { ...DSO_PARK.black } } } : {};
+    const parked = benchScope() || tracerOn() ? { red: { park: { ...DSO_PARK.red } }, black: { park: { ...DSO_PARK.black } } } : {};
     return { ...newMeter(), ...parked, ...(def.instrument === 'scope' ? { mode: 'V' as const } : {}), ...def.meterStart };
   }
   restart();
@@ -123,12 +132,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     recount();
   }
   let sim = simulate(circuit, meter, INSTANT_S);
+  sweep();
 
   const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
   /** The scope as it acts now: AUTO follows the signal. */
   const scopeNow = (): ScopeSettings | null => (benchScope() ? effectiveScope(scopeSet, sim.scope, circuit.battery.ac?.hz, rolling() ? roll.filter((r) => r.t >= clock - scopeSet.tdiv * SCREEN_DIVS.x).map((r) => r.v) : undefined) : null);
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow() });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow() });
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace });
   /** Knobs, buttons and cursors changed: the circuit did not, but goals may look at the settings. */
   function scopeChanged(): void {
     render();
@@ -138,7 +148,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'pot') {
@@ -209,6 +219,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       update();
     },
     scopeCommand(cmd) {
+      if (cmd.startsWith('tracer:')) {
+        if (!tracerOn()) return;
+        if (cmd === 'tracer:hold') tracerSet = { ...tracerSet, held: trace?.live ? trace.live.map((p) => ({ ...p })) : null };
+        else if (cmd === 'tracer:clear') tracerSet = { ...tracerSet, held: null };
+        else if (cmd === 'tracer:flip') tracerSet = { ...tracerSet, flip: !tracerSet.flip };
+        playClick();
+        sweep();
+        scopeChanged();
+        return;
+      }
       const now = scopeNow();
       if (!now) return;
       const [knob, dir] = cmd.split(':') as [string, string | undefined];
@@ -244,7 +264,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   // ---------------------------------------------------------------- views
 
   const newBreadboard = (): BreadboardView =>
-    new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle), bench: benchScope() } : undefined });
+    new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle), bench: benchScope() } : undefined, tracer: tracerOn() });
   let bb = newBreadboard();
   const sch = new SchematicView(actions);
 
@@ -462,6 +482,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     def = sandboxDef(sandbox.kit, instrument);
     meter = freshMeter();
     capture = null;
+    tracerSet = newTracer();
+    sweep();
     const old = bb;
     bb = newBreadboard();
     old.el.replaceWith(bb.el);
@@ -519,6 +541,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   function update(dt = INSTANT_S): void {
     const scopeBefore = sim?.scope?.[0] ?? 0;
     sim = simulate(circuit, meter, dt, sim);
+    if (dt === INSTANT_S || !trace) sweep();
     // Capacitors keep their charge from one moment to the next.
     capsChanging = false;
     for (const p of circuit.parts) {
@@ -680,6 +703,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             ? `${part.label} · ${formatOhms(part.ohms ?? POT.defaultOhms)} pot, ${Math.round((part.pos ?? 0.5) * 100)} %${burnt}`
           : part.kind === 'ldr'
             ? `${part.label} · LDR, ${LIGHT_NAMES[part.light ?? 'room']}: ${formatOhms(ldrOhms(part))}${burnt}`
+          : part.kind === 'lamp'
+            ? `${part.label} · 6 V 50 mA lamp${lampNow(part)}${burnt}`
           : part.kind === 'spdt'
             ? `${part.label} · change-over switch, COM to ${part.closed ? 'B' : 'A'}`
           : part.kind === 'switch'
@@ -687,6 +712,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'button'
               ? `${part.label} · push button`
               : 'Wire';
+    function lampNow(p: Part): string {
+      const l = sim.lamps.get(p.id);
+      if (!l || p.burnt || Math.abs(l.i) < 1e-4) return '';
+      return `: ${Math.abs(l.v).toFixed(2)} V, ${formatOhms(Math.abs(l.v / l.i))} now`;
+    }
     const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}|${part.light ?? ''}`;
     const nameEl = selectionBar.querySelector('.sel-name');
     if (key === selectionKey && nameEl) {
@@ -996,6 +1026,8 @@ function buildToolbox(
             ? `Pot ${formatOhms(item.ohms)}`
           : item.kind === 'ldr'
             ? 'LDR (light sensor)'
+          : item.kind === 'lamp'
+            ? 'Lamp 6 V 50 mA'
           : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.smd ? `SMD “${item.unmarked}”` : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -1013,7 +1045,8 @@ function buildToolbox(
   const tips: HTMLElement[] = [];
   if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Wires:'), ' drag from one hole to another.'));
   if (def.instrument === 'scope') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Scope:'), ' drag CH1 (red) to what you want to see, GND (black) to the − rail.'));
-  if (bench) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Knobs:'), ' − and + set volts and time per division and the trigger level; AUTO fits the signal. CURS adds two cursors: drag them on the screen.'));
+  if (def.instrument === 'tracer') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Tracer:'), ' clip red and black on either side of a part: it sweeps the voltage and draws the current. HOLD keeps a curve, −I turns the current over.'));
+  else if (bench) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Knobs:'), ' − and + set volts and time per division and the trigger level; AUTO fits the signal. CURS adds two cursors: drag them on the screen.'));
   else if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Meter:'), ' click the dial, drag the probe tips into holes.'));
   return h(
     'aside',
@@ -1027,6 +1060,17 @@ function buildToolbox(
 
 /** Small pictures of the instruments for the sandbox's parts bin. */
 function instrumentIcon(i: SandboxInstrument): SVGSVGElement {
+  if (i === 'tracer') {
+    // The tracer: a dark screen with a diode's knee on its axes.
+    return s(
+      'svg',
+      { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+      s('rect', { x: 12, y: 1, width: 28, height: 24, rx: 3, fill: '#4a4a5c' }),
+      s('rect', { x: 15, y: 4, width: 22, height: 15, rx: 1, fill: '#0d1a12' }),
+      s('path', { d: 'M26 4.5 V18.5 M15.5 11.5 H36.5', stroke: '#3b6b5a', 'stroke-width': 0.8 }),
+      s('path', { d: 'M16 11.5 H29 Q31 11.5 32 5', fill: 'none', stroke: '#6dff9a', 'stroke-width': 1.2 }),
+    );
+  }
   const scope = i === 'scope' || i === 'single';
   return s(
     'svg',
@@ -1171,6 +1215,16 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('line', { x1: 30, y1: 18, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
         s('circle', { cx: 26, cy: 10, r: 9, fill: '#E0A15A' }),
         s('path', { d: 'M20 6 H31 V8.5 H21 V11 H31 V13.5 H20', fill: 'none', stroke: '#8A2E1A', 'stroke-width': 1.3 }),
+      );
+    case 'lamp':
+      // A wire-ended bulb: a glass globe, the filament on its two posts, two legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('line', { x1: 22, y1: 17, x2: 22, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('line', { x1: 30, y1: 17, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('circle', { cx: 26, cy: 10, r: 9, fill: '#F4F1E4', stroke: '#B9B4A0', 'stroke-width': 1 }),
+        s('path', { d: 'M22 17 V10 L23.5 8 L25 10 L26.5 8 L28 10 L29.5 8 L30 10 V17', fill: 'none', stroke: '#6A5A3A', 'stroke-width': 1 }),
       );
     case 'button':
       return s(

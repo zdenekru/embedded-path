@@ -14,7 +14,26 @@ export type Elem =
    */
   | { kind: 'D'; a: number; b: number; is: number; nvt: number; bz?: Breakdown }
   /** NPN bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. */
-  | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number };
+  | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number }
+  /** A filament lamp between a and b: its resistance rises with the voltage on it (see lampCurrent). */
+  | { kind: 'T'; a: number; b: number; lamp: LampModel };
+
+/** A tungsten filament: R(V) = cold + (hot − cold)·(|V| / volts)^p. */
+export interface LampModel {
+  volts: number;
+  coldOhms: number;
+  hotOhms: number;
+  p: number;
+}
+
+/** Current through a lamp at `v` volts, and its slope dI/dV. */
+export function lampCurrent(v: number, m: LampModel): { i: number; g: number } {
+  const x = Math.pow(Math.abs(v) / m.volts, m.p);
+  const k = m.hotOhms - m.coldOhms;
+  const r = m.coldOhms + k * x;
+  // d(v / R)/dv = (R − v·dR/dv) / R², and v·dR/dv = p·k·x.
+  return { i: v / r, g: (m.coldOhms + k * x * (1 - m.p)) / (r * r) };
+}
 
 /** Zener breakdown: `i` amps flow in reverse at `v` volts, rising e-fold every `nvt` volts more. */
 export interface Breakdown {
@@ -91,6 +110,12 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
     for (const e of elems) {
       if (e.kind === 'G') {
         addG(e.a, e.b, e.g);
+      } else if (e.kind === 'T') {
+        const vt = nodeVoltage(v, e.a) - nodeVoltage(v, e.b);
+        const { i, g } = lampCurrent(vt, e.lamp);
+        addG(e.a, e.b, g);
+        inject(e.a, -(i - g * vt));
+        inject(e.b, i - g * vt);
       } else if (e.kind === 'I') {
         inject(e.a, e.i);
         inject(e.b, -e.i);

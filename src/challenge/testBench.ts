@@ -3,6 +3,7 @@ import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
 import { coilKey, rememberTimers, simulate, type SimResult } from '../sim/analyze';
 import { effectiveScope, type ScopeSettings } from '../sim/scope';
+import { newTracer, tracerView, type TracerSettings, type TracerView } from '../sim/tracer';
 import type { ChallengeDef, GoalCtx } from './challenges';
 
 /** Test helpers only (imported by *.test.ts, never by the game). */
@@ -19,6 +20,8 @@ export class Bench {
   private readonly since = new Map<string, number>();
   /** The bench scope's knobs (AUTO applied when goals look), when the test puts one on the desk. */
   scope: ScopeSettings | null = null;
+  /** The curve tracer's HOLD and −I, when the challenge has one. */
+  readonly tracer: TracerSettings = newTracer();
   constructor(
     readonly def: ChallengeDef,
     parts: Part[],
@@ -55,9 +58,26 @@ export class Bench {
     this.step(1e-4);
     return this;
   }
+  /** The curve tracer's screen now. */
+  tracerView(): TracerView | null {
+    const t = this.def.tracer;
+    return this.def.instrument === 'tracer' && t ? tracerView(this.circuit, this.meter, this.tracer, t.range, t.targets) : null;
+  }
+  /** Press HOLD: keep what the tracer shows now. */
+  hold(): this {
+    this.tracer.held = this.tracerView()?.live ?? null;
+    this.goals();
+    return this;
+  }
+  /** Press −I. */
+  flip(): this {
+    this.tracer.flip = !this.tracer.flip;
+    this.goals();
+    return this;
+  }
   ctx(): GoalCtx {
     const scope = this.scope ? effectiveScope(this.scope, this.sim.scope, this.circuit.battery.ac?.hz) : null;
-    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope };
+    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope, tracer: this.tracerView() };
   }
   goals(): Record<string, boolean> {
     const ctx = this.ctx();

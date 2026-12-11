@@ -1448,6 +1448,130 @@ const VD: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ V-A Curves
+
+const VA: QuestionGen[] = [
+  {
+    id: 'va-slope',
+    make(rng) {
+      const r = pick(rng, [220, 470, 1000, 2200, 4700]);
+      const v = pick(rng, [2, 4, 5, 8]);
+      const ma = (v / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A straight line through zero on the curve tracer passes through ${v} V, ${nice(ma)} mA. What resistance is it?`,
+        unit: 'Ω',
+        answer: r,
+        explain: `R = V / I = ${v} V / ${nice(ma)} mA ≈ ${ohms(r)}. Any point on a straight line through zero gives the same answer.`,
+      };
+    },
+  },
+  {
+    id: 'va-steeper',
+    make: (rng) =>
+      choice(rng, 'Two straight lines through zero on the tracer: line A is steeper than line B. Which part has less resistance?', 'A: at the same voltage it passes more current', ['B: the flatter line', 'Both the same: both are straight', 'You cannot tell without the voltage'], 'Steep means much current for little voltage. The slope is 1 / R: the steeper the line, the smaller the resistance.'),
+  },
+  {
+    id: 'va-parallel',
+    make(rng) {
+      const r = pick(rng, [220, 470, 1000, 2200]);
+      const v = pick(rng, [2, 3, 5]);
+      const ma = ((2 * v) / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `Two ${ohms(r)} resistors side by side are traced together. How much current does the curve show at ${v} V?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `Side by side, both get ${v} V and each takes ${nice((v / r) * 1000)} mA: the currents add, ${nice(ma)} mA. The pair is ${ohms(r / 2)}.`,
+      };
+    },
+  },
+  {
+    id: 'va-knee-si',
+    make: (rng) =>
+      choice(rng, 'Where does the forward curve of a silicon rectifier diode such as the 1N4001 bend upwards (its knee)?', 'At about 0.6–0.7 V', ['At about 2 V', 'At 0 V: it conducts from the start', 'At the supply voltage'], 'Below the knee almost nothing flows; past it the current shoots up while the voltage hardly moves. That is the familiar 0.7 V drop.'),
+  },
+  {
+    id: 'va-reverse',
+    make: (rng) =>
+      choice(rng, 'What does a diode’s curve look like at negative voltage (connected backwards)?', 'Flat along zero: almost no current', ['A straight line, like a resistor', 'A mirror of the forward knee', 'A vertical line'], 'A diode is a one-way valve: backwards it blocks (until a much higher breakdown voltage, which zeners use on purpose).'),
+  },
+  {
+    id: 'va-led-colour',
+    make: (rng) =>
+      choice(rng, 'Two LEDs on the tracer: one has its knee at about 2.0 V, the other at 2.9 V. Which colours are they most likely?', '2.0 V red, 2.9 V green', ['2.0 V green, 2.9 V red', 'Both red', 'You cannot tell anything from the knee'], 'Red LEDs bend at about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) at 2.9–3.1 V. The knee is the forward voltage.'),
+  },
+  {
+    id: 'va-series',
+    make(rng) {
+      const r = pick(rng, [47, 100, 150, 220]);
+      const ma = pick(rng, [5, 10, 15]);
+      const v = 2 + (r * ma) / 1000;
+      return {
+        kind: 'number',
+        prompt: `A red LED needs 2.0 V for ${ma} mA. It is traced in a row with ${ohms(r)}. At what voltage does the pair’s curve pass ${ma} mA?`,
+        unit: 'V',
+        answer: v,
+        explain: `In a row, the same ${ma} mA flows through both and the volts add: 2.0 V + ${ohms(r)} × ${ma} mA = ${nice(v)} V.`,
+      };
+    },
+  },
+  {
+    id: 'va-lamp-hot',
+    make(rng) {
+      const [v, a] = pick(rng, [[6, 0.05], [12, 0.1], [3.5, 0.2], [24, 0.05]] as const);
+      const r = v / a;
+      return {
+        kind: 'number',
+        prompt: `A bulb is rated ${v} V, ${nice(a * 1000)} mA. What is its resistance when it glows at its rated voltage?`,
+        unit: 'Ω',
+        answer: r,
+        explain: `R = ${v} V / ${nice(a * 1000)} mA = ${ohms(r)}. Cold, a tungsten filament has only about a tenth of that.`,
+      };
+    },
+  },
+  {
+    id: 'va-lamp-shape',
+    make: (rng) =>
+      choice(rng, 'Why does a filament lamp’s V-A curve bend over instead of being a straight line?', 'The filament heats up, and hot tungsten resists more', ['The glass blocks current at high voltage', 'It has a knee like a diode', 'The battery runs down during the sweep'], 'More voltage, more power, a hotter filament, more resistance: the current grows slower than the voltage. Cold, it is steep (low resistance): the switch-on surge.'),
+  },
+  {
+    id: 'll-ends',
+    make(rng) {
+      const vin = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [220, 330, 470, 1000]);
+      const ma = (vin / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A ${vin} V battery feeds a part through ${ohms(r)}. Its load line starts at ${vin} V with no current. How much current does it show at 0 V (the part replaced by a wire)?`,
+        unit: 'mA',
+        answer: ma,
+        explain: `At 0 V across the part, the whole ${vin} V is on the resistor: I = ${vin} V / ${ohms(r)} ≈ ${nice(ma)} mA. The load line runs straight between the two ends.`,
+      };
+    },
+  },
+  {
+    id: 'll-q',
+    make(rng) {
+      const vin = pick(rng, [5, 9, 12]);
+      const ma = pick(rng, [5, 10, 15, 20]);
+      const r = ((vin - 2) / ma) * 1000;
+      return {
+        kind: 'number',
+        prompt: `A red LED’s curve passes 2.0 V at ${ma} mA. From ${vin} V, which resistor makes the load line cross it right there?`,
+        unit: 'Ω',
+        answer: r,
+        explain: `The line must pass ${vin} V at 0 mA and 2.0 V at ${ma} mA: the resistor takes the other ${vin - 2} V at ${ma} mA, R = ${vin - 2} V / ${ma} mA ≈ ${ohms(Math.round(r))}.`,
+      };
+    },
+  },
+  {
+    id: 'll-flatter',
+    make: (rng) =>
+      choice(rng, 'A load line feeds an LED. The resistor is swapped for a bigger one. What happens on the tracer?', 'The line gets flatter and the crossing slides down to less current', ['The line moves up: more current', 'The LED’s curve changes shape', 'Nothing: the line always ends at the battery voltage'], 'Both lines still start at the battery voltage, but a bigger resistor gives less current at 0 V: a flatter line, meeting the LED’s knee lower down.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1465,4 +1589,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'adv-zones': { hexId: 'adv-zones', ask: 5, questions: AZ },
   oscilloscope: { hexId: 'oscilloscope', ask: 5, questions: OSC },
   divider: { hexId: 'divider', ask: 5, questions: VD },
+  'va-curves': { hexId: 'va-curves', ask: 5, questions: VA },
 };

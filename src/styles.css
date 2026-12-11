@@ -3815,3 +3815,92 @@ body.col-resizing .maker-workbench .panel {
     display: none;
   }
 }
+
+/* Filament lamp: a glass globe, the filament glows from dull red to yellow-white. */
+.lamp-glass {
+  fill: #f3f0e2;
+  fill-opacity: 0.85;
+  stroke: #a9a38c;
+  stroke-width: 1;
+}
+
+.lamp-heat {
+  fill: #ffd76a;
+}
+
+.lamp-post {
+  fill: none;
+  stroke: #8d8d8d;
+  stroke-width: 1.1;
+}
+
+.lamp-filament {
+  fill: none;
+  stroke: #5e4f33;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.lamp-shine {
+  fill: #fff;
+  opacity: 0.7;
+}
+
+.lamp-smoked {
+  fill: #3a3326;
+  opacity: 0.45;
+}
+
+/* Curve tracer: the bench scope's case in another colour, a held curve and crosses on its screen. */
+.tracer-case {
+  fill: #4a4a5c;
+}
+
+.tracer-held {
+  fill: none;
+  stroke: #ffb347;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
+  stroke-linejoin: round;
+}
+
+.tracer-target circle,
+.tracer-target path {
+  fill: none;
+  stroke: #ff6fa8;
+  stroke-width: 1.2;
+}
+
+.tracer-target text {
+  font: 700 7px var(--mono);
+  fill: #ff6fa8;
+}
+
+.tracer-target.hit circle,
+.tracer-target.hit path {
+  stroke: #6dfc9a;
+}
+
+.tracer-target.hit text {
+  fill: #6dfc9a;
+}
+
+.tracer-q {
+  fill: #ffcc55;
+  stroke: #0d1a14;
+  stroke-width: 1;
+}
+
+.scope-text.held {
+  fill: #ffb347;
+}
+
+.sch-lamp {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2.5;
+}
+
+.sch-lamp.on {
+  fill: #ffe28a;
+}

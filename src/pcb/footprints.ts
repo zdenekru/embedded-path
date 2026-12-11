@@ -394,6 +394,20 @@ const TRIMMER: FootprintDef = {
   court: { hw: 5.05, hh: 3.85 },
 };
 
+/** A wire-ended miniature bulb: its two leads soldered into the board, the glass standing over the silk circle. */
+const LAMP_WIRE: FootprintDef = {
+  id: 'LAMP',
+  lib: 'Connector_Wire:SolderWire-0.1sqmm_1x02_P3.6mm_D0.4mm_OD1mm',
+  title: 'Miniature filament lamp, wire-ended (2 leads, 3.6 mm)',
+  smd: false,
+  pads: [
+    { num: '1', x: -1.8, y: 0, w: 1.4, h: 1.4, shape: 'rect', tht: true, drill: 0.5 },
+    { num: '2', x: 1.8, y: 0, w: 1.4, h: 1.4, shape: 'circle', tht: true, drill: 0.5 },
+  ],
+  silk: [{ kind: 'circle', x: 0, y: 0, r: 3.2 }],
+  court: { hw: 3.45, hh: 3.45 },
+};
+
 const PHOTORESISTOR: FootprintDef = {
   id: 'R_LDR',
   lib: 'OptoDevice:R_LDR_5.1x4.3mm_P3.4mm_Vertical',
@@ -408,12 +422,13 @@ const PHOTORESISTOR: FootprintDef = {
 };
 
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE].map((f) => [f.id, f]),
 );
 
-/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), D1, C1, L1, SW1, K1, J1, Q1, U1. */
+/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
   if (fp === 'R_POT') return 'RV';
+  if (fp === 'LAMP') return 'LA';
   if (fp.startsWith('R_')) return 'R';
   if (fp.startsWith('L_')) return 'L';
   if (fp.startsWith('SW_')) return 'SW';
