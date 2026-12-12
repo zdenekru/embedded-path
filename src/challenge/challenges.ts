@@ -115,7 +115,7 @@ export const BATTERY: Battery = { volts: 9, rInternal: 0.5, plus: 'bp2', minus: 
 
 const leds = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'led');
 const resistors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'resistor');
-const ohmsText = (p: Part): string => (p.unmarked ? `unmarked ${p.unmarked}` : formatOhms(p.ohms ?? 0));
+const ohmsText = (p: Part): string => (p.unmarked ? t(`unmarked ${p.unmarked}`, `neoznačený ${p.unmarked}`) : formatOhms(p.ohms ?? 0));
 
 /** The LED circuit from First Light, prebuilt: + rail → R1 → D1 → − rail. */
 function ledLoop(withReturnWire: boolean): Part[] {
@@ -149,11 +149,11 @@ function meterTrouble(ctx: GoalCtx): Hint | null {
   if (r.status === 'FUSE') {
     return {
       level: 'bad',
-      text: 'Pop! The meter’s fuse blew. In mA mode the meter is almost a plain wire, so it must go in series, never across a battery or a part. Turn the dial to OFF to fit the spare fuse.',
+      text: t('Pop! The meter’s fuse blew. In mA mode the meter is almost a plain wire, so it must go in series, never across a battery or a part. Turn the dial to OFF to fit the spare fuse.', 'Puk! V multimetru se přepálila pojistka. V režimu mA je měřák skoro obyčejný drát, takže patří do série, nikdy ne přímo na baterii nebo na součástku. Otoč přepínač na OFF a vyměň pojistku za náhradní.'),
     };
   }
-  if (r.status === 'Err') {
-    return { level: 'warn', text: 'Err: there is a voltage across the probes. Resistance can only be measured on parts that are not powered: put the resistor somewhere on its own.' };
+  if (r.status === 'Err') { // i18n-ignore
+    return { level: 'warn', text: t('Err: there is a voltage across the probes. Resistance can only be measured on parts that are not powered: put the resistor somewhere on its own.', 'Err: mezi hroty je napětí. Odpor se dá měřit jen na součástkách bez napájení: dej rezistor na desku někam samotný.') };
   }
   return null;
 }
@@ -163,65 +163,65 @@ function circuitHint(ctx: GoalCtx): Hint {
   const { sim, circuit: c } = ctx;
   const all = leds(c);
   if (sim.short) {
-    return { level: 'bad', text: 'Short circuit! Current runs from + to − with nothing to limit it, and the battery is heating up. Remove the part or wire causing it.' };
+    return { level: 'bad', text: t('Short circuit! Current runs from + to − with nothing to limit it, and the battery is heating up. Remove the part or wire causing it.', 'Zkrat! Proud teče z + do − a nic ho neomezuje, baterie se zahřívá. Odstraň součástku nebo drát, který ho způsobuje.') };
   }
   if (sim.newlyBurnt.length > 0) {
     const part = c.parts.find((p) => p.id === sim.newlyBurnt[0]);
-    if (part?.kind === 'resistor') return { level: 'bad', text: `Pfff! ${part.label} burned out: far more than its ¼ W went through it. Remove it.` };
+    if (part?.kind === 'resistor') return { level: 'bad', text: t(`Pfff! ${part.label} burned out: far more than its ¼ W went through it. Remove it.`, `Pfff! ${part.label} se spálil: prošlo jím mnohem víc než jeho ¼ W. Odstraň ho.`) };
     if (part?.kind === 'npn') {
-      return { level: 'bad', text: `Pop! ${part.label} burned out. The base is a diode to the emitter: straight on the battery, or through a tiny resistor, it swallows a huge current. Always feed the base through a resistor.` };
+      return { level: 'bad', text: t(`Pop! ${part.label} burned out. The base is a diode to the emitter: straight on the battery, or through a tiny resistor, it swallows a huge current. Always feed the base through a resistor.`, `Puk! ${part.label} se spálil. Báze je vůči emitoru dioda: přímo na baterii nebo přes malinký rezistor spolkne obrovský proud. Bázi vždy napájej přes rezistor.`) };
     }
-    return { level: 'bad', text: 'Pop! Too much current burned the LED out. Remove it (select it, then Delete) and try a bigger resistor.' };
+    return { level: 'bad', text: t('Pop! Too much current burned the LED out. Remove it (select it, then Delete) and try a bigger resistor.', 'Puk! Příliš velký proud LED spálil. Odstraň ji (vyber ji a stiskni Delete) a zkus větší rezistor.') };
   }
   const burnt = c.parts.find((p) => p.burnt);
   if (burnt) {
-    return { level: 'warn', text: `${burnt.label} is burnt out and will never work again. Remove it (select it, then Delete) and place a fresh one.` };
+    return { level: 'warn', text: t(`${burnt.label} is burnt out and will never work again. Remove it (select it, then Delete) and place a fresh one.`, `${burnt.label} je spálená součástka a už nikdy fungovat nebude. Odstraň ji (vyber ji a stiskni Delete) a dej tam novou.`) };
   }
   const hotR = c.parts.find((p) => sim.hotResistors.has(p.id));
   if (hotR) {
-    return { level: 'warn', text: `${hotR.label} is getting hot (${formatWatts(sim.resistorPower.get(hotR.id) ?? 0)}; a small resistor handles ¼ W). Too much current is flowing through it.` };
+    return { level: 'warn', text: t(`${hotR.label} is getting hot (${formatWatts(sim.resistorPower.get(hotR.id) ?? 0)}; a small resistor handles ¼ W). Too much current is flowing through it.`, `${hotR.label} se zahřívá (${formatWatts(sim.resistorPower.get(hotR.id) ?? 0)}; malý rezistor snese ¼ W). Teče jím příliš velký proud.`) };
   }
   if (all.length === 0) {
-    return { level: 'info', text: 'Drag an LED from the parts bin onto the breadboard. Tap a part to drop it in a free spot.' };
+    return { level: 'info', text: t('Drag an LED from the parts bin onto the breadboard. Tap a part to drop it in a free spot.', 'Přetáhni LED ze zásobníku součástek na nepájivé pole. Klepnutím na součástku ji položíš na volné místo.') };
   }
   const statuses = all.map((p) => sim.led.get(p.id));
   if (statuses.includes('lit') && !statuses.includes('hot')) {
     const lit = all.find((p) => sim.led.get(p.id) === 'lit')!;
-    return { level: 'good', text: `${lit.label} glows at a safe ${formatAmps(sim.current.get(lit.id) ?? 0)}. Nicely done!` };
+    return { level: 'good', text: t(`${lit.label} glows at a safe ${formatAmps(sim.current.get(lit.id) ?? 0)}. Nicely done!`, `${lit.label} svítí s bezpečným proudem ${formatAmps(sim.current.get(lit.id) ?? 0)}. Pěkná práce!`) };
   }
   if (statuses.includes('hot')) {
     const hot = all.find((p) => sim.led.get(p.id) === 'hot')!;
-    return { level: 'warn', text: `${hot.label} is very bright at ${formatAmps(sim.current.get(hot.id) ?? 0)}: over 20 mA it wears out fast. Use a bigger resistor.` };
+    return { level: 'warn', text: t(`${hot.label} is very bright at ${formatAmps(sim.current.get(hot.id) ?? 0)}: over 20 mA it wears out fast. Use a bigger resistor.`, `${hot.label} svítí velmi jasně, teče jí ${formatAmps(sim.current.get(hot.id) ?? 0)}: nad 20 mA se rychle opotřebí. Použij větší rezistor.`) };
   }
   if (statuses.includes('dim')) {
-    return { level: 'info', text: `The LED barely glows (under ${formatAmps(LED_MODEL.litA)}). The resistor lets too little current through: try a smaller one.` };
+    return { level: 'info', text: t(`The LED barely glows (under ${formatAmps(LED_MODEL.litA)}). The resistor lets too little current through: try a smaller one.`, `LED sotva svítí (méně než ${formatAmps(LED_MODEL.litA)}). Rezistor propouští příliš malý proud: zkus menší.`) };
   }
   if (statuses.includes('shorted')) {
-    return { level: 'warn', text: 'Both LED legs are in the same connected strip, so current goes around it. Put the legs in different columns.' };
+    return { level: 'warn', text: t('Both LED legs are in the same connected strip, so current goes around it. Put the legs in different columns.', 'Obě nožičky LED jsou ve stejném propojeném pruhu, takže proud jde kolem ní. Dej nožičky do různých sloupců.') };
   }
   if (statuses.includes('reversed')) {
-    return { level: 'warn', text: 'The LED is in backwards: its + leg (anode) must face the battery +. Select it and press Flip.' };
+    return { level: 'warn', text: t('The LED is in backwards: its + leg (anode) must face the battery +. Select it and press Flip.', 'LED je zapojená obráceně: její nožička + (anoda) musí směřovat k + baterie. Vyber ji a stiskni Otočit.') };
   }
   if (resistors(c).length === 0) {
-    return { level: 'info', text: 'An LED straight on 9 V would burn out instantly. Add a resistor in series to limit the current.' };
+    return { level: 'info', text: t('An LED straight on 9 V would burn out instantly. Add a resistor in series to limit the current.', 'LED přímo na 9 V by se okamžitě spálila. Přidej do série rezistor, který omezí proud.') };
   }
-  return { level: 'info', text: 'No current flows yet. Close the loop: battery + → resistor → LED (+ leg first) → battery −. Drag from hole to hole to add wires.' };
+  return { level: 'info', text: t('No current flows yet. Close the loop: battery + → resistor → LED (+ leg first) → battery −. Drag from hole to hole to add wires.', 'Zatím neteče žádný proud. Uzavři obvod: + baterie → rezistor → LED (nožičkou + napřed) → − baterie. Dráty přidáš tažením z otvoru do otvoru.') };
 }
 
 // ====================================================================== First Light
 
 export const FIRST_LIGHT: ChallengeDef = {
   id: 'first-light-led',
-  title: 'Light the LED without burning it',
-  brief: 'A red LED needs about 2 V and at most 20 mA. Build a loop from the battery through a resistor and the LED, and pick a resistor that keeps it safe.',
+  title: t('Light the LED without burning it', 'Rozsviť LED a nespal ji'),
+  brief: t('A red LED needs about 2 V and at most 20 mA. Build a loop from the battery through a resistor and the LED, and pick a resistor that keeps it safe.', 'Červená LED potřebuje asi 2 V a nejvýš 20 mA. Postav obvod z baterie přes rezistor a LED a vyber rezistor, se kterým bude v bezpečí.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'First Light',
-    body: 'Every electronic gadget starts the same way: a power source, a path for the current, and something that uses it. Your first job is to make an LED glow, without letting it burn out.',
-    tools: ['9 V battery (already wired to the bottom rails)', 'Resistors: 100 Ω to 10 kΩ', 'Red LEDs', 'Jumper wires'],
-    knowledge: ['How a breadboard connects holes', 'LED polarity', "Ohm's law"],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('First Light', 'První světlo'),
+    body: t('Every electronic gadget starts the same way: a power source, a path for the current, and something that uses it. Your first job is to make an LED glow, without letting it burn out.', 'Každé elektronické zařízení začíná stejně: zdroj energie, cesta pro proud a něco, co ho využívá. Tvým prvním úkolem je rozsvítit LED, aniž by se spálila.'),
+    tools: [t('9 V battery (already wired to the bottom rails)', 'Baterie 9 V (už připojená ke spodním napájecím lištám)'), t('Resistors: 100 Ω to 10 kΩ', 'Rezistory: 100 Ω až 10 kΩ'), t('Red LEDs', 'Červené LED'), t('Jumper wires', 'Propojovací dráty')],
+    knowledge: [t('How a breadboard connects holes', 'Jak nepájivé pole propojuje otvory'), t('LED polarity', 'Polarita LED'), t("Ohm's law", 'Ohmův zákon')],
   },
-  success: 'Your LED glows safely: the resistor limits the current, exactly as Ohm’s law predicts.',
+  success: t('Your LED glows safely: the resistor limits the current, exactly as Ohm’s law predicts.', 'Tvoje LED bezpečně svítí: rezistor omezuje proud přesně tak, jak předpovídá Ohmův zákon.'),
   battery: BATTERY,
   toolbox: [
     { kind: 'led' },
@@ -233,27 +233,27 @@ export const FIRST_LIGHT: ChallengeDef = {
     { kind: 'resistor', ohms: 10000 },
   ],
   goals: [
-    { id: 'lit', label: 'The LED is lit', met: ledLit },
-    { id: 'safe', label: 'LED current at most 20 mA', met: ledSafe },
-    { id: 'noshort', label: 'No short circuit', met: (ctx) => !ctx.sim.short },
-    { id: 'noburnt', label: 'No burnt parts on the board', met: (ctx) => !ctx.circuit.parts.some((p) => p.burnt) },
+    { id: 'lit', label: t('The LED is lit', 'LED svítí'), met: ledLit },
+    { id: 'safe', label: t('LED current at most 20 mA', 'Proud LED nejvýš 20 mA'), met: ledSafe },
+    { id: 'noshort', label: t('No short circuit', 'Žádný zkrat'), met: (ctx) => !ctx.sim.short },
+    { id: 'noburnt', label: t('No burnt parts on the board', 'Žádné spálené součástky na desce'), met: (ctx) => !ctx.circuit.parts.some((p) => p.burnt) },
   ],
   knowledge: [
     {
-      title: 'The breadboard', wiki: 'Breadboard',
-      html: '<p>Inside, metal strips join the holes: each column of <b>a–e</b> is one strip, each column of <b>f–j</b> another. The long <b>+</b> and <b>−</b> rails run the whole length.</p><p>Hover over or tap a hole to see what it is connected to.</p>',
+      title: t('The breadboard', 'Nepájivé pole'), wiki: 'Breadboard', // i18n-ignore
+      html: t('<p>Inside, metal strips join the holes: each column of <b>a–e</b> is one strip, each column of <b>f–j</b> another. The long <b>+</b> and <b>−</b> rails run the whole length.</p><p>Hover over or tap a hole to see what it is connected to.</p>', '<p>Uvnitř propojují otvory kovové pruhy: každý sloupec <b>a–e</b> je jeden pruh, každý sloupec <b>f–j</b> další. Dlouhé lišty <b>+</b> a <b>−</b> vedou po celé délce.</p><p>Najeď myší na otvor nebo na něj klepni a uvidíš, s čím je propojený.</p>'),
     },
     {
-      title: 'LED polarity', wiki: 'Light-emitting_diode',
-      html: '<p>An LED only lets current flow one way: from the <b>anode (+, long leg)</b> to the <b>cathode (−, flat side of the rim)</b>.</p><p>Put it in backwards and it stays dark. Select it and press <b>Flip</b> to turn it around.</p>',
+      title: t('LED polarity', 'Polarita LED'), wiki: 'Light-emitting_diode',
+      html: t('<p>An LED only lets current flow one way: from the <b>anode (+, long leg)</b> to the <b>cathode (−, flat side of the rim)</b>.</p><p>Put it in backwards and it stays dark. Select it and press <b>Flip</b> to turn it around.</p>', '<p>LED pouští proud jen jedním směrem: od <b>anody (+, dlouhá nožička)</b> ke <b>katodě (−, zploštělá strana okraje)</b>.</p><p>Zapojená obráceně zůstane tmavá. Vyber ji a stiskni <b>Otočit</b>.</p>'),
     },
     {
-      title: "Ohm's law", wiki: 'Ohm%27s_law',
-      html: '<p class="formula">I = (V<sub>battery</sub> − V<sub>LED</sub>) / R</p><p>The resistor takes up the voltage the LED does not need. Bigger R means less current.</p><p>Example: (9 V − 2 V) / 1 kΩ = 7 mA.</p>',
+      title: t("Ohm's law", 'Ohmův zákon'), wiki: 'Ohm%27s_law',
+      html: t('<p class="formula">I = (V<sub>battery</sub> − V<sub>LED</sub>) / R</p><p>The resistor takes up the voltage the LED does not need. Bigger R means less current.</p><p>Example: (9 V − 2 V) / 1 kΩ = 7 mA.</p>', '<p class="formula">I = (V<sub>baterie</sub> − V<sub>LED</sub>) / R</p><p>Rezistor si vezme napětí, které LED nepotřebuje. Větší R znamená menší proud.</p><p>Příklad: (9 V − 2 V) / 1 kΩ = 7 mA.</p>'),
     },
     {
-      title: 'Resistor colours', wiki: 'Electronic_color_code',
-      html: '<p>Bands 1 and 2 are digits, band 3 is the number of zeros, gold is ±5 %.</p><p class="code-table"><span><i style="background:#1B1B1B"></i>0</span><span><i style="background:#6B3A1E"></i>1</span><span><i style="background:#C62B1F"></i>2</span><span><i style="background:#E8761C"></i>3</span><span><i style="background:#E3B81E"></i>4</span><span><i style="background:#2E8B3A"></i>5</span><span><i style="background:#2856C4"></i>6</span><span><i style="background:#7A3FA8"></i>7</span><span><i style="background:#8C8C8C"></i>8</span><span><i style="background:#F2F2F2"></i>9</span></p><p>Yellow-violet-brown = 4, 7, one zero = 470 Ω.</p>',
+      title: t('Resistor colours', 'Barvy rezistorů'), wiki: 'Electronic_color_code',
+      html: t('<p>Bands 1 and 2 are digits, band 3 is the number of zeros, gold is ±5 %.</p><p class="code-table"><span><i style="background:#1B1B1B"></i>0</span><span><i style="background:#6B3A1E"></i>1</span><span><i style="background:#C62B1F"></i>2</span><span><i style="background:#E8761C"></i>3</span><span><i style="background:#E3B81E"></i>4</span><span><i style="background:#2E8B3A"></i>5</span><span><i style="background:#2856C4"></i>6</span><span><i style="background:#7A3FA8"></i>7</span><span><i style="background:#8C8C8C"></i>8</span><span><i style="background:#F2F2F2"></i>9</span></p><p>Yellow-violet-brown = 4, 7, one zero = 470 Ω.</p>', '<p>Proužky 1 a 2 jsou číslice, proužek 3 je počet nul, zlatý znamená ±5 %.</p><p class="code-table"><span><i style="background:#1B1B1B"></i>0</span><span><i style="background:#6B3A1E"></i>1</span><span><i style="background:#C62B1F"></i>2</span><span><i style="background:#E8761C"></i>3</span><span><i style="background:#E3B81E"></i>4</span><span><i style="background:#2E8B3A"></i>5</span><span><i style="background:#2856C4"></i>6</span><span><i style="background:#7A3FA8"></i>7</span><span><i style="background:#8C8C8C"></i>8</span><span><i style="background:#F2F2F2"></i>9</span></p><p>Žlutá-fialová-hnědá = 4, 7, jedna nula = 470 Ω.</p>'),
     },
   ],
   hint: circuitHint,
@@ -262,63 +262,63 @@ export const FIRST_LIGHT: ChallengeDef = {
 // ====================================================================== Measuring
 
 const MULTIMETER_CARD: KnowledgeCard = {
-  title: 'The multimeter', wiki: 'Multimeter',
-  html: '<p>Click the dial to choose what to measure: <b>V⎓</b> voltage, <b>Ω</b> resistance, <b>mA</b> current, or <b>OFF</b>.</p><p>Drag the probe tips into breadboard holes. A probe in a hole touches whatever is in that strip.</p>',
+  title: t('The multimeter', 'Multimetr'), wiki: 'Multimeter', // i18n-ignore
+  html: t('<p>Click the dial to choose what to measure: <b>V⎓</b> voltage, <b>Ω</b> resistance, <b>mA</b> current, or <b>OFF</b>.</p><p>Drag the probe tips into breadboard holes. A probe in a hole touches whatever is in that strip.</p>', '<p>Kliknutím na přepínač vybereš, co měřit: <b>V⎓</b> napětí, <b>Ω</b> odpor, <b>mA</b> proud, nebo <b>OFF</b>.</p><p>Hroty přetáhni do otvorů nepájivého pole. Hrot v otvoru se dotýká všeho, co je v tom pruhu.</p>'),
 };
 
 export const MEASURE_BATTERY: ChallengeDef = {
   id: 'measure-battery',
-  title: 'Check the battery',
-  brief: 'Before building anything, check the supply. Set the dial to V⎓, put the red probe on the + rail and the black probe on the − rail, and read the voltage.',
+  title: t('Check the battery', 'Zkontroluj baterii'),
+  brief: t('Before building anything, check the supply. Set the dial to V⎓, put the red probe on the + rail and the black probe on the − rail, and read the voltage.', 'Než začneš cokoli stavět, zkontroluj napájení. Nastav přepínač na V⎓, červený hrot dej na lištu +, černý na lištu − a přečti napětí.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Measuring',
-    body: 'You can’t see electricity, but a multimeter can. This pocket meter has four dial positions: OFF, V⎓ for voltage, Ω for resistance and mA for current. Drag its red and black probes into the breadboard to measure.',
-    tools: ['Pocket multimeter: V⎓, Ω, mA'],
-    knowledge: ['Measuring voltage', 'Probe polarity', 'Voltage drops', 'Measuring current', 'Measuring resistance'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Measuring', 'Měření'),
+    body: t('You can’t see electricity, but a multimeter can. This pocket meter has four dial positions: OFF, V⎓ for voltage, Ω for resistance and mA for current. Drag its red and black probes into the breadboard to measure.', 'Elektřinu nevidíš, ale multimetr ano. Tenhle kapesní měřák má na přepínači čtyři polohy: OFF, V⎓ pro napětí, Ω pro odpor a mA pro proud. Měříš tak, že jeho červený a černý hrot přetáhneš do nepájivého pole.'),
+    tools: [t('Pocket multimeter: V⎓, Ω, mA', 'Kapesní multimetr: V⎓, Ω, mA')],
+    knowledge: [t('Measuring voltage', 'Měření napětí'), t('Probe polarity', 'Polarita hrotů'), t('Voltage drops', 'Úbytky napětí'), t('Measuring current', 'Měření proudu'), t('Measuring resistance', 'Měření odporu')],
   },
-  success: 'Nine volts: a healthy battery. Voltage is always measured between two points, here the + and − rails.',
+  success: t('Nine volts: a healthy battery. Voltage is always measured between two points, here the + and − rails.', 'Devět voltů: zdravá baterie. Napětí se vždy měří mezi dvěma body, tady mezi lištami + a −.'),
   battery: BATTERY,
   meter: true,
   toolbox: [],
   goals: [
-    { id: 'dial', label: 'Dial set to V⎓ (DC volts)', latch: true, met: (ctx) => ctx.meter?.mode === 'V' },
+    { id: 'dial', label: t('Dial set to V⎓ (DC volts)', 'Přepínač na V⎓ (stejnosměrné napětí)'), latch: true, met: (ctx) => ctx.meter?.mode === 'V' },
     {
       id: 'probes',
-      label: 'Red probe on +, black probe on −',
+      label: t('Red probe on +, black probe on −', 'Červený hrot na +, černý na −'),
       latch: true,
       met: (ctx) => ctx.reading?.redNet === ctx.sim.netlist.plus && ctx.reading?.blackNet === ctx.sim.netlist.minus,
     },
-    { id: 'read', label: 'The meter shows about 9 V', latch: true, met: (ctx) => ctx.meter?.mode === 'V' && (ctx.reading?.value ?? 0) > 8.5 },
+    { id: 'read', label: t('The meter shows about 9 V', 'Multimetr ukazuje asi 9 V'), latch: true, met: (ctx) => ctx.meter?.mode === 'V' && (ctx.reading?.value ?? 0) > 8.5 },
   ],
   knowledge: [
     MULTIMETER_CARD,
     {
-      title: 'Voltage', wiki: 'Voltage',
-      html: '<p>Voltage is a <b>difference</b> between two points, like the height difference between two steps.</p><p>The <b>black</b> probe is the reference (0 V); the meter shows how much higher the <b>red</b> probe is.</p>',
+      title: t('Voltage', 'Napětí'), wiki: 'Voltage', // i18n-ignore
+      html: t('<p>Voltage is a <b>difference</b> between two points, like the height difference between two steps.</p><p>The <b>black</b> probe is the reference (0 V); the meter shows how much higher the <b>red</b> probe is.</p>', '<p>Napětí je <b>rozdíl</b> mezi dvěma body, jako výškový rozdíl mezi dvěma schody.</p><p><b>Černý</b> hrot je vztažný bod (0 V); multimetr ukazuje, o kolik výš je <b>červený</b> hrot.</p>'),
     },
     {
-      title: 'Probe polarity', wiki: 'Test_probe',
-      html: '<p>Swap the probes and the meter shows the same number with a <b>minus</b> sign: the red point is now lower than the black one.</p><p>Nothing breaks: in V⎓ mode the meter only listens.</p>',
+      title: t('Probe polarity', 'Polarita hrotů'), wiki: 'Test_probe',
+      html: t('<p>Swap the probes and the meter shows the same number with a <b>minus</b> sign: the red point is now lower than the black one.</p><p>Nothing breaks: in V⎓ mode the meter only listens.</p>', '<p>Prohoď hroty a multimetr ukáže stejné číslo se znaménkem <b>minus</b>: červený bod je teď níž než černý.</p><p>Nic se nerozbije: v režimu V⎓ multimetr jen poslouchá.</p>'),
     },
   ],
   hint(ctx) {
     const m = ctx.meter!;
     const r = ctx.reading!;
-    if (m.mode === 'off') return { level: 'info', text: 'The meter is off. Click V⎓ on its dial.' };
-    if (m.mode !== 'V') return { level: 'info', text: 'For voltage, the dial must point to V⎓. Click V⎓ on the dial.' };
-    if (!r.redNet || !r.blackNet) return { level: 'info', text: 'Drag the probe tips into the breadboard: red into a hole on the + rail (red line), black into the − rail (blue line).' };
-    if ((r.value ?? 0) < -8.5) return { level: 'warn', text: 'Minus 9 V? The probes are swapped: the red one belongs on +, the black one on −.' };
-    if ((r.value ?? 0) > 8.5) return { level: 'good', text: `${r.text} V: a fresh 9 V battery.` };
-    return { level: 'info', text: 'Both probes are in, but not across the battery. Red on the + rail, black on the − rail.' };
+    if (m.mode === 'off') return { level: 'info', text: t('The meter is off. Click V⎓ on its dial.', 'Multimetr je vypnutý. Klikni na přepínači na V⎓.') };
+    if (m.mode !== 'V') return { level: 'info', text: t('For voltage, the dial must point to V⎓. Click V⎓ on the dial.', 'Pro napětí musí přepínač ukazovat na V⎓. Klikni na přepínači na V⎓.') };
+    if (!r.redNet || !r.blackNet) return { level: 'info', text: t('Drag the probe tips into the breadboard: red into a hole on the + rail (red line), black into the − rail (blue line).', 'Přetáhni hroty do nepájivého pole: červený do otvoru na liště + (červená čára), černý na lištu − (modrá čára).') };
+    if ((r.value ?? 0) < -8.5) return { level: 'warn', text: t('Minus 9 V? The probes are swapped: the red one belongs on +, the black one on −.', 'Minus 9 V? Hroty jsou prohozené: červený patří na +, černý na −.') };
+    if ((r.value ?? 0) > 8.5) return { level: 'good', text: t(`${r.text} V: a fresh 9 V battery.`, `${r.text} V: čerstvá 9V baterie.`) };
+    return { level: 'info', text: t('Both probes are in, but not across the battery. Red on the + rail, black on the − rail.', 'Oba hroty jsou zapíchnuté, ale ne na baterii. Červený na lištu +, černý na lištu −.') };
   },
 };
 
 export const MEASURE_DROPS: ChallengeDef = {
   id: 'measure-drops',
-  title: 'Where does the voltage go?',
-  brief: 'Your LED circuit is already built and glowing. Measure the voltage across the LED, then across the resistor. Where do the 9 volts go?',
-  success: 'About 2 V across the LED and 7 V across the resistor: together they make the battery’s 9 V. Around any loop, the voltages add up.',
+  title: t('Where does the voltage go?', 'Kam se ztrácí napětí?'),
+  brief: t('Your LED circuit is already built and glowing. Measure the voltage across the LED, then across the resistor. Where do the 9 volts go?', 'Tvůj obvod s LED už je postavený a svítí. Změř napětí na LED a pak na rezistoru. Kam se poděje těch 9 voltů?'),
+  success: t('About 2 V across the LED and 7 V across the resistor: together they make the battery’s 9 V. Around any loop, the voltages add up.', 'Asi 2 V na LED a 7 V na rezistoru: dohromady dávají 9 V baterie. V každé smyčce se napětí sčítají.'),
   battery: BATTERY,
   initial: ledLoop(true),
   meter: true,
@@ -326,29 +326,29 @@ export const MEASURE_DROPS: ChallengeDef = {
   goals: [
     {
       id: 'led',
-      label: 'Measure across the LED (about 2 V)',
+      label: t('Measure across the LED (about 2 V)', 'Změř napětí na LED (asi 2 V)'),
       latch: true,
       met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, leds(ctx.circuit)[0]) && Math.abs(ctx.reading?.value ?? 0) > 1.5,
     },
     {
       id: 'res',
-      label: 'Measure across the resistor (about 7 V)',
+      label: t('Measure across the resistor (about 7 V)', 'Změř napětí na rezistoru (asi 7 V)'),
       latch: true,
       met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, resistors(ctx.circuit)[0]) && Math.abs(ctx.reading?.value ?? 0) > 5,
     },
   ],
   knowledge: [
     {
-      title: 'Measuring across a part', wiki: 'Voltmeter',
-      html: '<p>Put one probe on each side of the part: on a breadboard, any hole in the same strip as a leg will do.</p><p>The meter sits <b>beside</b> the part (in parallel), so the circuit keeps working.</p>',
+      title: t('Measuring across a part', 'Měření na součástce'), wiki: 'Voltmeter', // i18n-ignore
+      html: t('<p>Put one probe on each side of the part: on a breadboard, any hole in the same strip as a leg will do.</p><p>The meter sits <b>beside</b> the part (in parallel), so the circuit keeps working.</p>', '<p>Dej jeden hrot na každou stranu součástky: na nepájivém poli stačí jakýkoli otvor ve stejném pruhu jako nožička.</p><p>Multimetr je <b>vedle</b> součástky (paralelně), takže obvod dál funguje.</p>'),
     },
     {
-      title: 'Voltage drops', wiki: 'Kirchhoff%27s_circuit_laws',
-      html: '<p>Each part in a loop takes a share of the battery voltage. The shares always <b>add up</b> to the supply:</p><p class="formula">9 V = V<sub>LED</sub> + V<sub>R</sub></p><p>This is Kirchhoff’s voltage law.</p>',
+      title: t('Voltage drops', 'Úbytky napětí'), wiki: 'Kirchhoff%27s_circuit_laws',
+      html: t('<p>Each part in a loop takes a share of the battery voltage. The shares always <b>add up</b> to the supply:</p><p class="formula">9 V = V<sub>LED</sub> + V<sub>R</sub></p><p>This is Kirchhoff’s voltage law.</p>', '<p>Každá součástka ve smyčce si vezme díl napětí baterie. Díly se vždy <b>sečtou</b> na napětí zdroje:</p><p class="formula">9 V = V<sub>LED</sub> + V<sub>R</sub></p><p>To je Kirchhoffův zákon o napětí (2. Kirchhoffův zákon).</p>'),
     },
     {
-      title: 'Why about 2 V?', wiki: 'Light-emitting_diode_physics',
-      html: '<p>A red LED holds roughly <b>2 V</b> across itself whatever the current. The resistor takes whatever is left over, which is why it decides the current.</p>',
+      title: t('Why about 2 V?', 'Proč asi 2 V?'), wiki: 'Light-emitting_diode_physics',
+      html: t('<p>A red LED holds roughly <b>2 V</b> across itself whatever the current. The resistor takes whatever is left over, which is why it decides the current.</p>', '<p>Na červené LED je zhruba <b>2 V</b> bez ohledu na proud. Rezistor si vezme všechno, co zbude, a proto právě on určuje proud.</p>'),
     },
     MULTIMETER_CARD,
   ],
@@ -359,40 +359,40 @@ export const MEASURE_DROPS: ChallengeDef = {
     const r = ctx.reading!;
     const led = leds(ctx.circuit)[0];
     const res = resistors(ctx.circuit)[0];
-    if (!led || !res || !ledLit(ctx)) return { level: 'warn', text: 'The LED circuit is not working any more. Press Reset to rebuild it.' };
-    if (m.mode !== 'V') return { level: 'info', text: 'Set the dial to V⎓ to measure voltage.' };
-    if (probesAcross(ctx, led)) return { level: 'good', text: `${r.text} V across the LED. Now measure across the resistor.` };
-    if (probesAcross(ctx, res)) return { level: 'good', text: `${r.text} V across the resistor. Add the LED’s share: do they make 9 V?` };
-    return { level: 'info', text: 'Put one probe in a hole of each LED leg’s strip (the two columns under the LED). Then do the same for the resistor.' };
+    if (!led || !res || !ledLit(ctx)) return { level: 'warn', text: t('The LED circuit is not working any more. Press Reset to rebuild it.', 'Obvod s LED už nefunguje. Stiskni Reset a postaví se znovu.') };
+    if (m.mode !== 'V') return { level: 'info', text: t('Set the dial to V⎓ to measure voltage.', 'Pro měření napětí nastav přepínač na V⎓.') };
+    if (probesAcross(ctx, led)) return { level: 'good', text: t(`${r.text} V across the LED. Now measure across the resistor.`, `Na LED je ${r.text} V. Teď změř rezistor.`) };
+    if (probesAcross(ctx, res)) return { level: 'good', text: t(`${r.text} V across the resistor. Add the LED’s share: do they make 9 V?`, `Na rezistoru je ${r.text} V. Přičti díl LED: dá to 9 V?`) };
+    return { level: 'info', text: t('Put one probe in a hole of each LED leg’s strip (the two columns under the LED). Then do the same for the resistor.', 'Dej po jednom hrotu do pruhu každé nožičky LED (dva sloupce pod LED). Pak totéž udělej u rezistoru.') };
   },
 };
 
 export const MEASURE_CURRENT: ChallengeDef = {
   id: 'measure-current',
-  title: 'Count the current',
-  brief: 'Current is measured through a part, so the meter must become part of the loop. The return wire is missing: set the dial to mA and let the current flow through the meter instead.',
-  success: 'The meter counted the current flowing round the loop. In a single loop, it is the same everywhere: in the resistor, the LED and the meter.',
+  title: t('Count the current', 'Spočítej proud'),
+  brief: t('Current is measured through a part, so the meter must become part of the loop. The return wire is missing: set the dial to mA and let the current flow through the meter instead.', 'Proud se měří tak, že prochází měřákem, takže multimetr se musí stát součástí smyčky. Zpětný drát chybí: nastav přepínač na mA a nech proud téct místo něj přes multimetr.'),
+  success: t('The meter counted the current flowing round the loop. In a single loop, it is the same everywhere: in the resistor, the LED and the meter.', 'Multimetr změřil proud, který teče smyčkou. V jediné smyčce je všude stejný: v rezistoru, v LED i v multimetru.'),
   battery: BATTERY,
   initial: ledLoop(false),
   meter: true,
   toolbox: [],
   goals: [
-    { id: 'dial', label: 'Dial set to mA', latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ctx.reading?.status === 'ok' },
-    { id: 'series', label: 'The LED lights through the meter', latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ledLit(ctx) && Math.abs(ctx.reading?.value ?? 0) > 1e-3 },
-    { id: 'positive', label: 'A positive reading: current enters at red', latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ledLit(ctx) && (ctx.reading?.value ?? 0) > 1e-3 },
+    { id: 'dial', label: t('Dial set to mA', 'Přepínač na mA'), latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ctx.reading?.status === 'ok' },
+    { id: 'series', label: t('The LED lights through the meter', 'LED svítí přes multimetr'), latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ledLit(ctx) && Math.abs(ctx.reading?.value ?? 0) > 1e-3 },
+    { id: 'positive', label: t('A positive reading: current enters at red', 'Kladná hodnota: proud vtéká červeným hrotem'), latch: true, met: (ctx) => ctx.meter?.mode === 'mA' && ledLit(ctx) && (ctx.reading?.value ?? 0) > 1e-3 },
   ],
   knowledge: [
     {
-      title: 'Current flows through', wiki: 'Ammeter',
-      html: '<p>To count current, it has to pass <b>through</b> the meter: open the loop and let the meter close it. This is called <b>in series</b>.</p>',
+      title: t('Current flows through', 'Proud teče skrz'), wiki: 'Ammeter', // i18n-ignore
+      html: t('<p>To count current, it has to pass <b>through</b> the meter: open the loop and let the meter close it. This is called <b>in series</b>.</p>', '<p>Aby multimetr proud změřil, musí proud téct <b>skrz</b> něj: rozpoj smyčku a nech ji multimetr uzavřít. Tomu se říká zapojení <b>do série</b>.</p>'),
     },
     {
-      title: 'Never across a battery', wiki: 'Fuse_(electrical)',
-      html: '<p>In mA mode the meter is almost a plain wire. Across a battery or a part, it makes a short circuit and its <b>fuse</b> blows to protect it.</p>',
+      title: t('Never across a battery', 'Nikdy přímo na baterii'), wiki: 'Fuse_(electrical)',
+      html: t('<p>In mA mode the meter is almost a plain wire. Across a battery or a part, it makes a short circuit and its <b>fuse</b> blows to protect it.</p>', '<p>V režimu mA je multimetr skoro obyčejný drát. Připojený přímo na baterii nebo na součástku udělá zkrat a jeho <b>pojistka</b> se přepálí, aby ho ochránila.</p>'),
     },
     {
-      title: 'Same everywhere', wiki: 'Series_and_parallel_circuits',
-      html: '<p>In a single loop there is nowhere else for the current to go, so it is the <b>same</b> in every part: battery, resistor, LED and meter.</p>',
+      title: t('Same everywhere', 'Všude stejný'), wiki: 'Series_and_parallel_circuits',
+      html: t('<p>In a single loop there is nowhere else for the current to go, so it is the <b>same</b> in every part: battery, resistor, LED and meter.</p>', '<p>V jediné smyčce nemá proud kam jinam téct, takže je v každé součástce <b>stejný</b>: v baterii, rezistoru, LED i multimetru.</p>'),
     },
     MULTIMETER_CARD,
   ],
@@ -402,19 +402,19 @@ export const MEASURE_CURRENT: ChallengeDef = {
     const m = ctx.meter!;
     const r = ctx.reading!;
     if (ctx.circuit.parts.some((p) => p.burnt) || ctx.sim.short) return circuitHint(ctx);
-    if (m.mode !== 'mA') return { level: 'info', text: 'Set the dial to mA to measure current.' };
-    if (ledLit(ctx) && (r.value ?? 0) < -1e-3) return { level: 'warn', text: 'A minus sign: the current enters through the black probe. Swap the probes.' };
-    if (ledLit(ctx) && (r.value ?? 0) > 1e-3) return { level: 'good', text: `${r.text} mA flows round the loop, through the meter too.` };
-    if (ledLit(ctx)) return { level: 'warn', text: 'The LED is lit but not through the meter. Remove the extra wire and let the meter close the loop.' };
-    return { level: 'info', text: 'Close the gap with the meter: red probe in the lower strip of column 13 (the LED’s − leg), black probe on the − rail.' };
+    if (m.mode !== 'mA') return { level: 'info', text: t('Set the dial to mA to measure current.', 'Pro měření proudu nastav přepínač na mA.') };
+    if (ledLit(ctx) && (r.value ?? 0) < -1e-3) return { level: 'warn', text: t('A minus sign: the current enters through the black probe. Swap the probes.', 'Znaménko minus: proud vtéká černým hrotem. Prohoď hroty.') };
+    if (ledLit(ctx) && (r.value ?? 0) > 1e-3) return { level: 'good', text: t(`${r.text} mA flows round the loop, through the meter too.`, `Smyčkou teče ${r.text} mA, a to i přes multimetr.`) };
+    if (ledLit(ctx)) return { level: 'warn', text: t('The LED is lit but not through the meter. Remove the extra wire and let the meter close the loop.', 'LED svítí, ale ne přes multimetr. Odstraň přebytečný drát a nech smyčku uzavřít multimetr.') };
+    return { level: 'info', text: t('Close the gap with the meter: red probe in the lower strip of column 13 (the LED’s − leg), black probe on the − rail.', 'Uzavři mezeru multimetrem: červený hrot do spodního pruhu sloupce 13 (nožička − LED), černý hrot na lištu −.') };
   },
 };
 
 export const MYSTERY_RESISTORS: ChallengeDef = {
   id: 'mystery-resistors',
-  title: 'Mystery resistors',
-  brief: 'Three resistors with worn-off colour bands. One keeps the LED safe, one makes it barely glow, one burns it out. Measure them with Ω first, then light the LED without burning anything.',
-  success: 'Measured, calculated, built: no guessing and no smoke. That is how engineers work.',
+  title: t('Mystery resistors', 'Záhadné rezistory'),
+  brief: t('Three resistors with worn-off colour bands. One keeps the LED safe, one makes it barely glow, one burns it out. Measure them with Ω first, then light the LED without burning anything.', 'Tři rezistory s ošoupanými barevnými proužky. S jedním je LED v bezpečí, s druhým sotva svítí, třetí ji spálí. Nejdřív je změř na Ω, pak rozsviť LED a nic nespal.'),
+  success: t('Measured, calculated, built: no guessing and no smoke. That is how engineers work.', 'Změřeno, spočítáno, postaveno: žádné hádání a žádný kouř. Tak pracují inženýři.'),
   battery: BATTERY,
   meter: true,
   toolbox: [
@@ -426,26 +426,26 @@ export const MYSTERY_RESISTORS: ChallengeDef = {
   goals: [
     {
       id: 'measured',
-      label: 'Measure a resistor with Ω',
+      label: t('Measure a resistor with Ω', 'Změř rezistor na Ω'),
       latch: true,
       met: (ctx) => ctx.meter?.mode === 'ohm' && ctx.reading?.status === 'ok' && resistors(ctx.circuit).some((p) => probesAcross(ctx, p)),
     },
-    { id: 'lit', label: 'The LED is lit', met: ledLit },
-    { id: 'safe', label: 'LED current at most 20 mA', met: ledSafe },
-    { id: 'noburn', label: 'Nothing burned out in this attempt', met: (ctx) => ctx.burntCount === 0 },
+    { id: 'lit', label: t('The LED is lit', 'LED svítí'), met: ledLit },
+    { id: 'safe', label: t('LED current at most 20 mA', 'Proud LED nejvýš 20 mA'), met: ledSafe },
+    { id: 'noburn', label: t('Nothing burned out in this attempt', 'V tomto pokusu se nic nespálilo'), met: (ctx) => ctx.burntCount === 0 },
   ],
   knowledge: [
     {
-      title: 'Measuring resistance', wiki: 'Ohmmeter',
-      html: '<p>Set the dial to <b>Ω</b> and touch one probe to each leg. The meter pushes a tiny current through and works out the resistance.</p><p>Only on parts with <b>no power</b> on them: put the resistor on the board by itself.</p>',
+      title: t('Measuring resistance', 'Měření odporu'), wiki: 'Ohmmeter', // i18n-ignore
+      html: t('<p>Set the dial to <b>Ω</b> and touch one probe to each leg. The meter pushes a tiny current through and works out the resistance.</p><p>Only on parts with <b>no power</b> on them: put the resistor on the board by itself.</p>', '<p>Nastav přepínač na <b>Ω</b> a dotkni se hroty obou nožiček. Multimetr protlačí součástkou malinký proud a z něj spočítá odpor.</p><p>Jen u součástek <b>bez napájení</b>: dej rezistor na desku samotný.</p>'),
     },
     {
-      title: 'OL and Err', wiki: 'Open-circuit_voltage',
-      html: '<p><b>OL</b> (over limit): nothing connects the probes, like an open switch.</p><p><b>Err</b>: there is voltage across the probes, so the reading would be wrong.</p>',
+      title: t('OL and Err', 'OL a Err'), wiki: 'Open-circuit_voltage',
+      html: t('<p><b>OL</b> (over limit): nothing connects the probes, like an open switch.</p><p><b>Err</b>: there is voltage across the probes, so the reading would be wrong.</p>', '<p><b>OL</b> (over limit, mimo rozsah): hroty nic nespojuje, jako rozpojený spínač.</p><p><b>Err</b>: mezi hroty je napětí, takže by údaj nebyl správný.</p>'),
     },
     {
-      title: 'Pick the right one', wiki: 'Resistor',
-      html: '<p class="formula">I = (9 V − 2 V) / R</p><p>Aim for 5–20 mA: R between about 350 Ω and 1.4 kΩ.</p>',
+      title: t('Pick the right one', 'Vyber ten pravý'), wiki: 'Resistor', // i18n-ignore
+      html: t('<p class="formula">I = (9 V − 2 V) / R</p><p>Aim for 5–20 mA: R between about 350 Ω and 1.4 kΩ.</p>', '<p class="formula">I = (9 V − 2 V) / R</p><p>Miř na 5–20 mA: R zhruba mezi 350 Ω a 1.4 kΩ.</p>'),
     },
     MULTIMETER_CARD,
   ],
@@ -453,25 +453,25 @@ export const MYSTERY_RESISTORS: ChallengeDef = {
     const trouble = meterTrouble(ctx);
     if (trouble) return trouble;
     if (ctx.burntCount > 0 && !ctx.sim.newlyBurnt.length) {
-      return { level: 'warn', text: 'Something burned out in this attempt. Press Reset to start fresh, and measure before you build.' };
+      return { level: 'warn', text: t('Something burned out in this attempt. Press Reset to start fresh, and measure before you build.', 'V tomto pokusu se něco spálilo. Stiskni Reset, začni znovu a před stavěním měř.') };
     }
     const r = ctx.reading!;
     if (ctx.meter?.mode === 'ohm') {
       const measured = resistors(ctx.circuit).find((p) => probesAcross(ctx, p));
       if (measured && r.status === 'ok') {
-        return { level: 'good', text: `${measured.label} (${ohmsText(measured)}) reads ${r.text} ${r.unit}. With it, the LED would get about (9 − 2) V / R.` };
+        return { level: 'good', text: t(`${measured.label} (${ohmsText(measured)}) reads ${r.text} ${r.unit}. With it, the LED would get about (9 − 2) V / R.`, `${measured.label} (${ohmsText(measured)}) ukazuje ${r.text} ${r.unit}. S ním by LED dostala asi (9 − 2) V / R.`) };
       }
-      if (r.status === 'OL' && r.redNet && r.blackNet) return { level: 'info', text: 'OL: nothing connects the probes. Put them on the two legs (the two strips) of one resistor.' };
+      if (r.status === 'OL' && r.redNet && r.blackNet) return { level: 'info', text: t('OL: nothing connects the probes. Put them on the two legs (the two strips) of one resistor.', 'OL: hroty nic nespojuje. Dej je na obě nožičky (oba pruhy) jednoho rezistoru.') };
     }
     if (ledLit(ctx) || ctx.sim.newlyBurnt.length || ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
-    if (resistors(ctx.circuit).length === 0) return { level: 'info', text: 'Put one of the unmarked resistors on the board by itself, set the dial to Ω and touch its legs with the probes.' };
-    return { level: 'info', text: 'Measure each resistor with Ω (probes on its two legs), then build the LED loop with the right one.' };
+    if (resistors(ctx.circuit).length === 0) return { level: 'info', text: t('Put one of the unmarked resistors on the board by itself, set the dial to Ω and touch its legs with the probes.', 'Dej jeden z neoznačených rezistorů samotný na desku, nastav přepínač na Ω a dotkni se hroty jeho nožiček.') };
+    return { level: 'info', text: t('Measure each resistor with Ω (probes on its two legs), then build the LED loop with the right one.', 'Změř každý rezistor na Ω (hroty na jeho dvě nožičky) a pak postav obvod s LED s tím správným.') };
   },
 };
 
 // ====================================================================== Series & Parallel
 
-const noBurnt: Goal = { id: 'noburnt', label: 'No burnt parts on the board', met: (ctx) => !ctx.circuit.parts.some((p) => p.burnt) };
+const noBurnt: Goal = { id: 'noburnt', label: t('No burnt parts on the board', 'Žádné spálené součástky na desce'), met: (ctx) => !ctx.circuit.parts.some((p) => p.burnt) };
 const ledCurrent = (ctx: GoalCtx, p: Part): number => ctx.sim.current.get(p.id) ?? 0;
 const isLit = (ctx: GoalCtx, p: Part): boolean => ['lit', 'hot'].includes(ctx.sim.led.get(p.id) ?? '');
 /** LEDs that are lit and within their 20 mA. */
@@ -487,50 +487,50 @@ function troubleHint(ctx: GoalCtx): Hint | null {
 }
 
 const SERIES_CARD: KnowledgeCard = {
-  title: 'Resistors in series', wiki: 'Series_and_parallel_circuits',
-  html: '<p>One after another, the current must pass through <b>each</b> of them, so their resistances add up:</p><p class="formula">R = R<sub>1</sub> + R<sub>2</sub></p><p>Two 220 Ω in series act like one 440 Ω.</p>',
+  title: t('Resistors in series', 'Rezistory v sérii'), wiki: 'Series_and_parallel_circuits',
+  html: t('<p>One after another, the current must pass through <b>each</b> of them, so their resistances add up:</p><p class="formula">R = R<sub>1</sub> + R<sub>2</sub></p><p>Two 220 Ω in series act like one 440 Ω.</p>', '<p>Když jsou za sebou, musí proud projít <b>každým</b> z nich, takže se jejich odpory sčítají:</p><p class="formula">R = R<sub>1</sub> + R<sub>2</sub></p><p>Dva 220 Ω v sérii fungují jako jeden 440 Ω.</p>'),
 };
 const PARALLEL_CARD: KnowledgeCard = {
-  title: 'Resistors in parallel', wiki: 'Series_and_parallel_circuits',
-  html: '<p>Side by side (both legs in the same two strips), the current has <b>two paths</b>, so more of it flows:</p><p class="formula">1/R = 1/R<sub>1</sub> + 1/R<sub>2</sub></p><p>Two equal resistors in parallel make <b>half</b> the resistance: two 1 kΩ make 500 Ω.</p>',
+  title: t('Resistors in parallel', 'Rezistory paralelně'), wiki: 'Series_and_parallel_circuits',
+  html: t('<p>Side by side (both legs in the same two strips), the current has <b>two paths</b>, so more of it flows:</p><p class="formula">1/R = 1/R<sub>1</sub> + 1/R<sub>2</sub></p><p>Two equal resistors in parallel make <b>half</b> the resistance: two 1 kΩ make 500 Ω.</p>', '<p>Vedle sebe (obě nožičky ve stejných dvou pruzích) má proud <b>dvě cesty</b>, takže ho teče víc:</p><p class="formula">1/R = 1/R<sub>1</sub> + 1/R<sub>2</sub></p><p>Dva stejné rezistory paralelně dají <b>poloviční</b> odpor: dva 1 kΩ dají 500 Ω.</p>'),
 };
 
 export const SP_SERIES: ChallengeDef = {
   id: 'sp-series',
-  title: 'Only 220 Ω on the shelf',
-  brief: 'The parts bin has only 220 Ω resistors, and one alone lets about 32 mA through, which burns an LED. Find a way to light the LED safely anyway.',
+  title: t('Only 220 Ω on the shelf', 'V šuplíku jen 220 Ω'),
+  brief: t('The parts bin has only 220 Ω resistors, and one alone lets about 32 mA through, which burns an LED. Find a way to light the LED safely anyway.', 'V zásobníku součástek jsou jen rezistory 220 Ω a jeden samotný pustí asi 32 mA, což LED spálí. Najdi způsob, jak LED přesto bezpečně rozsvítit.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Series & Parallel',
-    body: 'Real projects rarely have exactly the part you need. Combine resistors to make new values, and run several LEDs from one battery, knowing where the current goes.',
-    tools: ['Several resistors at once', 'More LEDs'],
-    knowledge: ['Resistors in series', 'Resistors in parallel', 'LEDs in series', 'Currents add up'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Series & Parallel', 'Sériově a paralelně'),
+    body: t('Real projects rarely have exactly the part you need. Combine resistors to make new values, and run several LEDs from one battery, knowing where the current goes.', 'Ve skutečných projektech máš málokdy po ruce přesně tu součástku, kterou potřebuješ. Kombinuj rezistory a vytvoř nové hodnoty, a napájej několik LED z jedné baterie s přehledem o tom, kudy teče proud.'),
+    tools: [t('Several resistors at once', 'Několik rezistorů najednou'), t('More LEDs', 'Víc LED')],
+    knowledge: [t('Resistors in series', 'Rezistory v sérii'), t('Resistors in parallel', 'Rezistory paralelně'), t('LEDs in series', 'LED v sérii'), t('Currents add up', 'Proudy se sčítají')],
   },
-  success: 'Two 220 Ω in series make 440 Ω: (9 V − 2 V) / 440 Ω ≈ 16 mA. In series, resistances add.',
+  success: t('Two 220 Ω in series make 440 Ω: (9 V − 2 V) / 440 Ω ≈ 16 mA. In series, resistances add.', 'Dva 220 Ω v sérii dají 440 Ω: (9 V − 2 V) / 440 Ω ≈ 16 mA. V sérii se odpory sčítají.'),
   battery: BATTERY,
   toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 220 }],
   goals: [
-    { id: 'lit', label: 'The LED is lit', met: ledLit },
-    { id: 'safe', label: 'LED current at most 20 mA', met: ledSafe },
+    { id: 'lit', label: t('The LED is lit', 'LED svítí'), met: ledLit },
+    { id: 'safe', label: t('LED current at most 20 mA', 'Proud LED nejvýš 20 mA'), met: ledSafe },
     noBurnt,
   ],
   knowledge: [
     SERIES_CARD,
     {
-      title: 'Same current', wiki: 'Electric_current',
-      html: '<p>Parts in series share <b>one</b> current, like cars on a single-lane road: whatever passes the first resistor must pass the second one too.</p>',
+      title: t('Same current', 'Stejný proud'), wiki: 'Electric_current',
+      html: t('<p>Parts in series share <b>one</b> current, like cars on a single-lane road: whatever passes the first resistor must pass the second one too.</p>', '<p>Součástky v sérii sdílejí <b>jeden</b> proud, jako auta na jednopruhové silnici: co projede prvním rezistorem, musí projet i druhým.</p>'),
     },
     PARALLEL_CARD,
   ],
   hint(ctx) {
     const trouble = troubleHint(ctx);
     if (ctx.sim.newlyBurnt.length && resistors(ctx.circuit).length < 2) {
-      return { level: 'bad', text: 'Pop! One 220 Ω lets about 32 mA through: too much. What if the current had to squeeze through two of them, one after another?' };
+      return { level: 'bad', text: t('Pop! One 220 Ω lets about 32 mA through: too much. What if the current had to squeeze through two of them, one after another?', 'Puk! Jeden 220 Ω pustí asi 32 mA: to je moc. Co kdyby se proud musel protlačit dvěma, jedním po druhém?') };
     }
     if (trouble) return trouble;
     const h = circuitHint(ctx);
     if (anyHot(ctx) && resistors(ctx.circuit).length >= 2) {
-      return { level: 'warn', text: 'Still too bright. Are the resistors one after the other (in series)? Side by side they let even more current through.' };
+      return { level: 'warn', text: t('Still too bright. Are the resistors one after the other (in series)? Side by side they let even more current through.', 'Pořád moc jasná. Jsou rezistory jeden za druhým (v sérii)? Vedle sebe pustí proudu ještě víc.') };
     }
     return h;
   },
@@ -538,14 +538,14 @@ export const SP_SERIES: ChallengeDef = {
 
 export const SP_PARALLEL: ChallengeDef = {
   id: 'sp-parallel',
-  title: 'Brighter with 1 kΩ',
-  brief: 'This time there is only 1 kΩ. One gives a weak 7 mA. Make the LED shine brighter, between 12 and 20 mA, using only 1 kΩ resistors.',
-  success: 'Two 1 kΩ side by side make 500 Ω: about 14 mA. In parallel the current has two paths, so the total resistance drops.',
+  title: t('Brighter with 1 kΩ', 'Jasněji s 1 kΩ'),
+  brief: t('This time there is only 1 kΩ. One gives a weak 7 mA. Make the LED shine brighter, between 12 and 20 mA, using only 1 kΩ resistors.', 'Tentokrát máš jen 1 kΩ. Jeden dá slabých 7 mA. Rozsviť LED jasněji, mezi 12 a 20 mA, jen s rezistory 1 kΩ.'),
+  success: t('Two 1 kΩ side by side make 500 Ω: about 14 mA. In parallel the current has two paths, so the total resistance drops.', 'Dva 1 kΩ vedle sebe dají 500 Ω: asi 14 mA. Paralelně má proud dvě cesty, takže celkový odpor klesne.'),
   battery: BATTERY,
   toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'lit', label: 'The LED is lit', met: ledLit },
-    { id: 'bright', label: 'LED current between 12 and 20 mA', met: (ctx) => safeLeds(ctx).some((p) => ledCurrent(ctx, p) >= 0.012) && !anyHot(ctx) },
+    { id: 'lit', label: t('The LED is lit', 'LED svítí'), met: ledLit },
+    { id: 'bright', label: t('LED current between 12 and 20 mA', 'Proud LED mezi 12 a 20 mA'), met: (ctx) => safeLeds(ctx).some((p) => ledCurrent(ctx, p) >= 0.012) && !anyHot(ctx) },
     noBurnt,
   ],
   knowledge: [PARALLEL_CARD, SERIES_CARD],
@@ -555,38 +555,38 @@ export const SP_PARALLEL: ChallengeDef = {
     const lit = safeLeds(ctx)[0];
     if (lit && !anyHot(ctx)) {
       const i = ledCurrent(ctx, lit);
-      if (i >= 0.012) return { level: 'good', text: `${formatAmps(i)}: bright and safe.` };
+      if (i >= 0.012) return { level: 'good', text: t(`${formatAmps(i)}: bright and safe.`, `${formatAmps(i)}: jasně a bezpečně.`) };
       return {
         level: 'info',
-        text: `${formatAmps(i)}: lit, but dim. More resistors in series would make it dimmer still. How else can two resistors be connected?`,
+        text: t(`${formatAmps(i)}: lit, but dim. More resistors in series would make it dimmer still. How else can two resistors be connected?`, `${formatAmps(i)}: svítí, ale slabě. Víc rezistorů v sérii by ji ještě ztlumilo. Jak jinak se dají dva rezistory zapojit?`),
       };
     }
-    if (anyHot(ctx)) return { level: 'warn', text: 'Too bright: three 1 kΩ in parallel make only 333 Ω. Take one out.' };
+    if (anyHot(ctx)) return { level: 'warn', text: t('Too bright: three 1 kΩ in parallel make only 333 Ω. Take one out.', 'Moc jasná: tři 1 kΩ paralelně dají jen 333 Ω. Jeden vyndej.') };
     return circuitHint(ctx);
   },
 };
 
 export const SP_LED_CHAIN: ChallengeDef = {
   id: 'sp-led-chain',
-  title: 'Two LEDs, one resistor',
-  brief: 'Light two LEDs with a single resistor, both within 20 mA. Hint: each red LED takes about 2 V of the 9.',
-  success: 'In series both LEDs carry the same current, and each takes its 2 V: the resistor gets 9 − 2 − 2 = 5 V. With 330 Ω that is about 15 mA.',
+  title: t('Two LEDs, one resistor', 'Dvě LED, jeden rezistor'),
+  brief: t('Light two LEDs with a single resistor, both within 20 mA. Hint: each red LED takes about 2 V of the 9.', 'Rozsviť dvě LED s jediným rezistorem, obě nejvýš na 20 mA. Nápověda: každá červená LED si z 9 V vezme asi 2 V.'),
+  success: t('In series both LEDs carry the same current, and each takes its 2 V: the resistor gets 9 − 2 − 2 = 5 V. With 330 Ω that is about 15 mA.', 'V sérii teče oběma LED stejný proud a každá si vezme svoje 2 V: na rezistor zbude 9 − 2 − 2 = 5 V. S 330 Ω je to asi 15 mA.'),
   battery: BATTERY,
   toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'two', label: 'Two LEDs lit', met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 2 },
-    { id: 'safe', label: 'Every LED at most 20 mA', met: (ctx) => safeLeds(ctx).length >= 2 && !anyHot(ctx) },
-    { id: 'one', label: 'Only one resistor on the board', met: (ctx) => resistors(ctx.circuit).length === 1 },
+    { id: 'two', label: t('Two LEDs lit', 'Svítí dvě LED'), met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 2 },
+    { id: 'safe', label: t('Every LED at most 20 mA', 'Každá LED nejvýš 20 mA'), met: (ctx) => safeLeds(ctx).length >= 2 && !anyHot(ctx) },
+    { id: 'one', label: t('Only one resistor on the board', 'Na desce jen jeden rezistor'), met: (ctx) => resistors(ctx.circuit).length === 1 },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'LEDs in series', wiki: 'LED_circuit',
-      html: '<p>Chain LEDs + to −, one after another: each takes about <b>2 V</b>, and the resistor takes the rest.</p><p class="formula">I = (9 V − 2 V − 2 V) / R</p>',
+      title: t('LEDs in series', 'LED v sérii'), wiki: 'LED_circuit',
+      html: t('<p>Chain LEDs + to −, one after another: each takes about <b>2 V</b>, and the resistor takes the rest.</p><p class="formula">I = (9 V − 2 V − 2 V) / R</p>', '<p>Řaď LED za sebe, + na −: každá si vezme asi <b>2 V</b> a rezistor zbytek.</p><p class="formula">I = (9 V − 2 V − 2 V) / R</p>'),
     },
     {
-      title: 'Why not side by side?', wiki: 'LED_circuit',
-      html: '<p>Two LEDs in parallel on one resistor share its current, but real LEDs are never exactly alike: the one that conducts a bit more grabs most of it. Give each parallel LED its own resistor.</p>',
+      title: t('Why not side by side?', 'Proč ne vedle sebe?'), wiki: 'LED_circuit',
+      html: t('<p>Two LEDs in parallel on one resistor share its current, but real LEDs are never exactly alike: the one that conducts a bit more grabs most of it. Give each parallel LED its own resistor.</p>', '<p>Dvě LED paralelně na jednom rezistoru si dělí jeho proud, jenže skutečné LED nejsou nikdy úplně stejné: ta, která vede o trochu líp, si vezme většinu. Dej každé paralelní LED vlastní rezistor.</p>'),
     },
     SERIES_CARD,
   ],
@@ -595,35 +595,35 @@ export const SP_LED_CHAIN: ChallengeDef = {
     if (trouble) return trouble;
     const n = resistors(ctx.circuit).length;
     const lit = leds(ctx.circuit).filter((p) => isLit(ctx, p));
-    if (n > 1) return { level: 'info', text: `${n} resistors on the board: this time, use just one for both LEDs.` };
-    if (lit.length >= 2 && anyHot(ctx)) return { level: 'warn', text: 'Both lit, but too bright: 5 V is left for the resistor. Which value gives at most 20 mA?' };
-    if (lit.length >= 2) return { level: 'good', text: `Both LEDs glow at ${formatAmps(ledCurrent(ctx, lit[0]))}.` };
-    if (lit.length === 1) return { level: 'info', text: 'One LED glows. Put the second one in the same loop, + leg towards the first LED’s − leg.' };
+    if (n > 1) return { level: 'info', text: t(`${n} resistors on the board: this time, use just one for both LEDs.`, `Na desce ${csPlural(n, 'je', 'jsou', 'je')} ${n} ${csPlural(n, 'rezistor', 'rezistory', 'rezistorů')}: tentokrát použij pro obě LED jen jeden.`) };
+    if (lit.length >= 2 && anyHot(ctx)) return { level: 'warn', text: t('Both lit, but too bright: 5 V is left for the resistor. Which value gives at most 20 mA?', 'Obě svítí, ale moc jasně: na rezistor zbývá 5 V. Která hodnota dá nejvýš 20 mA?') };
+    if (lit.length >= 2) return { level: 'good', text: t(`Both LEDs glow at ${formatAmps(ledCurrent(ctx, lit[0]))}.`, `Obě LED svítí s proudem ${formatAmps(ledCurrent(ctx, lit[0]))}.`) };
+    if (lit.length === 1) return { level: 'info', text: t('One LED glows. Put the second one in the same loop, + leg towards the first LED’s − leg.', 'Jedna LED svítí. Dej druhou do stejné smyčky, nožičkou + k nožičce − první LED.') };
     return circuitHint(ctx);
   },
 };
 
 export const SP_THREE_LEDS: ChallengeDef = {
   id: 'sp-three-leds',
-  title: 'Three lights, small battery',
-  brief: 'Light three LEDs, each within 20 mA, while the battery supplies at most 30 mA in total. Currents in parallel branches add up.',
-  success: 'Every branch draws its own current, and the battery supplies the sum. Gentle currents (or LEDs in series) keep the battery happy.',
+  title: t('Three lights, small battery', 'Tři světla, malá baterie'),
+  brief: t('Light three LEDs, each within 20 mA, while the battery supplies at most 30 mA in total. Currents in parallel branches add up.', 'Rozsviť tři LED, každou nejvýš na 20 mA, přičemž baterie dodá celkem nejvýš 30 mA. Proudy v paralelních větvích se sčítají.'),
+  success: t('Every branch draws its own current, and the battery supplies the sum. Gentle currents (or LEDs in series) keep the battery happy.', 'Každá větev odebírá svůj proud a baterie dodává jejich součet. Šetrné proudy (nebo LED v sérii) baterii potěší.'),
   battery: BATTERY,
   toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'three', label: 'Three LEDs lit', met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 3 },
-    { id: 'safe', label: 'Every LED at most 20 mA', met: (ctx) => safeLeds(ctx).length >= 3 && !anyHot(ctx) },
-    { id: 'budget', label: 'Battery current at most 30 mA', met: (ctx) => ctx.sim.batteryCurrent <= 0.03 && safeLeds(ctx).length >= 3 },
+    { id: 'three', label: t('Three LEDs lit', 'Svítí tři LED'), met: (ctx) => leds(ctx.circuit).filter((p) => isLit(ctx, p)).length >= 3 },
+    { id: 'safe', label: t('Every LED at most 20 mA', 'Každá LED nejvýš 20 mA'), met: (ctx) => safeLeds(ctx).length >= 3 && !anyHot(ctx) },
+    { id: 'budget', label: t('Battery current at most 30 mA', 'Proud z baterie nejvýš 30 mA'), met: (ctx) => ctx.sim.batteryCurrent <= 0.03 && safeLeds(ctx).length >= 3 },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'Currents add up', wiki: 'Kirchhoff%27s_circuit_laws',
-      html: '<p>Where branches split, the current splits; where they join, it adds up again. The battery supplies the <b>sum</b> of all branches:</p><p class="formula">I<sub>battery</sub> = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub></p><p>This is Kirchhoff’s current law.</p>',
+      title: t('Currents add up', 'Proudy se sčítají'), wiki: 'Kirchhoff%27s_circuit_laws',
+      html: t('<p>Where branches split, the current splits; where they join, it adds up again. The battery supplies the <b>sum</b> of all branches:</p><p class="formula">I<sub>battery</sub> = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub></p><p>This is Kirchhoff’s current law.</p>', '<p>Kde se větve rozdělují, rozdělí se i proud; kde se spojují, zase se sečte. Baterie dodává <b>součet</b> všech větví:</p><p class="formula">I<sub>baterie</sub> = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub></p><p>To je Kirchhoffův zákon o proudu (1. Kirchhoffův zákon).</p>'),
     },
     {
-      title: 'Battery budget', wiki: 'Ampere_hour',
-      html: '<p>A 9 V battery holds roughly 500 mAh: at 30 mA it lasts about 16 hours, at 45 mA only 11.</p>',
+      title: t('Battery budget', 'Rozpočet baterie'), wiki: 'Ampere_hour',
+      html: t('<p>A 9 V battery holds roughly 500 mAh: at 30 mA it lasts about 16 hours, at 45 mA only 11.</p>', '<p>Baterie 9 V má kapacitu zhruba 500 mAh: při 30 mA vydrží asi 16 hodin, při 45 mA jen 11.</p>'),
     },
     PARALLEL_CARD,
   ],
@@ -634,10 +634,10 @@ export const SP_THREE_LEDS: ChallengeDef = {
     const total = formatAmps(Math.max(0, ctx.sim.batteryCurrent));
     if (anyHot(ctx)) return circuitHint(ctx);
     if (lit.length >= 3 && ctx.sim.batteryCurrent > 0.03) {
-      return { level: 'warn', text: `All three glow, but the battery supplies ${total}. Each branch adds its share: make each one draw less.` };
+      return { level: 'warn', text: t(`All three glow, but the battery supplies ${total}. Each branch adds its share: make each one draw less.`, `Všechny tři svítí, ale baterie dodává ${total}. Každá větev přidává svůj díl: ať každá odebírá míň.`) };
     }
-    if (lit.length >= 3) return { level: 'good', text: `Three LEDs on ${total} in total.` };
-    if (lit.length > 0) return { level: 'info', text: `${lit.length} of 3 lit, battery current ${total}. Add the next one.` };
+    if (lit.length >= 3) return { level: 'good', text: t(`Three LEDs on ${total} in total.`, `Tři LED celkem na ${total}.`) };
+    if (lit.length > 0) return { level: 'info', text: t(`${lit.length} of 3 lit, battery current ${total}. Add the next one.`, `Svítí ${lit.length} ze 3, proud z baterie ${total}. Přidej další.`) };
     return circuitHint(ctx);
   },
 };
@@ -669,31 +669,31 @@ function obeys(ctx: GoalCtx, rule: (closed: boolean[]) => boolean): boolean {
 }
 
 const SWITCH_CARD: KnowledgeCard = {
-  title: 'Switches', wiki: 'Switch',
-  html: '<p>A switch is a gap you can close. <b>Closed</b> (on), it is a plain wire; <b>open</b> (off), nothing flows through it.</p><p>Put it <b>in series</b> with what it controls: it breaks the loop when off.</p>',
+  title: t('Switches', 'Spínače'), wiki: 'Switch', // i18n-ignore
+  html: t('<p>A switch is a gap you can close. <b>Closed</b> (on), it is a plain wire; <b>open</b> (off), nothing flows through it.</p><p>Put it <b>in series</b> with what it controls: it breaks the loop when off.</p>', '<p>Spínač je mezera, kterou můžeš uzavřít. <b>Sepnutý</b> (zapnuto) je obyčejný drát; <b>rozepnutý</b> (vypnuto) jím nic neteče.</p><p>Zapoj ho <b>do série</b> s tím, co ovládá: když je vypnutý, přeruší smyčku.</p>'),
 };
 const BUTTON_CARD: KnowledgeCard = {
-  title: 'Push buttons', wiki: 'Push-button',
-  html: '<p>A push button is a switch that only stays closed while you hold it (<b>momentary</b>). Hold the pointer on it, or select it and hold <b>Space</b>.</p>',
+  title: t('Push buttons', 'Tlačítka'), wiki: 'Push-button', // i18n-ignore
+  html: t('<p>A push button is a switch that only stays closed while you hold it (<b>momentary</b>). Hold the pointer on it, or select it and hold <b>Space</b>.</p>', '<p>Tlačítko je spínač, který je sepnutý jen po dobu, co ho držíš (<b>bez aretace</b>). Podrž na něm ukazatel, nebo ho vyber a drž <b>mezerník</b>.</p>'),
 };
 
 export const SW_LIGHT: ChallengeDef = {
   id: 'sw-light',
-  title: 'Light switch',
-  brief: 'Build the LED circuit with a slide switch, so that the switch turns the LED on and off. Tap the switch to flip it.',
+  title: t('Light switch', 'Vypínač světla'),
+  brief: t('Build the LED circuit with a slide switch, so that the switch turns the LED on and off. Tap the switch to flip it.', 'Postav obvod s LED a posuvným spínačem tak, aby spínač LED zapínal a vypínal. Klepnutím spínač přepneš.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Switches',
-    body: 'A circuit that is always on is not very useful. Switches and buttons let you decide when the current flows, and combined, they already make simple logic.',
-    tools: ['Slide switch (on/off)', 'Push button (on while held)'],
-    knowledge: ['Open and closed', 'Switch in series', 'Momentary buttons', 'OR and AND'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Switches', 'Spínače'),
+    body: t('A circuit that is always on is not very useful. Switches and buttons let you decide when the current flows, and combined, they already make simple logic.', 'Obvod, který je pořád zapnutý, moc užitečný není. Spínači a tlačítky rozhoduješ, kdy proud teče, a když je zkombinuješ, vznikne už jednoduchá logika.'),
+    tools: [t('Slide switch (on/off)', 'Posuvný spínač (zap/vyp)'), t('Push button (on while held)', 'Tlačítko (sepnuté, dokud ho držíš)')],
+    knowledge: [t('Open and closed', 'Rozepnuto a sepnuto'), t('Switch in series', 'Spínač v sérii'), t('Momentary buttons', 'Tlačítka bez aretace'), t('OR and AND', 'OR a AND')],
   },
-  success: 'The switch opens and closes the loop. Every light switch in your home does exactly this.',
+  success: t('The switch opens and closes the loop. Every light switch in your home does exactly this.', 'Spínač rozpojuje a spojuje smyčku. Přesně tohle dělá každý vypínač světla u vás doma.'),
   battery: BATTERY,
   toolbox: [{ kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'control', label: 'Off: LED dark. On: LED lit', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'switch') && obeys(ctx, (s) => s.every(Boolean)) },
-    { id: 'on', label: 'Turn the light on (safely)', met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'switch' && p.closed) },
+    { id: 'control', label: t('Off: LED dark. On: LED lit', 'Vypnuto: LED nesvítí. Zapnuto: LED svítí'), met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'switch') && obeys(ctx, (s) => s.every(Boolean)) },
+    { id: 'on', label: t('Turn the light on (safely)', 'Rozsviť světlo (bezpečně)'), met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'switch' && p.closed) },
     noBurnt,
   ],
   knowledge: [SWITCH_CARD, BUTTON_CARD],
@@ -701,27 +701,27 @@ export const SW_LIGHT: ChallengeDef = {
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     const sw = controls(ctx.circuit).find((p) => p.kind === 'switch');
-    if (!sw) return leds(ctx.circuit).length ? { level: 'info', text: 'Now add the slide switch into the loop, so the current has to go through it.' } : circuitHint(ctx);
+    if (!sw) return leds(ctx.circuit).length ? { level: 'info', text: t('Now add the slide switch into the loop, so the current has to go through it.', 'Teď přidej do smyčky posuvný spínač, aby jím proud musel projít.') } : circuitHint(ctx);
     const works = obeys(ctx, (s) => s.every(Boolean));
-    if (works && sw.closed) return { level: 'good', text: 'Click! The switch controls the light.' };
-    if (works) return { level: 'info', text: 'Wired right. Tap the switch to turn the light on.' };
-    if (ledLit(ctx) && !sw.closed) return { level: 'warn', text: 'The LED is lit while the switch is off: the current goes around the switch. Put the switch in the loop, in series.' };
-    if (ledLit(ctx)) return { level: 'info', text: 'Lit. Does it go dark when you switch off? If not, the switch is not in the loop.' };
-    if (!sw.closed) return { level: 'info', text: 'The switch is off, so no current flows. Tap it to turn it on.' };
+    if (works && sw.closed) return { level: 'good', text: t('Click! The switch controls the light.', 'Cvak! Spínač ovládá světlo.') };
+    if (works) return { level: 'info', text: t('Wired right. Tap the switch to turn the light on.', 'Zapojeno správně. Klepni na spínač a rozsviť světlo.') };
+    if (ledLit(ctx) && !sw.closed) return { level: 'warn', text: t('The LED is lit while the switch is off: the current goes around the switch. Put the switch in the loop, in series.', 'LED svítí, i když je spínač vypnutý: proud jde kolem spínače. Dej spínač do smyčky, do série.') };
+    if (ledLit(ctx)) return { level: 'info', text: t('Lit. Does it go dark when you switch off? If not, the switch is not in the loop.', 'Svítí. Zhasne, když vypneš? Pokud ne, spínač není ve smyčce.') };
+    if (!sw.closed) return { level: 'info', text: t('The switch is off, so no current flows. Tap it to turn it on.', 'Spínač je vypnutý, takže neteče žádný proud. Klepnutím ho zapni.') };
     return circuitHint(ctx);
   },
 };
 
 export const SW_DOORBELL: ChallengeDef = {
   id: 'sw-doorbell',
-  title: 'Doorbell',
-  brief: 'A push button only conducts while held. Wire it so the LED lights only while you press the button.',
-  success: 'Momentary contact: on only while pressed. Doorbells, keyboards and game controllers all work like this.',
+  title: t('Doorbell', 'Zvonek'),
+  brief: t('A push button only conducts while held. Wire it so the LED lights only while you press the button.', 'Tlačítko vede proud, jen dokud ho držíš. Zapoj ho tak, aby LED svítila jen při stisknutém tlačítku.'),
+  success: t('Momentary contact: on only while pressed. Doorbells, keyboards and game controllers all work like this.', 'Kontakt bez aretace: sepnutý, jen dokud je stisknutý. Takhle fungují zvonky, klávesnice i herní ovladače.'),
   battery: BATTERY,
   toolbox: [{ kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'control', label: 'LED lit only while the button is held', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)) },
-    { id: 'press', label: 'Press it: the LED lights (safely)', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'button' && p.closed) },
+    { id: 'control', label: t('LED lit only while the button is held', 'LED svítí jen při stisknutém tlačítku'), met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)) },
+    { id: 'press', label: t('Press it: the LED lights (safely)', 'Stiskni ho: LED se rozsvítí (bezpečně)'), latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.kind === 'button' && p.closed) },
     noBurnt,
   ],
   knowledge: [BUTTON_CARD, SWITCH_CARD],
@@ -729,32 +729,32 @@ export const SW_DOORBELL: ChallengeDef = {
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     const btn = controls(ctx.circuit).find((p) => p.kind === 'button');
-    if (!btn) return leds(ctx.circuit).length ? { level: 'info', text: 'Add the push button into the loop.' } : circuitHint(ctx);
+    if (!btn) return leds(ctx.circuit).length ? { level: 'info', text: t('Add the push button into the loop.', 'Přidej do smyčky tlačítko.') } : circuitHint(ctx);
     const works = obeys(ctx, (s) => s.every(Boolean));
-    if (works && btn.closed) return { level: 'good', text: 'Ding-dong! Lit while held.' };
-    if (works) return { level: 'info', text: 'Wired right. Hold the pointer on the button (or select it and hold Space).' };
-    if (ledLit(ctx) && !btn.closed) return { level: 'warn', text: 'The LED is lit without pressing: the current goes around the button. Put it in series.' };
-    return { level: 'info', text: 'Press and hold the button. If the LED stays dark, check the loop: + → resistor → LED → button → −.' };
+    if (works && btn.closed) return { level: 'good', text: t('Ding-dong! Lit while held.', 'Crrr! Svítí, dokud držíš.') };
+    if (works) return { level: 'info', text: t('Wired right. Hold the pointer on the button (or select it and hold Space).', 'Zapojeno správně. Podrž ukazatel na tlačítku (nebo ho vyber a drž mezerník).') };
+    if (ledLit(ctx) && !btn.closed) return { level: 'warn', text: t('The LED is lit without pressing: the current goes around the button. Put it in series.', 'LED svítí i bez stisknutí: proud jde kolem tlačítka. Zapoj ho do série.') };
+    return { level: 'info', text: t('Press and hold the button. If the LED stays dark, check the loop: + → resistor → LED → button → −.', 'Stiskni a drž tlačítko. Pokud LED zůstane tmavá, zkontroluj smyčku: + → rezistor → LED → tlačítko → −.') };
   },
 };
 
 export const SW_EITHER: ChallengeDef = {
   id: 'sw-either',
-  title: 'Front door, back door',
-  brief: 'Two push buttons, one LED. Pressing either button must light it: the front door OR the back door.',
-  success: 'Buttons in parallel give the current two paths: either one closes the loop. That is OR logic.',
+  title: t('Front door, back door', 'Přední a zadní dveře'),
+  brief: t('Two push buttons, one LED. Pressing either button must light it: the front door OR the back door.', 'Dvě tlačítka, jedna LED. Stisk kteréhokoli tlačítka ji musí rozsvítit: přední NEBO zadní dveře.'),
+  success: t('Buttons in parallel give the current two paths: either one closes the loop. That is OR logic.', 'Tlačítka paralelně dávají proudu dvě cesty: smyčku uzavře kterékoli z nich. To je logika OR.'),
   battery: BATTERY,
   toolbox: [{ kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'two', label: 'Two buttons on the board', met: (ctx) => controls(ctx.circuit).filter((p) => p.kind === 'button').length === 2 },
-    { id: 'or', label: 'Either button lights the LED; none, dark', met: (ctx) => controls(ctx.circuit).length === 2 && obeys(ctx, (s) => s.some(Boolean)) },
-    { id: 'press', label: 'Try it: press a button', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.closed) },
+    { id: 'two', label: t('Two buttons on the board', 'Na desce dvě tlačítka'), met: (ctx) => controls(ctx.circuit).filter((p) => p.kind === 'button').length === 2 },
+    { id: 'or', label: t('Either button lights the LED; none, dark', 'Kterékoli tlačítko rozsvítí LED; žádné, tma'), met: (ctx) => controls(ctx.circuit).length === 2 && obeys(ctx, (s) => s.some(Boolean)) },
+    { id: 'press', label: t('Try it: press a button', 'Vyzkoušej: stiskni tlačítko'), latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).some((p) => p.closed) },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'OR: in parallel', wiki: 'OR_gate',
-      html: '<p>Two switches side by side (both connecting the same two strips) give the current two roads. Closing <b>either</b> one completes the loop.</p><p class="formula">LED = A OR B</p>',
+      title: t('OR: in parallel', 'OR: paralelně'), wiki: 'OR_gate',
+      html: t('<p>Two switches side by side (both connecting the same two strips) give the current two roads. Closing <b>either</b> one completes the loop.</p><p class="formula">LED = A OR B</p>', '<p>Dva spínače vedle sebe (oba spojují stejné dva pruhy) dávají proudu dvě cesty. Sepnutí <b>kteréhokoli</b> z nich uzavře smyčku.</p><p class="formula">LED = A OR B</p>'),
     },
     BUTTON_CARD,
   ],
@@ -762,37 +762,37 @@ export const SW_EITHER: ChallengeDef = {
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     const n = controls(ctx.circuit).length;
-    if (n < 2) return { level: 'info', text: n === 0 ? 'Build the LED loop with a push button in it, then add a second button.' : 'Now add the second button, so that it can close the loop too.' };
-    if (n > 2) return { level: 'info', text: 'Use exactly two buttons.' };
-    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'good', text: 'Either button works. Press one to see.' };
-    if (obeys(ctx, (s) => s.every(Boolean))) return { level: 'warn', text: 'Right now both buttons must be held: they are one after another (series). Put them side by side instead.' };
-    return { level: 'info', text: 'Each button alone must be able to close the loop: connect both between the same two strips.' };
+    if (n < 2) return { level: 'info', text: n === 0 ? t('Build the LED loop with a push button in it, then add a second button.', 'Postav smyčku s LED a tlačítkem, pak přidej druhé tlačítko.') : t('Now add the second button, so that it can close the loop too.', 'Teď přidej druhé tlačítko, aby smyčku mohlo uzavřít také.') };
+    if (n > 2) return { level: 'info', text: t('Use exactly two buttons.', 'Použij přesně dvě tlačítka.') };
+    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'good', text: t('Either button works. Press one to see.', 'Funguje kterékoli tlačítko. Jedno stiskni a uvidíš.') };
+    if (obeys(ctx, (s) => s.every(Boolean))) return { level: 'warn', text: t('Right now both buttons must be held: they are one after another (series). Put them side by side instead.', 'Teď se musí držet obě tlačítka: jsou jedno za druhým (v sérii). Dej je místo toho vedle sebe.') };
+    return { level: 'info', text: t('Each button alone must be able to close the loop: connect both between the same two strips.', 'Každé tlačítko samo musí umět uzavřít smyčku: zapoj obě mezi stejné dva pruhy.') };
   },
 };
 
 export const SW_ARMED: ChallengeDef = {
   id: 'sw-armed',
-  title: 'Safety switch',
-  brief: 'Like a machine with a safety catch: the LED may light only when the switch is on AND the button is held.',
-  success: 'Switch and button in series: the current has to pass both, so both must be closed. That is AND logic.',
+  title: t('Safety switch', 'Bezpečnostní spínač'),
+  brief: t('Like a machine with a safety catch: the LED may light only when the switch is on AND the button is held.', 'Jako stroj s pojistkou: LED smí svítit, jen když je spínač zapnutý A ZÁROVEŇ je stisknuté tlačítko.'),
+  success: t('Switch and button in series: the current has to pass both, so both must be closed. That is AND logic.', 'Spínač a tlačítko v sérii: proud musí projít oběma, takže oba musí být sepnuté. To je logika AND.'),
   battery: BATTERY,
   toolbox: [{ kind: 'switch' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
     {
       id: 'and',
-      label: 'Lit only with switch on AND button held',
+      label: t('Lit only with switch on AND button held', 'Svítí jen se zapnutým spínačem A ZÁROVEŇ stisknutým tlačítkem'),
       met: (ctx) => {
         const cs = controls(ctx.circuit);
         return cs.length === 2 && cs.some((p) => p.kind === 'switch') && cs.some((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean));
       },
     },
-    { id: 'press', label: 'Try it: arm and press', latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).length === 2 && controls(ctx.circuit).every((p) => p.closed) },
+    { id: 'press', label: t('Try it: arm and press', 'Vyzkoušej: odjisti a stiskni'), latch: true, met: (ctx) => ledSafe(ctx) && controls(ctx.circuit).length === 2 && controls(ctx.circuit).every((p) => p.closed) },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'AND: in series', wiki: 'AND_gate',
-      html: '<p>Two switches one after another: the current must pass <b>both</b>, so both have to be closed.</p><p class="formula">LED = A AND B</p>',
+      title: t('AND: in series', 'AND: v sérii'), wiki: 'AND_gate',
+      html: t('<p>Two switches one after another: the current must pass <b>both</b>, so both have to be closed.</p><p class="formula">LED = A AND B</p>', '<p>Dva spínače jeden za druhým: proud musí projít <b>oběma</b>, takže oba musí být sepnuté.</p><p class="formula">LED = A AND B</p>'),
     },
     SWITCH_CARD,
     BUTTON_CARD,
@@ -803,14 +803,14 @@ export const SW_ARMED: ChallengeDef = {
     const cs = controls(ctx.circuit);
     const sw = cs.find((p) => p.kind === 'switch');
     const btn = cs.find((p) => p.kind === 'button');
-    if (!sw || !btn) return { level: 'info', text: 'You need one slide switch and one push button in the LED loop.' };
-    if (cs.length > 2) return { level: 'info', text: 'Use exactly one switch and one button.' };
+    if (!sw || !btn) return { level: 'info', text: t('You need one slide switch and one push button in the LED loop.', 'Ve smyčce s LED potřebuješ jeden posuvný spínač a jedno tlačítko.') };
+    if (cs.length > 2) return { level: 'info', text: t('Use exactly one switch and one button.', 'Použij přesně jeden spínač a jedno tlačítko.') };
     if (obeys(ctx, (s) => s.every(Boolean))) {
-      if (!sw.closed) return { level: 'info', text: 'Wired right. Turn the switch on, then hold the button.' };
-      return btn.closed ? { level: 'good', text: 'Armed and pressed: light!' } : { level: 'info', text: 'Armed. Now hold the button.' };
+      if (!sw.closed) return { level: 'info', text: t('Wired right. Turn the switch on, then hold the button.', 'Zapojeno správně. Zapni spínač a pak drž tlačítko.') };
+      return btn.closed ? { level: 'good', text: t('Armed and pressed: light!', 'Odjištěno a stisknuto: světlo!') } : { level: 'info', text: t('Armed. Now hold the button.', 'Odjištěno. Teď drž tlačítko.') };
     }
-    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'warn', text: 'Either one lights it now: they are side by side (parallel). Put them one after another.' };
-    return { level: 'info', text: 'Make the loop pass through the switch and then the button: + → resistor → LED → switch → button → −.' };
+    if (obeys(ctx, (s) => s.some(Boolean))) return { level: 'warn', text: t('Either one lights it now: they are side by side (parallel). Put them one after another.', 'Teď ji rozsvítí kterýkoli z nich: jsou vedle sebe (paralelně). Dej je jeden za druhý.') };
+    return { level: 'info', text: t('Make the loop pass through the switch and then the button: + → resistor → LED → switch → button → −.', 'Veď smyčku přes spínač a potom přes tlačítko: + → rezistor → LED → spínač → tlačítko → −.') };
   },
 };
 
@@ -831,12 +831,12 @@ const wires = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'wire');
 const ohmMode = (ctx: GoalCtx): boolean => ctx.meter?.mode === 'ohm';
 
 const CONTINUITY_CARD: KnowledgeCard = {
-  title: 'Continuity beep', wiki: 'Continuity_test',
-  html: '<p>In the <b>Ω</b> position this meter <b>beeps</b> when the probes see less than about 50 Ω: a connection. <b>OL</b> means no connection at all.</p><p>Electricians call it “beeping out” a wire.</p>',
+  title: t('Continuity beep', 'Pípání při prozvánění'), wiki: 'Continuity_test',
+  html: t('<p>In the <b>Ω</b> position this meter <b>beeps</b> when the probes see less than about 50 Ω: a connection. <b>OL</b> means no connection at all.</p><p>Electricians call it “beeping out” a wire.</p>', '<p>V poloze <b>Ω</b> tenhle multimetr <b>pípne</b>, když mezi hroty naměří méně než asi 50 Ω: spojení. <b>OL</b> znamená, že spojení není vůbec žádné.</p><p>Elektrikáři tomu říkají „prozvonit“ drát.</p>'),
 };
 const POWER_OFF_CARD: KnowledgeCard = {
-  title: 'Power off first', wiki: 'Ohmmeter',
-  html: '<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>That is why this circuit starts unplugged: connect the power only when you have repaired it.</p>',
+  title: t('Power off first', 'Nejdřív vypnout napájení'), wiki: 'Ohmmeter', // i18n-ignore
+  html: t('<p>Resistance and continuity are measured on <b>unpowered</b> circuits. With voltage across the probes the meter shows <b>Err</b>.</p><p>That is why this circuit starts unplugged: connect the power only when you have repaired it.</p>', '<p>Odpor a vodivost se měří na obvodech <b>bez napájení</b>. Je-li mezi hroty napětí, multimetr ukáže <b>Err</b>.</p><p>Proto tenhle obvod začíná odpojený: napájení připoj, až ho opravíš.</p>'),
 };
 
 /**
@@ -856,16 +856,16 @@ const DEAD_CIRCUIT: Part[] = [
 
 export const CT_BROKEN_WIRE: ChallengeDef = {
   id: 'ct-broken-wire',
-  title: 'The dead circuit',
-  brief: 'This LED circuit never worked: one jumper wire is broken inside its insulation. It looks fine but conducts nothing. The circuit is unplugged, so you can measure safely: find the broken wire with the continuity beep, replace it, then plug in the power (+ rail to column 6).',
+  title: t('The dead circuit', 'Mrtvý obvod'),
+  brief: t('This LED circuit never worked: one jumper wire is broken inside its insulation. It looks fine but conducts nothing. The circuit is unplugged, so you can measure safely: find the broken wire with the continuity beep, replace it, then plug in the power (+ rail to column 6).', 'Tenhle obvod s LED nikdy nefungoval: jedna propojka je uvnitř izolace přerušená. Vypadá v pořádku, ale nevede vůbec nic. Obvod je odpojený, takže můžeš bezpečně měřit: najdi přerušený drát prozváněním, vyměň ho a pak připoj napájení (lištu + ke sloupci 6).'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Continuity',
-    body: 'Wires break, joints crack, strips wear out. You cannot see it, but the meter can: in the Ω position it beeps when two points are connected.',
-    tools: ['Continuity beep (in the Ω position)'],
-    knowledge: ['Beeping out wires', 'Power off before measuring Ω'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Continuity', 'Prozvánění'),
+    body: t('Wires break, joints crack, strips wear out. You cannot see it, but the meter can: in the Ω position it beeps when two points are connected.', 'Dráty se lámou, spoje praskají, pruhy se opotřebují. Ty to nevidíš, ale multimetr ano: v poloze Ω pípne, když jsou dva body spojené.'),
+    tools: [t('Continuity beep (in the Ω position)', 'Pípání při prozvánění (v poloze Ω)')],
+    knowledge: [t('Beeping out wires', 'Prozvánění drátů'), t('Power off before measuring Ω', 'Před měřením Ω vypni napájení')],
   },
-  success: 'Beep, beep, silence: the silent wire was the broken one. Checking continuity is the first thing to do when a circuit that should work does not.',
+  success: t('Beep, beep, silence: the silent wire was the broken one. Checking continuity is the first thing to do when a circuit that should work does not.', 'Píp, píp, ticho: ten tichý drát byl ten přerušený. Prozvonění je první, co uděláš, když obvod, který by měl fungovat, nefunguje.'),
   battery: BATTERY,
   initial: DEAD_CIRCUIT,
   meter: true,
@@ -873,17 +873,17 @@ export const CT_BROKEN_WIRE: ChallengeDef = {
   goals: [
     {
       id: 'good',
-      label: 'Beep out a good wire (probes on both its ends)',
+      label: t('Beep out a good wire (probes on both its ends)', 'Prozvoň dobrý drát (hroty na oba jeho konce)'),
       latch: true,
       met: (ctx) => ohmMode(ctx) && Boolean(ctx.reading?.beep) && wires(ctx.circuit).some((w) => !w.broken && probesOnStrips(ctx, w.legs[0], w.legs[1])),
     },
     {
       id: 'found',
-      label: 'Find the broken wire: no beep, OL',
+      label: t('Find the broken wire: no beep, OL', 'Najdi přerušený drát: žádné pípnutí, OL'),
       latch: true,
       met: (ctx) => ohmMode(ctx) && ctx.reading?.status === 'OL' && wires(ctx.circuit).some((w) => w.broken && probesOnStrips(ctx, w.legs[0], w.legs[1])),
     },
-    { id: 'fixed', label: 'Replace it and plug in the power: the LED glows', met: (ctx) => ledSafe(ctx) },
+    { id: 'fixed', label: t('Replace it and plug in the power: the LED glows', 'Vyměň ho a připoj napájení: LED svítí'), met: (ctx) => ledSafe(ctx) },
   ],
   knowledge: [CONTINUITY_CARD, POWER_OFF_CARD, MULTIMETER_CARD],
   hint(ctx) {
@@ -892,20 +892,20 @@ export const CT_BROKEN_WIRE: ChallengeDef = {
     const found = ctx.latched?.has('found') ?? false;
     if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
     if (!broken && !found) {
-      return { level: 'warn', text: 'The broken wire is gone before the meter found it. Press Reset and find it by measuring: across the broken wire the meter shows OL.' };
+      return { level: 'warn', text: t('The broken wire is gone before the meter found it. Press Reset and find it by measuring: across the broken wire the meter shows OL.', 'Přerušený drát zmizel dřív, než ho multimetr našel. Stiskni Reset a najdi ho měřením: na přerušeném drátu ukáže multimetr OL.') };
     }
-    if (ledSafe(ctx)) return { level: 'good', text: 'The LED glows: circuit repaired.' };
+    if (ledSafe(ctx)) return { level: 'good', text: t('The LED glows: circuit repaired.', 'LED svítí: obvod je opravený.') };
     if (r.status === 'FUSE') return meterTrouble(ctx)!;
-    if (r.status === 'Err') {
-      return { level: 'warn', text: 'Err: there is voltage across the probes, so resistance cannot be measured. Unplug the power again: remove the wire from the + rail.' };
+    if (r.status === 'Err') { // i18n-ignore
+      return { level: 'warn', text: t('Err: there is voltage across the probes, so resistance cannot be measured. Unplug the power again: remove the wire from the + rail.', 'Err: mezi hroty je napětí, takže odpor změřit nejde. Znovu odpoj napájení: odstraň drát z lišty +.') };
     }
-    if (!broken) return { level: 'info', text: `Repaired! Now plug in the power: draw a wire from the + rail (bottom red line) to column 6 (e.g. ${POWER_HOLE}).` };
-    if (!ohmMode(ctx)) return { level: 'info', text: 'Turn the dial to Ω. In this position the meter beeps when its probes are connected.' };
+    if (!broken) return { level: 'info', text: t(`Repaired! Now plug in the power: draw a wire from the + rail (bottom red line) to column 6 (e.g. ${POWER_HOLE}).`, `Opraveno! Teď připoj napájení: natáhni drát z lišty + (spodní červená čára) do sloupce 6 (třeba ${POWER_HOLE}).`) };
+    if (!ohmMode(ctx)) return { level: 'info', text: t('Turn the dial to Ω. In this position the meter beeps when its probes are connected.', 'Otoč přepínač na Ω. V této poloze multimetr pípne, když jsou jeho hroty spojené.') };
     if (broken && probesOnStrips(ctx, broken.legs[0], broken.legs[1]) && r.status === 'OL') {
-      return { level: 'good', text: `OL across ${broken.label}: no connection. That one is broken. Remove it and draw a new wire in its place.` };
+      return { level: 'good', text: t(`OL across ${broken.label}: no connection. That one is broken. Remove it and draw a new wire in its place.`, `OL na ${broken.label}: žádné spojení. Tenhle je přerušený. Odstraň ho a natáhni na jeho místo nový drát.`) };
     }
-    if (r.beep) return { level: 'good', text: 'Beep! Those two points are connected. Try the next wire: one probe in each end’s strip.' };
-    return { level: 'info', text: 'Put one probe in a hole next to one end of a wire, and the other next to its other end (same strips). A good wire beeps.' };
+    if (r.beep) return { level: 'good', text: t('Beep! Those two points are connected. Try the next wire: one probe in each end’s strip.', 'Píp! Tyhle dva body jsou spojené. Zkus další drát: po jednom hrotu do pruhu každého konce.') };
+    return { level: 'info', text: t('Put one probe in a hole next to one end of a wire, and the other next to its other end (same strips). A good wire beeps.', 'Dej jeden hrot do otvoru vedle jednoho konce drátu a druhý vedle jeho druhého konce (stejné pruhy). Dobrý drát pípne.') };
   },
 };
 
@@ -928,9 +928,9 @@ const SNEAKY_SHORT: Part[] = [
 
 export const CT_HIDDEN_SHORT: ChallengeDef = {
   id: 'ct-hidden-short',
-  title: 'The sneaky short',
-  brief: 'The LED stays dark although everything looks right. Measure across the LED: if it beeps, something connects its legs. Find the one wire that does it and remove only that one.',
-  success: 'A short across the LED took all the current around it. Beeping across a part that should not beep is the fastest way to find one.',
+  title: t('The sneaky short', 'Záludný zkrat'),
+  brief: t('The LED stays dark although everything looks right. Measure across the LED: if it beeps, something connects its legs. Find the one wire that does it and remove only that one.', 'LED nesvítí, přestože všechno vypadá správně. Změř to na LED: když pípne, něco spojuje její nožičky. Najdi ten jeden drát, který to dělá, a odstraň jen ten.'),
+  success: t('A short across the LED took all the current around it. Beeping across a part that should not beep is the fastest way to find one.', 'Zkrat přes LED vedl všechen proud kolem ní. Pípnutí na součástce, která by pípat neměla, je nejrychlejší způsob, jak zkrat najít.'),
   battery: BATTERY,
   initial: SNEAKY_SHORT,
   meter: true,
@@ -938,17 +938,17 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
   goals: [
     {
       id: 'beep',
-      label: 'Beep across the LED: 0 Ω means a short',
+      label: t('Beep across the LED: 0 Ω means a short', 'Pípnutí na LED: 0 Ω znamená zkrat'),
       latch: true,
       met: (ctx) => {
         const d = leds(ctx.circuit)[0];
         return ohmMode(ctx) && Boolean(ctx.reading?.beep) && Boolean(d) && probesOnStrips(ctx, d.legs[0], d.legs[1]);
       },
     },
-    { id: 'lit', label: 'The LED glows', met: (ctx) => ledSafe(ctx) },
+    { id: 'lit', label: t('The LED glows', 'LED svítí'), met: (ctx) => ledSafe(ctx) },
     {
       id: 'only',
-      label: 'Remove only the one wire causing it',
+      label: t('Remove only the one wire causing it', 'Odstraň jen ten jeden drát, který ho způsobuje'),
       met: (ctx) => {
         const ids = new Set(ctx.circuit.parts.map((p) => p.id));
         const missing = SNEAKY_SHORT.filter((p) => !ids.has(p.id)).map((p) => p.id);
@@ -958,8 +958,8 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Finding a short', wiki: 'Short_circuit',
-      html: '<p>A part that should have resistance but <b>beeps</b> has something connected across it. Then follow every wire from one of its strips until you reach the other.</p>',
+      title: t('Finding a short', 'Hledání zkratu'), wiki: 'Short_circuit',
+      html: t('<p>A part that should have resistance but <b>beeps</b> has something connected across it. Then follow every wire from one of its strips until you reach the other.</p>', '<p>Součástka, která by měla mít odpor, ale <b>pípá</b>, má k sobě něco připojeného paralelně. Pak sleduj každý drát z jednoho jejího pruhu, dokud nedojdeš k druhému.</p>'),
     },
     CONTINUITY_CARD,
     MULTIMETER_CARD,
@@ -969,15 +969,15 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
     const d = leds(ctx.circuit)[0];
     const ids = new Set(ctx.circuit.parts.map((p) => p.id));
     if (DECOYS.some((id) => !ids.has(id)) || ['w1', 'w2', 'r1', 'd1'].some((id) => !ids.has(id))) {
-      return { level: 'warn', text: 'That wire was innocent. Press Reset and remove only the wire that causes the short.' };
+      return { level: 'warn', text: t('That wire was innocent. Press Reset and remove only the wire that causes the short.', 'Ten drát byl nevinný. Stiskni Reset a odstraň jen drát, který způsobuje zkrat.') };
     }
-    if (ledSafe(ctx)) return { level: 'good', text: 'The short is gone and the LED glows.' };
+    if (ledSafe(ctx)) return { level: 'good', text: t('The short is gone and the LED glows.', 'Zkrat je pryč a LED svítí.') };
     if (r.status === 'FUSE') return meterTrouble(ctx)!;
-    if (!ohmMode(ctx)) return { level: 'info', text: 'Set the dial to Ω and measure across the LED: one probe in each of its legs’ strips.' };
+    if (!ohmMode(ctx)) return { level: 'info', text: t('Set the dial to Ω and measure across the LED: one probe in each of its legs’ strips.', 'Nastav přepínač na Ω a změř to na LED: po jednom hrotu do pruhu každé její nožičky.') };
     if (d && probesOnStrips(ctx, d.legs[0], d.legs[1]) && r.beep) {
-      return { level: 'good', text: 'Beep! The LED’s legs are connected to each other. Follow the wires leaving the LED’s strips: one path leads back round.' };
+      return { level: 'good', text: t('Beep! The LED’s legs are connected to each other. Follow the wires leaving the LED’s strips: one path leads back round.', 'Píp! Nožičky LED jsou spojené navzájem. Sleduj dráty, které vedou z pruhů LED: jedna cesta se vrací zpátky.') };
     }
-    return { level: 'info', text: 'Probes on the LED’s two strips (columns 10 and 11, rows f–j). An LED should not beep.' };
+    return { level: 'info', text: t('Probes on the LED’s two strips (columns 10 and 11, rows f–j). An LED should not beep.', 'Hroty na oba pruhy LED (sloupce 10 a 11, řady f–j). LED by pípat neměla.') };
   },
 };
 
@@ -985,6 +985,12 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
 
 const rgbs = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'rgb');
 const COLORS: [LedColor, string][] = [['red', 'r'], ['green', 'g'], ['blue', 'b']];
+/** A colour's name for the player (feminine, like barva and LED; `acc` for the accusative). */
+function colourName(c: LedColor, acc = false): string {
+  const cs: Record<LedColor, [string, string]> = { red: ['červená', 'červenou'], yellow: ['žlutá', 'žlutou'], green: ['zelená', 'zelenou'], blue: ['modrá', 'modrou'] };
+  return t(c, cs[c][acc ? 1 : 0]);
+}
+const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
 /** States of each colour of the first RGB LED on the board. */
 function rgbState(ctx: GoalCtx): Record<LedColor, { state: string; i: number }> | null {
   const p = rgbs(ctx.circuit)[0];
@@ -997,79 +1003,81 @@ const colourSafe = (ctx: GoalCtx, c: LedColor): boolean => rgbState(ctx)?.[c].st
 const colourDark = (ctx: GoalCtx, c: LedColor): boolean => (rgbState(ctx)?.[c].i ?? 0) < LED_MODEL.dimA;
 
 const RGB_CARD: KnowledgeCard = {
-  title: 'Inside an RGB LED', wiki: 'Light-emitting_diode#RGB_systems',
-  html: '<p>Three LEDs share one milky dome: <b>red, green, blue</b>. They share one leg too, the longest one: the <b>common cathode (−)</b>.</p><p>Pins in a row: <b>R, −, G, B</b>.</p>',
+  title: t('Inside an RGB LED', 'Uvnitř RGB LED'), wiki: 'Light-emitting_diode#RGB_systems',
+  html: t('<p>Three LEDs share one milky dome: <b>red, green, blue</b>. They share one leg too, the longest one: the <b>common cathode (−)</b>.</p><p>Pins in a row: <b>R, −, G, B</b>.</p>', '<p>Tři LED sdílejí jednu mléčnou baňku: <b>červená, zelená, modrá</b>. Sdílejí i jednu nožičku, tu nejdelší: <b>společnou katodu (−)</b>.</p><p>Vývody v řadě: <b>R, −, G, B</b>.</p>'),
 };
 const VF_CARD: KnowledgeCard = {
-  title: 'Different colours, different volts', wiki: 'Light-emitting_diode#Colors_and_materials',
-  html: '<p>Red needs about <b>2 V</b>, green about <b>2.9 V</b>, blue about <b>3.1 V</b>.</p><p>Share one resistor and red, the easiest path, takes almost all the current. Give <b>each colour its own resistor</b>:</p><p class="formula">R = (9 V − V<sub>LED</sub>) / I</p>',
+  title: t('Different colours, different volts', 'Jiná barva, jiné napětí'), wiki: 'Light-emitting_diode#Colors_and_materials',
+  html: t('<p>Red needs about <b>2 V</b>, green about <b>2.9 V</b>, blue about <b>3.1 V</b>.</p><p>Share one resistor and red, the easiest path, takes almost all the current. Give <b>each colour its own resistor</b>:</p><p class="formula">R = (9 V − V<sub>LED</sub>) / I</p>', '<p>Červená potřebuje asi <b>2 V</b>, zelená asi <b>2.9 V</b>, modrá asi <b>3.1 V</b>.</p><p>Když sdílejí jeden rezistor, červená jako nejsnazší cesta si vezme skoro všechen proud. Dej <b>každé barvě vlastní rezistor</b>:</p><p class="formula">R = (9 V − V<sub>LED</sub>) / I</p>'),
 };
 
 function rgbHint(ctx: GoalCtx): Hint | null {
   if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt) || ctx.sim.newlyBurnt.length) return circuitHint(ctx);
   const st = rgbState(ctx);
-  if (!st) return { level: 'info', text: 'Drag the RGB LED onto the board. Its four pins go into one row: R, −, G, B.' };
+  if (!st) return { level: 'info', text: t('Drag the RGB LED onto the board. Its four pins go into one row: R, −, G, B.', 'Přetáhni RGB LED na desku. Její čtyři vývody patří do jedné řady: R, −, G, B.') };
   const hot = COLORS.find(([c]) => st[c].state === 'hot');
-  if (hot) return { level: 'warn', text: `${hot[0][0].toUpperCase()}${hot[0].slice(1)} is over 20 mA (${formatAmps(st[hot[0]].i)}): use a bigger resistor for it.` };
+  if (hot) {
+    return { level: 'warn', text: t(`${hot[0][0].toUpperCase()}${hot[0].slice(1)} is over 20 mA (${formatAmps(st[hot[0]].i)}): use a bigger resistor for it.`, `${capital(colourName(hot[0]))} má přes 20 mA (${formatAmps(st[hot[0]].i)}): dej jí větší rezistor.`) };
+  }
   // Colour pins tied together share one resistor: red (lowest voltage) takes it all.
   const pins = rgbPins(rgbs(ctx.circuit)[0].legs);
   const net = (i: number): string | null => (pins ? ctx.sim.netlist.netOfHole(pins[i]) : null);
   const shared = pins !== null && (net(0) === net(2) || net(0) === net(3) || net(2) === net(3));
   if (shared && COLORS.some(([c]) => colourSafe(ctx, c)) && COLORS.some(([c]) => colourDark(ctx, c))) {
-    return { level: 'info', text: 'Two colour pins are connected together, so they share a resistor: the colour with the lowest voltage (red 2 V, then green, then blue) takes all the current. Give each colour its own resistor.' };
+    return { level: 'info', text: t('Two colour pins are connected together, so they share a resistor: the colour with the lowest voltage (red 2 V, then green, then blue) takes all the current. Give each colour its own resistor.', 'Dva barevné vývody jsou spojené dohromady, takže sdílejí rezistor: barva s nejnižším napětím (červená 2 V, pak zelená, pak modrá) si vezme všechen proud. Dej každé barvě vlastní rezistor.') };
   }
   if (COLORS.every(([c]) => colourDark(ctx, c))) {
-    return { level: 'info', text: 'Nothing glows yet. The − pin (second) goes to the − rail; each colour pin gets a resistor to the + rail.' };
+    return { level: 'info', text: t('Nothing glows yet. The − pin (second) goes to the − rail; each colour pin gets a resistor to the + rail.', 'Zatím nic nesvítí. Vývod − (druhý) patří na lištu −; každý barevný vývod dostane rezistor k liště +.') };
   }
   return null;
 }
 
 export const RGB_WHITE: ChallengeDef = {
   id: 'rgb-white',
-  title: 'White light',
-  brief: 'Light all three colours of the RGB LED, each safely within 20 mA: together they mix to white.',
+  title: t('White light', 'Bílé světlo'),
+  brief: t('Light all three colours of the RGB LED, each safely within 20 mA: together they mix to white.', 'Rozsviť všechny tři barvy RGB LED, každou bezpečně do 20 mA: dohromady se smíchají v bílou.'),
   intro: {
-    kicker: 'Side hex',
+    kicker: t('Side hex', 'Vedlejší hex'),
     headline: 'RGB LED',
-    body: 'One LED, four legs, millions of colours. Inside are three tiny LEDs, red, green and blue, and mixing their light makes every other colour.',
-    tools: ['RGB LED (common cathode)'],
-    knowledge: ['RGB pinout', 'Forward voltage per colour', 'Additive colour mixing'],
+    body: t('One LED, four legs, millions of colours. Inside are three tiny LEDs, red, green and blue, and mixing their light makes every other colour.', 'Jedna LED, čtyři nožičky, miliony barev. Uvnitř jsou tři malinké LED, červená, zelená a modrá, a smícháním jejich světla vznikne jakákoli jiná barva.'),
+    tools: [t('RGB LED (common cathode)', 'RGB LED (společná katoda)')],
+    knowledge: [t('RGB pinout', 'Zapojení vývodů RGB LED'), t('Forward voltage per colour', 'Napětí v propustném směru podle barvy'), t('Additive colour mixing', 'Aditivní míchání barev')],
   },
-  success: 'Red, green and blue light add up to white. Each colour has its own forward voltage, so each gets its own resistor.',
+  success: t('Red, green and blue light add up to white. Each colour has its own forward voltage, so each gets its own resistor.', 'Červené, zelené a modré světlo se sečtou v bílé. Každá barva má jiný úbytek napětí v propustném směru, a proto každá dostane vlastní rezistor.'),
   battery: BATTERY,
   toolbox: [{ kind: 'rgb' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'red', label: 'Red glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'red') },
-    { id: 'green', label: 'Green glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'green') },
-    { id: 'blue', label: 'Blue glows (1–20 mA)', met: (ctx) => colourSafe(ctx, 'blue') },
+    { id: 'red', label: t('Red glows (1–20 mA)', 'Svítí červená (1–20 mA)'), met: (ctx) => colourSafe(ctx, 'red') },
+    { id: 'green', label: t('Green glows (1–20 mA)', 'Svítí zelená (1–20 mA)'), met: (ctx) => colourSafe(ctx, 'green') },
+    { id: 'blue', label: t('Blue glows (1–20 mA)', 'Svítí modrá (1–20 mA)'), met: (ctx) => colourSafe(ctx, 'blue') },
     noBurnt,
   ],
-  knowledge: [RGB_CARD, VF_CARD, { title: 'Adding light', wiki: 'Additive_color', html: '<p>Light mixes by <b>adding</b>: red + green = yellow, red + blue = purple, green + blue = cyan, all three = white.</p><p>Your screen makes every colour this way.</p>' }],
+  knowledge: [RGB_CARD, VF_CARD, { title: t('Adding light', 'Sčítání světla'), wiki: 'Additive_color', html: t('<p>Light mixes by <b>adding</b>: red + green = yellow, red + blue = purple, green + blue = cyan, all three = white.</p><p>Your screen makes every colour this way.</p>', '<p>Světlo se míchá <b>sčítáním</b>: červená + zelená = žlutá, červená + modrá = fialová, zelená + modrá = azurová, všechny tři = bílá.</p><p>Takhle vytváří každou barvu i tvoje obrazovka.</p>') }],
   hint(ctx) {
     const h = rgbHint(ctx);
     if (h) return h;
     const st = rgbState(ctx)!;
     const missing = COLORS.filter(([c]) => st[c].state !== 'lit').map(([c]) => c);
-    if (missing.length === 0) return { level: 'good', text: `White! Red ${formatAmps(st.red.i)}, green ${formatAmps(st.green.i)}, blue ${formatAmps(st.blue.i)}.` };
-    return { level: 'info', text: `Still dark: ${missing.join(', ')}. Each colour pin needs its own path to + through a resistor.` };
+    if (missing.length === 0) return { level: 'good', text: t(`White! Red ${formatAmps(st.red.i)}, green ${formatAmps(st.green.i)}, blue ${formatAmps(st.blue.i)}.`, `Bílá! Červená ${formatAmps(st.red.i)}, zelená ${formatAmps(st.green.i)}, modrá ${formatAmps(st.blue.i)}.`) };
+    return { level: 'info', text: t(`Still dark: ${missing.join(', ')}. Each colour pin needs its own path to + through a resistor.`, `Ještě nesvítí: ${missing.map((c) => colourName(c)).join(', ')}. Každý barevný vývod potřebuje vlastní cestu k + přes rezistor.`) };
   },
 };
 
 export const RGB_MIX: ChallengeDef = {
   id: 'rgb-mix',
-  title: 'Yellow and purple',
-  brief: 'Mix two colours: first yellow (red + green, no blue), then purple (red + blue, no green). Rewire between them, or use switches.',
-  success: 'Additive mixing: yellow from red and green, purple from red and blue. Switch colours on and off fast enough and you get every shade in between: that is PWM, later.',
+  title: t('Yellow and purple', 'Žlutá a fialová'),
+  brief: t('Mix two colours: first yellow (red + green, no blue), then purple (red + blue, no green). Rewire between them, or use switches.', 'Namíchej dvě barvy: nejdřív žlutou (červená + zelená, bez modré), pak fialovou (červená + modrá, bez zelené). Mezi nimi to přepoj, nebo použij spínače.'),
+  success: t('Additive mixing: yellow from red and green, purple from red and blue. Switch colours on and off fast enough and you get every shade in between: that is PWM, later.', 'Aditivní míchání: žlutá z červené a zelené, fialová z červené a modré. Když budeš barvy zapínat a vypínat dost rychle, dostaneš i všechny odstíny mezi nimi: to je PWM, přijde později.'),
   battery: BATTERY,
   toolbox: [{ kind: 'rgb' }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 470 }, { kind: 'switch' }],
   goals: [
-    { id: 'yellow', label: 'Yellow: red and green on, blue off', latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'green') && colourDark(ctx, 'blue') },
-    { id: 'purple', label: 'Purple: red and blue on, green off', latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'blue') && colourDark(ctx, 'green') },
+    { id: 'yellow', label: t('Yellow: red and green on, blue off', 'Žlutá: červená a zelená svítí, modrá ne'), latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'green') && colourDark(ctx, 'blue') },
+    { id: 'purple', label: t('Purple: red and blue on, green off', 'Fialová: červená a modrá svítí, zelená ne'), latch: true, met: (ctx) => colourSafe(ctx, 'red') && colourSafe(ctx, 'blue') && colourDark(ctx, 'green') },
     noBurnt,
   ],
   knowledge: [
-    { title: 'Adding light', wiki: 'Additive_color', html: '<p>Red + green = <b>yellow</b>. Red + blue = <b>purple</b> (magenta). Green + blue = <b>cyan</b>.</p>' },
-    { title: 'Switch the colours', wiki: 'Switch', html: '<p>A slide switch in a colour’s path turns that colour on and off without rewiring. Tap it to flip it.</p>' },
+    { title: t('Adding light', 'Sčítání světla'), wiki: 'Additive_color', html: t('<p>Red + green = <b>yellow</b>. Red + blue = <b>purple</b> (magenta). Green + blue = <b>cyan</b>.</p>', '<p>Červená + zelená = <b>žlutá</b>. Červená + modrá = <b>fialová</b> (purpurová). Zelená + modrá = <b>azurová</b>.</p>') },
+    { title: t('Switch the colours', 'Přepínej barvy'), wiki: 'Switch', html: t('<p>A slide switch in a colour’s path turns that colour on and off without rewiring. Tap it to flip it.</p>', '<p>Posuvný spínač v cestě barvy ji zapíná a vypíná bez přepojování. Klepnutím ho přepneš.</p>') }, // i18n-ignore
     VF_CARD,
     RGB_CARD,
   ],
@@ -1078,9 +1086,9 @@ export const RGB_MIX: ChallengeDef = {
     if (h) return h;
     const y = colourSafe(ctx, 'red') && colourSafe(ctx, 'green') && colourDark(ctx, 'blue');
     const p = colourSafe(ctx, 'red') && colourSafe(ctx, 'blue') && colourDark(ctx, 'green');
-    if (y) return { level: 'good', text: 'Yellow! Now purple: red and blue on, green off.' };
-    if (p) return { level: 'good', text: 'Purple! Now yellow: red and green on, blue off.' };
-    return { level: 'info', text: 'Light exactly two colours: red with green for yellow, red with blue for purple.' };
+    if (y) return { level: 'good', text: t('Yellow! Now purple: red and blue on, green off.', 'Žlutá! Teď fialová: červená a modrá svítí, zelená ne.') };
+    if (p) return { level: 'good', text: t('Purple! Now yellow: red and green on, blue off.', 'Fialová! Teď žlutá: červená a zelená svítí, modrá ne.') };
+    return { level: 'info', text: t('Light exactly two colours: red with green for yellow, red with blue for purple.', 'Rozsviť přesně dvě barvy: červenou se zelenou pro žlutou, červenou s modrou pro fialovou.') };
   },
 };
 
@@ -1096,14 +1104,14 @@ const inRange = (ctx: GoalCtx, color: LedColor, lo: number, hi: number): boolean
 };
 
 const VF_TABLE_CARD: KnowledgeCard = {
-  title: 'Forward voltage by colour',
+  title: t('Forward voltage by colour', 'Napětí v propustném směru podle barvy'),
   wiki: 'Light-emitting_diode#Colors_and_materials',
-  html: '<p>The colour comes from the semiconductor, and so does the voltage the LED takes:</p><p class="code-table"><span><i style="background:#E0402E"></i>red 2.0 V</span><span><i style="background:#F2C21B"></i>yellow 2.1 V</span><span><i style="background:#3FBF55"></i>green 2.9 V</span><span><i style="background:#3D7BEA"></i>blue 3.1 V</span></p>',
+  html: t('<p>The colour comes from the semiconductor, and so does the voltage the LED takes:</p><p class="code-table"><span><i style="background:#E0402E"></i>red 2.0 V</span><span><i style="background:#F2C21B"></i>yellow 2.1 V</span><span><i style="background:#3FBF55"></i>green 2.9 V</span><span><i style="background:#3D7BEA"></i>blue 3.1 V</span></p>', '<p>Barva je daná polovodičem, a stejně tak napětí, které si LED vezme:</p><p class="code-table"><span><i style="background:#E0402E"></i>červená 2.0 V</span><span><i style="background:#F2C21B"></i>žlutá 2.1 V</span><span><i style="background:#3FBF55"></i>zelená 2.9 V</span><span><i style="background:#3D7BEA"></i>modrá 3.1 V</span></p>'),
 };
 const LOW_VOLTAGE_CARD: KnowledgeCard = {
-  title: 'Why 5 V makes it matter',
+  title: t('Why 5 V makes it matter', 'Proč na tom při 5 V záleží'),
   wiki: 'USB#Power',
-  html: '<p>From 9 V, 2 V or 3 V of LED hardly changes what is left for the resistor. From <b>5 V</b> (a USB port) it does:</p><p class="formula">red: (5 − 2.0) / R &nbsp; blue: (5 − 3.1) / R</p><p>Same resistor, very different currents.</p>',
+  html: t('<p>From 9 V, 2 V or 3 V of LED hardly changes what is left for the resistor. From <b>5 V</b> (a USB port) it does:</p><p class="formula">red: (5 − 2.0) / R &nbsp; blue: (5 − 3.1) / R</p><p>Same resistor, very different currents.</p>', '<p>Z 9 V skoro nezmění, jestli si LED vezme 2 V nebo 3 V, kolik zbude na rezistor. Z <b>5 V</b> (USB port) ano:</p><p class="formula">červená: (5 − 2.0) / R &nbsp; modrá: (5 − 3.1) / R</p><p>Stejný rezistor, velmi rozdílné proudy.</p>'),
 };
 
 function colourHint(ctx: GoalCtx, want: [LedColor, number, number][]): Hint {
@@ -1111,29 +1119,29 @@ function colourHint(ctx: GoalCtx, want: [LedColor, number, number][]): Hint {
   if (trouble) return trouble;
   for (const [color, lo, hi] of want) {
     const list = ledsOf(ctx.circuit, color);
-    if (list.length === 0) return { level: 'info', text: `Add the ${color} LED, with its own resistor from the + rail.` };
+    if (list.length === 0) return { level: 'info', text: t(`Add the ${color} LED, with its own resistor from the + rail.`, `Přidej ${colourName(color, true)} LED s vlastním rezistorem od lišty +.`) };
     const i = colorCurrent(ctx, color);
     if (i < LED_MODEL.dimA) continue;
-    if (i < lo) return { level: 'info', text: `The ${color} LED gets only ${formatAmps(i)}. It needs a smaller resistor.` };
-    if (i > hi) return { level: 'warn', text: `The ${color} LED gets ${formatAmps(i)}: too much. Use a bigger resistor for it.` };
+    if (i < lo) return { level: 'info', text: t(`The ${color} LED gets only ${formatAmps(i)}. It needs a smaller resistor.`, `${capital(colourName(color))} LED dostává jen ${formatAmps(i)}. Potřebuje menší rezistor.`) };
+    if (i > hi) return { level: 'warn', text: t(`The ${color} LED gets ${formatAmps(i)}: too much. Use a bigger resistor for it.`, `${capital(colourName(color))} LED dostává ${formatAmps(i)}: to je moc. Dej jí větší rezistor.`) };
   }
   const dark = want.find(([c]) => colorCurrent(ctx, c) < LED_MODEL.dimA);
   if (dark) return circuitHint({ ...ctx, circuit: { ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p.kind !== 'led' || (p.ledColor ?? 'red') === dark[0]) } });
-  return { level: 'good', text: want.map(([c]) => `${c} ${formatAmps(colorCurrent(ctx, c))}`).join(', ') + '.' };
+  return { level: 'good', text: want.map(([c]) => `${colourName(c)} ${formatAmps(colorCurrent(ctx, c))}`).join(', ') + '.' };
 }
 
 export const LC_RAINBOW: ChallengeDef = {
   id: 'lc-rainbow',
-  title: 'Three colours from USB',
-  brief: 'A 5 V USB supply this time. Light a red, a green and a blue LED, each with its own resistor, each between 12 and 18 mA.',
+  title: t('Three colours from USB', 'Tři barvy z USB'),
+  brief: t('A 5 V USB supply this time. Light a red, a green and a blue LED, each with its own resistor, each between 12 and 18 mA.', 'Tentokrát napájení 5 V z USB. Rozsviť červenou, zelenou a modrou LED, každou s vlastním rezistorem a každou mezi 12 a 18 mA.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'LED Colours',
-    body: 'Different colours are made from different materials, and each takes a different voltage. On a 9 V battery you barely notice. On the 5 V of a USB port you must pick a resistor for each colour.',
-    tools: ['Red, yellow, green and blue LEDs', '5 V supply'],
-    knowledge: ['Forward voltage by colour', 'One resistor per LED'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('LED Colours', 'Barvy LED'),
+    body: t('Different colours are made from different materials, and each takes a different voltage. On a 9 V battery you barely notice. On the 5 V of a USB port you must pick a resistor for each colour.', 'Různé barvy vznikají z různých materiálů a každá si vezme jiné napětí. Na 9V baterii to skoro nepoznáš. Na 5 V z USB portu musíš vybrat rezistor pro každou barvu zvlášť.'),
+    tools: [t('Red, yellow, green and blue LEDs', 'Červené, žluté, zelené a modré LED'), t('5 V supply', 'Napájení 5 V')],
+    knowledge: [t('Forward voltage by colour', 'Napětí v propustném směru podle barvy'), t('One resistor per LED', 'Jeden rezistor na každou LED')],
   },
-  success: 'Red needs a bigger resistor than green and blue, because it leaves more of the 5 V for the resistor: R = (5 V − V_LED) / I.',
+  success: t('Red needs a bigger resistor than green and blue, because it leaves more of the 5 V for the resistor: R = (5 V − V_LED) / I.', 'Červená potřebuje větší rezistor než zelená a modrá, protože z 5 V nechá rezistoru víc: R = (5 V − V_LED) / I.'),
   battery: USB_5V,
   toolbox: [
     { kind: 'led', ledColor: 'red' },
@@ -1145,12 +1153,12 @@ export const LC_RAINBOW: ChallengeDef = {
     { kind: 'resistor', ohms: 330 },
   ],
   goals: [
-    { id: 'red', label: 'Red LED 12–18 mA', met: (ctx) => inRange(ctx, 'red', 0.012, 0.018) },
-    { id: 'green', label: 'Green LED 12–18 mA', met: (ctx) => inRange(ctx, 'green', 0.012, 0.018) },
-    { id: 'blue', label: 'Blue LED 12–18 mA', met: (ctx) => inRange(ctx, 'blue', 0.012, 0.018) },
+    { id: 'red', label: t('Red LED 12–18 mA', 'Červená LED 12–18 mA'), met: (ctx) => inRange(ctx, 'red', 0.012, 0.018) },
+    { id: 'green', label: t('Green LED 12–18 mA', 'Zelená LED 12–18 mA'), met: (ctx) => inRange(ctx, 'green', 0.012, 0.018) },
+    { id: 'blue', label: t('Blue LED 12–18 mA', 'Modrá LED 12–18 mA'), met: (ctx) => inRange(ctx, 'blue', 0.012, 0.018) },
     noBurnt,
   ],
-  knowledge: [VF_TABLE_CARD, LOW_VOLTAGE_CARD, { title: "Ohm's law", wiki: 'Ohm%27s_law', html: '<p class="formula">R = (V<sub>supply</sub> − V<sub>LED</sub>) / I</p><p>Green at 15 mA: (5 − 2.9) / 0.015 = 140 Ω, so the nearest value is 150 Ω.</p>' }],
+  knowledge: [VF_TABLE_CARD, LOW_VOLTAGE_CARD, { title: t("Ohm's law", 'Ohmův zákon'), wiki: 'Ohm%27s_law', html: t('<p class="formula">R = (V<sub>supply</sub> − V<sub>LED</sub>) / I</p><p>Green at 15 mA: (5 − 2.9) / 0.015 = 140 Ω, so the nearest value is 150 Ω.</p>', '<p class="formula">R = (V<sub>zdroj</sub> − V<sub>LED</sub>) / I</p><p>Zelená při 15 mA: (5 − 2.9) / 0.015 = 140 Ω, nejbližší hodnota je tedy 150 Ω.</p>') }],
   hint: (ctx) => colourHint(ctx, [['red', 0.012, 0.018], ['green', 0.012, 0.018], ['blue', 0.012, 0.018]]),
 };
 
@@ -1162,9 +1170,9 @@ const spread = (ctx: GoalCtx, colors: LedColor[]): number => {
 
 export const LC_TRAFFIC: ChallengeDef = {
   id: 'lc-traffic',
-  title: 'Even traffic light',
-  brief: 'Red, yellow and green on 5 V, each 10–20 mA, and evenly bright: no two currents more than 2 mA apart.',
-  success: 'Red and yellow share a resistor value, green needs a smaller one. Matching the currents makes the colours look equally strong.',
+  title: t('Even traffic light', 'Vyrovnaný semafor'),
+  brief: t('Red, yellow and green on 5 V, each 10–20 mA, and evenly bright: no two currents more than 2 mA apart.', 'Červená, žlutá a zelená na 5 V, každá 10–20 mA a stejně jasné: žádné dva proudy se neliší o víc než 2 mA.'),
+  success: t('Red and yellow share a resistor value, green needs a smaller one. Matching the currents makes the colours look equally strong.', 'Červená a žlutá vystačí se stejnou hodnotou rezistoru, zelená potřebuje menší. Se stejnými proudy vypadají barvy stejně silné.'),
   battery: USB_5V,
   toolbox: [
     { kind: 'led', ledColor: 'red' },
@@ -1176,8 +1184,8 @@ export const LC_TRAFFIC: ChallengeDef = {
     { kind: 'resistor', ohms: 330 },
   ],
   goals: [
-    { id: 'lit', label: 'Red, yellow and green all 10–20 mA', met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) },
-    { id: 'even', label: 'Evenly bright: within 2 mA of each other', met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) && spread(ctx, ['red', 'yellow', 'green']) <= 0.002 },
+    { id: 'lit', label: t('Red, yellow and green all 10–20 mA', 'Červená, žlutá i zelená, všechny 10–20 mA'), met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) },
+    { id: 'even', label: t('Evenly bright: within 2 mA of each other', 'Stejně jasné: liší se nejvýš o 2 mA'), met: (ctx) => (['red', 'yellow', 'green'] as const).every((c) => inRange(ctx, c, 0.01, 0.02)) && spread(ctx, ['red', 'yellow', 'green']) <= 0.002 },
     noBurnt,
   ],
   knowledge: [VF_TABLE_CARD, LOW_VOLTAGE_CARD],
@@ -1185,8 +1193,8 @@ export const LC_TRAFFIC: ChallengeDef = {
     const h = colourHint(ctx, [['red', 0.01, 0.02], ['yellow', 0.01, 0.02], ['green', 0.01, 0.02]]);
     if (h.level !== 'good') return h;
     const d = spread(ctx, ['red', 'yellow', 'green']);
-    if (d > 0.002) return { level: 'info', text: `All lit, but ${formatAmps(d)} apart. Which colour is off? Its voltage is different, so it needs a different resistor.` };
-    return { level: 'good', text: `Even: ${h.text}` };
+    if (d > 0.002) return { level: 'info', text: t(`All lit, but ${formatAmps(d)} apart. Which colour is off? Its voltage is different, so it needs a different resistor.`, `Všechny svítí, ale liší se o ${formatAmps(d)}. Která barva vybočuje? Má jiné napětí, a proto potřebuje jiný rezistor.`) };
+    return { level: 'good', text: t(`Even: ${h.text}`, `Vyrovnané: ${h.text}`) };
   },
 };
 
@@ -1199,43 +1207,43 @@ const relayClosed = (ctx: GoalCtx, r: Part): boolean => ctx.sim.relays.get(r.id)
 const throughContact = (ctx: GoalCtx): boolean => relaysOn(ctx.circuit).some((r) => relayClosed(ctx, r) && Math.abs(ctx.sim.current.get(r.id) ?? 0) > LED_MODEL.litA * 0.9);
 
 const RELAY_CARD: KnowledgeCard = {
-  title: 'How a relay works',
-  wiki: 'Relay',
-  html: '<p>Current through the <b>coil</b> makes an electromagnet; it pulls a lever that closes the contact between <b>COM</b> and <b>NO</b> (normally open). Click!</p><p>Coil and contact are not connected to each other: a small circuit switches a separate one.</p>',
+  title: t('How a relay works', 'Jak funguje relé'),
+  wiki: 'Relay', // i18n-ignore
+  html: t('<p>Current through the <b>coil</b> makes an electromagnet; it pulls a lever that closes the contact between <b>COM</b> and <b>NO</b> (normally open). Click!</p><p>Coil and contact are not connected to each other: a small circuit switches a separate one.</p>', '<p>Proud <b>cívkou</b> vytvoří elektromagnet; ten přitáhne páčku, která sepne kontakt mezi <b>COM</b> a <b>NO</b> (normally open, v klidu rozepnutý). Cvak!</p><p>Cívka a kontakt spolu nejsou propojené: malý obvod spíná jiný, oddělený obvod.</p>'),
 };
 const RELAY_PINS_CARD: KnowledgeCard = {
-  title: 'This relay',
+  title: t('This relay', 'Tohle relé'),
   wiki: 'Relay#Pole_and_throw',
-  html: '<p>Pins in a row: <b>coil, coil, COM, NO</b>. The 9 V coil is 400 Ω, so it draws about 22 mA: it pulls in above 15 mA and lets go below 5 mA.</p>',
+  html: t('<p>Pins in a row: <b>coil, coil, COM, NO</b>. The 9 V coil is 400 Ω, so it draws about 22 mA: it pulls in above 15 mA and lets go below 5 mA.</p>', '<p>Vývody v řadě: <b>cívka, cívka, COM, NO</b>. Cívka na 9 V má 400 Ω, takže odebírá asi 22 mA: přitáhne nad 15 mA a pustí pod 5 mA.</p>'),
 };
 
 function relayHint(ctx: GoalCtx): Hint | null {
   const trouble = troubleHint(ctx);
   if (trouble) return trouble;
-  if (relaysOn(ctx.circuit).length === 0) return { level: 'info', text: 'Put the relay on the board. Its pins: coil, coil, COM, NO.' };
+  if (relaysOn(ctx.circuit).length === 0) return { level: 'info', text: t('Put the relay on the board. Its pins: coil, coil, COM, NO.', 'Dej relé na desku. Jeho vývody: cívka, cívka, COM, NO.') };
   if (ledLit(ctx) && !throughContact(ctx)) {
-    return { level: 'warn', text: 'The LED is lit, but not through the relay contact. Its current must flow from COM to NO.' };
+    return { level: 'warn', text: t('The LED is lit, but not through the relay contact. Its current must flow from COM to NO.', 'LED svítí, ale ne přes kontakt relé. Její proud musí téct z COM do NO.') };
   }
   return null;
 }
 
 export const RL_CLICK: ChallengeDef = {
   id: 'rl-click',
-  title: 'Click!',
-  brief: 'Use a push button to drive the relay coil, and the relay contact (COM to NO) to switch the LED. The LED should glow only while the button is held.',
+  title: t('Click!', 'Cvak!'),
+  brief: t('Use a push button to drive the relay coil, and the relay contact (COM to NO) to switch the LED. The LED should glow only while the button is held.', 'Tlačítkem ovládej cívku relé a kontaktem relé (COM do NO) spínej LED. LED má svítit, jen dokud držíš tlačítko.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Relays',
-    body: 'A relay is a switch flipped by an electromagnet. A tiny button, or later a microcontroller pin, energises the coil, and the coil closes a separate, stronger contact.',
-    tools: ['9 V relay (coil, coil, COM, NO)'],
-    knowledge: ['Coil and contact', 'Pull-in and drop-out'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Relays', 'Relé'),
+    body: t('A relay is a switch flipped by an electromagnet. A tiny button, or later a microcontroller pin, energises the coil, and the coil closes a separate, stronger contact.', 'Relé je spínač přepínaný elektromagnetem. Malé tlačítko, nebo později vývod mikrokontroléru, nabudí cívku a cívka sepne samostatný, silnější kontakt.'),
+    tools: [t('9 V relay (coil, coil, COM, NO)', 'Relé 9 V (cívka, cívka, COM, NO)')],
+    knowledge: [t('Coil and contact', 'Cívka a kontakt'), t('Pull-in and drop-out', 'Přítah a odpad')],
   },
-  success: 'Button → coil → magnet → contact → LED. Two separate circuits, linked only by magnetism.',
+  success: t('Button → coil → magnet → contact → LED. Two separate circuits, linked only by magnetism.', 'Tlačítko → cívka → magnet → kontakt → LED. Dva oddělené obvody, propojené jen magnetismem.'),
   battery: BATTERY,
   toolbox: [{ kind: 'relay' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'through', label: 'The LED’s current flows through the relay contact', latch: true, met: (ctx) => ledSafe(ctx) && throughContact(ctx) },
-    { id: 'control', label: 'LED lit only while the button is held', met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && relaysOn(ctx.circuit).length > 0 && obeys(ctx, (s) => s.every(Boolean)) },
+    { id: 'through', label: t('The LED’s current flows through the relay contact', 'Proud LED teče přes kontakt relé'), latch: true, met: (ctx) => ledSafe(ctx) && throughContact(ctx) },
+    { id: 'control', label: t('LED lit only while the button is held', 'LED svítí jen při stisknutém tlačítku'), met: (ctx) => controls(ctx.circuit).some((p) => p.kind === 'button') && relaysOn(ctx.circuit).length > 0 && obeys(ctx, (s) => s.every(Boolean)) },
     noBurnt,
   ],
   knowledge: [RELAY_CARD, RELAY_PINS_CARD, BUTTON_CARD],
@@ -1243,13 +1251,13 @@ export const RL_CLICK: ChallengeDef = {
     const h = relayHint(ctx);
     if (h) return h;
     const relay = relaysOn(ctx.circuit)[0];
-    if (relayClosed(ctx, relay) && ledSafe(ctx)) return { level: 'good', text: 'Click! The relay pulled in and its contact lights the LED.' };
-    if (relayClosed(ctx, relay)) return { level: 'info', text: 'The relay pulled in (click), but the LED is dark: wire + → COM, NO → resistor → LED → −.' };
+    if (relayClosed(ctx, relay) && ledSafe(ctx)) return { level: 'good', text: t('Click! The relay pulled in and its contact lights the LED.', 'Cvak! Relé přitáhlo a jeho kontakt rozsvítil LED.') };
+    if (relayClosed(ctx, relay)) return { level: 'info', text: t('The relay pulled in (click), but the LED is dark: wire + → COM, NO → resistor → LED → −.', 'Relé přitáhlo (cvak), ale LED nesvítí: zapoj + → COM, NO → rezistor → LED → −.') };
     if (buttonsHeld(ctx.circuit)) {
       const coil = Math.abs(ctx.sim.current.get(`${relay.id}:coil`) ?? 0);
-      return { level: 'info', text: `Button held, but the coil gets only ${formatAmps(coil)}. Wire + → button → coil → coil → −.` };
+      return { level: 'info', text: t(`Button held, but the coil gets only ${formatAmps(coil)}. Wire + → button → coil → coil → −.`, `Tlačítko je stisknuté, ale cívka dostává jen ${formatAmps(coil)}. Zapoj + → tlačítko → cívka → cívka → −.`) };
     }
-    return { level: 'info', text: 'Hold the button to test. The coil needs + through the button on one coil pin, − on the other.' };
+    return { level: 'info', text: t('Hold the button to test. The coil needs + through the button on one coil pin, − on the other.', 'Vyzkoušej to podržením tlačítka. Cívka potřebuje na jednom vývodu + přes tlačítko a na druhém −.') };
   },
 };
 
@@ -1262,11 +1270,11 @@ function latchWiringHint(ctx: GoalCtx, relay: Part): Hint | null {
   if (com === coilA || com === coilB) {
     return {
       level: 'warn',
-      text: 'COM is wired straight to a coil pin, so the contact sits in the coil’s own path. COM should get + from the STOP switch; NO then feeds the coil top (beside the START button) and the LED.',
+      text: t('COM is wired straight to a coil pin, so the contact sits in the coil’s own path. COM should get + from the STOP switch; NO then feeds the coil top (beside the START button) and the LED.', 'COM je zapojený přímo na vývod cívky, takže kontakt leží v cestě samotné cívky. COM má dostávat + ze spínače STOP; NO pak napájí horní konec cívky (vedle tlačítka START) a LED.'),
     };
   }
   if (no !== coilA && no !== coilB) {
-    return { level: 'info', text: 'The contact does not feed the coil yet: connect NO to the coil pin the START button drives. That is the holding contact.' };
+    return { level: 'info', text: t('The contact does not feed the coil yet: connect NO to the coil pin the START button drives. That is the holding contact.', 'Kontakt ještě nenapájí cívku: spoj NO s tím vývodem cívky, který ovládá tlačítko START. To je přídržný kontakt.') };
   }
   // An LED in the coil's path shares the coil's current: it glows dimly and keeps the relay in.
   const coil = Math.abs(ctx.sim.current.get(`${relay.id}:coil`) ?? 0);
@@ -1275,35 +1283,35 @@ function latchWiringHint(ctx: GoalCtx, relay: Part): Hint | null {
     return i > LED_MODEL.dimA && Math.abs(i - coil) < 0.0005;
   });
   if (inSeries) {
-    return { level: 'warn', text: 'The LED is in series with the coil: they share one current. Hang the LED and its resistor from NO to the − rail, beside the coil, not in its path.' };
+    return { level: 'warn', text: t('The LED is in series with the coil: they share one current. Hang the LED and its resistor from NO to the − rail, beside the coil, not in its path.', 'LED je v sérii s cívkou: sdílejí jeden proud. Zapoj LED s jejím rezistorem z NO na lištu −, vedle cívky, ne do její cesty.') };
   }
   return null;
 }
 
 export const RL_LATCH: ChallengeDef = {
   id: 'rl-latch',
-  title: 'Self-holding',
-  brief: 'Build a latch, like a machine’s START button: press START and the LED stays on after you let go, because the relay keeps its own coil powered. A slide switch in the supply is the STOP.',
-  success: 'The relay’s contact feeds its own coil: once pulled in, it holds itself. Only cutting the power (STOP) releases it. Machines and motor starters work like this.',
+  title: t('Self-holding', 'Samodržný obvod'),
+  brief: t('Build a latch, like a machine’s START button: press START and the LED stays on after you let go, because the relay keeps its own coil powered. A slide switch in the supply is the STOP.', 'Postav samodržný obvod, jako je tlačítko START u stroje: stiskneš START a LED svítí i po puštění, protože relé si samo drží napájení své cívky. Posuvný spínač v napájení slouží jako STOP.'),
+  success: t('The relay’s contact feeds its own coil: once pulled in, it holds itself. Only cutting the power (STOP) releases it. Machines and motor starters work like this.', 'Kontakt relé napájí jeho vlastní cívku: jakmile přitáhne, drží se samo. Uvolní ho jen přerušení napájení (STOP). Takhle fungují stroje a stykače motorů.'),
   battery: BATTERY,
   toolbox: [{ kind: 'relay' }, { kind: 'button' }, { kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'start', label: 'Press START: the LED lights', latch: true, met: (ctx) => ledSafe(ctx) && buttonsHeld(ctx.circuit) && throughContact(ctx) },
+    { id: 'start', label: t('Press START: the LED lights', 'Stiskni START: LED se rozsvítí'), latch: true, met: (ctx) => ledSafe(ctx) && buttonsHeld(ctx.circuit) && throughContact(ctx) },
     {
       id: 'hold',
-      label: 'Let go: it stays on',
+      label: t('Let go: it stays on', 'Pusť: svítí dál'),
       latch: true,
       met: (ctx) => Boolean(ctx.latched?.has('start')) && ledSafe(ctx) && !buttonsHeld(ctx.circuit) && throughContact(ctx),
     },
     {
       id: 'stop',
-      label: 'Switch STOP off: it goes out',
+      label: t('Switch STOP off: it goes out', 'Vypni STOP: zhasne'),
       latch: true,
       met: (ctx) => Boolean(ctx.latched?.has('hold')) && !ledLit(ctx) && ctx.circuit.parts.some((p) => p.kind === 'switch' && !p.closed),
     },
     {
       id: 'stays',
-      label: 'Switch back on: it stays off until START',
+      label: t('Switch back on: it stays off until START', 'Zase zapni: zůstane zhasnutá až do START'),
       latch: true,
       met: (ctx) =>
         Boolean(ctx.latched?.has('stop')) &&
@@ -1316,9 +1324,9 @@ export const RL_LATCH: ChallengeDef = {
   ],
   knowledge: [
     {
-      title: 'Holding contact',
+      title: t('Holding contact', 'Přídržný kontakt'),
       wiki: 'Latching_relay',
-      html: '<p>Put the relay’s contact <b>in parallel with the START button</b>, feeding the coil. Once pulled in, the contact keeps the coil powered: the relay holds itself.</p><p>+ → STOP switch → COM and button; NO and the button’s other side → coil → −; the LED hangs on NO too.</p>',
+      html: t('<p>Put the relay’s contact <b>in parallel with the START button</b>, feeding the coil. Once pulled in, the contact keeps the coil powered: the relay holds itself.</p><p>+ → STOP switch → COM and button; NO and the button’s other side → coil → −; the LED hangs on NO too.</p>', '<p>Zapoj kontakt relé <b>paralelně k tlačítku START</b>, aby napájel cívku. Jakmile relé přitáhne, kontakt drží cívku pod napětím: relé se drží samo.</p><p>+ → spínač STOP → COM a tlačítko; NO a druhá strana tlačítka → cívka → −; na NO visí i LED.</p>'),
     },
     RELAY_CARD,
     RELAY_PINS_CARD,
@@ -1328,19 +1336,19 @@ export const RL_LATCH: ChallengeDef = {
     if (h) return h;
     const relay = relaysOn(ctx.circuit)[0];
     const l = ctx.latched ?? new Set<string>();
-    if (!ctx.circuit.parts.some((p) => p.kind === 'switch')) return { level: 'info', text: 'Add the slide switch as STOP: everything gets its + through it.' };
+    if (!ctx.circuit.parts.some((p) => p.kind === 'switch')) return { level: 'info', text: t('Add the slide switch as STOP: everything gets its + through it.', 'Přidej posuvný spínač jako STOP: všechno dostává + přes něj.') };
     const wiring = latchWiringHint(ctx, relay);
     if (wiring) return wiring;
-    if (l.has('stop') && !l.has('stays')) return { level: 'info', text: 'Now switch STOP back on: the LED must stay off until START is pressed again.' };
-    if (l.has('hold') && !l.has('stop')) return { level: 'good', text: 'It holds itself! Now flip the STOP switch off.' };
+    if (l.has('stop') && !l.has('stays')) return { level: 'info', text: t('Now switch STOP back on: the LED must stay off until START is pressed again.', 'Teď zase zapni STOP: LED musí zůstat zhasnutá, dokud znovu nestiskneš START.') };
+    if (l.has('hold') && !l.has('stop')) return { level: 'good', text: t('It holds itself! Now flip the STOP switch off.', 'Drží se samo! Teď vypni spínač STOP.') };
     if (l.has('start') && !l.has('hold')) {
       return relayClosed(ctx, relay) && !buttonsHeld(ctx.circuit)
-        ? { level: 'info', text: 'Held, but the LED is dark: hang the LED (with its resistor) on NO.' }
-        : { level: 'info', text: 'It drops out when you let go. Connect the contact (COM → NO) in parallel with the button, so it feeds the coil itself.' };
+        ? { level: 'info', text: t('Held, but the LED is dark: hang the LED (with its resistor) on NO.', 'Drží, ale LED nesvítí: připoj LED (s jejím rezistorem) na NO.') }
+        : { level: 'info', text: t('It drops out when you let go. Connect the contact (COM → NO) in parallel with the button, so it feeds the coil itself.', 'Po puštění relé odpadne. Zapoj kontakt (COM → NO) paralelně k tlačítku, aby cívku napájel sám.') };
     }
-    if (l.has('stays')) return { level: 'good', text: 'A proper latch: START sets it, STOP resets it.' };
-    if (buttonsHeld(ctx.circuit) && !relayClosed(ctx, relay)) return { level: 'info', text: 'START is held but the relay does not pull in: the button must feed the coil (other coil pin to −).' };
-    return { level: 'info', text: 'Make sure STOP is on, then press START (hold the button).' };
+    if (l.has('stays')) return { level: 'good', text: t('A proper latch: START sets it, STOP resets it.', 'Pořádný samodržný obvod: START ho zapne, STOP vypne.') };
+    if (buttonsHeld(ctx.circuit) && !relayClosed(ctx, relay)) return { level: 'info', text: t('START is held but the relay does not pull in: the button must feed the coil (other coil pin to −).', 'START je stisknutý, ale relé nepřitáhne: tlačítko musí napájet cívku (druhý vývod cívky na −).') };
+    return { level: 'info', text: t('Make sure STOP is on, then press START (hold the button).', 'Ujisti se, že je STOP zapnutý, a pak stiskni START (podrž tlačítko).') };
   },
 };
 
@@ -1377,40 +1385,40 @@ function jumperMeterHint(ctx: GoalCtx, spots: { id: string; holes: readonly [Hol
   const r = ctx.reading!;
   const here = spots.find((s) => meterReplaces(ctx, s.holes));
   if (here) {
-    if ((r.value ?? 0) < 0) return { level: 'warn', text: `${r.text} ${r.unit} through the meter in place of ${here.name}: a minus sign means the current enters at black. Swap the probes for a positive reading.` };
-    return { level: 'good', text: `${here.name}: ${r.text} ${r.unit}. Put the jumper back (or move on) and measure the next one.` };
+    if ((r.value ?? 0) < 0) return { level: 'warn', text: t(`${r.text} ${r.unit} through the meter in place of ${here.name}: a minus sign means the current enters at black. Swap the probes for a positive reading.`, `${r.text} ${r.unit} přes multimetr místo ${here.name}: znaménko minus znamená, že proud vtéká černým hrotem. Prohoď hroty a dostaneš kladnou hodnotu.`) };
+    return { level: 'good', text: t(`${here.name}: ${r.text} ${r.unit}. Put the jumper back (or move on) and measure the next one.`, `${here.name}: ${r.text} ${r.unit}. Vrať propojku zpátky (nebo pokračuj) a změř další.`) };
   }
   const missing = spots.filter((s) => !ctx.circuit.parts.some((p) => p.id === s.id));
-  if (missing.length > 1) return { level: 'warn', text: `Take out one jumper at a time, so only one gap needs the meter. Put ${missing.slice(1).map((s) => s.name).join(', ')} back (or press Reset).` };
+  if (missing.length > 1) return { level: 'warn', text: t(`Take out one jumper at a time, so only one gap needs the meter. Put ${missing.slice(1).map((s) => s.name).join(', ')} back (or press Reset).`, `Vyndávej vždy jen jednu propojku, ať multimetr přemosťuje jen jednu mezeru. Vrať ${missing.slice(1).map((s) => s.name).join(', ')} zpátky (nebo stiskni Reset).`) };
   if (missing.length === 1) {
     const s = missing[0];
-    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: `${s.name} is out. Set the dial to mA and close its gap with the probes.` };
-    return { level: 'info', text: `${s.name} is out. Put the probes in its two strips (red on the side towards +), so the current flows through the meter instead.` };
+    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: t(`${s.name} is out. Set the dial to mA and close its gap with the probes.`, `${s.name} je venku. Nastav přepínač na mA a uzavři mezeru hroty.`) };
+    return { level: 'info', text: t(`${s.name} is out. Put the probes in its two strips (red on the side towards +), so the current flows through the meter instead.`, `${s.name} je venku. Dej hroty do jejích dvou pruhů (červený na stranu k +), aby proud tekl místo ní přes multimetr.`) };
   }
   if (ctx.meter?.mode === 'mA' && r.redNet && r.blackNet && r.redNet === r.blackNet) {
-    return { level: 'info', text: 'Both probes are in one strip, so nothing flows through the meter. Take a jumper out first (select it, then Delete) and let the meter bridge its gap.' };
+    return { level: 'info', text: t('Both probes are in one strip, so nothing flows through the meter. Take a jumper out first (select it, then Delete) and let the meter bridge its gap.', 'Oba hroty jsou v jednom pruhu, takže multimetrem nic neteče. Nejdřív vyndej propojku (vyber ji a stiskni Delete) a nech multimetr přemostit mezeru.') };
   }
   const todo = spots.filter((s) => !ctx.latched?.has(s.goal));
-  if (todo.length) return { level: 'info', text: `To count the current in ${todo[0].name}, take it out (select it, then Delete), set the dial to mA and let the meter close the gap.` };
+  if (todo.length) return { level: 'info', text: t(`To count the current in ${todo[0].name}, take it out (select it, then Delete), set the dial to mA and let the meter close the gap.`, `Chceš-li změřit proud ve ${todo[0].name}, vyndej ji (vyber ji a stiskni Delete), nastav přepínač na mA a nech mezeru uzavřít multimetr.`) };
   return null;
 }
 
 // ====================================================================== Side hex: Kirchhoff
 
 const KCL_CARD: KnowledgeCard = {
-  title: 'Current law (KCL)',
+  title: t('Current law (KCL)', 'Zákon o proudu (1. Kirchhoffův zákon)'),
   wiki: 'Kirchhoff%27s_circuit_laws#Kirchhoff%27s_current_law',
-  html: '<p>Charge does not pile up in a wire. Whatever flows <b>into</b> a node flows <b>out</b> again:</p><p class="formula">I<sub>in</sub> = I<sub>A</sub> + I<sub>B</sub></p><p>Like water at a fork in a pipe: the branches share the flow.</p>',
+  html: t('<p>Charge does not pile up in a wire. Whatever flows <b>into</b> a node flows <b>out</b> again:</p><p class="formula">I<sub>in</sub> = I<sub>A</sub> + I<sub>B</sub></p><p>Like water at a fork in a pipe: the branches share the flow.</p>', '<p>Náboj se v drátu nehromadí. Co do uzlu <b>přiteče</b>, to z něj zase <b>odteče</b>:</p><p class="formula">I<sub>vstup</sub> = I<sub>A</sub> + I<sub>B</sub></p><p>Jako voda na rozdvojce potrubí: větve si průtok rozdělí.</p>'),
 };
 const KVL_CARD: KnowledgeCard = {
-  title: 'Voltage law (KVL)',
+  title: t('Voltage law (KVL)', 'Zákon o napětí (2. Kirchhoffův zákon)'),
   wiki: 'Kirchhoff%27s_circuit_laws#Kirchhoff%27s_voltage_law',
-  html: '<p>Walk round any closed loop and add up the voltages: the battery lifts you up, each part takes you down, and you end where you started.</p><p class="formula">V<sub>battery</sub> = V<sub>1</sub> + V<sub>2</sub> + V<sub>3</sub> + …</p>',
+  html: t('<p>Walk round any closed loop and add up the voltages: the battery lifts you up, each part takes you down, and you end where you started.</p><p class="formula">V<sub>battery</sub> = V<sub>1</sub> + V<sub>2</sub> + V<sub>3</sub> + …</p>', '<p>Obejdi libovolnou uzavřenou smyčku a sečti napětí: baterie tě vyzvedne nahoru, každá součástka tě sníží a skončíš tam, kde jsi začal.</p><p class="formula">V<sub>baterie</sub> = V<sub>1</sub> + V<sub>2</sub> + V<sub>3</sub> + …</p>'),
 };
 const JUMPER_METER_CARD: KnowledgeCard = {
-  title: 'Measuring a branch',
-  wiki: 'Ammeter',
-  html: '<p>To count the current in one wire, take that jumper out and let the meter (on mA) close the gap. The circuit works as before, now through the meter.</p><p>Red probe on the side the current comes from, black where it goes.</p>',
+  title: t('Measuring a branch', 'Měření větve'),
+  wiki: 'Ammeter', // i18n-ignore
+  html: t('<p>To count the current in one wire, take that jumper out and let the meter (on mA) close the gap. The circuit works as before, now through the meter.</p><p>Red probe on the side the current comes from, black where it goes.</p>', '<p>Chceš-li změřit proud v jednom drátu, vyndej tu propojku a nech mezeru uzavřít multimetr (na mA). Obvod funguje jako předtím, jen teď přes multimetr.</p><p>Červený hrot na stranu, odkud proud přichází, černý tam, kam odchází.</p>'),
 };
 
 const KC_NODE_WIRES = {
@@ -1421,16 +1429,16 @@ const KC_NODE_WIRES = {
 
 export const KC_NODE: ChallengeDef = {
   id: 'kc-node',
-  title: 'Into the node',
-  brief: 'One wire (W1) feeds two LED branches. Measure the current in W1, then in each branch’s return wire (W2 and W3). How do they relate?',
+  title: t('Into the node', 'Do uzlu'),
+  brief: t('One wire (W1) feeds two LED branches. Measure the current in W1, then in each branch’s return wire (W2 and W3). How do they relate?', 'Jeden drát (W1) napájí dvě větve s LED. Změř proud ve W1 a pak ve zpětném drátu každé větve (W2 a W3). Jak spolu souvisejí?'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Kirchhoff',
-    body: 'Gustav Kirchhoff wrote down two rules in 1845 that every circuit obeys: what flows into a junction flows out, and the voltages round any loop add up to zero. With them you can work out any circuit on paper.',
-    tools: ['Pocket multimeter'],
-    knowledge: ['Current law (KCL)', 'Voltage law (KVL)'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: 'Kirchhoff', // i18n-ignore
+    body: t('Gustav Kirchhoff wrote down two rules in 1845 that every circuit obeys: what flows into a junction flows out, and the voltages round any loop add up to zero. With them you can work out any circuit on paper.', 'Gustav Kirchhoff v roce 1845 sepsal dvě pravidla, která platí pro každý obvod: co do uzlu přiteče, to z něj odteče, a napětí kolem libovolné smyčky dávají dohromady nulu. S nimi spočítáš na papíře jakýkoli obvod.'),
+    tools: [t('Pocket multimeter', 'Kapesní multimetr')],
+    knowledge: [t('Current law (KCL)', 'Zákon o proudu (1. Kirchhoffův zákon)'), t('Voltage law (KVL)', 'Zákon o napětí (2. Kirchhoffův zákon)')],
   },
-  success: 'The two branch currents add up to the current in the main wire. Current splits at a node, but none of it is lost: that is Kirchhoff’s current law.',
+  success: t('The two branch currents add up to the current in the main wire. Current splits at a node, but none of it is lost: that is Kirchhoff’s current law.', 'Proudy obou větví dají dohromady proud v hlavním drátu. V uzlu se proud rozdělí, ale nic se z něj neztratí: to je 1. Kirchhoffův zákon.'),
   battery: BATTERY,
   meter: true,
   initial: [
@@ -1444,25 +1452,25 @@ export const KC_NODE: ChallengeDef = {
   ],
   toolbox: [],
   goals: [
-    { id: 'main', label: 'Current in W1, into the node', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.main, 0.005) },
-    { id: 'a', label: 'Current in branch A (W2, red LED)', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.a, 0.005) },
-    { id: 'b', label: 'Current in branch B (W3, yellow LED)', latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.b, 0.002) },
+    { id: 'main', label: t('Current in W1, into the node', 'Proud ve W1, do uzlu'), latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.main, 0.005) },
+    { id: 'a', label: t('Current in branch A (W2, red LED)', 'Proud ve větvi A (W2, červená LED)'), latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.a, 0.005) },
+    { id: 'b', label: t('Current in branch B (W3, yellow LED)', 'Proud ve větvi B (W3, žlutá LED)'), latch: true, met: (ctx) => meterReplaces(ctx, KC_NODE_WIRES.b, 0.002) },
   ],
   knowledge: [KCL_CARD, JUMPER_METER_CARD, MULTIMETER_CARD],
   hint(ctx) {
     const h = jumperMeterHint(ctx, [
-      { id: 'w1', holes: KC_NODE_WIRES.main, name: 'W1 (main)', goal: 'main' },
-      { id: 'w2', holes: KC_NODE_WIRES.a, name: 'W2 (branch A)', goal: 'a' },
-      { id: 'w3', holes: KC_NODE_WIRES.b, name: 'W3 (branch B)', goal: 'b' },
+      { id: 'w1', holes: KC_NODE_WIRES.main, name: t('W1 (main)', 'W1 (hlavní)'), goal: 'main' },
+      { id: 'w2', holes: KC_NODE_WIRES.a, name: t('W2 (branch A)', 'W2 (větev A)'), goal: 'a' },
+      { id: 'w3', holes: KC_NODE_WIRES.b, name: t('W3 (branch B)', 'W3 (větev B)'), goal: 'b' },
     ]);
     const l = ctx.latched ?? new Set<string>();
     if (['main', 'a', 'b'].every((g) => l.has(g)) && (!h || h.level !== 'good')) {
       const ref = designed(KC_NODE);
       const ia = ref.current.get('r1') ?? 0;
       const ib = ref.current.get('r2') ?? 0;
-      return { level: 'good', text: `A ${formatAmps(ia)} + B ${formatAmps(ib)} = ${formatAmps(ia + ib)}, the current in W1. Into the node = out of it.` };
+      return { level: 'good', text: t(`A ${formatAmps(ia)} + B ${formatAmps(ib)} = ${formatAmps(ia + ib)}, the current in W1. Into the node = out of it.`, `A ${formatAmps(ia)} + B ${formatAmps(ib)} = ${formatAmps(ia + ib)}, proud ve W1. Do uzlu = z uzlu.`) };
     }
-    return h ?? { level: 'info', text: 'Measure W1, W2 and W3 one after another.' };
+    return h ?? { level: 'info', text: t('Measure W1, W2 and W3 one after another.', 'Změř postupně W1, W2 a W3.') };
   },
 };
 
@@ -1470,9 +1478,9 @@ const KC_LOOP_PARTS = ['r1', 'd1', 'r2', 'd2'] as const;
 
 export const KC_LOOP: ChallengeDef = {
   id: 'kc-loop',
-  title: 'Round the loop',
-  brief: 'Two resistors and two LEDs in one loop. Measure the voltage across each of the four parts, then across the battery. Add up the four drops.',
-  success: 'The four drops add up to the battery voltage: up by 9 V in the battery, down by 9 V through the parts. That is Kirchhoff’s voltage law.',
+  title: t('Round the loop', 'Kolem smyčky'),
+  brief: t('Two resistors and two LEDs in one loop. Measure the voltage across each of the four parts, then across the battery. Add up the four drops.', 'Dva rezistory a dvě LED v jedné smyčce. Změř napětí na každé ze čtyř součástek a pak na baterii. Sečti čtyři úbytky.'),
+  success: t('The four drops add up to the battery voltage: up by 9 V in the battery, down by 9 V through the parts. That is Kirchhoff’s voltage law.', 'Čtyři úbytky dají dohromady napětí baterie: v baterii nahoru o 9 V, přes součástky dolů o 9 V. To je 2. Kirchhoffův zákon.'),
   battery: BATTERY,
   meter: true,
   initial: [
@@ -1488,14 +1496,14 @@ export const KC_LOOP: ChallengeDef = {
     ...KC_LOOP_PARTS.map(
       (id): Goal => ({
         id,
-        label: `Voltage across ${id.toUpperCase()}`,
+        label: t(`Voltage across ${id.toUpperCase()}`, `Napětí na ${id.toUpperCase()}`),
         latch: true,
         met: (ctx) => ctx.meter?.mode === 'V' && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === id)) && Math.abs(ctx.reading?.value ?? 0) > 0.5,
       }),
     ),
     {
       id: 'battery',
-      label: 'Voltage across the battery (+ rail to − rail)',
+      label: t('Voltage across the battery (+ rail to − rail)', 'Napětí na baterii (lišta + proti liště −)'),
       latch: true,
       met: (ctx) =>
         ctx.meter?.mode === 'V' &&
@@ -1503,12 +1511,12 @@ export const KC_LOOP: ChallengeDef = {
           (ctx.reading?.redNet === ctx.sim.netlist.minus && ctx.reading?.blackNet === ctx.sim.netlist.plus)),
     },
   ],
-  knowledge: [KVL_CARD, { title: 'Measuring across a part', wiki: 'Voltmeter', html: '<p>One probe on each side of the part: any hole in the same strip as a leg will do. In V⎓ mode the meter only listens, so nothing changes.</p>' }, MULTIMETER_CARD],
+  knowledge: [KVL_CARD, { title: t('Measuring across a part', 'Měření na součástce'), wiki: 'Voltmeter', html: t('<p>One probe on each side of the part: any hole in the same strip as a leg will do. In V⎓ mode the meter only listens, so nothing changes.</p>', '<p>Jeden hrot na každou stranu součástky: stačí jakýkoli otvor ve stejném pruhu jako nožička. V režimu V⎓ multimetr jen poslouchá, takže se nic nezmění.</p>') }, MULTIMETER_CARD], // i18n-ignore
   hint(ctx) {
     const trouble = meterTrouble(ctx);
     if (trouble) return trouble;
-    if (!ledLit(ctx)) return { level: 'warn', text: 'The loop is broken. Press Reset to rebuild it.' };
-    if (ctx.meter?.mode !== 'V') return { level: 'info', text: 'Set the dial to V⎓ to measure voltages.' };
+    if (!ledLit(ctx)) return { level: 'warn', text: t('The loop is broken. Press Reset to rebuild it.', 'Smyčka je přerušená. Stiskni Reset a postaví se znovu.') };
+    if (ctx.meter?.mode !== 'V') return { level: 'info', text: t('Set the dial to V⎓ to measure voltages.', 'Pro měření napětí nastav přepínač na V⎓.') };
     const l = ctx.latched ?? new Set<string>();
     const ref = designed(KC_LOOP);
     const drop = (id: string): number => {
@@ -1522,10 +1530,10 @@ export const KC_LOOP: ChallengeDef = {
     const sum = done.map((id) => `${drop(id).toFixed(2)} V`).join(' + ');
     const total = done.reduce((s, id) => s + drop(id), 0);
     if (done.length === 4) {
-      return { level: 'good', text: `${sum} = ${total.toFixed(2)} V. ${l.has('battery') ? 'The same as the battery!' : 'Now measure the battery itself.'}` };
+      return { level: 'good', text: `${sum} = ${total.toFixed(2)} V. ${l.has('battery') ? t('The same as the battery!', 'Stejně jako baterie!') : t('Now measure the battery itself.', 'Teď změř samotnou baterii.')}` };
     }
-    if (across) return { level: 'good', text: `${across.toUpperCase()}: ${Math.abs(r.value ?? 0).toFixed(2)} V. So far ${sum || '0'} = ${total.toFixed(2)} V of the battery’s 9 V.` };
-    return { level: 'info', text: done.length ? `So far ${sum} = ${total.toFixed(2)} V. Measure the rest of the parts.` : 'Put a probe in the strip of each leg of R1 (columns 5 and 9).' };
+    if (across) return { level: 'good', text: t(`${across.toUpperCase()}: ${Math.abs(r.value ?? 0).toFixed(2)} V. So far ${sum || '0'} = ${total.toFixed(2)} V of the battery’s 9 V.`, `${across.toUpperCase()}: ${Math.abs(r.value ?? 0).toFixed(2)} V. Zatím ${sum || '0'} = ${total.toFixed(2)} V z 9 V baterie.`) };
+    return { level: 'info', text: done.length ? t(`So far ${sum} = ${total.toFixed(2)} V. Measure the rest of the parts.`, `Zatím ${sum} = ${total.toFixed(2)} V. Změř zbývající součástky.`) : t('Put a probe in the strip of each leg of R1 (columns 5 and 9).', 'Dej po hrotu do pruhu každé nožičky R1 (sloupce 5 a 9).') };
   },
 };
 
