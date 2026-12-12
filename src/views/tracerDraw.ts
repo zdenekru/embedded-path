@@ -6,6 +6,7 @@
 
 import type { TracePoint } from '../sim/analyze';
 import { TRACER_DIVS, crossing, through, type TracerView } from '../sim/tracer';
+import { t } from '../i18n';
 import { s } from '../ui/dom';
 import { DSO_BOX, DSO_FRAME, DSO_SCREEN } from './dsoDraw';
 
@@ -71,19 +72,19 @@ export function drawTracerBody(view: TracerView): SVGGElement {
   g.append(
     txt(sc.x + sc.w / 2 + 3, sc.y + 9, view.flip ? '−I' : 'I'),
     txt(sc.x + sc.w - 3, sc.y + sc.h / 2 - 3, 'V', { 'text-anchor': 'end' }),
-    txt(sc.x + 3, sc.y + 9, view.live ? `${voltsText((range.v * 2) / TRACER_DIVS.x)}/div` : 'CLIP ONTO A PART'),
-    txt(sc.x + 3, sc.y + 18, view.live ? `${mAText((range.i * 2) / TRACER_DIVS.y)}/div` : ''),
+    txt(sc.x + 3, sc.y + 9, view.live ? t(`${voltsText((range.v * 2) / TRACER_DIVS.x)}/div`, `${voltsText((range.v * 2) / TRACER_DIVS.x)}/dílek`) : t('CLIP ONTO A PART', 'PŘIPOJ SOUČÁSTKU')),
+    txt(sc.x + 3, sc.y + 18, view.live ? t(`${mAText((range.i * 2) / TRACER_DIVS.y)}/div`, `${mAText((range.i * 2) / TRACER_DIVS.y)}/dílek`) : ''),
   );
   if (view.held) g.append(txt(sc.x + 3, sc.y + sc.h - 4, 'HOLD', { class: 'scope-text held' }));
 
   // The panel: the screen's range, then the buttons.
   g.append(
-    s('text', { class: 'dso-label', x: PANEL + 44, y: y + 20, 'text-anchor': 'middle' }, 'RANGE'),
+    s('text', { class: 'dso-label', x: PANEL + 44, y: y + 20, 'text-anchor': 'middle' }, t('RANGE', 'ROZSAH')),
     s('text', { class: 'dso-value', x: PANEL + 44, y: y + 34, 'text-anchor': 'middle' }, `±${voltsText(range.v)}`),
     s('text', { class: 'dso-value', x: PANEL + 44, y: y + 47, 'text-anchor': 'middle' }, `±${mAText(range.i)}`),
-    button('tracer:hold', PANEL, y + 60, 88, 18, 'HOLD', 'HOLD: keep this curve on the screen', Boolean(view.held)),
-    button('tracer:clear', PANEL, y + 84, 88, 18, 'CLR', 'Clear the held curve'),
-    button('tracer:flip', PANEL, y + 108, 88, 18, '−I', '−I: turn the current over (to trace a supply)', view.flip),
+    button('tracer:hold', PANEL, y + 60, 88, 18, 'HOLD', t('HOLD: keep this curve on the screen', 'HOLD: nech tuhle křivku na obrazovce'), Boolean(view.held)),
+    button('tracer:clear', PANEL, y + 84, 88, 18, 'CLR', t('Clear the held curve', 'Smaž podrženou křivku')),
+    button('tracer:flip', PANEL, y + 108, 88, 18, '−I', t('−I: turn the current over (to trace a supply)', '−I: obrať proud (pro charakteristiku zdroje)'), view.flip),
   );
 
   g.append(

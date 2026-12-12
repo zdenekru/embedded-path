@@ -12,6 +12,7 @@ import {
 import { buildNetlist, type Netlist } from '../circuit/netlist';
 import { npnPins, potPins, regPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
 import type { Circuit, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
+import { t } from '../i18n';
 import { bjtCurrents, diodeCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type LampModel } from './solver';
 
 /**
@@ -141,7 +142,7 @@ export const INDUCTOR = { henries: 0.1, ohms: 25 } as const;
  */
 export const LDR_OHMS: Record<LightLevel, number> = { dark: 1e6, dusk: 50e3, room: 10e3, torch: 500 };
 export const LIGHT_LEVELS: LightLevel[] = ['dark', 'dusk', 'room', 'torch'];
-export const LIGHT_NAMES: Record<LightLevel, string> = { dark: 'dark', dusk: 'dusk', room: 'room light', torch: 'torch' };
+export const LIGHT_NAMES: Record<LightLevel, string> = { dark: t('dark', 'tma'), dusk: t('dusk', 'šero'), room: t('room light', 'pokojové světlo'), torch: t('torch', 'baterka') };
 export const ldrOhms = (p: Pick<Part, 'light'>): number => LDR_OHMS[p.light ?? 'room'];
 
 /** A pot's two halves: pin 1 to the wiper, the wiper to pin 3. Never quite zero: the wiper's own contact. */
@@ -264,7 +265,7 @@ export const SHORT_A = 1;
 
 export type LedState = 'off' | 'dim' | 'lit' | 'hot' | 'burnt' | 'reversed' | 'shorted';
 
-export type MeterStatus = 'off' | 'ok' | 'OL' | 'Err' | 'FUSE';
+export type MeterStatus = 'off' | 'ok' | 'OL' | 'Err' | 'FUSE'; // i18n-ignore
 
 export interface MeterReading {
   mode: MeterMode;
@@ -643,7 +644,7 @@ function readMeter(
     case 'ohm': {
       if (!probes) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       // A voltage already across the probes makes a resistance reading meaningless.
-      if (Math.abs(base.probeDiff) > 0.02) return { ...common, status: 'Err', value: null, text: 'Err', unit: '' };
+      if (Math.abs(base.probeDiff) > 0.02) return { ...common, status: 'Err', value: null, text: 'Err', unit: '' }; // i18n-ignore: the meter's own display word, like OL and FUSE
       const test = solveOnce(circuit, burnt, probes, { i: METER_TEST_A }, base.relays, undefined, undefined, undefined, undefined, modesOf(base));
       const r = (test.probeDiff - base.probeDiff) / METER_TEST_A;
       if (!(r < METER_OL_OHMS)) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };

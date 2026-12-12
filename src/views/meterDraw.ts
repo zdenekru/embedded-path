@@ -1,6 +1,7 @@
 import { holePos, type Point } from '../circuit/breadboard';
 import { METER_MODES, type MeterState, type ProbePos } from '../circuit/meter';
 import type { MeterReading } from '../sim/analyze';
+import { t } from '../i18n';
 import { s } from '../ui/dom';
 
 /** The pocket meter's place on the desk, below the board and right of the battery (world units). */
@@ -74,7 +75,7 @@ export function drawMeterBody(meter: MeterState, reading: MeterReading | null): 
           'data-dial': m.mode,
           role: 'button',
           tabindex: 0,
-          'aria-label': `Dial: ${m.name}`,
+          'aria-label': t(`Dial: ${m.name}`, `Volič: ${m.name}`),
           'aria-pressed': String(meter.mode === m.mode),
         },
         s('circle', { class: 'dial-hit', cx: lx, cy: ly, r: 15 }),
@@ -90,7 +91,7 @@ export function drawMeterBody(meter: MeterState, reading: MeterReading | null): 
     s('circle', { class: 'jack black', cx: JACKS.black.x, cy: JACKS.black.y, r: 6.5 }),
     s('circle', { class: 'jack red', cx: JACKS.red.x, cy: JACKS.red.y, r: 6.5 }),
   );
-  if (meter.fuseBlown) g.append(s('text', { class: 'fuse-mark', x: x + w / 2, y: y + h - 4, 'text-anchor': 'middle' }, 'fuse blown'));
+  if (meter.fuseBlown) g.append(s('text', { class: 'fuse-mark', x: x + w / 2, y: y + h - 4, 'text-anchor': 'middle' }, t('fuse blown', 'pojistka spálená')));
   return g;
 }
 
@@ -200,7 +201,7 @@ export function drawScopeBody(
   let timeLabel = '';
   let status = '';
   if (opts.single) {
-    timeLabel = '0.5 ms/div';
+    timeLabel = t('0.5 ms/div', '0.5 ms/dílek');
     const c = opts.capture;
     if (c) {
       // The event at 0.5 ms of a 2.5 ms window; the spike decays with the coil's time constant.
@@ -211,19 +212,19 @@ export function drawScopeBody(
         const ms = (t - t0) * 2.5;
         pts.push([t, c.after + (c.kick - c.after) * Math.exp(-ms / Math.max(c.tauMs, 0.004))]);
       }
-      status = 'CAPTURED';
+      status = t('CAPTURED', 'ZACHYCENO');
     } else {
-      status = 'WAITING';
+      status = t('WAITING', 'ČEKÁM');
       if (trace) pts = [[0, trace[0]], [1, trace[0]]];
     }
   } else if (opts.roll && trace && trace.length === 1) {
     // DC, rolling: the last five seconds, newest on the right.
-    timeLabel = '1 s/div';
+    timeLabel = t('1 s/div', '1 s/dílek');
     const from = opts.roll.now - 5;
     pts = opts.roll.points.filter((p) => p.t >= from).map((p) => [(p.t - from) / 5, p.v]);
     if (pts.length < 2) pts = [[0, trace[0]], [1, trace[0]]];
   } else if (trace) {
-    timeLabel = trace.length > 1 ? '8 ms/div' : 'DC';
+    timeLabel = trace.length > 1 ? t('8 ms/div', '8 ms/dílek') : 'DC';
     pts = trace.length > 1 ? trace.map((v, k) => [k / (trace.length - 1), v]) : [[0, trace[0]], [1, trace[0]]];
   }
   const peak = Math.max(0.01, ...pts.map(([, v]) => Math.abs(v)));
@@ -235,10 +236,10 @@ export function drawScopeBody(
   const vs = pts.map(([, v]) => v);
   const fmt = (v: number): string => `${v >= 0 ? '+' : '−'}${Math.abs(v) >= 10 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}`;
   g.append(
-    s('text', { class: 'scope-text', x: sc.x + 3, y: sc.y + 10 }, pts.length ? `${vDiv} V/div` : 'NO SIGNAL'),
+    s('text', { class: 'scope-text', x: sc.x + 3, y: sc.y + 10 }, pts.length ? t(`${vDiv} V/div`, `${vDiv} V/dílek`) : t('NO SIGNAL', 'BEZ SIGNÁLU')),
     s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: sc.y + 9, 'text-anchor': 'end' }, timeLabel),
   );
-  if (status) g.append(s('text', { class: `scope-text${status === 'CAPTURED' ? ' hot' : ''}`, x: sc.x + 3, y: sc.y + sc.h - 4 }, status));
+  if (status) g.append(s('text', { class: `scope-text${opts.single && opts.capture ? ' hot' : ''}`, x: sc.x + 3, y: sc.y + sc.h - 4 }, status));
   if (vs.length) g.append(s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: sc.y + sc.h - 4, 'text-anchor': 'end' }, `${fmt(Math.min(...vs))} … ${fmt(Math.max(...vs))} V`));
 
   g.append(

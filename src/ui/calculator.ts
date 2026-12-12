@@ -1,5 +1,6 @@
 import { trackOnce } from '../analytics';
 import { CalcError, evaluate, formatResult } from '../calc/expr';
+import { t } from '../i18n';
 import { fragment, h } from './dom';
 import { ICONS } from './icons';
 
@@ -48,7 +49,7 @@ class Calculator {
   constructor() {
     this.line = h('div', { class: 'calc-line' });
     this.big = h('div', { class: 'calc-big', 'aria-live': 'polite' });
-    const close = h('button', { class: 'calc-close', type: 'button', title: 'Close the calculator', 'aria-label': 'Close the calculator' });
+    const close = h('button', { class: 'calc-close', type: 'button', title: t('Close the calculator', 'Zavřít kalkulačku'), 'aria-label': t('Close the calculator', 'Zavřít kalkulačku') });
     close.append(fragment(ICONS.close));
     close.addEventListener('click', () => this.close());
 
@@ -62,8 +63,8 @@ class Calculator {
 
     this.el = h(
       'div',
-      { class: 'calculator', role: 'dialog', 'aria-label': 'Calculator', tabindex: -1, hidden: true },
-      h('div', { class: 'calc-head' }, h('span', { class: 'calc-brand' }, 'EP-1'), h('span', { class: 'calc-model' }, 'pocket calculator'), close),
+      { class: 'calculator', role: 'dialog', 'aria-label': t('Calculator', 'Kalkulačka'), tabindex: -1, hidden: true },
+      h('div', { class: 'calc-head' }, h('span', { class: 'calc-brand' }, 'EP-1'), h('span', { class: 'calc-model' }, t('pocket calculator', 'kapesní kalkulačka')), close),
       h('div', { class: 'calc-lcd' }, this.line, this.big),
       keys,
     );
@@ -142,7 +143,7 @@ class Calculator {
   private paint(): void {
     if (this.error) {
       this.line.textContent = this.input;
-      this.big.textContent = 'Error';
+      this.big.textContent = t('Error', 'Chyba');
     } else if (this.done) {
       this.line.textContent = `${this.done.expr} =`;
       this.big.textContent = this.done.result;
@@ -209,7 +210,18 @@ class Calculator {
 }
 
 function keyName(k: Key): string {
-  return { C: 'Clear', '⌫': 'Delete last', '÷': 'Divide', '×': 'Multiply', '−': 'Minus', '+': 'Plus', '=': 'Equals', '.': 'Decimal point', '(': 'Open bracket', ')': 'Close bracket' }[k as string] ?? k;
+  return {
+    C: t('Clear', 'Vymazat'),
+    '⌫': t('Delete last', 'Smazat poslední'),
+    '÷': t('Divide', 'Děleno'),
+    '×': t('Multiply', 'Krát'),
+    '−': t('Minus', 'Minus'),
+    '+': t('Plus', 'Plus'),
+    '=': t('Equals', 'Rovná se'),
+    '.': t('Decimal point', 'Desetinná tečka'),
+    '(': t('Open bracket', 'Levá závorka'),
+    ')': t('Close bracket', 'Pravá závorka'),
+  }[k as string] ?? k;
 }
 
 let instance: Calculator | null = null;
@@ -217,7 +229,7 @@ const calculator = (): Calculator => (instance ??= new Calculator());
 
 /** Top-bar button that shows and hides the calculator. */
 export function calculatorButton(): HTMLButtonElement {
-  const b = h('button', { class: 'btn icon', type: 'button', title: 'Calculator', 'aria-label': 'Calculator' });
+  const b = h('button', { class: 'btn icon', type: 'button', title: t('Calculator', 'Kalkulačka'), 'aria-label': t('Calculator', 'Kalkulačka') });
   b.append(fragment(ICONS.calculator));
   const paint = (open: boolean): void => {
     b.setAttribute('aria-pressed', String(open));

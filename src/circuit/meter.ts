@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { HoleId, Point } from './breadboard';
 
 /**
@@ -28,10 +29,10 @@ export const METER_TEST_A = 1e-5;
 export const METER_OL_OHMS = 40e6;
 
 export const METER_MODES: { mode: MeterMode; label: string; name: string }[] = [
-  { mode: 'off', label: 'OFF', name: 'Off' },
-  { mode: 'V', label: 'V⎓', name: 'DC voltage' },
-  { mode: 'ohm', label: 'Ω', name: 'Resistance' },
-  { mode: 'mA', label: 'mA', name: 'DC current' },
+  { mode: 'off', label: 'OFF', name: t('Off', 'Vypnuto') },
+  { mode: 'V', label: 'V⎓', name: t('DC voltage', 'Stejnosměrné napětí') },
+  { mode: 'ohm', label: 'Ω', name: t('Resistance', 'Odpor') },
+  { mode: 'mA', label: 'mA', name: t('DC current', 'Stejnosměrný proud') },
 ];
 
 export function probeHole(p: ProbePos): HoleId | null {

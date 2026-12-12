@@ -1,5 +1,5 @@
 /**
- * Arithmetic for the pocket calculator: + − × ÷, brackets, decimal point, unary minus.
+ * Arithmetic for the pocket calculator: + − × ÷, brackets, decimal point (or comma), unary minus.
  * A small recursive-descent parser (no eval), so later calculators can add functions.
  *
  *   expr   = term (('+' | '-') term)*
@@ -7,14 +7,16 @@
  *   factor = ('-' | '+') factor | number | '(' expr ')'
  */
 
+import { t } from '../i18n';
+
 export class CalcError extends Error {}
 
 type Token = { t: 'num'; v: number } | { t: 'op'; v: string };
 
-/** Accepts both ASCII and display symbols (×, ÷, −). */
+/** Accepts both ASCII and display symbols (×, ÷, −), and a decimal comma as well as a point. */
 export function tokenize(src: string): Token[] {
   const out: Token[] = [];
-  const s = src.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  const s = src.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/,/g, '.');
   let i = 0;
   while (i < s.length) {
     const c = s[i];
@@ -24,14 +26,14 @@ export function tokenize(src: string): Token[] {
       let j = i;
       while (j < s.length && /[0-9.]/.test(s[j])) j++;
       const text = s.slice(i, j);
-      if ((text.match(/\./g) ?? []).length > 1 || text === '.') throw new CalcError(`Bad number ${text}`);
+      if ((text.match(/\./g) ?? []).length > 1 || text === '.') throw new CalcError(t(`Bad number ${text}`, `Chybné číslo ${text}`));
       out.push({ t: 'num', v: Number(text) });
       i = j;
     } else if ('+-*/()'.includes(c)) {
       out.push({ t: 'op', v: c });
       i++;
     } else {
-      throw new CalcError(`Unexpected ${c}`);
+      throw new CalcError(t(`Unexpected ${c}`, `Nečekané ${c}`));
     }
   }
   return out;
@@ -57,14 +59,14 @@ export function evaluate(src: string): number {
     while (isOp('*') || isOp('/')) {
       const op = tokens[pos++].v;
       const r = factor();
-      if (op === '/' && r === 0) throw new CalcError('Division by zero');
+      if (op === '/' && r === 0) throw new CalcError(t('Division by zero', 'Dělení nulou'));
       v = op === '*' ? v * r : v / r;
     }
     return v;
   }
   function factor(): number {
     const tok = peek();
-    if (!tok) throw new CalcError('Unexpected end');
+    if (!tok) throw new CalcError(t('Unexpected end', 'Nečekaný konec'));
     if (isOp('-') || isOp('+')) {
       pos++;
       const v = factor();
@@ -77,17 +79,17 @@ export function evaluate(src: string): number {
     if (isOp('(')) {
       pos++;
       const v = expr();
-      if (!isOp(')')) throw new CalcError('Missing )');
+      if (!isOp(')')) throw new CalcError(t('Missing )', 'Chybí )'));
       pos++;
       return v;
     }
-    throw new CalcError(`Unexpected ${tok.v}`);
+    throw new CalcError(t(`Unexpected ${tok.v}`, `Nečekané ${tok.v}`));
   }
 
   if (tokens.length === 0) return 0;
   const v = expr();
-  if (pos < tokens.length) throw new CalcError(`Unexpected ${tokens[pos].v}`);
-  if (!Number.isFinite(v)) throw new CalcError('Overflow');
+  if (pos < tokens.length) throw new CalcError(t(`Unexpected ${tokens[pos].v}`, `Nečekané ${tokens[pos].v}`));
+  if (!Number.isFinite(v)) throw new CalcError(t('Overflow', 'Přetečení'));
   return v;
 }
 

@@ -1,4 +1,5 @@
 import { DATASHEETS, PART_NUMBER_RE } from '../circuit/datasheets';
+import { t } from '../i18n';
 import { h } from './dom';
 
 /** A link to a part's datasheet PDF, opening in a new tab. */
@@ -10,7 +11,7 @@ export function datasheetLink(partNumber: string, text = partNumber): HTMLAnchor
       href: DATASHEETS[partNumber],
       target: '_blank',
       rel: 'noopener',
-      title: `${partNumber} datasheet (PDF, opens a new tab)`,
+      title: t(`${partNumber} datasheet (PDF, opens a new tab)`, `Katalogový list ${partNumber} (PDF, otevře se v nové kartě)`),
     },
     text,
   );

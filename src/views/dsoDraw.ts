@@ -6,6 +6,7 @@
 
 import type { Point } from '../circuit/breadboard';
 import { SCREEN_DIVS, cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings } from '../sim/scope';
+import { t } from '../i18n';
 import { s } from '../ui/dom';
 import type { InstrumentFrame } from './meterDraw';
 
@@ -107,8 +108,8 @@ export function drawDsoBody(trace: number[] | null, hz: number | undefined, st: 
   // Screen text.
   const txt = (tx: number, ty: number, text: string, extra: Record<string, string | number> = {}): SVGElement => s('text', { class: 'scope-text', x: tx, y: ty, ...extra }, text);
   g.append(
-    txt(sc.x + 3, sc.y + 9, view.kind === 'none' ? 'NO SIGNAL' : `CH1 ${voltText(st.vdiv)}/div`),
-    txt(sc.x + sc.w - 3, sc.y + 9, `${timeText(st.tdiv)}/div`, { 'text-anchor': 'end' }),
+    txt(sc.x + 3, sc.y + 9, view.kind === 'none' ? t('NO SIGNAL', 'BEZ SIGNÁLU') : t(`CH1 ${voltText(st.vdiv)}/div`, `CH1 ${voltText(st.vdiv)}/dílek`)),
+    txt(sc.x + sc.w - 3, sc.y + 9, t(`${timeText(st.tdiv)}/div`, `${timeText(st.tdiv)}/dílek`), { 'text-anchor': 'end' }),
   );
   const status =
     view.kind === 'none' ? '' : view.kind === 'roll' ? 'ROLL' : view.kind === 'dc' ? 'DC' : view.triggered ? `TRIG’D ↑ ${voltText(st.trig)}` : `UNTRIG’D ↑ ${voltText(st.trig)}`;
@@ -123,16 +124,16 @@ export function drawDsoBody(trace: number[] | null, hz: number | undefined, st: 
   const knob = (label: string, value: string, row: number, cmd: string, name: string): void => {
     const ry = y + 14 + row * 34;
     g.append(s('text', { class: 'dso-label', x: PANEL + 44, y: ry + 6, 'text-anchor': 'middle' }, label));
-    g.append(button(`${cmd}:-1`, PANEL, ry + 10, 20, 17, '−', `${name} down`));
+    g.append(button(`${cmd}:-1`, PANEL, ry + 10, 20, 17, '−', t(`${name} down`, `${name}: méně`)));
     g.append(s('text', { class: 'dso-value', x: PANEL + 44, y: ry + 22, 'text-anchor': 'middle' }, value));
-    g.append(button(`${cmd}:+1`, PANEL + 68, ry + 10, 20, 17, '+', `${name} up`));
+    g.append(button(`${cmd}:+1`, PANEL + 68, ry + 10, 20, 17, '+', t(`${name} up`, `${name}: více`)));
   };
-  knob('VOLTS/DIV', voltText(st.vdiv), 0, 'vdiv', 'Volts per division');
-  knob('TIME/DIV', timeText(st.tdiv), 1, 'tdiv', 'Time per division');
-  knob('TRIGGER ↑', voltText(st.trig), 2, 'trig', 'Trigger level');
+  knob(t('VOLTS/DIV', 'V/DÍLEK'), voltText(st.vdiv), 0, 'vdiv', t('Volts per division', 'Volty na dílek'));
+  knob(t('TIME/DIV', 'ČAS/DÍLEK'), timeText(st.tdiv), 1, 'tdiv', t('Time per division', 'Čas na dílek'));
+  knob(t('TRIGGER ↑', 'SPOUŠTĚNÍ ↑'), voltText(st.trig), 2, 'trig', t('Trigger level', 'Úroveň spouštění'));
   g.append(
-    button('auto', PANEL, y + 118, 40, 17, 'AUTO', 'AUTO: fit the signal', st.auto),
-    button('cursors', PANEL + 46, y + 118, 42, 17, st.cursors === 'off' ? 'CURS' : st.cursors === 'time' ? 'CURS t' : 'CURS V', 'Cursors: off, time, volts', st.cursors !== 'off'),
+    button('auto', PANEL, y + 118, 40, 17, 'AUTO', t('AUTO: fit the signal', 'AUTO: přizpůsobit signálu'), st.auto),
+    button('cursors', PANEL + 46, y + 118, 42, 17, st.cursors === 'off' ? 'CURS' : st.cursors === 'time' ? 'CURS t' : 'CURS V', t('Cursors: off, time, volts', 'Kurzory: vypnuté, čas, napětí'), st.cursors !== 'off'),
   );
 
   g.append(

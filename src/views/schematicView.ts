@@ -3,6 +3,7 @@ import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
 import { REG_MODELS, regRoles } from '../sim/analyze';
 import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
+import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
 import { PanZoom, type Rect } from './panzoom';
@@ -54,6 +55,11 @@ interface Item {
   pins?: { name: string; net: string }[];
 }
 
+/** What a burnt part's value reads. */
+const BURNT = t('burnt out', 'spáleno');
+/** LED colours as the schematic names them (a LED is feminine in Czech). */
+const COLOR_NAMES: Record<LedColor, string> = { red: t('red', 'červená'), yellow: t('yellow', 'žlutá'), green: t('green', 'zelená'), blue: t('blue', 'modrá') };
+
 /** The 555's side pins, top to bottom down the right edge of its box: pin number and name. */
 const TIMER_SIDE: [number, string][] = [
   [3, 'OUT'],
@@ -101,7 +107,7 @@ export class SchematicView {
     this.content = s('g');
     this.svg = s(
       'svg',
-      { class: 'sch-svg', role: 'img', 'aria-label': 'Schematic of the circuit on the breadboard' },
+      { class: 'sch-svg', role: 'img', 'aria-label': t('Schematic of the circuit on the breadboard', 'Schéma obvodu na nepájivém poli') },
       s('defs', {}, s('pattern', { id: 'sch-grid', width: 20, height: 20, patternUnits: 'userSpaceOnUse' }, s('path', { class: 'sch-grid', d: 'M20 0H0V20' }))),
       s('rect', { class: 'sch-paper', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#sch-grid)' }),
       this.content,
@@ -245,7 +251,7 @@ export class SchematicView {
             id: p.id,
             kind: 'led',
             label: p.kind === 'rgb' ? `${p.label}${ch.color[0].toUpperCase()}` : p.label,
-            value: p.burnt ? 'burnt out' : p.kind === 'rgb' ? `RGB · ${ch.color}` : `${ch.color} LED`,
+            value: p.burnt ? BURNT : p.kind === 'rgb' ? `RGB · ${COLOR_NAMES[ch.color]}` : t(`${ch.color} LED`, `${COLOR_NAMES[ch.color]} LED`),
             nets: [nl.netOfHole(ch.anode), nl.netOfHole(ch.cathode)],
             x: X0 + COL_GAP * ++col,
             part: p,
@@ -262,13 +268,13 @@ export class SchematicView {
             kind: p.kind,
             label: p.label,
             value: p.burnt
-              ? 'burnt out'
+              ? BURNT
               : p.kind === 'capacitor'
                 ? `${p.uf} µF${p.ratedV ? ` ${p.ratedV} V` : ''}${Math.abs(p.vC ?? 0) >= 0.05 ? ` · ${(p.vC ?? 0).toFixed(1)} V` : ''}`
                 : p.kind === 'inductor'
                   ? '100 mH'
                   : p.kind === 'zener'
-                    ? '5.1 V zener'
+                    ? t('5.1 V zener', 'Zenerova 5.1 V')
                     : '1N4001',
             nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
@@ -282,8 +288,8 @@ export class SchematicView {
           if (!pins) return;
           const net = (k: number): string => nl.netOfHole(pins[k]);
           items.push(
-            { id: p.id, simId: `${p.id}:coil`, kind: 'coil', label: p.label, value: p.burnt ? 'burnt out' : 'coil 400 Ω', nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
-            { id: p.id, simId: p.id, kind: 'switch', label: p.label, value: p.closed ? 'contact closed' : 'contact open', nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
+            { id: p.id, simId: `${p.id}:coil`, kind: 'coil', label: p.label, value: p.burnt ? BURNT : t('coil 400 Ω', 'cívka 400 Ω'), nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
+            { id: p.id, simId: p.id, kind: 'switch', label: p.label, value: p.closed ? t('contact closed', 'kontakt sepnutý') : t('contact open', 'kontakt rozpojený'), nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
           );
           return;
         }
@@ -293,8 +299,8 @@ export class SchematicView {
           if (!pins) return;
           const net = (k: number): string => nl.netOfHole(pins[k]);
           items.push(
-            { id: p.id, simId: p.closed ? `${p.id}:open` : p.id, kind: 'switch', label: `${p.label} A`, value: p.closed ? 'open' : 'closed', nets: [net(1), net(0)], x: X0 + COL_GAP * ++col, part: p, closed: !p.closed },
-            { id: p.id, simId: p.closed ? p.id : `${p.id}:open`, kind: 'switch', label: `${p.label} B`, value: p.closed ? 'closed' : 'open', nets: [net(1), net(2)], x: X0 + COL_GAP * ++col, part: p, closed: Boolean(p.closed) },
+            { id: p.id, simId: p.closed ? `${p.id}:open` : p.id, kind: 'switch', label: `${p.label} A`, value: p.closed ? t('open', 'rozpojeno') : t('closed', 'sepnuto'), nets: [net(1), net(0)], x: X0 + COL_GAP * ++col, part: p, closed: !p.closed },
+            { id: p.id, simId: p.closed ? p.id : `${p.id}:open`, kind: 'switch', label: `${p.label} B`, value: p.closed ? t('closed', 'sepnuto') : t('open', 'rozpojeno'), nets: [net(1), net(2)], x: X0 + COL_GAP * ++col, part: p, closed: Boolean(p.closed) },
           );
           return;
         }
@@ -308,7 +314,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'timer',
             label: p.label,
-            value: p.burnt ? 'burnt out' : 'NE555',
+            value: p.burnt ? BURNT : 'NE555',
             nets: [net(8), net(1)],
             pins: TIMER_SIDE.map(([pin, name]) => ({ name, net: net(pin) })),
             x: X0 + COL_GAP * ++col,
@@ -327,7 +333,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'pot',
             label: p.label,
-            value: p.burnt ? 'burnt out' : `${formatOhms(p.ohms ?? 10000)} · ${Math.round((p.pos ?? 0.5) * 100)} %`,
+            value: p.burnt ? BURNT : `${formatOhms(p.ohms ?? 10000)} · ${Math.round((p.pos ?? 0.5) * 100)} %`,
             nets: [nl.netOfHole(pins[0]), nl.netOfHole(pins[2])],
             baseNet: nl.netOfHole(pins[1]),
             x: X0 + COL_GAP * ++col,
@@ -346,7 +352,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'reg',
             label: p.label,
-            value: p.burnt ? 'burnt out' : `${p.model ?? 'LM7805'}${st?.mode === 'shutdown' ? ' · shut down' : st?.mode === 'drop' ? ' · dropout' : ''}`,
+            value: p.burnt ? BURNT : `${p.model ?? 'LM7805'}${st?.mode === 'shutdown' ? t(' · shut down', ' · vypnutý') : st?.mode === 'drop' ? t(' · dropout', ' · mimo regulaci') : ''}`,
             nets: [nl.netOfHole(r.input), nl.netOfHole(r.output)],
             baseNet: nl.netOfHole(r.ref),
             x: X0 + COL_GAP * ++col,
@@ -360,7 +366,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'lamp',
             label: p.label,
-            value: p.burnt ? 'burnt out' : '6 V 50 mA',
+            value: p.burnt ? BURNT : '6 V 50 mA',
             nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
             part: p,
@@ -373,7 +379,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'ldr',
             label: p.label,
-            value: p.burnt ? 'burnt out' : `LDR · ${LIGHT_NAMES[p.light ?? 'room']}`,
+            value: p.burnt ? BURNT : `LDR · ${LIGHT_NAMES[p.light ?? 'room']}`,
             nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
             x: X0 + COL_GAP * ++col,
             part: p,
@@ -390,7 +396,7 @@ export class SchematicView {
             simId: p.id,
             kind: 'npn',
             label: p.label,
-            value: p.burnt ? 'burnt out' : 'NPN',
+            value: p.burnt ? BURNT : 'NPN',
             nets: [nl.netOfHole(pins[2]), nl.netOfHole(pins[0])],
             baseNet: nl.netOfHole(pins[1]),
             x: X0 + COL_GAP * ++col,
@@ -404,7 +410,7 @@ export class SchematicView {
           kind: p.kind === 'switch' || p.kind === 'button' ? p.kind : 'resistor',
           label: p.label,
           value: p.burnt
-            ? 'burnt out'
+            ? BURNT
             : p.kind === 'resistor'
               ? p.smd
                 ? `SMD ${p.unmarked}`
@@ -412,8 +418,8 @@ export class SchematicView {
                 ? `? Ω (${p.unmarked})`
                 : formatOhms(p.ohms ?? 0)
               : p.closed
-                  ? 'closed'
-                  : 'open',
+                  ? t('closed', 'sepnuto')
+                  : t('open', 'rozpojeno'),
           nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
           x: X0 + COL_GAP * ++col,
           part: p,
@@ -653,7 +659,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('text', { class: 'sch-label', x: x - 34, y: ym + 4, 'text-anchor': 'end' }, it.label),
       s('text', { class: 'sch-value', x: x - 34, y: ym + 20, 'text-anchor': 'end' }, it.value),
     );
-    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, 'SHORT!'));
+    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, t('SHORT!', 'ZKRAT!')));
     return;
   }
   if (it.kind === 'battery') {
@@ -669,7 +675,7 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('text', { class: 'sch-label', x: x - 34, y: ym + 4, 'text-anchor': 'end' }, it.label),
       s('text', { class: 'sch-value', x: x - 34, y: ym + 20, 'text-anchor': 'end' }, it.value),
     );
-    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, 'SHORT!'));
+    if (sim.short) g.append(s('text', { class: 'sch-warn', x: x - 34, y: ym + 36, 'text-anchor': 'end' }, t('SHORT!', 'ZKRAT!')));
     return;
   }
 

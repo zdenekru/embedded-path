@@ -18,6 +18,7 @@ import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } fro
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
+import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatWatts, resistorBands } from '../ui/format';
 import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
@@ -86,7 +87,7 @@ export class BreadboardView {
     this.svg = s('svg', {
       class: 'bb-svg',
       role: 'img',
-      'aria-label': 'Breadboard. Drag parts from the parts bin onto it; drag between holes to add wires.',
+      'aria-label': t('Breadboard. Drag parts from the parts bin onto it; drag between holes to add wires.', 'Nepájivé pole. Přetahuj na něj součástky ze zásobníku; tahem mezi otvory přidáš drát.'),
     });
     const world = s('g', { id: 'bb-world' });
     this.highlightLayer = s('g', { class: 'bb-highlights' });
@@ -217,11 +218,11 @@ export class BreadboardView {
       if (!drag.moved) {
         const legs = findFreeSpot(state.circuit, kind);
         if (legs) this.actions.addPart(spec, legs);
-        else this.actions.notify('The breadboard is full: remove something first.');
+        else this.actions.notify(t('The breadboard is full: remove something first.', 'Nepájivé pole je plné: nejdřív něco odeber.'));
       } else if (drag.legs && legsValid(state.circuit, kind, drag.legs)) {
         this.actions.addPart(spec, drag.legs);
       } else {
-        if (drag.legs) this.actions.notify('Those holes are taken: drop it somewhere free.');
+        if (drag.legs) this.actions.notify(t('Those holes are taken: drop it somewhere free.', 'Tyhle otvory jsou obsazené: pusť ji někam, kde je volno.'));
         this.renderParts();
         this.renderHighlights();
       }
@@ -503,15 +504,15 @@ export class BreadboardView {
 
   private rejected(overHole: boolean, kind?: PartKind, legOnly = false): void {
     if (overHole) {
-      if (legOnly && kind === 'led') this.actions.notify('LED legs are short: keep them 1–3 holes apart, in free holes.');
-      else if (legOnly && kind === 'resistor') this.actions.notify('Resistor legs reach 3–8 holes apart, into free holes.');
-      else if (kind === 'rgb') this.actions.notify('All four RGB LED pins need free holes in one straight row.');
-      else if (kind === 'relay') this.actions.notify('All four relay pins need free holes in one straight row.');
-      else if (kind === 'npn') this.actions.notify('All three transistor pins need free holes side by side in one row.');
-      else if (kind === 'spdt') this.actions.notify('All three switch pins need free holes side by side in one row.');
-      else if (kind === 'pot') this.actions.notify('All three pot pins need free holes side by side in one row.');
-      else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify('Its pins are stiff: keep them 1–3 holes apart, in free holes.');
-      else this.actions.notify('That spot is taken or out of reach.');
+      if (legOnly && kind === 'led') this.actions.notify(t('LED legs are short: keep them 1–3 holes apart, in free holes.', 'LED má krátké nožičky: dej je 1–3 otvory od sebe, do volných otvorů.'));
+      else if (legOnly && kind === 'resistor') this.actions.notify(t('Resistor legs reach 3–8 holes apart, into free holes.', 'Nožičky rezistoru dosáhnou 3–8 otvorů od sebe, do volných otvorů.'));
+      else if (kind === 'rgb') this.actions.notify(t('All four RGB LED pins need free holes in one straight row.', 'Všechny čtyři vývody RGB LED potřebují volné otvory v jedné rovné řadě.'));
+      else if (kind === 'relay') this.actions.notify(t('All four relay pins need free holes in one straight row.', 'Všechny čtyři vývody relé potřebují volné otvory v jedné rovné řadě.'));
+      else if (kind === 'npn') this.actions.notify(t('All three transistor pins need free holes side by side in one row.', 'Všechny tři vývody tranzistoru potřebují volné otvory vedle sebe v jedné řadě.'));
+      else if (kind === 'spdt') this.actions.notify(t('All three switch pins need free holes side by side in one row.', 'Všechny tři vývody přepínače potřebují volné otvory vedle sebe v jedné řadě.'));
+      else if (kind === 'pot') this.actions.notify(t('All three pot pins need free holes side by side in one row.', 'Všechny tři vývody potenciometru potřebují volné otvory vedle sebe v jedné řadě.'));
+      else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify(t('Its pins are stiff: keep them 1–3 holes apart, in free holes.', 'Vývody jsou tuhé: dej je 1–3 otvory od sebe, do volných otvorů.'));
+      else this.actions.notify(t('That spot is taken or out of reach.', 'To místo je obsazené nebo mimo dosah.'));
     }
     this.renderParts();
     this.renderHighlights();
@@ -611,9 +612,9 @@ export class BreadboardView {
       }
       if (part.kind === 'npn' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        const t = sim.transistors.get(part.id);
-        if (t && Math.abs(t.ic) >= 1e-5 && !state.hideCurrents) {
-          this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(t.ic)} · Ib ${formatAmps(t.ib)}`, t.power > NPN.maxW ? 'warn' : ''));
+        const tr = sim.transistors.get(part.id);
+        if (tr && Math.abs(tr.ic) >= 1e-5 && !state.hideCurrents) {
+          this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(tr.ic)} · Ib ${formatAmps(tr.ib)}`, tr.power > NPN.maxW ? 'warn' : ''));
         }
       }
       if (part.kind === 'capacitor' && !isDragged) {
@@ -633,7 +634,7 @@ export class BreadboardView {
       }
       if (part.kind === 'timer' && !isDragged) {
         const c = partCentre(part);
-        const out = part.burnt ? 'burnt' : part.timer === 'high' ? 'OUT high' : part.timer === 'low' ? 'OUT low' : 'off';
+        const out = part.burnt ? t('burnt', 'spálený') : part.timer === 'high' ? t('OUT high', 'výstup vysoko') : part.timer === 'low' ? t('OUT low', 'výstup nízko') : t('off', 'vypnutý');
         this.labelsLayer.append(tag(c.x, c.y + 58, `${part.label} 555 · ${out}`, part.timer === 'high' ? '' : 'muted'));
       }
       if (part.kind === 'pot' && !isDragged) {
@@ -644,8 +645,8 @@ export class BreadboardView {
       if (part.kind === 'reg' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const r = sim.regs.get(part.id);
-        const what = !r || part.burnt ? '' : r.mode === 'shutdown' ? ' · TOO HOT: shut down' : r.hot ? ` · hot, ${formatWatts(r.power)}` : r.mode === 'drop' ? ' · dropout' : r.mode === 'limit' ? ' · current limit' : '';
-        this.labelsLayer.append(tag(c.x, c.y + 26, `${part.label} ${part.model ?? 'LM7805'}${part.heatsink ? ' + heatsink' : ''}${what}`, what && r?.mode !== 'drop' ? 'warn' : 'muted'));
+        const what = !r || part.burnt ? '' : r.mode === 'shutdown' ? t(' · TOO HOT: shut down', ' · PŘEHŘÁTÝ: vypnul se') : r.hot ? t(` · hot, ${formatWatts(r.power)}`, ` · horký, ${formatWatts(r.power)}`) : r.mode === 'drop' ? t(' · dropout', ' · mimo regulaci (dropout)') : r.mode === 'limit' ? t(' · current limit', ' · proudové omezení') : '';
+        this.labelsLayer.append(tag(c.x, c.y + 26, `${part.label} ${part.model ?? 'LM7805'}${part.heatsink ? t(' + heatsink', ' + chladič') : ''}${what}`, what && r?.mode !== 'drop' ? 'warn' : 'muted'));
       }
       if (part.kind === 'lamp' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -653,7 +654,7 @@ export class BreadboardView {
         const k = part.burnt ? 0 : lampGlow(l?.power ?? 0);
         if (k > 0) this.glowLayer.append(drawGlow(c, 0.002 + 0.013 * k, 'yellow'));
         const now = l && Math.abs(l.i) >= 1e-4 && !state.hideCurrents ? ` · ${formatAmps(Math.abs(l.i))}` : '';
-        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} 6 V lamp${now}`, (l?.power ?? 0) > LAMP.volts * LAMP.amps * 1.2 ? 'warn' : 'muted'));
+        this.labelsLayer.append(tag(c.x, c.y + 24, t(`${part.label} 6 V lamp${now}`, `${part.label} žárovka 6 V${now}`), (l?.power ?? 0) > LAMP.volts * LAMP.amps * 1.2 ? 'warn' : 'muted'));
       }
       if (part.kind === 'ldr' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -988,7 +989,7 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('circle', { class: 'relay-contact', cx: 13, cy: -3, r: 1.6 }),
       s('circle', { class: 'relay-contact', cx: 29, cy: -3, r: 1.6 }),
       s('line', { class: 'relay-lever', x1: 13, y1: -3, x2: 29, y2: part.closed ? -3 : -9 }),
-      s('text', { class: 'relay-pins', x: -18, y: 11, 'text-anchor': 'middle' }, 'coil'),
+      s('text', { class: 'relay-pins', x: -18, y: 11, 'text-anchor': 'middle' }, t('coil', 'cívka')),
       s('text', { class: 'relay-pins', x: 9, y: 11, 'text-anchor': 'middle' }, 'COM'),
       s('text', { class: 'relay-pins', x: 27, y: 11, 'text-anchor': 'middle' }, 'NO'),
     );
@@ -1187,10 +1188,10 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
   // The leads go wherever the battery is plugged in (swapped leads cross over).
   const plus = holePos(battery.plus);
   const minus = holePos(battery.minus);
-  const t = BATTERY_TERMINALS;
+  const term = BATTERY_TERMINALS;
   g.append(
-    s('path', { class: 'wire-body', stroke: '#C9281C', d: `M${t.plus.x} ${t.plus.y} C ${t.plus.x} ${t.plus.y - 28}, ${plus.x} ${plus.y + 26}, ${plus.x} ${plus.y}` }),
-    s('path', { class: 'wire-body', stroke: '#1F1F1F', d: `M${t.minus.x} ${t.minus.y} C ${t.minus.x} ${t.minus.y - 36}, ${minus.x} ${minus.y + 34}, ${minus.x} ${minus.y}` }),
+    s('path', { class: 'wire-body', stroke: '#C9281C', d: `M${term.plus.x} ${term.plus.y} C ${term.plus.x} ${term.plus.y - 28}, ${plus.x} ${plus.y + 26}, ${plus.x} ${plus.y}` }),
+    s('path', { class: 'wire-body', stroke: '#1F1F1F', d: `M${term.minus.x} ${term.minus.y} C ${term.minus.x} ${term.minus.y - 36}, ${minus.x} ${minus.y + 34}, ${minus.x} ${minus.y}` }),
     s('circle', { class: 'pin', cx: plus.x, cy: plus.y, r: 2.4 }),
     s('circle', { class: 'pin', cx: minus.x, cy: minus.y, r: 2.4 }),
   );
@@ -1201,11 +1202,11 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
       s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#5E646B', filter: 'url(#bb-shadow)' }),
       s('rect', { x: x + 8, y: y + 40, width: w - 16, height: 36, rx: 3, fill: '#474C52' }),
       s('text', { class: 'batt-big', x: x + 16, y: y + 28, fill: '#F1F1F1' }, battery.mystery ? '?? V~' : `${volts}V~`),
-      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, battery.mystery ? 'AC ?? Hz · label worn off' : `AC ${battery.ac.hz} Hz · peak`),
-      s('rect', { x: t.plus.x - 9, y: t.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
-      s('rect', { x: t.minus.x - 9, y: t.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
-      s('text', { class: 'batt-pol', x: t.plus.x - 17, y: t.plus.y + 6, 'text-anchor': 'middle' }, '~'),
-      s('text', { class: 'batt-pol', x: t.minus.x + 17, y: t.minus.y + 6, 'text-anchor': 'middle' }, '~'),
+      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, battery.mystery ? t('AC ?? Hz · label worn off', 'AC ?? Hz · štítek setřený') : t(`AC ${battery.ac.hz} Hz · peak`, `AC ${battery.ac.hz} Hz · špička`)),
+      s('rect', { x: term.plus.x - 9, y: term.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('rect', { x: term.minus.x - 9, y: term.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('text', { class: 'batt-pol', x: term.plus.x - 17, y: term.plus.y + 6, 'text-anchor': 'middle' }, '~'),
+      s('text', { class: 'batt-pol', x: term.minus.x + 17, y: term.minus.y + 6, 'text-anchor': 'middle' }, '~'),
     );
     if (short) g.append(s('rect', { class: 'short-flash', x: x - 4, y: y - 4, width: w + 8, height: ht + 8, rx: 9 }));
     return g;
@@ -1216,10 +1217,10 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
     s('rect', { x, y: y + 78, width: w, height: 6, fill: '#9C7C24' }),
     s('text', { class: 'batt-big', x: x + 16, y: y + 28 }, `${volts}V`),
     s('text', { class: 'batt-small', x: x + 16, y: y + 70 }, 'ALKALINE'),
-    s('rect', { x: t.plus.x - 9, y: t.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
-    s('circle', { cx: t.minus.x, cy: t.minus.y + 2, r: 8, fill: '#B9B9B9', stroke: '#8A8A8A', 'stroke-width': 1.5 }),
-    s('text', { class: 'batt-pol', x: t.plus.x - 17, y: t.plus.y + 6, 'text-anchor': 'middle' }, '+'),
-    s('text', { class: 'batt-pol', x: t.minus.x + 17, y: t.minus.y + 6, 'text-anchor': 'middle' }, '−'),
+    s('rect', { x: term.plus.x - 9, y: term.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+    s('circle', { cx: term.minus.x, cy: term.minus.y + 2, r: 8, fill: '#B9B9B9', stroke: '#8A8A8A', 'stroke-width': 1.5 }),
+    s('text', { class: 'batt-pol', x: term.plus.x - 17, y: term.plus.y + 6, 'text-anchor': 'middle' }, '+'),
+    s('text', { class: 'batt-pol', x: term.minus.x + 17, y: term.minus.y + 6, 'text-anchor': 'middle' }, '−'),
   );
   if (short) g.append(s('rect', { class: 'short-flash', x: x - 4, y: y - 4, width: w + 8, height: ht + 8, rx: 9 }));
   return g;
