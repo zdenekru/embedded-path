@@ -4707,14 +4707,14 @@ export const LS_DUSK: ChallengeDef = {
 // ====================================================================== Side hex: Loading
 
 const LOADING_CARD: KnowledgeCard = {
-  title: 'Loading a divider',
+  title: t('Loading a divider', 'Zatížení děliče'),
   wiki: 'Voltage_divider#Loading_effect',
-  html: '<p>Hang a load on the middle and it sits <b>in parallel</b> with the lower resistor: together they are less than R<sub>2</sub>, so the middle drops.</p><p class="formula">R<sub>2</sub> ∥ R<sub>L</sub> = R<sub>2</sub>·R<sub>L</sub> / (R<sub>2</sub> + R<sub>L</sub>)</p><p>A load much bigger than R<sub>2</sub> barely changes anything; one about the same size, or smaller, pulls the voltage down.</p>',
+  html: t('<p>Hang a load on the middle and it sits <b>in parallel</b> with the lower resistor: together they are less than R<sub>2</sub>, so the middle drops.</p><p class="formula">R<sub>2</sub> ∥ R<sub>L</sub> = R<sub>2</sub>·R<sub>L</sub> / (R<sub>2</sub> + R<sub>L</sub>)</p><p>A load much bigger than R<sub>2</sub> barely changes anything; one about the same size, or smaller, pulls the voltage down.</p>', '<p>Připoj zátěž na střed a bude <b>paralelně</b> s dolním rezistorem: dohromady mají menší odpor než R<sub>2</sub>, takže napětí na středu klesne.</p><p class="formula">R<sub>2</sub> ∥ R<sub>L</sub> = R<sub>2</sub>·R<sub>L</sub> / (R<sub>2</sub> + R<sub>L</sub>)</p><p>Zátěž mnohem větší než R<sub>2</sub> skoro nic nezmění; zhruba stejně velká nebo menší napětí stáhne dolů.</p>'),
 };
 const STIFF_CARD: KnowledgeCard = {
-  title: 'A stiff divider',
+  title: t('A stiff divider', 'Tuhý dělič'),
   wiki: 'Voltage_divider#Loading_effect',
-  html: '<p>Rule of thumb: let at least <b>ten times</b> the load’s current run down the divider. Then the load is a small change and the voltage holds.</p><p>The price: that current runs all the time, load or not, and turns into heat. To feed real loads, circuits use a regulator instead.</p>',
+  html: t('<p>Rule of thumb: let at least <b>ten times</b> the load’s current run down the divider. Then the load is a small change and the voltage holds.</p><p>The price: that current runs all the time, load or not, and turns into heat. To feed real loads, circuits use a regulator instead.</p>', '<p>Pravidlo palce: nech děličem protékat aspoň <b>desetkrát</b> větší proud, než bere zátěž. Pak je zátěž jen malá změna a napětí drží.</p><p>Cena za to: ten proud teče pořád, se zátěží i bez ní, a mění se v teplo. Skutečné zátěže proto obvody napájejí raději stabilizátorem.</p>'),
 };
 
 const LD_SAG_PARTS: Part[] = [
@@ -4740,45 +4740,45 @@ const onlyLoad = (ctx: GoalCtx, ohms: number): boolean => {
 
 export const LD_SAG: ChallengeDef = {
   id: 'ld-sag',
-  title: 'The sag',
-  brief: 'R1 and R2 (10 kΩ each) make 4.5 V in column 12. Measure it. Then hang a 1 kΩ load from column 12 to the − rail and measure again. Swap it for 100 kΩ and measure once more.',
+  title: t('The sag', 'Pokles'),
+  brief: t('R1 and R2 (10 kΩ each) make 4.5 V in column 12. Measure it. Then hang a 1 kΩ load from column 12 to the − rail and measure again. Swap it for 100 kΩ and measure once more.', 'R1 a R2 (každý 10 kΩ) dávají ve sloupci 12 napětí 4.5 V. Změř ho. Pak připoj zátěž 1 kΩ ze sloupce 12 na lištu − a změř znovu. Vyměň ji za 100 kΩ a změř ještě jednou.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Loading',
-    body: 'A divider gives the right voltage only while nothing takes current from its middle. Connect a load and the voltage sags. How much depends on the load: see it, then build a divider that holds.',
-    tools: ['A prebuilt 10 kΩ divider', 'Loads from 1 kΩ to 100 kΩ', 'Pocket multimeter'],
-    knowledge: ['The loading effect', 'Resistors in parallel', 'A stiff divider'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Loading', 'Zatížení'),
+    body: t('A divider gives the right voltage only while nothing takes current from its middle. Connect a load and the voltage sags. How much depends on the load: see it, then build a divider that holds.', 'Dělič dává správné napětí jen do chvíle, kdy z jeho středu nic neodebírá proud. Připoj zátěž a napětí poklesne. O kolik, to záleží na zátěži: uvidíš to a pak postavíš dělič, který napětí udrží.'),
+    tools: [t('A prebuilt 10 kΩ divider', 'Předem postavený dělič 10 kΩ'), t('Loads from 1 kΩ to 100 kΩ', 'Zátěže od 1 kΩ do 100 kΩ'), t('Pocket multimeter', 'Kapesní multimetr')],
+    knowledge: [t('The loading effect', 'Vliv zátěže'), t('Resistors in parallel', 'Rezistory paralelně'), t('A stiff divider', 'Tuhý dělič')],
   },
-  success: '4.5 V unloaded; 1 kΩ in parallel with R2 is only 909 Ω, so the middle falls to 0.75 V; 100 kΩ barely matters (4.29 V). A divider is only as good as its load is light.',
+  success: t('4.5 V unloaded; 1 kΩ in parallel with R2 is only 909 Ω, so the middle falls to 0.75 V; 100 kΩ barely matters (4.29 V). A divider is only as good as its load is light.', '4.5 V bez zátěže; 1 kΩ paralelně s R2 dává jen 909 Ω, takže střed spadne na 0.75 V; 100 kΩ skoro nevadí (4.29 V). Dělič je jen tak dobrý, jak lehkou má zátěž.'),
   battery: BATTERY,
   initial: LD_SAG_PARTS,
   meter: true,
   meterStart: { mode: 'V', black: { hole: 'bn14' } },
   toolbox: [{ kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 100000 }],
   goals: [
-    { id: 'bare', label: 'No load: 4.4–4.6 V measured in column 12', latch: true, met: (ctx) => sagLoads(ctx).length === 0 && inside(sagReading(ctx) ?? -1, 4.4, 4.6) },
-    { id: 'heavy', label: '1 kΩ load: measured below 1 V', latch: true, met: (ctx) => onlyLoad(ctx, 1000) && inside(sagReading(ctx) ?? -1, 0.5, 1) },
-    { id: 'light', label: '100 kΩ load instead: measured 4.2–4.4 V', latch: true, met: (ctx) => onlyLoad(ctx, 100000) && inside(sagReading(ctx) ?? -1, 4.2, 4.4) },
+    { id: 'bare', label: t('No load: 4.4–4.6 V measured in column 12', 'Bez zátěže: ve sloupci 12 naměřeno 4.4–4.6 V'), latch: true, met: (ctx) => sagLoads(ctx).length === 0 && inside(sagReading(ctx) ?? -1, 4.4, 4.6) },
+    { id: 'heavy', label: t('1 kΩ load: measured below 1 V', 'Zátěž 1 kΩ: naměřeno pod 1 V'), latch: true, met: (ctx) => onlyLoad(ctx, 1000) && inside(sagReading(ctx) ?? -1, 0.5, 1) },
+    { id: 'light', label: t('100 kΩ load instead: measured 4.2–4.4 V', 'Místo ní zátěž 100 kΩ: naměřeno 4.2–4.4 V'), latch: true, met: (ctx) => onlyLoad(ctx, 100000) && inside(sagReading(ctx) ?? -1, 4.2, 4.4) },
     noBurnt,
   ],
   knowledge: [LOADING_CARD, PARALLEL_CARD, DIVIDER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? troubleHint(ctx);
-    if (t) return t;
-    if (!sagIntact(ctx)) return { level: 'warn', text: 'The divider is broken: R1 from + to column 12, R2 from column 12 to −. Press Reset to rebuild it.' };
+    const trb = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (trb) return trb;
+    if (!sagIntact(ctx)) return { level: 'warn', text: t('The divider is broken: R1 from + to column 12, R2 from column 12 to −. Press Reset to rebuild it.', 'Dělič je rozbitý: R1 vede z + do sloupce 12, R2 ze sloupce 12 na −. Stiskni Obnovit a postaví se znovu.') };
     const loads = sagLoads(ctx);
     const m = sagReading(ctx);
-    const where = probeAdvice(ctx, 'column 12');
+    const where = probeAdvice(ctx, t('column 12', 'sloupec 12'));
     const done = ctx.latched ?? new Set<string>();
-    if (loads.length > 1) return { level: 'info', text: 'One load at a time: take the extra one away.' };
+    if (loads.length > 1) return { level: 'info', text: t('One load at a time: take the extra one away.', 'Vždy jen jedna zátěž: tu navíc odeber.') };
     if (loads.length === 0) {
-      if (!done.has('bare')) return m === null ? { level: 'info', text: `First, unloaded. ${where}` } : { level: 'good', text: `${m.toFixed(2)} V with nothing attached. Now hang the 1 kΩ load from column 12 to −.` };
-      return { level: 'info', text: `Hang ${done.has('heavy') ? 'the 100 kΩ' : 'the 1 kΩ'} load from column 12 (a free hole in rows f–j) to the − rail.` };
+      if (!done.has('bare')) return m === null ? { level: 'info', text: t(`First, unloaded. ${where}`, `Nejdřív bez zátěže. ${where}`) } : { level: 'good', text: t(`${m.toFixed(2)} V with nothing attached. Now hang the 1 kΩ load from column 12 to −.`, `${m.toFixed(2)} V, když není nic připojeno. Teď připoj zátěž 1 kΩ ze sloupce 12 na −.`) };
+      return { level: 'info', text: t(`Hang the ${done.has('heavy') ? '100 kΩ' : '1 kΩ'} load from column 12 (a free hole in rows f–j) to the − rail.`, `Připoj zátěž ${done.has('heavy') ? '100 kΩ' : '1 kΩ'} ze sloupce 12 (volný otvor v řadách f–j) na lištu −.`) };
     }
     const load = loads[0];
-    if (m === null) return { level: 'info', text: `${formatOhms(load.ohms ?? 0)} attached. ${where}` };
-    if (load.ohms === 1000) return { level: 'good', text: `${m.toFixed(2)} V: the load in parallel with R2 makes 909 Ω, and the middle collapses.${done.has('light') ? '' : ' Now swap it for 100 kΩ.'}` };
-    return { level: 'good', text: `${m.toFixed(2)} V: 100 kΩ hardly changes R2.${done.has('heavy') ? '' : ' Now try the 1 kΩ load.'}` };
+    if (m === null) return { level: 'info', text: t(`${formatOhms(load.ohms ?? 0)} attached. ${where}`, `Připojeno ${formatOhms(load.ohms ?? 0)}. ${where}`) };
+    if (load.ohms === 1000) return { level: 'good', text: t(`${m.toFixed(2)} V: the load in parallel with R2 makes 909 Ω, and the middle collapses.`, `${m.toFixed(2)} V: zátěž paralelně s R2 dává 909 Ω a napětí na středu se zhroutí.`) + (done.has('light') ? '' : t(' Now swap it for 100 kΩ.', ' Teď ji vyměň za 100 kΩ.')) };
+    return { level: 'good', text: t(`${m.toFixed(2)} V: 100 kΩ hardly changes R2.`, `${m.toFixed(2)} V: 100 kΩ na R2 skoro nic nezmění.`) + (done.has('heavy') ? '' : t(' Now try the 1 kΩ load.', ' Teď zkus zátěž 1 kΩ.')) };
   },
 };
 
@@ -4803,67 +4803,67 @@ const gadgetFed = (ctx: GoalCtx): boolean => {
 
 export const LD_STIFF: ChallengeDef = {
   id: 'ld-stiff',
-  title: 'Hold it steady',
-  brief: 'RL (1 kΩ, from column 20 to −) stands for a gadget that needs 4.5 V (±0.3 V), plugged in or not. Feed column 20 from a divider that holds the voltage either way, without any resistor running hot (¼ W).',
-  success: '100 Ω over 100 Ω: 4.5 V unplugged, 4.29 V with the gadget. It works, but over 40 mA runs down the divider all the time to feed a gadget that takes 4 mA. That waste is why real circuits use a regulator.',
+  title: t('Hold it steady', 'Ať to drží'),
+  brief: t('RL (1 kΩ, from column 20 to −) stands for a gadget that needs 4.5 V (±0.3 V), plugged in or not. Feed column 20 from a divider that holds the voltage either way, without any resistor running hot (¼ W).', 'RL (1 kΩ, ze sloupce 20 na −) představuje přístroj, který potřebuje 4.5 V (±0.3 V), ať je připojený, nebo ne. Napájej sloupec 20 z děliče, který napětí udrží v obou případech, aniž by se některý rezistor přehříval (¼ W).'),
+  success: t('100 Ω over 100 Ω: 4.5 V unplugged, 4.29 V with the gadget. It works, but over 40 mA runs down the divider all the time to feed a gadget that takes 4 mA. That waste is why real circuits use a regulator.', '100 Ω nad 100 Ω: 4.5 V bez přístroje, 4.29 V s ním. Funguje to, ale děličem pořád teče přes 40 mA, jen aby napájel přístroj, který bere 4 mA. Právě kvůli tomuhle plýtvání skutečné obvody používají stabilizátor.'),
   battery: BATTERY,
   initial: LD_STIFF_PARTS,
   meter: true,
   toolbox: [47, 100, 220, 470, 1000, 10000].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
   goals: [
-    { id: 'loaded', label: 'With RL: 4.2–4.8 V on column 20', met: (ctx) => gadgetFed(ctx) && inside(stiffLoaded(ctx), STIFF_LO, STIFF_HI) },
-    { id: 'unloaded', label: 'Without RL it would still be 4.2–4.8 V', met: (ctx) => gadgetFed(ctx) && inside(stiffUnloaded(ctx), STIFF_LO, STIFF_HI) },
-    { id: 'cool', label: 'No resistor over ¼ W', met: (ctx) => gadgetFed(ctx) && ctx.sim.hotResistors.size === 0 },
+    { id: 'loaded', label: t('With RL: 4.2–4.8 V on column 20', 'S RL: 4.2–4.8 V na sloupci 20'), met: (ctx) => gadgetFed(ctx) && inside(stiffLoaded(ctx), STIFF_LO, STIFF_HI) },
+    { id: 'unloaded', label: t('Without RL it would still be 4.2–4.8 V', 'Bez RL by to bylo také 4.2–4.8 V'), met: (ctx) => gadgetFed(ctx) && inside(stiffUnloaded(ctx), STIFF_LO, STIFF_HI) },
+    { id: 'cool', label: t('No resistor over ¼ W', 'Žádný rezistor přes ¼ W'), met: (ctx) => gadgetFed(ctx) && ctx.sim.hotResistors.size === 0 },
     noBurnt,
   ],
   knowledge: [STIFF_CARD, LOADING_CARD, DIVIDER_CARD],
   hint(ctx) {
     const hot = [...ctx.sim.hotResistors].map((id) => ctx.circuit.parts.find((p) => p.id === id)).find(Boolean);
-    if (hot && gadgetFed(ctx)) return { level: 'warn', text: `${hot.label} runs hot (${formatWatts(ctx.sim.resistorPower.get(hot.id) ?? 0)}): too much current down the divider. Go one step bigger.` };
-    const t = troubleHint(ctx);
-    if (t) return t;
-    if (!ctx.circuit.parts.some((p) => p.id === 'rl')) return { level: 'warn', text: 'RL is gone: press Reset to put the gadget back.' };
-    if (!gadgetFed(ctx)) return { level: 'info', text: 'Build a divider whose middle is column 20: + → resistor → column 20 → resistor → −. RL already hangs there.' };
+    if (hot && gadgetFed(ctx)) return { level: 'warn', text: t(`${hot.label} runs hot (${formatWatts(ctx.sim.resistorPower.get(hot.id) ?? 0)}): too much current down the divider. Go one step bigger.`, `${hot.label} se přehřívá (${formatWatts(ctx.sim.resistorPower.get(hot.id) ?? 0)}): děličem teče moc proudu. Vezmi o stupeň větší.`) };
+    const trb = troubleHint(ctx);
+    if (trb) return trb;
+    if (!ctx.circuit.parts.some((p) => p.id === 'rl')) return { level: 'warn', text: t('RL is gone: press Reset to put the gadget back.', 'RL zmizel: stiskni Obnovit a přístroj se vrátí.') };
+    if (!gadgetFed(ctx)) return { level: 'info', text: t('Build a divider whose middle is column 20: + → resistor → column 20 → resistor → −. RL already hangs there.', 'Postav dělič se středem ve sloupci 20: + → rezistor → sloupec 20 → rezistor → −. RL už tam visí.') };
     const on = stiffLoaded(ctx);
     const off = stiffUnloaded(ctx);
-    const both = `Plugged in: ${on.toFixed(2)} V; unplugged: ${off.toFixed(2)} V.`;
-    if (!inside(off, STIFF_LO, STIFF_HI)) return { level: 'info', text: `${both} Unplugged it must be about 4.5 V too: two equal resistors.` };
-    if (!inside(on, STIFF_LO, STIFF_HI)) return { level: 'info', text: `${both} RL pulls it down: the divider is too weak for a 1 kΩ load. Use smaller resistors, so much more current flows down the divider than into RL.` };
-    return { level: 'good', text: `${both} Steady either way.` };
+    const both = t(`Plugged in: ${on.toFixed(2)} V; unplugged: ${off.toFixed(2)} V.`, `Připojeno: ${on.toFixed(2)} V; odpojeno: ${off.toFixed(2)} V.`);
+    if (!inside(off, STIFF_LO, STIFF_HI)) return { level: 'info', text: t(`${both} Unplugged it must be about 4.5 V too: two equal resistors.`, `${both} I bez přístroje musí být kolem 4.5 V: dva stejné rezistory.`) };
+    if (!inside(on, STIFF_LO, STIFF_HI)) return { level: 'info', text: t(`${both} RL pulls it down: the divider is too weak for a 1 kΩ load. Use smaller resistors, so much more current flows down the divider than into RL.`, `${both} RL napětí stahuje dolů: dělič je na zátěž 1 kΩ moc slabý. Použij menší rezistory, aby děličem teklo mnohem víc proudu než do RL.`) };
+    return { level: 'good', text: t(`${both} Steady either way.`, `${both} Drží v obou případech.`) };
   },
 };
 
 // ====================================================================== V-A Curves
 
 const TRACER_CARD: KnowledgeCard = {
-  title: 'The curve tracer',
+  title: t('The curve tracer', 'Charakterograf'),
   wiki: 'Semiconductor_curve_tracer',
-  html: '<p>Clip red (+) and black (COM) on either side of a part. The tracer sweeps its own voltage from − to + and draws the current that flows at each step: <b>across</b> the voltage on the part, <b>up</b> the current into it. One picture shows how the part behaves at every voltage.</p><p><b>HOLD</b> keeps the curve on the screen (dashed) while you trace another; <b>CLR</b> wipes it. The sweep is a short pulse: nothing burns on the tracer.</p>',
+  html: t('<p>Clip red (+) and black (COM) on either side of a part. The tracer sweeps its own voltage from − to + and draws the current that flows at each step: <b>across</b> the voltage on the part, <b>up</b> the current into it. One picture shows how the part behaves at every voltage.</p><p><b>HOLD</b> keeps the curve on the screen (dashed) while you trace another; <b>CLR</b> wipes it. The sweep is a short pulse: nothing burns on the tracer.</p>', '<p>Připni červenou (+) a černou (COM) svorku na obě strany součástky. Charakterograf rozmítá vlastní napětí od − do + a v každém kroku zakreslí proud, který teče: <b>vodorovně</b> napětí na součástce, <b>svisle</b> proud do ní. Jeden obrázek ukáže, jak se součástka chová při každém napětí.</p><p><b>HOLD</b> podrží křivku na obrazovce (čárkovaně), zatímco měříš další; <b>CLR</b> ji smaže. Rozmítání je krátký impulz: na charakterografu se nic nespálí.</p>'),
 };
 const VA_LINE_CARD: KnowledgeCard = {
-  title: 'A resistor is a straight line',
+  title: t('A resistor is a straight line', 'Rezistor je přímka'),
   wiki: 'Current%E2%80%93voltage_characteristic',
-  html: '<p>Ohm’s law, I = V / R, says the current grows in step with the voltage: double the volts, double the current. Drawn, that is a straight line through zero, the same both ways.</p><p>The <b>slope</b> is the resistance turned upside down: a steep line is a small resistance, a flat one a big resistance. Read any point on it: R = V / I.</p>',
+  html: t('<p>Ohm’s law, I = V / R, says the current grows in step with the voltage: double the volts, double the current. Drawn, that is a straight line through zero, the same both ways.</p><p>The <b>slope</b> is the resistance turned upside down: a steep line is a small resistance, a flat one a big resistance. Read any point on it: R = V / I.</p>', '<p>Ohmův zákon, I = V / R, říká, že proud roste stejným tempem jako napětí: dvojnásobné napětí, dvojnásobný proud. Nakresleno je to přímka procházející nulou, stejná na obě strany.</p><p><b>Sklon</b> je převrácený odpor: strmá přímka znamená malý odpor, plochá velký odpor. Odečti libovolný bod na ní: R = V / I.</p>'),
 };
 const VA_PARALLEL_CARD: KnowledgeCard = {
-  title: 'Side by side, currents add',
+  title: t('Side by side, currents add', 'Vedle sebe se sčítají proudy'),
   wiki: 'Series_and_parallel_circuits',
-  html: '<p>Two parts side by side get the same voltage, and each takes its own current: at every voltage, add the two currents. Two equal resistors make a line twice as steep: half the resistance.</p>',
+  html: t('<p>Two parts side by side get the same voltage, and each takes its own current: at every voltage, add the two currents. Two equal resistors make a line twice as steep: half the resistance.</p>', '<p>Dvě součástky vedle sebe mají stejné napětí a každá si bere vlastní proud: při každém napětí oba proudy sečti. Dva stejné rezistory dají dvakrát strmější přímku: poloviční odpor.</p>'),
 };
 const KNEE_CARD: KnowledgeCard = {
-  title: 'The diode’s knee',
+  title: t('The diode’s knee', 'Koleno diody'),
   wiki: 'Diode#Current%E2%80%93voltage_characteristic',
-  html: '<p>A diode’s curve is not a line. Backwards: nothing, a flat line along zero. Forwards: almost nothing until the <b>knee</b>, then the current shoots up while the voltage hardly moves. A silicon diode such as the 1N4001 bends at about 0.6–0.7 V.</p><p>That is why a diode “drops about 0.7 V”: whatever the current, its voltage stays near the knee.</p>',
+  html: t('<p>A diode’s curve is not a line. Backwards: nothing, a flat line along zero. Forwards: almost nothing until the <b>knee</b>, then the current shoots up while the voltage hardly moves. A silicon diode such as the 1N4001 bends at about 0.6–0.7 V.</p><p>That is why a diode “drops about 0.7 V”: whatever the current, its voltage stays near the knee.</p>', '<p>Křivka diody není přímka. V závěrném směru nic, plochá čára podél nuly. V propustném směru skoro nic až do <b>kolena</b>, pak proud prudce vyletí nahoru, zatímco napětí se skoro nehne. Křemíková dioda jako 1N4001 se láme zhruba při 0.6–0.7 V.</p><p>Proto se říká, že „na diodě je úbytek asi 0.7 V“: ať teče jakýkoli proud, její napětí zůstává blízko kolena.</p>'),
 };
 const LED_KNEE_CARD: KnowledgeCard = {
-  title: 'Every LED colour has its knee',
+  title: t('Every LED colour has its knee', 'Každá barva LED má své koleno'),
   wiki: 'Light-emitting_diode#Colors_and_materials',
-  html: '<p>An LED is a diode too, made of other materials: its knee sits higher, and the colour decides where. Red about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) 2.9–3.1 V.</p><p>The knee is the LED’s <b>forward voltage</b>, the number in every datasheet and every resistor calculation.</p>',
+  html: t('<p>An LED is a diode too, made of other materials: its knee sits higher, and the colour decides where. Red about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) 2.9–3.1 V.</p><p>The knee is the LED’s <b>forward voltage</b>, the number in every datasheet and every resistor calculation.</p>', '<p>LED je taky dioda, jen z jiných materiálů: její koleno leží výš a kde přesně, rozhoduje barva. Červená asi 1.8–2.0 V, žlutá 2.1 V, zelená a modrá (InGaN) 2.9–3.1 V.</p><p>Koleno je <b>napětí v propustném směru</b> LED, číslo z každého katalogového listu a každého výpočtu rezistoru.</p>'),
 };
 const SERIES_CURVES_CARD: KnowledgeCard = {
-  title: 'In a row, volts add',
+  title: t('In a row, volts add', 'Za sebou se sčítají napětí'),
   wiki: 'Series_and_parallel_circuits',
-  html: '<p>Parts in a row carry the same current, and their voltages add. To draw the pair, take each current and add up the voltage each part needs for it.</p><p>An LED with a resistor: the LED’s knee, leaning over. At 5 mA a 100 Ω resistor adds 0.5 V; at 15 mA, 1.5 V.</p>',
+  html: t('<p>Parts in a row carry the same current, and their voltages add. To draw the pair, take each current and add up the voltage each part needs for it.</p><p>An LED with a resistor: the LED’s knee, leaning over. At 5 mA a 100 Ω resistor adds 0.5 V; at 15 mA, 1.5 V.</p>', '<p>Součástkami zapojenými za sebou teče stejný proud a jejich napětí se sčítají. Chceš-li dvojici nakreslit, vezmi každý proud a sečti napětí, které při něm potřebuje každá součástka.</p><p>LED s rezistorem: koleno LED, nakloněné. Při 5 mA přidá rezistor 100 Ω 0.5 V; při 15 mA 1.5 V.</p>'),
 };
 
 /** Whether the tracer's live curve passes cross k. */
@@ -4873,8 +4873,8 @@ const heldPasses = (ctx: GoalCtx, k: number): boolean => Boolean(ctx.tracer && t
 const liveStraight = (ctx: GoalCtx): boolean => Boolean(ctx.tracer && straight(ctx.tracer.live, ctx.tracer.range));
 const mA = (a: number): string => `${(a * 1000).toFixed(a < 0.01 ? 1 : 0)} mA`;
 const crossName = (ctx: GoalCtx, k: number): string => {
-  const t = ctx.tracer!.targets[k];
-  return `cross ${k + 1} (${Number(t.v.toFixed(2))} V, ${mA(t.i)})`;
+  const tg = ctx.tracer!.targets[k];
+  return t(`cross ${k + 1} (${Number(tg.v.toFixed(2))} V, ${mA(tg.i)})`, `křížek ${k + 1} (${Number(tg.v.toFixed(2))} V, ${mA(tg.i)})`);
 };
 
 /** The resistance a straight live curve stands for: V / I at its far end on screen. */
@@ -4888,235 +4888,235 @@ function liveOhms(ctx: GoalCtx): number | null {
 
 /** Problems with the tracer and its clips, before anything else. */
 function tracerTrouble(ctx: GoalCtx): Hint | null {
-  const t = ctx.tracer;
-  if (!t) return null;
+  const tr = ctx.tracer;
+  if (!tr) return null;
   const trouble = troubleHint(ctx);
   if (trouble) return trouble;
-  if (!t.live) return { level: 'info', text: 'Clip the tracer on: drag red (+) into a hole on the strip of one leg, black (COM) onto the strip of the other leg.' };
-  const onScreen = t.live.filter((p) => Math.abs(p.v) <= t.range.v && Math.abs(p.i) <= t.range.i);
-  if (t.live.every((p) => Math.abs(p.v) < t.range.v * 0.01)) return { level: 'warn', text: 'A vertical line: the clips are joined straight by a wire, so current flows at 0 V (a short). Put a part between the two strips instead.' };
-  if (onScreen.every((p) => Math.abs(p.i) < t.range.i * 0.01)) return { level: 'info', text: 'A flat line along zero: no current flows between the clips at any voltage. Is a part bridging the two strips the clips are on?' };
+  if (!tr.live) return { level: 'info', text: t('Clip the tracer on: drag red (+) into a hole on the strip of one leg, black (COM) onto the strip of the other leg.', 'Připoj charakterograf: přetáhni červenou svorku (+) do otvoru na pruhu jedné nožičky, černou (COM) na pruh druhé nožičky.') };
+  const onScreen = tr.live.filter((p) => Math.abs(p.v) <= tr.range.v && Math.abs(p.i) <= tr.range.i);
+  if (tr.live.every((p) => Math.abs(p.v) < tr.range.v * 0.01)) return { level: 'warn', text: t('A vertical line: the clips are joined straight by a wire, so current flows at 0 V (a short). Put a part between the two strips instead.', 'Svislá čára: svorky jsou propojené přímo drátem, takže proud teče při 0 V (zkrat). Dej mezi ty dva pruhy místo toho součástku.') };
+  if (onScreen.every((p) => Math.abs(p.i) < tr.range.i * 0.01)) return { level: 'info', text: t('A flat line along zero: no current flows between the clips at any voltage. Is a part bridging the two strips the clips are on?', 'Plochá čára podél nuly: mezi svorkami neteče proud při žádném napětí. Spojuje nějaká součástka ty dva pruhy, na kterých svorky jsou?') };
   return null;
 }
 
 /** "your curve passes 4 V at 2.3 mA" for cross k. */
 function missText(ctx: GoalCtx, k: number): string {
-  const t = ctx.tracer!;
-  const target = t.targets[k];
-  const i = currentAt(t.live, target.v);
-  return i === null ? `It never reaches ${target.v} V on screen.` : `At ${target.v} V it passes ${mA(i)}, ${crossName(ctx, k)} wants ${mA(target.i)}.`;
+  const tr = ctx.tracer!;
+  const target = tr.targets[k];
+  const i = currentAt(tr.live, target.v);
+  return i === null ? t(`It never reaches ${target.v} V on screen.`, `Na obrazovce nikdy nedosáhne ${target.v} V.`) : t(`At ${target.v} V it passes ${mA(i)}, ${crossName(ctx, k)} wants ${mA(target.i)}.`, `Při ${target.v} V ukazuje ${mA(i)}, ${crossName(ctx, k)} chce ${mA(target.i)}.`);
 }
 
 export const VA_LINE: ChallengeDef = {
   id: 'va-line',
-  title: 'A straight line',
-  brief: 'Meet the curve tracer. Trace a resistor through cross 1 on its screen, then make a line twice as steep through cross 2.',
+  title: t('A straight line', 'Přímka'),
+  brief: t('Meet the curve tracer. Trace a resistor through cross 1 on its screen, then make a line twice as steep through cross 2.', 'Seznam se s charakterografem. Změř rezistor tak, aby jeho přímka prošla křížkem 1 na obrazovce, pak udělej dvakrát strmější přímku přes křížek 2.'),
   intro: {
-    kicker: 'New hex · new tool',
-    headline: 'V-A Curves',
-    body: 'A multimeter gives one voltage and one current. A curve tracer asks a part a hundred questions at once: it sweeps the voltage from − to + and draws the current at every step. A resistor turns out to be a straight line; a diode, an LED and a lamp do not.',
-    tools: ['Curve tracer: + (red) and COM (black)', 'Resistors 100 Ω to 10 kΩ'],
-    knowledge: ['Reading a V-A curve', 'Slope and resistance', 'Parallel parts'],
+    kicker: t('New hex · new tool', 'Nový hex · nový nástroj'),
+    headline: t('V-A Curves', 'V-A charakteristiky'),
+    body: t('A multimeter gives one voltage and one current. A curve tracer asks a part a hundred questions at once: it sweeps the voltage from − to + and draws the current at every step. A resistor turns out to be a straight line; a diode, an LED and a lamp do not.', 'Multimetr ti dá jedno napětí a jeden proud. Charakterograf položí součástce sto otázek najednou: rozmítá napětí od − do + a v každém kroku zakreslí proud. Rezistor vyjde jako přímka; dioda, LED a žárovka ne.'),
+    tools: [t('Curve tracer: + (red) and COM (black)', 'Charakterograf: + (červená) a COM (černá)'), t('Resistors 100 Ω to 10 kΩ', 'Rezistory 100 Ω až 10 kΩ')],
+    knowledge: [t('Reading a V-A curve', 'Čtení V-A charakteristiky'), t('Slope and resistance', 'Sklon a odpor'), t('Parallel parts', 'Paralelní součástky')],
   },
-  success: 'Straight lines through zero, the same both ways: that is Ohm’s law drawn. 1 kΩ gives 4 mA at 4 V; two of them side by side take twice the current: 500 Ω, twice as steep.',
+  success: t('Straight lines through zero, the same both ways: that is Ohm’s law drawn. 1 kΩ gives 4 mA at 4 V; two of them side by side take twice the current: 500 Ω, twice as steep.', 'Přímky procházející nulou, stejné na obě strany: to je nakreslený Ohmův zákon. 1 kΩ dává 4 mA při 4 V; dva vedle sebe vezmou dvojnásobný proud: 500 Ω, dvakrát strmější.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
   tracer: { range: { v: 10, i: 0.02 }, targets: [{ v: 4, i: 0.004 }, { v: 5, i: 0.01 }] },
   toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 2200 }, { kind: 'resistor', ohms: 10000 }],
   goals: [
-    { id: 'one', label: 'A straight line through cross 1 (4 V, 4 mA)', latch: true, met: (ctx) => passes(ctx, 0) && liveStraight(ctx) },
-    { id: 'two', label: 'Twice as steep: through cross 2 (5 V, 10 mA)', latch: true, met: (ctx) => passes(ctx, 1) && liveStraight(ctx) },
+    { id: 'one', label: t('A straight line through cross 1 (4 V, 4 mA)', 'Přímka přes křížek 1 (4 V, 4 mA)'), latch: true, met: (ctx) => passes(ctx, 0) && liveStraight(ctx) },
+    { id: 'two', label: t('Twice as steep: through cross 2 (5 V, 10 mA)', 'Dvakrát strmější: přes křížek 2 (5 V, 10 mA)'), latch: true, met: (ctx) => passes(ctx, 1) && liveStraight(ctx) },
   ],
   knowledge: [TRACER_CARD, VA_LINE_CARD, VA_PARALLEL_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    if (!ctx.circuit.parts.some((p) => p.kind === 'resistor')) return { level: 'info', text: 'Put a resistor on the board, then clip the tracer’s red and black on its two strips.' };
-    const t = tracerTrouble(ctx);
-    if (t) return t;
+    if (!ctx.circuit.parts.some((p) => p.kind === 'resistor')) return { level: 'info', text: t('Put a resistor on the board, then clip the tracer’s red and black on its two strips.', 'Dej na desku rezistor a pak připni červenou a černou svorku charakterografu na jeho dva pruhy.') };
+    const trb = tracerTrouble(ctx);
+    if (trb) return trb;
     const r = liveOhms(ctx);
-    if (r === null) return { level: 'info', text: 'Clip the tracer across one resistor (or a group of them) and nothing else.' };
+    if (r === null) return { level: 'info', text: t('Clip the tracer across one resistor (or a group of them) and nothing else.', 'Připni charakterograf na jeden rezistor (nebo jejich skupinu) a na nic jiného.') };
     const k = done.has('one') ? 1 : 0;
-    if (done.has('one') && done.has('two')) return { level: 'good', text: `Both crosses met. This line is ${formatOhms(Math.abs(r))}: R = V / I anywhere along it.` };
-    if (passes(ctx, k)) return { level: 'good', text: `${formatOhms(Math.abs(r))}: through ${crossName(ctx, k)}.` };
+    if (done.has('one') && done.has('two')) return { level: 'good', text: t(`Both crosses met. This line is ${formatOhms(Math.abs(r))}: R = V / I anywhere along it.`, `Oba křížky splněny. Tahle přímka je ${formatOhms(Math.abs(r))}: R = V / I kdekoli na ní.`) };
+    if (passes(ctx, k)) return { level: 'good', text: t(`${formatOhms(Math.abs(r))}: through ${crossName(ctx, k)}.`, `${formatOhms(Math.abs(r))}: přes ${crossName(ctx, k)}.`) };
     const want = ctx.tracer!.targets[k].v / ctx.tracer!.targets[k].i;
     const steeper = Math.abs(r) > want;
-    const more = k === 1 && steeper ? ' No resistor in the bin is that small, but two side by side share the current: their curves add up.' : '';
-    return { level: 'info', text: `A straight line: ${formatOhms(Math.abs(r))}. ${missText(ctx, k)} ${steeper ? 'It needs to be steeper: less resistance.' : 'It needs to be flatter: more resistance.'}${more}` };
+    const more = k === 1 && steeper ? t(' No resistor in the bin is that small, but two side by side share the current: their curves add up.', ' Tak malý rezistor v zásobníku není, ale dva vedle sebe si proud rozdělí: jejich křivky se sečtou.') : '';
+    return { level: 'info', text: t(`A straight line: ${formatOhms(Math.abs(r))}. ${missText(ctx, k)} `, `Přímka: ${formatOhms(Math.abs(r))}. ${missText(ctx, k)} `) + (steeper ? t('It needs to be steeper: less resistance.', 'Musí být strmější: menší odpor.') : t('It needs to be flatter: more resistance.', 'Musí být plošší: větší odpor.')) + more };
   },
 };
 
 export const VA_KNEE: ChallengeDef = {
   id: 'va-knee',
-  title: 'The knee',
-  brief: 'Trace the 1N4001 diode through cross 1. HOLD its curve and trace a red LED through cross 2 beside it. Then find the LED whose knee goes through cross 3.',
-  success: 'Backwards nothing, forwards nothing until the knee, then the current shoots up. The 1N4001 bends at 0.7 V, a red LED at 2 V, green at 2.9 V: the forward voltage is where the knee sits.',
+  title: t('The knee', 'Koleno'),
+  brief: t('Trace the 1N4001 diode through cross 1. HOLD its curve and trace a red LED through cross 2 beside it. Then find the LED whose knee goes through cross 3.', 'Změř diodu 1N4001 přes křížek 1. Podrž její křivku (HOLD) a vedle ní změř červenou LED přes křížek 2. Pak najdi LED, jejíž koleno prochází křížkem 3.'),
+  success: t('Backwards nothing, forwards nothing until the knee, then the current shoots up. The 1N4001 bends at 0.7 V, a red LED at 2 V, green at 2.9 V: the forward voltage is where the knee sits.', 'V závěrném směru nic, v propustném nic až do kolena, pak proud prudce vyletí. 1N4001 se láme při 0.7 V, červená LED při 2 V, zelená při 2.9 V: napětí v propustném směru je tam, kde leží koleno.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
   tracer: { range: { v: 5, i: 0.02 }, targets: [{ v: 0.7, i: 0.01 }, { v: 2, i: 0.015 }, { v: 2.9, i: 0.015 }] },
   toolbox: [{ kind: 'diode' }, { kind: 'led', ledColor: 'red' }, { kind: 'led', ledColor: 'green' }, { kind: 'led', ledColor: 'blue' }],
   goals: [
-    { id: 'diode', label: 'The diode’s knee through cross 1 (0.7 V, 10 mA)', latch: true, met: (ctx) => passes(ctx, 0) },
-    { id: 'red', label: 'Diode on HOLD, a red LED through cross 2 (2 V, 15 mA)', latch: true, met: (ctx) => heldPasses(ctx, 0) && passes(ctx, 1) },
-    { id: 'green', label: 'The LED whose knee crosses 3 (2.9 V, 15 mA)', latch: true, met: (ctx) => passes(ctx, 2) },
+    { id: 'diode', label: t('The diode’s knee through cross 1 (0.7 V, 10 mA)', 'Koleno diody přes křížek 1 (0.7 V, 10 mA)'), latch: true, met: (ctx) => passes(ctx, 0) },
+    { id: 'red', label: t('Diode on HOLD, a red LED through cross 2 (2 V, 15 mA)', 'Dioda na HOLD, červená LED přes křížek 2 (2 V, 15 mA)'), latch: true, met: (ctx) => heldPasses(ctx, 0) && passes(ctx, 1) },
+    { id: 'green', label: t('The LED whose knee crosses 3 (2.9 V, 15 mA)', 'LED, jejíž koleno prochází křížkem 3 (2.9 V, 15 mA)'), latch: true, met: (ctx) => passes(ctx, 2) },
   ],
   knowledge: [KNEE_CARD, LED_KNEE_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    if (!ctx.circuit.parts.some((p) => p.kind === 'diode' || p.kind === 'led')) return { level: 'info', text: 'Put the diode on the board, then clip red on its anode’s strip and black on the cathode’s (the band).' };
-    const t = tracerTrouble(ctx);
-    if (t) return t;
+    if (!ctx.circuit.parts.some((p) => p.kind === 'diode' || p.kind === 'led')) return { level: 'info', text: t('Put the diode on the board, then clip red on its anode’s strip and black on the cathode’s (the band).', 'Dej diodu na desku, pak připni červenou svorku na pruh její anody a černou na pruh katody (s proužkem).') };
+    const trb = tracerTrouble(ctx);
+    if (trb) return trb;
     const tr = ctx.tracer!;
     const live = tr.live!;
     const forward = live.some((p) => p.v > 0 && p.v <= tr.range.v && p.i > tr.range.i * 0.05);
     const backward = live.some((p) => p.v < 0 && p.v >= -tr.range.v && p.i < -tr.range.i * 0.05);
-    if (!forward && backward) return { level: 'info', text: 'The current only flows at negative voltage: the part sits backwards between the clips. Swap red and black (or turn the part round).' };
+    if (!forward && backward) return { level: 'info', text: t('The current only flows at negative voltage: the part sits backwards between the clips. Swap red and black (or turn the part round).', 'Proud teče jen při záporném napětí: součástka je mezi svorkami obráceně. Prohoď červenou a černou (nebo součástku otoč).') };
     const knee = voltsAt(live, 0.01);
-    if (done.has('diode') && done.has('red') && done.has('green')) return { level: 'good', text: 'Three knees: 0.7 V for silicon, 2 V for red, 2.9 V for green.' };
+    if (done.has('diode') && done.has('red') && done.has('green')) return { level: 'good', text: t('Three knees: 0.7 V for silicon, 2 V for red, 2.9 V for green.', 'Tři kolena: 0.7 V pro křemík, 2 V pro červenou, 2.9 V pro zelenou.') };
     if (!done.has('diode')) {
-      if (passes(ctx, 0)) return { level: 'good', text: 'The diode’s knee.' };
-      return { level: 'info', text: knee === null ? 'Trace the 1N4001 diode: red on the anode, black on the band.' : `This knee passes 10 mA at ${knee.toFixed(2)} V. Cross 1 is for the plain 1N4001 diode, at 0.7 V.` };
+      if (passes(ctx, 0)) return { level: 'good', text: t('The diode’s knee.', 'Koleno diody.') };
+      return { level: 'info', text: knee === null ? t('Trace the 1N4001 diode: red on the anode, black on the band.', 'Změř diodu 1N4001: červenou na anodu, černou na proužek.') : t(`This knee passes 10 mA at ${knee.toFixed(2)} V. Cross 1 is for the plain 1N4001 diode, at 0.7 V.`, `Tohle koleno dosáhne 10 mA při ${knee.toFixed(2)} V. Křížek 1 patří obyčejné diodě 1N4001, při 0.7 V.`) };
     }
     if (!done.has('red')) {
-      if (!heldPasses(ctx, 0)) return { level: 'info', text: 'Trace the diode again and press HOLD on the tracer: its curve stays on the screen, dashed. Then clip onto a red LED.' };
-      return { level: 'info', text: knee === null ? 'Now clip onto a red LED (red on its long leg, the anode).' : `This one passes 10 mA at ${knee.toFixed(2)} V. Cross 2 wants the red LED.` };
+      if (!heldPasses(ctx, 0)) return { level: 'info', text: t('Trace the diode again and press HOLD on the tracer: its curve stays on the screen, dashed. Then clip onto a red LED.', 'Změř diodu znovu a stiskni na charakterografu HOLD: její křivka zůstane na obrazovce, čárkovaně. Pak se připni na červenou LED.') };
+      return { level: 'info', text: knee === null ? t('Now clip onto a red LED (red on its long leg, the anode).', 'Teď se připni na červenou LED (červenou svorku na její delší nožičku, anodu).') : t(`This one passes 10 mA at ${knee.toFixed(2)} V. Cross 2 wants the red LED.`, `Tahle dosáhne 10 mA při ${knee.toFixed(2)} V. Křížek 2 chce červenou LED.`) };
     }
-    if (passes(ctx, 2)) return { level: 'good', text: 'That is the knee through cross 3.' };
+    if (passes(ctx, 2)) return { level: 'good', text: t('That is the knee through cross 3.', 'To je koleno přes křížek 3.') };
     const at = voltsAt(live, 0.015);
-    return { level: 'info', text: at === null ? 'Which LED reaches 15 mA at 2.9 V? Trace them one by one.' : `This knee passes 15 mA at ${at.toFixed(2)} V; cross 3 is at 2.9 V. ${at < 2.9 ? 'Try an LED with a higher knee.' : 'Try one with a lower knee.'}` };
+    return { level: 'info', text: at === null ? t('Which LED reaches 15 mA at 2.9 V? Trace them one by one.', 'Která LED dosáhne 15 mA při 2.9 V? Změř je jednu po druhé.') : t(`This knee passes 15 mA at ${at.toFixed(2)} V; cross 3 is at 2.9 V. `, `Tohle koleno dosáhne 15 mA při ${at.toFixed(2)} V; křížek 3 je na 2.9 V. `) + (at < 2.9 ? t('Try an LED with a higher knee.', 'Zkus LED s vyšším kolenem.') : t('Try one with a lower knee.', 'Zkus LED s nižším kolenem.')) };
   },
 };
 
 export const VA_ADD: ChallengeDef = {
   id: 'va-add',
-  title: 'Curves add up',
-  brief: 'Build one curve through crosses 1 and 2 with a red LED and a resistor in a row. Then a straight line through cross 3 from resistors side by side.',
-  success: 'In a row, the same current flows through both, so the volts add: the LED’s knee leans over by the resistor’s share. Side by side, both get the same voltage and the currents add: two 220 Ω make 110 Ω.',
+  title: t('Curves add up', 'Křivky se sčítají'),
+  brief: t('Build one curve through crosses 1 and 2 with a red LED and a resistor in a row. Then a straight line through cross 3 from resistors side by side.', 'Postav jednu křivku přes křížky 1 a 2 z červené LED a rezistoru za sebou. Pak přímku přes křížek 3 z rezistorů vedle sebe.'),
+  success: t('In a row, the same current flows through both, so the volts add: the LED’s knee leans over by the resistor’s share. Side by side, both get the same voltage and the currents add: two 220 Ω make 110 Ω.', 'Za sebou teče oběma stejný proud, takže se sčítají napětí: koleno LED se nakloní o podíl rezistoru. Vedle sebe mají oba stejné napětí a sčítají se proudy: dva 220 Ω dají 110 Ω.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
   tracer: { range: { v: 5, i: 0.02 }, targets: [{ v: 3.5, i: 0.015 }, { v: 2.45, i: 0.005 }, { v: 1.65, i: 0.015 }] },
   toolbox: [{ kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 47 }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }],
   goals: [
-    { id: 'series', label: 'LED and resistor in a row: through crosses 1 and 2', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
-    { id: 'parallel', label: 'Resistors side by side: a straight line through cross 3', latch: true, met: (ctx) => passes(ctx, 2) && liveStraight(ctx) },
+    { id: 'series', label: t('LED and resistor in a row: through crosses 1 and 2', 'LED a rezistor za sebou: přes křížky 1 a 2'), latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'parallel', label: t('Resistors side by side: a straight line through cross 3', 'Rezistory vedle sebe: přímka přes křížek 3'), latch: true, met: (ctx) => passes(ctx, 2) && liveStraight(ctx) },
   ],
   knowledge: [SERIES_CURVES_CARD, VA_PARALLEL_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    const t = tracerTrouble(ctx);
-    if (t) return t;
-    if (done.has('series') && done.has('parallel')) return { level: 'good', text: 'Both done: volts add in a row, currents add side by side.' };
+    const trb = tracerTrouble(ctx);
+    if (trb) return trb;
+    if (done.has('series') && done.has('parallel')) return { level: 'good', text: t('Both done: volts add in a row, currents add side by side.', 'Obojí hotovo: za sebou se sčítají napětí, vedle sebe proudy.') };
     const tr = ctx.tracer!;
     if (!done.has('series')) {
-      if (passes(ctx, 0) || passes(ctx, 1)) return { level: 'info', text: `Through one cross, not both. ${passes(ctx, 0) ? missText(ctx, 1) : missText(ctx, 0)}` };
+      if (passes(ctx, 0) || passes(ctx, 1)) return { level: 'info', text: t(`Through one cross, not both. ${passes(ctx, 0) ? missText(ctx, 1) : missText(ctx, 0)}`, `Přes jeden křížek, ne přes oba. ${passes(ctx, 0) ? missText(ctx, 1) : missText(ctx, 0)}`) };
       const at = voltsAt(tr.live, 0.015);
-      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: only resistors. Crosses 1 and 2 need the LED’s knee, leaned over by a resistor in a row with it.' };
-      if (at !== null && at < 2.2) return { level: 'info', text: `The bare knee: 15 mA at ${at.toFixed(2)} V. Cross 1 needs 3.5 V at 15 mA: a resistor in a row adds 1.5 V at that current. Which value is that?` };
-      return { level: 'info', text: at === null ? 'Put the red LED and a resistor in a row and clip the tracer across both ends.' : `This pair passes 15 mA at ${at.toFixed(2)} V; cross 1 wants 3.5 V. ${at < 3.5 ? 'More resistance in the row.' : 'Less resistance in the row.'}` };
+      if (liveStraight(ctx)) return { level: 'info', text: t('A straight line: only resistors. Crosses 1 and 2 need the LED’s knee, leaned over by a resistor in a row with it.', 'Přímka: jen rezistory. Křížky 1 a 2 potřebují koleno LED, nakloněné rezistorem zapojeným za ní.') };
+      if (at !== null && at < 2.2) return { level: 'info', text: t(`The bare knee: 15 mA at ${at.toFixed(2)} V. Cross 1 needs 3.5 V at 15 mA: a resistor in a row adds 1.5 V at that current. Which value is that?`, `Holé koleno: 15 mA při ${at.toFixed(2)} V. Křížek 1 potřebuje 3.5 V při 15 mA: rezistor za sebou při tomhle proudu přidá 1.5 V. Jaká je to hodnota?`) };
+      return { level: 'info', text: at === null ? t('Put the red LED and a resistor in a row and clip the tracer across both ends.', 'Zapoj červenou LED a rezistor za sebou a připni charakterograf na oba konce.') : t(`This pair passes 15 mA at ${at.toFixed(2)} V; cross 1 wants 3.5 V. `, `Tahle dvojice dosáhne 15 mA při ${at.toFixed(2)} V; křížek 1 chce 3.5 V. `) + (at < 3.5 ? t('More resistance in the row.', 'Víc odporu v řadě.') : t('Less resistance in the row.', 'Méně odporu v řadě.')) };
     }
     const r = liveOhms(ctx);
-    if (r === null) return { level: 'info', text: 'Now only resistors between the clips: cross 3 wants a straight line, 1.65 V at 15 mA. That is 110 Ω.' };
-    return { level: 'info', text: `A straight line: ${formatOhms(Math.abs(r))}. Cross 3 wants 110 Ω. Two equal resistors side by side halve the resistance.` };
+    if (r === null) return { level: 'info', text: t('Now only resistors between the clips: cross 3 wants a straight line, 1.65 V at 15 mA. That is 110 Ω.', 'Teď mezi svorkami jen rezistory: křížek 3 chce přímku, 1.65 V při 15 mA. To je 110 Ω.') };
+    return { level: 'info', text: t(`A straight line: ${formatOhms(Math.abs(r))}. Cross 3 wants 110 Ω. Two equal resistors side by side halve the resistance.`, `Přímka: ${formatOhms(Math.abs(r))}. Křížek 3 chce 110 Ω. Dva stejné rezistory vedle sebe odpor rozpůlí.`) };
   },
 };
 
 // ====================================================================== Side hex: Lamp Curve
 
 const LAMP_CARD: KnowledgeCard = {
-  title: 'A filament lamp',
+  title: t('A filament lamp', 'Žárovka s vláknem'),
   wiki: 'Incandescent_light_bulb',
-  html: `<p>A thin tungsten wire glowing white-hot. Tungsten’s resistance rises as it heats: this ${LAMP.volts} V ${LAMP.amps * 1000} mA bulb measures about ${LAMP.coldOhms} Ω cold but ${LAMP.hotOhms} Ω glowing at ${LAMP.volts} V.</p><p>So its curve starts steep (little resistance, cold) and bends over (more and more resistance as it heats). Read R = V / I at any point: it is different at every point.</p>`,
+  html: t(`<p>A thin tungsten wire glowing white-hot. Tungsten’s resistance rises as it heats: this ${LAMP.volts} V ${LAMP.amps * 1000} mA bulb measures about ${LAMP.coldOhms} Ω cold but ${LAMP.hotOhms} Ω glowing at ${LAMP.volts} V.</p><p>So its curve starts steep (little resistance, cold) and bends over (more and more resistance as it heats). Read R = V / I at any point: it is different at every point.</p>`, `<p>Tenký wolframový drátek rozžhavený doběla. Odpor wolframu s teplotou roste: tahle žárovka ${LAMP.volts} V ${LAMP.amps * 1000} mA má za studena asi ${LAMP.coldOhms} Ω, ale rozžhavená při ${LAMP.volts} V ${LAMP.hotOhms} Ω.</p><p>Její křivka proto začíná strmě (malý odpor, studená) a ohýbá se (čím teplejší, tím větší odpor). Odečti R = V / I v libovolném bodě: v každém bodě vyjde jinak.</p>`),
 };
 const LAMP_SURGE_CARD: KnowledgeCard = {
-  title: 'Switch-on surge',
+  title: t('Switch-on surge', 'Proudový náraz při zapnutí'),
   wiki: 'Inrush_current',
-  html: '<p>Switched on cold, a bulb takes ten times its running current for a few milliseconds, until the filament heats up. That surge is why old bulbs usually failed at the moment they were switched on.</p>',
+  html: t('<p>Switched on cold, a bulb takes ten times its running current for a few milliseconds, until the filament heats up. That surge is why old bulbs usually failed at the moment they were switched on.</p>', '<p>Studená žárovka po zapnutí bere na pár milisekund desetinásobek svého provozního proudu, dokud se vlákno neohřeje. Kvůli tomuhle nárazu staré žárovky většinou praskly právě ve chvíli zapnutí.</p>'),
 };
 
 export const LP_CURVE: ChallengeDef = {
   id: 'lp-curve',
-  title: 'A bending line',
-  brief: 'Trace the lamp through crosses 1 and 2. HOLD its curve, then find the resistor whose straight line meets it at cross 1.',
+  title: t('A bending line', 'Ohnutá čára'),
+  brief: t('Trace the lamp through crosses 1 and 2. HOLD its curve, then find the resistor whose straight line meets it at cross 1.', 'Změř žárovku přes křížky 1 a 2. Podrž její křivku (HOLD) a pak najdi rezistor, jehož přímka se s ní potká v křížku 1.'),
   intro: {
-    kicker: 'Side hex · new part',
-    headline: 'Lamp Curve',
-    body: 'A light bulb is a resistor that heats up, and hot tungsten resists more. Its curve on the tracer starts steep and bends over: at every voltage it is a different resistance.',
-    tools: ['Lamp 6 V 50 mA', 'Resistors 47 Ω to 470 Ω', 'Curve tracer'],
-    knowledge: ['Hot filaments resist more', 'Switch-on surge'],
+    kicker: t('Side hex · new part', 'Vedlejší hex · nová součástka'),
+    headline: t('Lamp Curve', 'Křivka žárovky'),
+    body: t('A light bulb is a resistor that heats up, and hot tungsten resists more. Its curve on the tracer starts steep and bends over: at every voltage it is a different resistance.', 'Žárovka je rezistor, který se zahřívá, a horký wolfram má větší odpor. Její křivka na charakterografu začíná strmě a ohýbá se: při každém napětí má jiný odpor.'),
+    tools: [t('Lamp 6 V 50 mA', 'Žárovka 6 V 50 mA'), t('Resistors 47 Ω to 470 Ω', 'Rezistory 47 Ω až 470 Ω'), t('Curve tracer', 'Charakterograf')],
+    knowledge: [t('Hot filaments resist more', 'Horké vlákno má větší odpor'), t('Switch-on surge', 'Proudový náraz při zapnutí')],
   },
-  success: `At ${LAMP.volts} V the lamp is ${LAMP.hotOhms} Ω, the same as the resistor: their curves meet. But at 1 V it passes 20 mA where 120 Ω would pass 8: cold, the filament is only about ${LAMP.coldOhms} Ω.`,
+  success: t(`At ${LAMP.volts} V the lamp is ${LAMP.hotOhms} Ω, the same as the resistor: their curves meet. But at 1 V it passes 20 mA where 120 Ω would pass 8: cold, the filament is only about ${LAMP.coldOhms} Ω.`, `Při ${LAMP.volts} V má žárovka ${LAMP.hotOhms} Ω, stejně jako rezistor: jejich křivky se potkají. Ale při 1 V jí teče 20 mA, kdežto přes 120 Ω by teklo 8: za studena má vlákno jen asi ${LAMP.coldOhms} Ω.`),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
   tracer: { range: { v: 10, i: 0.08 }, targets: [{ v: 6, i: 0.05 }, { v: 1, i: 0.0204 }] },
   toolbox: [{ kind: 'lamp' }, { kind: 'resistor', ohms: 47 }, { kind: 'resistor', ohms: 120 }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'lamp', label: 'The lamp through crosses 1 and 2 (6 V, 50 mA and 1 V, 20 mA)', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
-    { id: 'match', label: 'Lamp on HOLD, a resistor’s straight line through cross 1', latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 0) && liveStraight(ctx) },
+    { id: 'lamp', label: t('The lamp through crosses 1 and 2 (6 V, 50 mA and 1 V, 20 mA)', 'Žárovka přes křížky 1 a 2 (6 V, 50 mA a 1 V, 20 mA)'), latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'match', label: t('Lamp on HOLD, a resistor’s straight line through cross 1', 'Žárovka na HOLD, přímka rezistoru přes křížek 1'), latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 0) && liveStraight(ctx) },
   ],
   knowledge: [LAMP_CARD, LAMP_SURGE_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    if (!ctx.circuit.parts.some((p) => p.kind === 'lamp')) return { level: 'info', text: 'Put the lamp on the board and clip the tracer across its two legs.' };
-    const t = tracerTrouble(ctx);
-    if (t) return t;
-    if (done.has('lamp') && done.has('match')) return { level: 'good', text: 'Same at 6 V, very different below: the lamp is not one resistance but many.' };
+    if (!ctx.circuit.parts.some((p) => p.kind === 'lamp')) return { level: 'info', text: t('Put the lamp on the board and clip the tracer across its two legs.', 'Dej žárovku na desku a připni charakterograf na její dvě nožičky.') };
+    const trb = tracerTrouble(ctx);
+    if (trb) return trb;
+    if (done.has('lamp') && done.has('match')) return { level: 'good', text: t('Same at 6 V, very different below: the lamp is not one resistance but many.', 'Při 6 V stejné, níž úplně jiné: žárovka nemá jeden odpor, ale mnoho.') };
     if (!done.has('lamp')) {
-      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: that is a resistor. Clip onto the lamp first.' };
-      return { level: 'info', text: 'Clip onto the lamp alone: crosses 1 and 2 are points on its curve.' };
+      if (liveStraight(ctx)) return { level: 'info', text: t('A straight line: that is a resistor. Clip onto the lamp first.', 'Přímka: to je rezistor. Nejdřív se připni na žárovku.') };
+      return { level: 'info', text: t('Clip onto the lamp alone: crosses 1 and 2 are points on its curve.', 'Připni se jen na žárovku: křížky 1 a 2 jsou body na její křivce.') };
     }
-    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: 'Trace the lamp and press HOLD: its curve stays on the screen. Then clip onto a resistor.' };
+    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: t('Trace the lamp and press HOLD: its curve stays on the screen. Then clip onto a resistor.', 'Změř žárovku a stiskni HOLD: její křivka zůstane na obrazovce. Pak se připni na rezistor.') };
     const r = liveOhms(ctx);
-    if (r === null) return { level: 'info', text: 'The lamp is on HOLD. Now clip onto a resistor alone: which straight line meets the lamp at 6 V, 50 mA?' };
-    return { level: 'info', text: `${formatOhms(Math.abs(r))}. ${missText(ctx, 0)} R = V / I at cross 1: 6 V / 50 mA.` };
+    if (r === null) return { level: 'info', text: t('The lamp is on HOLD. Now clip onto a resistor alone: which straight line meets the lamp at 6 V, 50 mA?', 'Žárovka je na HOLD. Teď se připni jen na rezistor: která přímka se potká se žárovkou v bodě 6 V, 50 mA?') };
+    return { level: 'info', text: t(`${formatOhms(Math.abs(r))}. ${missText(ctx, 0)} R = V / I at cross 1: 6 V / 50 mA.`, `${formatOhms(Math.abs(r))}. ${missText(ctx, 0)} R = V / I v křížku 1: 6 V / 50 mA.`) };
   },
 };
 
 export const LP_PAIR: ChallengeDef = {
   id: 'lp-pair',
-  title: 'Two in a row',
-  brief: 'Trace two lamps in a row through crosses 1 and 2. HOLD that curve, then trace one lamp alone through cross 3.',
-  success: 'Two 120 Ω resistors in a row would pass 25 mA at 6 V. The two lamps pass 36 mA: each gets only 3 V, runs cooler and resists less. Half the voltage is far more than half the current.',
+  title: t('Two in a row', 'Dvě za sebou'),
+  brief: t('Trace two lamps in a row through crosses 1 and 2. HOLD that curve, then trace one lamp alone through cross 3.', 'Změř dvě žárovky za sebou přes křížky 1 a 2. Podrž tu křivku (HOLD) a pak změř jednu žárovku samotnou přes křížek 3.'),
+  success: t('Two 120 Ω resistors in a row would pass 25 mA at 6 V. The two lamps pass 36 mA: each gets only 3 V, runs cooler and resists less. Half the voltage is far more than half the current.', 'Dvěma rezistory 120 Ω za sebou by při 6 V teklo 25 mA. Dvěma žárovkám teče 36 mA: každá dostane jen 3 V, je chladnější a má menší odpor. Poloviční napětí dá mnohem víc než poloviční proud.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
   tracer: { range: { v: 10, i: 0.08 }, targets: [{ v: 6, i: 0.036 }, { v: 2, i: 0.0205 }, { v: 6, i: 0.05 }] },
   toolbox: [{ kind: 'lamp' }, { kind: 'resistor', ohms: 120 }],
   goals: [
-    { id: 'pair', label: 'Two lamps in a row through crosses 1 and 2 (6 V, 36 mA and 2 V, 20 mA)', latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
-    { id: 'one', label: 'The pair on HOLD, one lamp alone through cross 3 (6 V, 50 mA)', latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 2) },
+    { id: 'pair', label: t('Two lamps in a row through crosses 1 and 2 (6 V, 36 mA and 2 V, 20 mA)', 'Dvě žárovky za sebou přes křížky 1 a 2 (6 V, 36 mA a 2 V, 20 mA)'), latch: true, met: (ctx) => passes(ctx, 0) && passes(ctx, 1) },
+    { id: 'one', label: t('The pair on HOLD, one lamp alone through cross 3 (6 V, 50 mA)', 'Dvojice na HOLD, jedna žárovka samotná přes křížek 3 (6 V, 50 mA)'), latch: true, met: (ctx) => heldPasses(ctx, 0) && heldPasses(ctx, 1) && passes(ctx, 2) },
   ],
   knowledge: [LAMP_CARD, SERIES_CURVES_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
     const lamps = ctx.circuit.parts.filter((p) => p.kind === 'lamp');
-    if (lamps.length < 2 && !done.has('pair')) return { level: 'info', text: 'Two lamps in a row: one strip shared between them, the tracer across the far ends.' };
-    const t = tracerTrouble(ctx);
-    if (t) return t;
-    if (done.has('pair') && done.has('one')) return { level: 'good', text: 'At 6 V one lamp takes 50 mA, two in a row 36 mA: not half.' };
+    if (lamps.length < 2 && !done.has('pair')) return { level: 'info', text: t('Two lamps in a row: one strip shared between them, the tracer across the far ends.', 'Dvě žárovky za sebou: jeden pruh mají společný, charakterograf připni na vnější konce.') };
+    const trb = tracerTrouble(ctx);
+    if (trb) return trb;
+    if (done.has('pair') && done.has('one')) return { level: 'good', text: t('At 6 V one lamp takes 50 mA, two in a row 36 mA: not half.', 'Při 6 V bere jedna žárovka 50 mA, dvě za sebou 36 mA: ne polovinu.') };
     if (!done.has('pair')) {
-      if (passes(ctx, 2)) return { level: 'info', text: 'That is one lamp alone (cross 3). Crosses 1 and 2 want two lamps in a row, the clips across both.' };
-      if (liveStraight(ctx)) return { level: 'info', text: 'A straight line: a resistor. Crosses 1 and 2 are for two lamps in a row.' };
-      return { level: 'info', text: `${missText(ctx, 0)} Two lamps in a row, nothing else between the clips.` };
+      if (passes(ctx, 2)) return { level: 'info', text: t('That is one lamp alone (cross 3). Crosses 1 and 2 want two lamps in a row, the clips across both.', 'To je jedna žárovka samotná (křížek 3). Křížky 1 a 2 chtějí dvě žárovky za sebou, svorky přes obě.') };
+      if (liveStraight(ctx)) return { level: 'info', text: t('A straight line: a resistor. Crosses 1 and 2 are for two lamps in a row.', 'Přímka: rezistor. Křížky 1 a 2 jsou pro dvě žárovky za sebou.') };
+      return { level: 'info', text: t(`${missText(ctx, 0)} Two lamps in a row, nothing else between the clips.`, `${missText(ctx, 0)} Dvě žárovky za sebou, nic jiného mezi svorkami.`) };
     }
-    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: 'Trace the pair again and press HOLD. Then clip across one lamp alone.' };
-    return { level: 'info', text: `The pair is on HOLD. ${missText(ctx, 2)} Clip across a single lamp.` };
+    if (!heldPasses(ctx, 0) || !heldPasses(ctx, 1)) return { level: 'info', text: t('Trace the pair again and press HOLD. Then clip across one lamp alone.', 'Změř dvojici znovu a stiskni HOLD. Pak se připni jen na jednu žárovku.') };
+    return { level: 'info', text: t(`The pair is on HOLD. ${missText(ctx, 2)} Clip across a single lamp.`, `Dvojice je na HOLD. ${missText(ctx, 2)} Připni se na jedinou žárovku.`) };
   },
 };
 
 // ====================================================================== Side hex: Load Line
 
 const LOAD_LINE_CARD: KnowledgeCard = {
-  title: 'The load line',
+  title: t('The load line', 'Zatěžovací přímka'),
   wiki: 'Load_line_(electronics)',
-  html: '<p>A battery with a resistor in front of it has a straight-line curve of its own: open, it gives the full voltage and no current; shorted, the most current (V / R) at 0 V. Everything it can feed lies on the line between those two ends.</p><p>The part it feeds has its own curve. Only one point lies on both: the <b>operating point</b> (Q), where the circuit will sit.</p>',
+  html: t('<p>A battery with a resistor in front of it has a straight-line curve of its own: open, it gives the full voltage and no current; shorted, the most current (V / R) at 0 V. Everything it can feed lies on the line between those two ends.</p><p>The part it feeds has its own curve. Only one point lies on both: the <b>operating point</b> (Q), where the circuit will sit.</p>', '<p>Baterie s rezistorem před sebou má vlastní křivku, přímku: naprázdno dává plné napětí a žádný proud; nakrátko největší proud (V / R) při 0 V. Všechno, co může napájet, leží na přímce mezi těmito dvěma konci.</p><p>Součástka, kterou napájí, má vlastní křivku. Jen jeden bod leží na obou: <b>pracovní bod</b> (Q), kde se obvod ustálí.</p>'),
 };
 const MINUS_I_CARD: KnowledgeCard = {
-  title: '−I: tracing a supply',
+  title: t('−I: tracing a supply', '−I: měření zdroje'),
   wiki: 'Th%C3%A9venin%27s_theorem',
-  html: '<p>A part takes current in; a supply pushes it out. Traced as it is, a supply’s line runs below zero. <b>−I</b> turns the current over, so the supply’s line and the part’s curve share the same corner of the screen and cross.</p>',
+  html: t('<p>A part takes current in; a supply pushes it out. Traced as it is, a supply’s line runs below zero. <b>−I</b> turns the current over, so the supply’s line and the part’s curve share the same corner of the screen and cross.</p>', '<p>Součástka proud přijímá; zdroj ho vytlačuje ven. Když zdroj změříš tak, jak je, vede jeho přímka pod nulou. <b>−I</b> proud otočí, takže přímka zdroje a křivka součástky leží ve stejném rohu obrazovky a protnou se.</p>'),
 };
 
 /** The LED-like held curve: dark below 1.5 V, about 15 mA at 2 V. */
@@ -5135,16 +5135,16 @@ function ledInGap(ctx: GoalCtx, net: string | null): number | null {
 
 export const LL_MEET: ChallengeDef = {
   id: 'll-meet',
-  title: 'Where they meet',
-  brief: 'R1 hangs from + with its far end free. Trace the red LED and HOLD it. Then clip across the gap (red on R1’s free end, black on −) with −I on: the circuit’s own line. Where they cross, the LED will sit: plug it in and see.',
+  title: t('Where they meet', 'Kde se potkají'),
+  brief: t('R1 hangs from + with its far end free. Trace the red LED and HOLD it. Then clip across the gap (red on R1’s free end, black on −) with −I on: the circuit’s own line. Where they cross, the LED will sit: plug it in and see.', 'R1 visí z + a jeho druhý konec je volný. Změř červenou LED a podrž ji (HOLD). Pak se se zapnutým −I připni přes mezeru (červenou na volný konec R1, černou na −): vlastní přímka obvodu. Kde se protnou, tam bude LED pracovat: zapoj ji a přesvědč se.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Load Line',
-    body: 'A part does not choose its own current: the circuit feeding it has a curve too, a straight line. Draw both on one screen and the operating point is where they cross. Engineers did this with a ruler and a datasheet long before simulators.',
-    tools: ['Red LED', 'Curve tracer with −I'],
-    knowledge: ['The load line', '−I: tracing a supply'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Load Line', 'Zatěžovací přímka'),
+    body: t('A part does not choose its own current: the circuit feeding it has a curve too, a straight line. Draw both on one screen and the operating point is where they cross. Engineers did this with a ruler and a datasheet long before simulators.', 'Součástka si svůj proud nevybírá: obvod, který ji napájí, má také křivku, přímku. Nakresli obě na jednu obrazovku a pracovní bod je tam, kde se protnou. Inženýři to dělali s pravítkem a katalogovým listem dávno před simulátory.'),
+    tools: [t('Red LED', 'Červená LED'), t('Curve tracer with −I', 'Charakterograf s −I')],
+    knowledge: [t('The load line', 'Zatěžovací přímka'), t('−I: tracing a supply', '−I: měření zdroje')],
   },
-  success: 'The circuit’s line runs from 9 V (nothing connected) to 19 mA (the gap shorted). The LED’s curve crosses it at about 2 V and 15 mA, and that is just what it runs at once plugged in.',
+  success: t('The circuit’s line runs from 9 V (nothing connected) to 19 mA (the gap shorted). The LED’s curve crosses it at about 2 V and 15 mA, and that is just what it runs at once plugged in.', 'Přímka obvodu vede od 9 V (nic nepřipojeno) k 19 mA (mezera zkratovaná). Křivka LED ji protíná zhruba ve 2 V a 15 mA, a přesně tak LED po zapojení pracuje.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
@@ -5155,46 +5155,46 @@ export const LL_MEET: ChallengeDef = {
   ],
   toolbox: [{ kind: 'led', ledColor: 'red' }],
   goals: [
-    { id: 'held', label: 'The red LED’s curve on HOLD', latch: true, met: heldIsLed },
+    { id: 'held', label: t('The red LED’s curve on HOLD', 'Křivka červené LED na HOLD'), latch: true, met: heldIsLed },
     {
       id: 'line',
-      label: 'The circuit’s line (−I on) across the gap, crossing the LED’s curve',
+      label: t('The circuit’s line (−I on) across the gap, crossing the LED’s curve', 'Přímka obvodu (−I zapnuto) přes mezeru, protíná křivku LED'),
       latch: true,
       met: (ctx) => {
         const t = ctx.tracer;
         return Boolean(t && t.flip && heldIsLed(ctx) && through(t.live, { v: 0, i: 9 / 470.5 }, t.range) && through(t.live, { v: 9, i: 0 }, t.range) && crossing(t.held, t.live, t.range));
       },
     },
-    { id: 'lit', label: 'The LED in the gap, lit at the crossing (14–16 mA)', met: (ctx) => { const i = ledInGap(ctx, ctx.sim.netlist.netOfHole('h15')); return i !== null && i >= 0.014 && i <= 0.016; } },
+    { id: 'lit', label: t('The LED in the gap, lit at the crossing (14–16 mA)', 'LED v mezeře svítí v průsečíku (14–16 mA)'), met: (ctx) => { const i = ledInGap(ctx, ctx.sim.netlist.netOfHole('h15')); return i !== null && i >= 0.014 && i <= 0.016; } },
   ],
   knowledge: [LOAD_LINE_CARD, MINUS_I_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    const t = ctx.tracer!;
+    const tr = ctx.tracer!;
     const i = ledInGap(ctx, ctx.sim.netlist.netOfHole('h15'));
     if (done.has('held') && done.has('line')) {
-      if (i !== null && i >= 0.014 && i <= 0.016) return { level: 'good', text: `${mA(i)} through the LED: the operating point the two curves predicted.` };
-      return { level: 'info', text: 'Now plug the LED into the gap: anode (long leg) on R1’s free strip, cathode to the − rail.' };
+      if (i !== null && i >= 0.014 && i <= 0.016) return { level: 'good', text: t(`${mA(i)} through the LED: the operating point the two curves predicted.`, `${mA(i)} skrz LED: pracovní bod, který obě křivky předpověděly.`) };
+      return { level: 'info', text: t('Now plug the LED into the gap: anode (long leg) on R1’s free strip, cathode to the − rail.', 'Teď zapoj LED do mezery: anodu (delší nožičku) na volný pruh R1, katodu na lištu −.') };
     }
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     if (!done.has('held')) {
-      if (!ctx.circuit.parts.some((p) => p.kind === 'led')) return { level: 'info', text: 'Put the red LED on the board away from R1, clip the tracer across it (red on the long leg) and press HOLD.' };
-      if (!t.live) return { level: 'info', text: 'Clip the tracer across the LED: red on the anode’s strip, black on the cathode’s.' };
-      if (t.flip) return { level: 'info', text: '−I is on: the LED’s curve is drawn upside down. Turn −I off for the LED, then HOLD.' };
-      return { level: 'info', text: 'When the LED’s knee is on the screen, press HOLD.' };
+      if (!ctx.circuit.parts.some((p) => p.kind === 'led')) return { level: 'info', text: t('Put the red LED on the board away from R1, clip the tracer across it (red on the long leg) and press HOLD.', 'Dej červenou LED na desku stranou od R1, připni na ni charakterograf (červenou na delší nožičku) a stiskni HOLD.') };
+      if (!tr.live) return { level: 'info', text: t('Clip the tracer across the LED: red on the anode’s strip, black on the cathode’s.', 'Připni charakterograf na LED: červenou na pruh anody, černou na pruh katody.') };
+      if (tr.flip) return { level: 'info', text: t('−I is on: the LED’s curve is drawn upside down. Turn −I off for the LED, then HOLD.', '−I je zapnuté: křivka LED se kreslí vzhůru nohama. Pro LED −I vypni, pak HOLD.') };
+      return { level: 'info', text: t('When the LED’s knee is on the screen, press HOLD.', 'Až bude koleno LED na obrazovce, stiskni HOLD.') };
     }
-    if (!t.live) return { level: 'info', text: 'Now clip across the gap: red on R1’s free strip (column 15), black on the − rail.' };
-    if (!t.flip) return { level: 'info', text: 'That line runs below zero: the circuit pushes current out of red. Press −I to turn it over.' };
-    return { level: 'info', text: 'Clip red on R1’s free end and black on the − rail, nothing else between them.' };
+    if (!tr.live) return { level: 'info', text: t('Now clip across the gap: red on R1’s free strip (column 15), black on the − rail.', 'Teď se připni přes mezeru: červenou na volný pruh R1 (sloupec 15), černou na lištu −.') };
+    if (!tr.flip) return { level: 'info', text: t('That line runs below zero: the circuit pushes current out of red. Press −I to turn it over.', 'Ta přímka vede pod nulou: obvod tlačí proud ven z červené svorky. Stiskni −I a otoč ji.') };
+    return { level: 'info', text: t('Clip red on R1’s free end and black on the − rail, nothing else between them.', 'Připni červenou na volný konec R1 a černou na lištu −, nic jiného mezi nimi.') };
   },
 };
 
 export const LL_PICK: ChallengeDef = {
   id: 'll-pick',
-  title: 'Pick the line',
-  brief: 'This time you choose the resistor. Hold the red LED’s curve, then find the resistor (from + to the gap) whose line crosses it on cross 1: 2 V, 10 mA. Then plug the LED in.',
-  success: 'The line runs from 9 V down to 9 V / R at 0 V: a bigger resistor makes it flatter, and the crossing slides down the LED’s knee. 680 Ω puts it at 10 mA. Without the tracer: (9 − 2) V / 10 mA = 700 Ω, and 680 Ω is the nearest standard value.',
+  title: t('Pick the line', 'Vyber přímku'),
+  brief: t('This time you choose the resistor. Hold the red LED’s curve, then find the resistor (from + to the gap) whose line crosses it on cross 1: 2 V, 10 mA. Then plug the LED in.', 'Tentokrát rezistor vybíráš ty. Podrž křivku červené LED a pak najdi rezistor (z + do mezery), jehož přímka ji protne v křížku 1: 2 V, 10 mA. Pak LED zapoj.'),
+  success: t('The line runs from 9 V down to 9 V / R at 0 V: a bigger resistor makes it flatter, and the crossing slides down the LED’s knee. 680 Ω puts it at 10 mA. Without the tracer: (9 − 2) V / 10 mA = 700 Ω, and 680 Ω is the nearest standard value.', 'Přímka vede od 9 V dolů k 9 V / R při 0 V: větší rezistor ji udělá plošší a průsečík sklouzne po koleni LED dolů. 680 Ω ho posune na 10 mA. Bez charakterografu: (9 − 2) V / 10 mA = 700 Ω a 680 Ω je nejbližší řadová hodnota.'),
   battery: BATTERY,
   meter: true,
   instrument: 'tracer',
@@ -5204,7 +5204,7 @@ export const LL_PICK: ChallengeDef = {
   goals: [
     {
       id: 'q',
-      label: 'The LED’s curve and the circuit’s line meet on cross 1 (2 V, 10 mA)',
+      label: t('The LED’s curve and the circuit’s line meet on cross 1 (2 V, 10 mA)', 'Křivka LED a přímka obvodu se potkají v křížku 1 (2 V, 10 mA)'),
       latch: true,
       met: (ctx) => {
         const t = ctx.tracer;
@@ -5212,25 +5212,25 @@ export const LL_PICK: ChallengeDef = {
         return Boolean(q && t && heldIsLed(ctx) && Math.hypot((q.v - 2) / t.range.v, (q.i - 0.01) / t.range.i) < TARGET_TOL);
       },
     },
-    { id: 'lit', label: 'Built: the LED from the gap to −, lit at 9.5–11 mA', met: (ctx) => { const i = ledInGap(ctx, null); return i !== null && i >= 0.0095 && i <= 0.011; } },
+    { id: 'lit', label: t('Built: the LED from the gap to −, lit at 9.5–11 mA', 'Postaveno: LED z mezery na −, svítí při 9.5–11 mA'), met: (ctx) => { const i = ledInGap(ctx, null); return i !== null && i >= 0.0095 && i <= 0.011; } },
   ],
   knowledge: [LOAD_LINE_CARD, MINUS_I_CARD, TRACER_CARD],
   hint(ctx) {
     const done = ctx.latched ?? new Set<string>();
-    const t = ctx.tracer!;
+    const tr = ctx.tracer!;
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     if (done.has('q')) {
       const i = ledInGap(ctx, null);
-      if (i !== null && i >= 0.0095 && i <= 0.011) return { level: 'good', text: `${mA(i)}: right on the crossing.` };
-      return { level: 'info', text: i === null ? 'Plug the LED in: anode on the resistor’s free strip, cathode to the − rail.' : `The LED runs at ${mA(i)}. Use the resistor whose line crossed at 10 mA.` };
+      if (i !== null && i >= 0.0095 && i <= 0.011) return { level: 'good', text: t(`${mA(i)}: right on the crossing.`, `${mA(i)}: přesně v průsečíku.`) };
+      return { level: 'info', text: i === null ? t('Plug the LED in: anode on the resistor’s free strip, cathode to the − rail.', 'Zapoj LED: anodu na volný pruh rezistoru, katodu na lištu −.') : t(`The LED runs at ${mA(i)}. Use the resistor whose line crossed at 10 mA.`, `LED teče ${mA(i)}. Použij rezistor, jehož přímka ji protnula v 10 mA.`) };
     }
-    if (!heldIsLed(ctx)) return { level: 'info', text: 'First the LED alone: clip across it (red on the long leg), −I off, and press HOLD.' };
-    const q = crossing(t.held, t.live, t.range);
-    if (!t.live) return { level: 'info', text: 'Put a resistor from the end of W1 (column 10) to a free strip, then clip across the gap: red on its free end, black on −. −I on.' };
-    if (!t.flip) return { level: 'info', text: 'Press −I to turn the supply’s line over, so it crosses the LED’s curve.' };
-    if (!q) return { level: 'info', text: 'No crossing yet: clip red on the resistor’s free end, black on the − rail.' };
-    return { level: 'info', text: `They cross at ${q.v.toFixed(2)} V, ${mA(q.i)}. ${q.i > 0.01 ? 'Too much current: a bigger resistor makes the line flatter.' : 'Too little: a smaller resistor makes the line steeper.'}` };
+    if (!heldIsLed(ctx)) return { level: 'info', text: t('First the LED alone: clip across it (red on the long leg), −I off, and press HOLD.', 'Nejdřív samotnou LED: připni se na ni (červenou na delší nožičku), −I vypnuté, a stiskni HOLD.') };
+    const q = crossing(tr.held, tr.live, tr.range);
+    if (!tr.live) return { level: 'info', text: t('Put a resistor from the end of W1 (column 10) to a free strip, then clip across the gap: red on its free end, black on −. −I on.', 'Dej rezistor z konce W1 (sloupec 10) na volný pruh, pak se připni přes mezeru: červenou na jeho volný konec, černou na −. −I zapnuté.') };
+    if (!tr.flip) return { level: 'info', text: t('Press −I to turn the supply’s line over, so it crosses the LED’s curve.', 'Stiskni −I, aby se přímka zdroje otočila a protnula křivku LED.') };
+    if (!q) return { level: 'info', text: t('No crossing yet: clip red on the resistor’s free end, black on the − rail.', 'Zatím žádný průsečík: připni červenou na volný konec rezistoru, černou na lištu −.') };
+    return { level: 'info', text: t(`They cross at ${q.v.toFixed(2)} V, ${mA(q.i)}. `, `Protínají se v ${q.v.toFixed(2)} V, ${mA(q.i)}. `) + (q.i > 0.01 ? t('Too much current: a bigger resistor makes the line flatter.', 'Moc proudu: větší rezistor udělá přímku plošší.') : t('Too little: a smaller resistor makes the line steeper.', 'Málo proudu: menší rezistor udělá přímku strmější.')) };
   },
 };
 
@@ -5240,19 +5240,19 @@ const BATTERY_12: Battery = { ...BATTERY, volts: 12 };
 const AC_12V: Battery = { ...BATTERY, volts: 12, ac: { hz: 50 } };
 
 const REGULATOR_CARD: KnowledgeCard = {
-  title: 'The linear regulator',
+  title: t('The linear regulator', 'Lineární stabilizátor'),
   wiki: 'Linear_regulator',
-  html: '<p>Three legs: <b>IN</b>, <b>GND</b>, <b>OUT</b>. Inside, a transistor between IN and OUT is turned up or down a thousand times a second so that OUT stays at exactly 5 V above GND, whatever the input does and whatever the load takes.</p><p>The LM7805 (pins IN, GND, OUT, looking at its printed face) is the classic: any input from about 7 V up, 5 V out.</p>',
+  html: t('<p>Three legs: <b>IN</b>, <b>GND</b>, <b>OUT</b>. Inside, a transistor between IN and OUT is turned up or down a thousand times a second so that OUT stays at exactly 5 V above GND, whatever the input does and whatever the load takes.</p><p>The LM7805 (pins IN, GND, OUT, looking at its printed face) is the classic: any input from about 7 V up, 5 V out.</p>', '<p>Tři nožičky: <b>IN</b>, <b>GND</b>, <b>OUT</b>. Uvnitř je mezi IN a OUT tranzistor, který se tisíckrát za sekundu přivírá a otevírá tak, aby OUT zůstával přesně 5 V nad GND, ať vstup dělá cokoli a zátěž bere cokoli.</p><p>LM7805 (vývody IN, GND, OUT při pohledu na potištěnou stranu) je klasika: jakýkoli vstup zhruba od 7 V výš, na výstupu 5 V.</p>'),
 };
 const DROPOUT_CARD: KnowledgeCard = {
-  title: 'Headroom and dropout',
+  title: t('Headroom and dropout', 'Rezerva a dropout'),
   wiki: 'Low-dropout_regulator',
-  html: '<p>The transistor inside can only take voltage away, never add it, and it needs some across itself to work: about <b>2 V</b> for the LM7805. Below 7 V in, the output just follows the input 2 V lower: <b>dropout</b>.</p><p>Low-dropout (LDO) regulators get by with a few tenths of a volt.</p>',
+  html: t('<p>The transistor inside can only take voltage away, never add it, and it needs some across itself to work: about <b>2 V</b> for the LM7805. Below 7 V in, the output just follows the input 2 V lower: <b>dropout</b>.</p><p>Low-dropout (LDO) regulators get by with a few tenths of a volt.</p>', '<p>Tranzistor uvnitř umí napětí jen ubrat, nikdy přidat, a ke své práci potřebuje nějaké napětí sám na sobě: u LM7805 asi <b>2 V</b>. Pod 7 V na vstupu výstup jen sleduje vstup o 2 V níž: <b>dropout</b>.</p><p>Stabilizátory s nízkým úbytkem (LDO, low-dropout) si vystačí s několika desetinami voltu.</p>'),
 };
 const REG_SUPPLY_CARD: KnowledgeCard = {
-  title: 'Rectify, smooth, regulate',
+  title: t('Rectify, smooth, regulate', 'Usměrnit, vyhladit, stabilizovat'),
   wiki: 'Power_supply#Linear_power_supply',
-  html: '<p>The bridge turns AC into bumps, the capacitor fills the gaps (leaving a little ripple), the regulator irons out the rest. As long as the bottom of the ripple stays above 7 V, the LM7805 gives a flat 5 V.</p><p>This is what was inside every mains adapter for decades.</p>',
+  html: t('<p>The bridge turns AC into bumps, the capacitor fills the gaps (leaving a little ripple), the regulator irons out the rest. As long as the bottom of the ripple stays above 7 V, the LM7805 gives a flat 5 V.</p><p>This is what was inside every mains adapter for decades.</p>', '<p>Můstek udělá ze střídavého napětí hrby, kondenzátor vyplní mezery (zůstane jen malé zvlnění), stabilizátor vyžehlí zbytek. Dokud dno zvlnění zůstává nad 7 V, dává LM7805 rovných 5 V.</p><p>Přesně tohle bylo desítky let uvnitř každého síťového adaptéru.</p>'),
 };
 
 /** Regulators of one model on the board, not burnt. */
@@ -5288,62 +5288,62 @@ const regOut = (ctx: GoalCtx, reg: Part): number => ctx.sim.current.get(reg.id) 
 
 /** Problems with regulators that come before anything else. */
 function regTrouble(ctx: GoalCtx): Hint | null {
-  const t = meterTrouble(ctx) ?? troubleHint(ctx);
-  if (t) return t;
+  const trb = meterTrouble(ctx) ?? troubleHint(ctx);
+  if (trb) return trb;
   for (const p of ctx.circuit.parts) {
     if (p.kind !== 'reg') continue;
     const st = ctx.sim.regs.get(p.id);
-    if (st?.mode === 'shutdown') return { level: 'warn', text: `${p.label} would have to turn too many watts into heat, so it shut itself down: its output is off. Less load, less input voltage, or a heatsink.` };
+    if (st?.mode === 'shutdown') return { level: 'warn', text: t(`${p.label} would have to turn too many watts into heat, so it shut itself down: its output is off. Less load, less input voltage, or a heatsink.`, `${p.label} by musel přeměnit v teplo příliš mnoho wattů, a tak se sám vypnul: jeho výstup nedává nic. Menší zátěž, nižší vstupní napětí, nebo chladič.`) };
     const nets = regNetsOf(ctx, p);
-    if (nets && nets.output === ctx.sim.netlist.plus) return { level: 'warn', text: `${p.label}’s OUT is on the + rail: the pins are ${REG_MODELS[p.model ?? 'LM7805'].pins.join(', ')}, from the left with the printed face towards you.` };
+    if (nets && nets.output === ctx.sim.netlist.plus) return { level: 'warn', text: t(`${p.label}’s OUT is on the + rail: the pins are ${REG_MODELS[p.model ?? 'LM7805'].pins.join(', ')}, from the left with the printed face towards you.`, `OUT součástky ${p.label} je na liště +: vývody jsou ${REG_MODELS[p.model ?? 'LM7805'].pins.join(', ')}, zleva, potištěnou stranou k tobě.`) };
   }
   return null;
 }
 
 export const RG_FIVE: ChallengeDef = {
   id: 'rg-five',
-  title: 'Five volts, steady',
-  brief: 'Wire the LM7805: IN on +, GND on −, OUT on a strip of its own. Measure OUT, then hang a load on it (an LED with a resistor) and measure again: still 5 V (4.9–5.1 V).',
+  title: t('Five volts, steady', 'Pět voltů, stabilně'),
+  brief: t('Wire the LM7805: IN on +, GND on −, OUT on a strip of its own. Measure OUT, then hang a load on it (an LED with a resistor) and measure again: still 5 V (4.9–5.1 V).', 'Zapoj LM7805: IN na +, GND na −, OUT na vlastní pruh. Změř OUT, pak na něj připoj zátěž (LED s rezistorem) a změř znovu: pořád 5 V (4.9–5.1 V).'),
   intro: {
-    kicker: 'New hex · new part',
-    headline: 'Regulators',
-    body: 'A divider sags under a load, a zener wastes current all the time. A regulator chip does the job properly: whatever comes in (above about 7 V) and whatever the load takes, its output stays at 5 V. Then: what it needs to work, and what it costs.',
-    tools: ['LM7805 regulator (IN, GND, OUT)', 'Red LED, resistors', 'Multimeter'],
-    knowledge: ['The linear regulator', 'Headroom and dropout', 'Rectify, smooth, regulate'],
+    kicker: t('New hex · new part', 'Nový hex · nová součástka'),
+    headline: t('Regulators', 'Stabilizátory'),
+    body: t('A divider sags under a load, a zener wastes current all the time. A regulator chip does the job properly: whatever comes in (above about 7 V) and whatever the load takes, its output stays at 5 V. Then: what it needs to work, and what it costs.', 'Dělič pod zátěží poklesne, Zenerova dioda pořád plýtvá proudem. Čip stabilizátoru to udělá pořádně: ať na vstup přijde cokoli (nad zhruba 7 V) a zátěž bere cokoli, jeho výstup zůstane na 5 V. Pak uvidíš, co potřebuje ke své práci a co to stojí.'),
+    tools: [t('LM7805 regulator (IN, GND, OUT)', 'Stabilizátor LM7805 (IN, GND, OUT)'), t('Red LED, resistors', 'Červená LED, rezistory'), t('Multimeter', 'Multimetr')],
+    knowledge: [t('The linear regulator', 'Lineární stabilizátor'), t('Headroom and dropout', 'Rezerva a dropout'), t('Rectify, smooth, regulate', 'Usměrnit, vyhladit, stabilizovat')],
   },
-  success: '9 V in, 5.00 V out, with or without the load. The chip turns its inner transistor up and down so that OUT never moves; the 4 V it takes away it turns into a little heat.',
+  success: t('9 V in, 5.00 V out, with or without the load. The chip turns its inner transistor up and down so that OUT never moves; the 4 V it takes away it turns into a little heat.', '9 V dovnitř, 5.00 V ven, se zátěží i bez ní. Čip přivírá a otevírá svůj vnitřní tranzistor tak, aby se OUT nikdy nepohnul; ty 4 V, které ubere, promění v trochu tepla.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'wired', label: 'LM7805: IN on +, GND on −, OUT on a strip of its own', met: (ctx) => Boolean(reg5Wired(ctx)) },
-    { id: 'measured', label: 'OUT measured at 4.9–5.1 V', latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m !== null && m !== undefined && inside(m, 4.9, 5.1); } },
-    { id: 'loaded', label: 'Still 4.9–5.1 V measured with a load taking at least 5 mA', latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m !== null && m !== undefined && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.005); } },
+    { id: 'wired', label: t('LM7805: IN on +, GND on −, OUT on a strip of its own', 'LM7805: IN na +, GND na −, OUT na vlastním pruhu'), met: (ctx) => Boolean(reg5Wired(ctx)) },
+    { id: 'measured', label: t('OUT measured at 4.9–5.1 V', 'OUT naměřen na 4.9–5.1 V'), latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m !== null && m !== undefined && inside(m, 4.9, 5.1); } },
+    { id: 'loaded', label: t('Still 4.9–5.1 V measured with a load taking at least 5 mA', 'Pořád naměřeno 4.9–5.1 V se zátěží, která bere aspoň 5 mA'), latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m !== null && m !== undefined && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.005); } },
     noBurnt,
   ],
   knowledge: [REGULATOR_CARD, DROPOUT_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = regTrouble(ctx);
-    if (t) return t;
+    const trb = regTrouble(ctx);
+    if (trb) return trb;
     const reg = regsOf(ctx.circuit, 'LM7805')[0];
-    if (!reg) return { level: 'info', text: 'Put the LM7805 on the board: its three legs go into three neighbouring holes of one row. Left to right: IN, GND, OUT.' };
+    if (!reg) return { level: 'info', text: t('Put the LM7805 on the board: its three legs go into three neighbouring holes of one row. Left to right: IN, GND, OUT.', 'Dej LM7805 na desku: jeho tři nožičky jdou do tří sousedních otvorů jedné řady. Zleva doprava: IN, GND, OUT.') };
     const at = reg5Wired(ctx);
-    if (!at) return { level: 'info', text: `Wire ${reg.label}: IN (left leg) to the + rail, GND (middle) to the − rail, OUT (right) stays on a strip of its own.` };
+    if (!at) return { level: 'info', text: t(`Wire ${reg.label}: IN (left leg) to the + rail, GND (middle) to the − rail, OUT (right) stays on a strip of its own.`, `Zapoj ${reg.label}: IN (levou nožičku) na lištu +, GND (prostřední) na lištu −, OUT (pravá) zůstane na vlastním pruhu.`) };
     const v = netV(ctx, at.nets.output);
     const m = readingOn(ctx, [at.nets.output]);
     const done = ctx.latched ?? new Set<string>();
-    if (m === null) return { level: 'info', text: `OUT is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'the OUT strip')}` };
-    if (done.has('loaded')) return { level: 'good', text: `${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} going out: steady.` };
-    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: `${m.toFixed(2)} V, but nothing takes current from it yet. Add a load from OUT to −: an LED with a resistor in a row.` };
-    return { level: 'info', text: `${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} out.` };
+    if (m === null) return { level: 'info', text: t(`OUT is at ${v.toFixed(2)} V. `, `OUT je na ${v.toFixed(2)} V. `) + probeAdvice(ctx, t('the OUT strip', 'pruh OUT')) };
+    if (done.has('loaded')) return { level: 'good', text: t(`${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} going out: steady.`, `${m.toFixed(2)} V při odběru ${mA(regOut(ctx, at.reg))}: stabilně.`) };
+    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: t(`${m.toFixed(2)} V, but nothing takes current from it yet. Add a load from OUT to −: an LED with a resistor in a row.`, `${m.toFixed(2)} V, ale zatím z něj nic neodebírá proud. Přidej zátěž z OUT na −: LED s rezistorem za sebou.`) };
+    return { level: 'info', text: t(`${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} out.`, `${m.toFixed(2)} V, odběr ${mA(regOut(ctx, at.reg))}.`) };
   },
 };
 
 export const RG_DROPOUT: ChallengeDef = {
   id: 'rg-dropout',
-  title: 'Headroom',
-  brief: 'This LM7805 is fed through R1 (100 Ω), like a long thin cable: the more the load takes, the less reaches IN. Find a load (resistor from OUT to −) that still gets 5 V (4.9–5.1 V) at 9 mA or more, then one that makes OUT sag below 4.8 V, and measure IN while it sags.',
-  success: 'With 470 Ω the input sits at 7.5 V: just enough. With 220 Ω the cable drops more, IN falls to 6.6 V, and the regulator has no room left: OUT follows IN, 2 V lower. Keep the input 2 V above the output, always.',
+  title: t('Headroom', 'Rezerva'),
+  brief: t('This LM7805 is fed through R1 (100 Ω), like a long thin cable: the more the load takes, the less reaches IN. Find a load (resistor from OUT to −) that still gets 5 V (4.9–5.1 V) at 9 mA or more, then one that makes OUT sag below 4.8 V, and measure IN while it sags.', 'Tenhle LM7805 je napájený přes R1 (100 Ω), jako dlouhým tenkým kabelem: čím víc zátěž bere, tím méně dorazí na IN. Najdi zátěž (rezistor z OUT na −), která pořád dostane 5 V (4.9–5.1 V) při 9 mA nebo víc, pak takovou, při které OUT poklesne pod 4.8 V, a během poklesu změř IN.'),
+  success: t('With 470 Ω the input sits at 7.5 V: just enough. With 220 Ω the cable drops more, IN falls to 6.6 V, and the regulator has no room left: OUT follows IN, 2 V lower. Keep the input 2 V above the output, always.', 'S 470 Ω je vstup na 7.5 V: tak akorát. S 220 Ω kabel ubere víc, IN klesne na 6.6 V a stabilizátor už nemá rezervu: OUT sleduje IN o 2 V níž. Vstup drž vždycky 2 V nad výstupem.'),
   battery: BATTERY,
   meter: true,
   initial: [
@@ -5354,26 +5354,26 @@ export const RG_DROPOUT: ChallengeDef = {
   ],
   toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'ok', label: 'OUT measured at 4.9–5.1 V with at least 9 mA out', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.009); } },
-    { id: 'sag', label: 'A heavier load: OUT measured below 4.8 V', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && m < 4.8 && m > 1 && regOut(ctx, at.reg) > 0.009); } },
-    { id: 'head', label: 'While it sags: IN measured below 7 V', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.input]); return Boolean(at && m != null && m < 7 && ctx.sim.regs.get(at.reg.id)?.mode === 'drop'); } },
+    { id: 'ok', label: t('OUT measured at 4.9–5.1 V with at least 9 mA out', 'OUT naměřen na 4.9–5.1 V při odběru aspoň 9 mA'), latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.009); } },
+    { id: 'sag', label: t('A heavier load: OUT measured below 4.8 V', 'Těžší zátěž: OUT naměřen pod 4.8 V'), latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && m < 4.8 && m > 1 && regOut(ctx, at.reg) > 0.009); } },
+    { id: 'head', label: t('While it sags: IN measured below 7 V', 'Během poklesu: IN naměřen pod 7 V'), latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.input]); return Boolean(at && m != null && m < 7 && ctx.sim.regs.get(at.reg.id)?.mode === 'drop'); } },
   ],
   knowledge: [DROPOUT_CARD, REGULATOR_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = regTrouble(ctx);
-    if (t) return t;
+    const trb = regTrouble(ctx);
+    if (trb) return trb;
     const at = regAt(ctx);
-    if (!at) return { level: 'info', text: 'U1’s OUT is the strip at column 12: put a resistor from there to the − rail.' };
+    if (!at) return { level: 'info', text: t('U1’s OUT is the strip at column 12: put a resistor from there to the − rail.', 'OUT součástky U1 je pruh ve sloupci 12: dej odtud rezistor na lištu −.') };
     const i = regOut(ctx, at.reg);
     const vin = netV(ctx, at.nets.input);
     const vout = netV(ctx, at.nets.output);
     const done = ctx.latched ?? new Set<string>();
     const mode = ctx.sim.regs.get(at.reg.id)?.mode;
-    if (i < 0.002) return { level: 'info', text: `IN ${vin.toFixed(2)} V, OUT ${vout.toFixed(2)} V, and no load. Put a resistor from OUT (column 12) to −, then measure.` };
-    const state = mode === 'drop' ? `In dropout: IN is only ${vin.toFixed(2)} V, OUT follows 2 V below.` : `${(vin - vout).toFixed(2)} V of headroom.`;
-    if (!done.has('ok')) return { level: 'info', text: `${mA(i)} out. ${state} ${i < 0.009 ? 'The goal wants at least 9 mA and still 5 V.' : probeAdvice(ctx, 'OUT')}` };
-    if (!done.has('sag')) return { level: 'info', text: `${mA(i)} out. ${state} Now a heavier load: smaller resistance, more current, more drop in R1.` };
-    if (!done.has('head')) return { level: 'info', text: `${state} Measure IN (column 10) now.` };
+    if (i < 0.002) return { level: 'info', text: t(`IN ${vin.toFixed(2)} V, OUT ${vout.toFixed(2)} V, and no load. Put a resistor from OUT (column 12) to −, then measure.`, `IN ${vin.toFixed(2)} V, OUT ${vout.toFixed(2)} V a žádná zátěž. Dej rezistor z OUT (sloupec 12) na − a pak měř.`) };
+    const state = mode === 'drop' ? t(`In dropout: IN is only ${vin.toFixed(2)} V, OUT follows 2 V below.`, `V dropoutu: IN je jen ${vin.toFixed(2)} V, OUT ho sleduje o 2 V níž.`) : t(`${(vin - vout).toFixed(2)} V of headroom.`, `Rezerva ${(vin - vout).toFixed(2)} V.`);
+    if (!done.has('ok')) return { level: 'info', text: t(`${mA(i)} out. ${state} `, `Odběr ${mA(i)}. ${state} `) + (i < 0.009 ? t('The goal wants at least 9 mA and still 5 V.', 'Cíl chce aspoň 9 mA a pořád 5 V.') : probeAdvice(ctx, 'OUT')) };
+    if (!done.has('sag')) return { level: 'info', text: t(`${mA(i)} out. ${state} Now a heavier load: smaller resistance, more current, more drop in R1.`, `Odběr ${mA(i)}. ${state} Teď těžší zátěž: menší odpor, víc proudu, větší úbytek na R1.`) };
+    if (!done.has('head')) return { level: 'info', text: t(`${state} Measure IN (column 10) now.`, `${state} Teď změř IN (sloupec 10).`) };
     return { level: 'good', text: state };
   },
 };
@@ -5388,9 +5388,9 @@ function traceOnOut(ctx: GoalCtx): { at: NonNullable<ReturnType<typeof regAt>>; 
 
 export const RG_MAINS: ChallengeDef = {
   id: 'rg-mains',
-  title: 'From the wall',
-  brief: 'A 12 V transformer, a bridge and 1000 µF are ready: DC with ripple between columns 20 (+) and 21 (−). Add the LM7805 (IN on 20, GND on 21) and a load on OUT, then put the scope across OUT and GND: a flat 4.9–5.1 V at every moment.',
-  success: 'The capacitor’s voltage still ripples, but it never dips below 7 V, so the LM7805 has room all the time and its output is dead flat. Transformer, bridge, capacitor, regulator: a mains power supply.',
+  title: t('From the wall', 'Ze zásuvky'),
+  brief: t('A 12 V transformer, a bridge and 1000 µF are ready: DC with ripple between columns 20 (+) and 21 (−). Add the LM7805 (IN on 20, GND on 21) and a load on OUT, then put the scope across OUT and GND: a flat 4.9–5.1 V at every moment.', 'Transformátor 12 V, můstek a 1000 µF jsou připravené: stejnosměrné napětí se zvlněním mezi sloupci 20 (+) a 21 (−). Přidej LM7805 (IN na 20, GND na 21) a zátěž na OUT, pak připoj osciloskop na OUT a GND: rovných 4.9–5.1 V v každém okamžiku.'),
+  success: t('The capacitor’s voltage still ripples, but it never dips below 7 V, so the LM7805 has room all the time and its output is dead flat. Transformer, bridge, capacitor, regulator: a mains power supply.', 'Napětí na kondenzátoru se pořád vlní, ale nikdy neklesne pod 7 V, takže LM7805 má celou dobu rezervu a jeho výstup je dokonale rovný. Transformátor, můstek, kondenzátor, stabilizátor: síťový zdroj.'),
   battery: AC_12V,
   meter: true,
   instrument: 'scope',
@@ -5407,34 +5407,34 @@ export const RG_MAINS: ChallengeDef = {
   ],
   toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'flat', label: 'Scope across OUT and GND: 4.9–5.1 V at every moment', latch: true, met: (ctx) => { const t = traceOnOut(ctx); return Boolean(t && t.trace.every((v) => inside(v, 4.9, 5.1))); } },
-    { id: 'loaded', label: 'A load on OUT taking at least 5 mA', met: (ctx) => { const at = regAt(ctx); return Boolean(at && regOut(ctx, at.reg) >= 0.005); } },
+    { id: 'flat', label: t('Scope across OUT and GND: 4.9–5.1 V at every moment', 'Osciloskop na OUT a GND: 4.9–5.1 V v každém okamžiku'), latch: true, met: (ctx) => { const t = traceOnOut(ctx); return Boolean(t && t.trace.every((v) => inside(v, 4.9, 5.1))); } },
+    { id: 'loaded', label: t('A load on OUT taking at least 5 mA', 'Zátěž na OUT, která bere aspoň 5 mA'), met: (ctx) => { const at = regAt(ctx); return Boolean(at && regOut(ctx, at.reg) >= 0.005); } },
     noBurnt,
   ],
   knowledge: [REG_SUPPLY_CARD, RIPPLE_CARD, DROPOUT_CARD],
   hint(ctx) {
-    const t = regTrouble(ctx);
-    if (t) return t;
+    const trb = regTrouble(ctx);
+    if (trb) return trb;
     const reg = regsOf(ctx.circuit, 'LM7805')[0];
-    if (!reg) return { level: 'info', text: 'Put the LM7805 with IN on column 20 (the capacitor’s +), GND on 21 (its −); OUT lands on 22.' };
+    if (!reg) return { level: 'info', text: t('Put the LM7805 with IN on column 20 (the capacitor’s +), GND on 21 (its −); OUT lands on 22.', 'Dej LM7805 tak, aby IN byl na sloupci 20 (+ kondenzátoru) a GND na 21 (jeho −); OUT vyjde na 22.') };
     const at = regAt(ctx);
-    if (!at) return { level: 'info', text: `${reg.label}: IN on column 20, GND on 21, OUT on a strip of its own.` };
-    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: 'Now a load from OUT to GND (column 21, not the − rail: that is one of the AC wires): an LED with a resistor.' };
+    if (!at) return { level: 'info', text: t(`${reg.label}: IN on column 20, GND on 21, OUT on a strip of its own.`, `${reg.label}: IN na sloupec 20, GND na 21, OUT na vlastní pruh.`) };
+    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: t('Now a load from OUT to GND (column 21, not the − rail: that is one of the AC wires): an LED with a resistor.', 'Teď zátěž z OUT na GND (sloupec 21, ne na lištu −: to je jeden ze střídavých přívodů): LED s rezistorem.') };
     const tr = traceOnOut(ctx);
-    if (!tr) return { level: 'info', text: 'Put the scope across OUT: red on the OUT strip, black on GND (column 21).' };
+    if (!tr) return { level: 'info', text: t('Put the scope across OUT: red on the OUT strip, black on GND (column 21).', 'Připoj osciloskop na OUT: červenou sondu na pruh OUT, černou na GND (sloupec 21).') };
     const lo = Math.min(...tr.trace);
     const hi = Math.max(...tr.trace);
-    if (lo >= 4.9 && hi <= 5.1) return { level: 'good', text: `${lo.toFixed(2)}–${hi.toFixed(2)} V: flat. Move red to column 20 to see the ripple the regulator irons out.` };
-    return { level: 'info', text: `OUT swings ${lo.toFixed(2)}–${hi.toFixed(2)} V.` };
+    if (lo >= 4.9 && hi <= 5.1) return { level: 'good', text: t(`${lo.toFixed(2)}–${hi.toFixed(2)} V: flat. Move red to column 20 to see the ripple the regulator irons out.`, `${lo.toFixed(2)}–${hi.toFixed(2)} V: rovné. Přesuň červenou na sloupec 20 a uvidíš zvlnění, které stabilizátor vyžehlí.`) };
+    return { level: 'info', text: t(`OUT swings ${lo.toFixed(2)}–${hi.toFixed(2)} V.`, `OUT kolísá v rozmezí ${lo.toFixed(2)}–${hi.toFixed(2)} V.`) };
   },
 };
 
 // ====================================================================== Side hex: LM317
 
 const LM317_CARD: KnowledgeCard = {
-  title: 'The adjustable LM317',
+  title: t('The adjustable LM317', 'Nastavitelný LM317'),
   wiki: 'Voltage_regulator',
-  html: '<p>The LM317 holds OUT exactly <b>1.25 V above its ADJ pin</b>. Put a divider from OUT to −, ADJ on its middle: R1 (OUT to ADJ) carries 1.25 V, and the same current flows on through R2.</p><p class="formula">V<sub>out</sub> = 1.25 V · (1 + R2 / R1)</p><p>Pins, printed face towards you: ADJ, OUT, IN.</p>',
+  html: t('<p>The LM317 holds OUT exactly <b>1.25 V above its ADJ pin</b>. Put a divider from OUT to −, ADJ on its middle: R1 (OUT to ADJ) carries 1.25 V, and the same current flows on through R2.</p><p class="formula">V<sub>out</sub> = 1.25 V · (1 + R2 / R1)</p><p>Pins, printed face towards you: ADJ, OUT, IN.</p>', '<p>LM317 drží OUT přesně <b>1.25 V nad svým vývodem ADJ</b>. Dej z OUT na − dělič a ADJ na jeho střed: na R1 (z OUT na ADJ) je 1.25 V a stejný proud teče dál přes R2.</p><p class="formula">V<sub>out</sub> = 1.25 V · (1 + R2 / R1)</p><p>Vývody, potištěnou stranou k tobě: ADJ, OUT, IN.</p>'),
 };
 
 /** An LM317 with IN on +, ADJ on a strip of its own (the divider's tap). */
@@ -5448,34 +5448,34 @@ function adjWired(ctx: GoalCtx): ReturnType<typeof regAt> {
 
 function adjHint(ctx: GoalCtx, goal: number): Hint {
   const reg = regsOf(ctx.circuit, 'LM317')[0];
-  if (!reg) return { level: 'info', text: 'Put the LM317 on the board. Left to right: ADJ, OUT, IN.' };
+  if (!reg) return { level: 'info', text: t('Put the LM317 on the board. Left to right: ADJ, OUT, IN.', 'Dej LM317 na desku. Zleva doprava: ADJ, OUT, IN.') };
   const at = adjWired(ctx);
-  if (!at) return { level: 'info', text: `${reg.label}: IN (right leg) to the + rail; OUT (middle) on its own strip with a resistor down to ADJ’s strip (left leg); from ADJ another resistor to −.` };
+  if (!at) return { level: 'info', text: t(`${reg.label}: IN (right leg) to the + rail; OUT (middle) on its own strip with a resistor down to ADJ’s strip (left leg); from ADJ another resistor to −.`, `${reg.label}: IN (pravou nožičku) na lištu +; OUT (prostřední) na vlastní pruh s rezistorem dolů na pruh ADJ (levá nožička); z ADJ další rezistor na −.`) };
   const v = netV(ctx, at.nets.output);
   const m = readingOn(ctx, [at.nets.output]);
-  if (m === null) return { level: 'info', text: `OUT is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'OUT')}` };
+  if (m === null) return { level: 'info', text: t(`OUT is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'OUT')}`, `OUT je na ${v.toFixed(2)} V. ${probeAdvice(ctx, 'OUT')}`) };
   if (Math.abs(m - goal) <= 0.1) return { level: 'good', text: `${m.toFixed(2)} V.` };
-  return { level: 'info', text: `${m.toFixed(2)} V; ${goal} V wanted. ${m < goal ? 'More R2 (ADJ to −) or less R1 (OUT to ADJ).' : 'Less R2 or more R1.'} 1.25 V · (1 + R2 / R1).` };
+  return { level: 'info', text: t(`${m.toFixed(2)} V; ${goal} V wanted. `, `${m.toFixed(2)} V; chceš ${goal} V. `) + (m < goal ? t('More R2 (ADJ to −) or less R1 (OUT to ADJ).', 'Větší R2 (z ADJ na −) nebo menší R1 (z OUT na ADJ).') : t('Less R2 or more R1.', 'Menší R2 nebo větší R1.')) + ' 1.25 V · (1 + R2 / R1).' };
 }
 
 export const ADJ_SET: ChallengeDef = {
   id: 'adj-set',
-  title: 'Two resistors set it',
-  brief: 'Make 3.3 V (3.15–3.45 V) from 12 V with the LM317: R1 from OUT to ADJ, R2 from ADJ to −. Pick the pair, then measure OUT.',
+  title: t('Two resistors set it', 'Nastaví ho dva rezistory'),
+  brief: t('Make 3.3 V (3.15–3.45 V) from 12 V with the LM317: R1 from OUT to ADJ, R2 from ADJ to −. Pick the pair, then measure OUT.', 'Udělej z 12 V pomocí LM317 napětí 3.3 V (3.15–3.45 V): R1 z OUT na ADJ, R2 z ADJ na −. Vyber dvojici a pak změř OUT.'),
   intro: {
-    kicker: 'Side hex',
+    kicker: t('Side hex', 'Vedlejší hex'),
     headline: 'LM317',
-    body: 'The LM7805 gives 5 V and nothing else. Its adjustable cousin, the LM317, gives whatever two resistors tell it: 1.25 V up to almost the input. The same divider formula, turned around.',
-    tools: ['LM317 (ADJ, OUT, IN)', 'Resistors, a 10 kΩ pot', '12 V battery'],
-    knowledge: ['1.25 V above ADJ'],
+    body: t('The LM7805 gives 5 V and nothing else. Its adjustable cousin, the LM317, gives whatever two resistors tell it: 1.25 V up to almost the input. The same divider formula, turned around.', 'LM7805 dává 5 V a nic jiného. Jeho nastavitelný bratranec LM317 dává cokoli, co mu řeknou dva rezistory: od 1.25 V skoro až po vstupní napětí. Stejný vzorec jako u děliče, jen obrácený.'),
+    tools: ['LM317 (ADJ, OUT, IN)', t('Resistors, a 10 kΩ pot', 'Rezistory, potenciometr 10 kΩ'), t('12 V battery', 'Baterie 12 V')], // i18n-ignore: part and pin names
+    knowledge: [t('1.25 V above ADJ', '1.25 V nad ADJ')],
   },
-  success: '330 Ω and 560 Ω: 1.25 V · (1 + 560 / 330) = 3.37 V. The 3.3 V that most microcontrollers run on, from any battery.',
+  success: t('330 Ω and 560 Ω: 1.25 V · (1 + 560 / 330) = 3.37 V. The 3.3 V that most microcontrollers run on, from any battery.', '330 Ω a 560 Ω: 1.25 V · (1 + 560 / 330) = 3.37 V. Napětí 3.3 V, na kterém běží většina mikrokontrolérů, z jakékoli baterie.'),
   battery: BATTERY_12,
   meter: true,
   toolbox: [{ kind: 'reg', model: 'LM317' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 560 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'adj', label: 'LM317: IN on +, ADJ on the tap between R1 and R2', met: (ctx) => Boolean(adjWired(ctx)) },
-    { id: 'v33', label: 'OUT measured at 3.15–3.45 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 3.15, 3.45); } },
+    { id: 'adj', label: t('LM317: IN on +, ADJ on the tap between R1 and R2', 'LM317: IN na +, ADJ na odbočce mezi R1 a R2'), met: (ctx) => Boolean(adjWired(ctx)) },
+    { id: 'v33', label: t('OUT measured at 3.15–3.45 V', 'OUT naměřen na 3.15–3.45 V'), latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 3.15, 3.45); } },
     noBurnt,
   ],
   knowledge: [LM317_CARD, REGULATOR_CARD, MULTIMETER_CARD],
@@ -5486,15 +5486,15 @@ export const ADJ_SET: ChallengeDef = {
 
 export const ADJ_KNOB: ChallengeDef = {
   id: 'adj-knob',
-  title: 'Any voltage',
-  brief: 'A bench supply with a knob: 1 kΩ as R1, the 10 kΩ pot as R2 (wiper and one end). Turn it to 3.0 V and measure, then to 9.0 V and measure (±0.1 V each).',
-  success: 'One knob, 1.25 V to 10 V. That is a lab power supply: an LM317, two resistors and a pot.',
+  title: t('Any voltage', 'Jakékoli napětí'),
+  brief: t('A bench supply with a knob: 1 kΩ as R1, the 10 kΩ pot as R2 (wiper and one end). Turn it to 3.0 V and measure, then to 9.0 V and measure (±0.1 V each).', 'Laboratorní zdroj s knoflíkem: 1 kΩ jako R1, potenciometr 10 kΩ jako R2 (jezdec a jeden konec). Otoč ho na 3.0 V a změř, pak na 9.0 V a změř (pokaždé ±0.1 V).'),
+  success: t('One knob, 1.25 V to 10 V. That is a lab power supply: an LM317, two resistors and a pot.', 'Jeden knoflík, 1.25 V až 10 V. Tohle je laboratorní zdroj: LM317, dva rezistory a potenciometr.'),
   battery: BATTERY_12,
   meter: true,
   toolbox: [{ kind: 'reg', model: 'LM317' }, { kind: 'resistor', ohms: 1000 }, { kind: 'pot', ohms: 10000 }],
   goals: [
-    { id: 'low', label: 'OUT measured at 2.9–3.1 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 2.9, 3.1); } },
-    { id: 'high', label: 'OUT measured at 8.9–9.1 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 8.9, 9.1); } },
+    { id: 'low', label: t('OUT measured at 2.9–3.1 V', 'OUT naměřen na 2.9–3.1 V'), latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 2.9, 3.1); } },
+    { id: 'high', label: t('OUT measured at 8.9–9.1 V', 'OUT naměřen na 8.9–9.1 V'), latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 8.9, 9.1); } },
     noBurnt,
   ],
   knowledge: [LM317_CARD, POT_CARD, RHEOSTAT_CARD],
@@ -5507,19 +5507,19 @@ export const ADJ_KNOB: ChallengeDef = {
 // ====================================================================== Side hex: Heat
 
 const REG_HEAT_CARD: KnowledgeCard = {
-  title: 'Where the volts go',
+  title: t('Where the volts go', 'Kam se ztratí volty'),
   wiki: 'Linear_regulator#Efficiency_and_heat_dissipation',
-  html: '<p>A linear regulator gets rid of the extra voltage by burning it: <b>P = (V<sub>in</sub> − V<sub>out</sub>) × I</b>. 12 V to 5 V at 200 mA is 1.4 W, the heat of a small torch bulb, in a chip the size of a fingernail.</p><p>A bare TO-220 sheds about 1.5 W; then the LM7805 protects itself and <b>shuts down</b>.</p>',
+  html: t('<p>A linear regulator gets rid of the extra voltage by burning it: <b>P = (V<sub>in</sub> − V<sub>out</sub>) × I</b>. 12 V to 5 V at 200 mA is 1.4 W, the heat of a small torch bulb, in a chip the size of a fingernail.</p><p>A bare TO-220 sheds about 1.5 W; then the LM7805 protects itself and <b>shuts down</b>.</p>', '<p>Lineární stabilizátor se přebytečného napětí zbavuje tak, že ho spálí: <b>P = (V<sub>in</sub> − V<sub>out</sub>) × I</b>. Z 12 V na 5 V při 200 mA je to 1.4 W, teplo malé žárovičky z baterky, v čipu velikosti nehtu.</p><p>Holé pouzdro TO-220 odvede asi 1.5 W; pak se LM7805 ochrání a <b>vypne se</b>.</p>'),
 };
 const HEATSINK_CARD: KnowledgeCard = {
-  title: 'Heatsinks',
+  title: t('Heatsinks', 'Chladiče'),
   wiki: 'Heat_sink',
-  html: '<p>The metal tab is there to be screwed to something: an aluminium heatsink with fins spreads the heat into the air, here five times as much. Select the regulator and press <b>Heatsink on</b>.</p>',
+  html: t('<p>The metal tab is there to be screwed to something: an aluminium heatsink with fins spreads the heat into the air, here five times as much. Select the regulator and press <b>Heatsink on</b>.</p>', '<p>Kovová ploška pouzdra je tam od toho, aby se k něčemu přišroubovala: hliníkový chladič s žebry rozvádí teplo do vzduchu, tady pětkrát víc. Vyber stabilizátor a stiskni <b>Nasadit chladič</b>.</p>'),
 };
 const EFFICIENCY_CARD: KnowledgeCard = {
-  title: 'Efficiency',
+  title: t('Efficiency', 'Účinnost'),
   wiki: 'Electrical_efficiency',
-  html: '<p>The current into IN is the current out of OUT (plus a few mA the chip uses itself): a linear regulator is a valve, not a transformer. So power out / power in = V<sub>out</sub> / V<sub>in</sub>: 5 V from 12 V is only 42 % efficient.</p><p><b>Switching regulators</b> chop the input instead and reach 90 %: that is in every phone charger.</p>',
+  html: t('<p>The current into IN is the current out of OUT (plus a few mA the chip uses itself): a linear regulator is a valve, not a transformer. So power out / power in = V<sub>out</sub> / V<sub>in</sub>: 5 V from 12 V is only 42 % efficient.</p><p><b>Switching regulators</b> chop the input instead and reach 90 %: that is in every phone charger.</p>', '<p>Proud do IN je stejný jako proud z OUT (plus pár mA, které čip spotřebuje sám): lineární stabilizátor je ventil, ne transformátor. Proto výkon na výstupu / výkon na vstupu = V<sub>out</sub> / V<sub>in</sub>: 5 V z 12 V má účinnost jen 42 %.</p><p><b>Spínané stabilizátory</b> místo toho vstup rozsekají a dosáhnou 90 %: takový je v každé nabíječce telefonu.</p>'),
 };
 
 /** Lamps from a regulator's OUT to −, and how many of them glow. */
@@ -5531,16 +5531,16 @@ function lampsOn(ctx: GoalCtx, out: string): { n: number; lit: number } {
 
 export const HEAT_SINK: ChallengeDef = {
   id: 'heat-sink',
-  title: 'Too hot to touch',
-  brief: 'From 12 V, light lamps on the LM7805’s 5 V, each lamp from OUT to the − rail. Add them one by one until the chip gives up and shuts down. Then screw on a heatsink and get five lamps glowing.',
-  success: 'Five lamps take 240 mA. 7 V × 240 mA = 1.7 W: too much for a bare TO-220, which shut itself down. With the heatsink the same heat goes into the fins and the air.',
+  title: t('Too hot to touch', 'Nesahat, pálí!'),
+  brief: t('From 12 V, light lamps on the LM7805’s 5 V, each lamp from OUT to the − rail. Add them one by one until the chip gives up and shuts down. Then screw on a heatsink and get five lamps glowing.', 'Z 12 V rozsviť žárovky na 5 V z LM7805, každou z OUT na lištu −. Přidávej je jednu po druhé, dokud to čip nevzdá a nevypne se. Pak přišroubuj chladič a rozsviť pět žárovek.'),
+  success: t('Five lamps take 240 mA. 7 V × 240 mA = 1.7 W: too much for a bare TO-220, which shut itself down. With the heatsink the same heat goes into the fins and the air.', 'Pět žárovek bere 240 mA. 7 V × 240 mA = 1.7 W: na holé pouzdro TO-220 příliš, a tak se vypnulo. S chladičem jde stejné teplo do žeber a do vzduchu.'),
   battery: BATTERY_12,
   meter: false,
   heatsink: true,
   toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'lamp' }],
   goals: [
-    { id: 'shut', label: 'Lamps on OUT until the bare chip shuts down', latch: true, met: (ctx) => regsOf(ctx.circuit, 'LM7805').some((p) => !p.heatsink && ctx.sim.regs.get(p.id)?.mode === 'shutdown') },
-    { id: 'lit', label: 'Five lamps glowing on OUT', met: (ctx) => { const at = reg5Wired(ctx); return Boolean(at && lampsOn(ctx, at.nets.output).lit >= 5); } },
+    { id: 'shut', label: t('Lamps on OUT until the bare chip shuts down', 'Žárovky na OUT, dokud se holý čip nevypne'), latch: true, met: (ctx) => regsOf(ctx.circuit, 'LM7805').some((p) => !p.heatsink && ctx.sim.regs.get(p.id)?.mode === 'shutdown') },
+    { id: 'lit', label: t('Five lamps glowing on OUT', 'Pět žárovek svítí na OUT'), met: (ctx) => { const at = reg5Wired(ctx); return Boolean(at && lampsOn(ctx, at.nets.output).lit >= 5); } },
     noBurnt,
   ],
   knowledge: [REG_HEAT_CARD, HEATSINK_CARD, LAMP_CARD],
@@ -5549,14 +5549,14 @@ export const HEAT_SINK: ChallengeDef = {
     const trouble = troubleHint(ctx);
     if (trouble) return trouble;
     const reg = regsOf(ctx.circuit, 'LM7805')[0];
-    if (!reg) return { level: 'info', text: 'Put the LM7805 on the board: IN to +, GND to −, OUT on its own strip.' };
+    if (!reg) return { level: 'info', text: t('Put the LM7805 on the board: IN to +, GND to −, OUT on its own strip.', 'Dej LM7805 na desku: IN na +, GND na −, OUT na vlastní pruh.') };
     const at = reg5Wired(ctx);
-    if (!at) return { level: 'info', text: `Wire ${reg.label}: IN (left) to the + rail, GND (middle) to the − rail.` };
+    if (!at) return { level: 'info', text: t(`Wire ${reg.label}: IN (left) to the + rail, GND (middle) to the − rail.`, `Zapoj ${reg.label}: IN (levou) na lištu +, GND (prostřední) na lištu −.`) };
     const st = ctx.sim.regs.get(at.reg.id);
     const { n, lit } = lampsOn(ctx, at.nets.output);
-    if (st?.mode === 'shutdown') return { level: 'warn', text: `${n} lamps would need ${formatWatts(7 * (n * 0.047 + 0.005))} of heat in ${reg.label}: it shut down. ${at.reg.heatsink ? 'Even the heatsink cannot take that.' : 'Select it and press Heatsink on.'}` };
-    if (done.has('shut') && lit >= 5) return { level: 'good', text: `${lit} lamps, ${formatWatts(st?.power ?? 0)} into the heatsink.` };
-    return { level: 'info', text: `${lit} lamp${lit === 1 ? '' : 's'} glowing, ${formatWatts(st?.power ?? 0)} of heat in ${reg.label}${st?.hot ? ': hot' : ''}. ${done.has('shut') ? 'Five lamps, with the heatsink on.' : 'Add more lamps from OUT to the − rail.'}` };
+    if (st?.mode === 'shutdown') return { level: 'warn', text: t(`${n} lamps would need ${formatWatts(7 * (n * 0.047 + 0.005))} of heat in ${reg.label}: it shut down. `, `Pro ${n} ${csPlural(n, 'žárovku', 'žárovky', 'žárovek')} by ${reg.label} musel vyzářit ${formatWatts(7 * (n * 0.047 + 0.005))} tepla: vypnul se. `) + (at.reg.heatsink ? t('Even the heatsink cannot take that.', 'Tolik nezvládne ani s chladičem.') : t('Select it and press Heatsink on.', 'Vyber ho a stiskni Nasadit chladič.')) };
+    if (done.has('shut') && lit >= 5) return { level: 'good', text: t(`${lit} lamps, ${formatWatts(st?.power ?? 0)} into the heatsink.`, `${lit} ${csPlural(lit, 'žárovka', 'žárovky', 'žárovek')}, ${formatWatts(st?.power ?? 0)} do chladiče.`) };
+    return { level: 'info', text: t(`${lit} lamp${lit === 1 ? '' : 's'} glowing, ${formatWatts(st?.power ?? 0)} of heat in ${reg.label}${st?.hot ? ': hot' : ''}. `, `Svítí ${lit} ${csPlural(lit, 'žárovka', 'žárovky', 'žárovek')}, v ${reg.label} se mění v teplo ${formatWatts(st?.power ?? 0)}${st?.hot ? ': je horký' : ''}. `) + (done.has('shut') ? t('Five lamps, with the heatsink on.', 'Pět žárovek, s nasazeným chladičem.') : t('Add more lamps from OUT to the − rail.', 'Přidej další žárovky z OUT na lištu −.')) };
   },
 };
 
@@ -5569,9 +5569,9 @@ function ampsOn(ctx: GoalCtx, net: string): number | null {
 
 export const HEAT_WATTS: ChallengeDef = {
   id: 'heat-watts',
-  title: 'Where the watts go',
-  brief: 'Two gaps to bridge: from the + rail to IN (column 10), and from OUT (column 12) to the lamps (column 14). Measure the current through each gap with the meter on mA, a wire in the other.',
-  success: 'About 99 mA in and 94 mA out: the same current, less the 5 mA the chip runs on. 12 V × 99 mA = 1.2 W goes in, 5 V × 94 mA = 0.47 W comes out: 40 %. The rest warms the chip.',
+  title: t('Where the watts go', 'Kam se ztratí watty'),
+  brief: t('Two gaps to bridge: from the + rail to IN (column 10), and from OUT (column 12) to the lamps (column 14). Measure the current through each gap with the meter on mA, a wire in the other.', 'Dvě mezery k přemostění: z lišty + na IN (sloupec 10) a z OUT (sloupec 12) k žárovkám (sloupec 14). Změř proud každou mezerou multimetrem na rozsahu mA, v té druhé bude drát.'),
+  success: t('About 99 mA in and 94 mA out: the same current, less the 5 mA the chip runs on. 12 V × 99 mA = 1.2 W goes in, 5 V × 94 mA = 0.47 W comes out: 40 %. The rest warms the chip.', 'Asi 99 mA dovnitř a 94 mA ven: stejný proud, jen bez těch 5 mA, na kterých čip běží. 12 V × 99 mA = 1.2 W jde dovnitř, 5 V × 94 mA = 0.47 W vychází ven: 40 %. Zbytek ohřívá čip.'),
   battery: BATTERY_12,
   meter: true,
   initial: [
@@ -5583,21 +5583,21 @@ export const HEAT_WATTS: ChallengeDef = {
   ],
   toolbox: [],
   goals: [
-    { id: 'in', label: 'Current into IN measured (90–110 mA)', latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.input); return a != null && inside(a, 0.09, 0.11); } },
-    { id: 'out', label: 'Current out of OUT measured (85–105 mA)', latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.output); return a != null && inside(a, 0.085, 0.105); } },
+    { id: 'in', label: t('Current into IN measured (90–110 mA)', 'Změřen proud do IN (90–110 mA)'), latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.input); return a != null && inside(a, 0.09, 0.11); } },
+    { id: 'out', label: t('Current out of OUT measured (85–105 mA)', 'Změřen proud z OUT (85–105 mA)'), latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.output); return a != null && inside(a, 0.085, 0.105); } },
   ],
   knowledge: [EFFICIENCY_CARD, REG_HEAT_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = regTrouble(ctx);
-    if (t) return t;
+    const trb = regTrouble(ctx);
+    if (trb) return trb;
     const at = regAt(ctx);
     const done = ctx.latched ?? new Set<string>();
-    if (!at) return { level: 'info', text: 'U1 must stay where it is: IN column 10, GND 11, OUT 12.' };
-    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: 'Turn the dial to mA: the meter goes into a gap, in series, so the current flows through it.' };
-    if (done.has('in') && done.has('out')) return { level: 'good', text: 'Both measured: the same current in and out.' };
+    if (!at) return { level: 'info', text: t('U1 must stay where it is: IN column 10, GND 11, OUT 12.', 'U1 musí zůstat, kde je: IN sloupec 10, GND 11, OUT 12.') };
+    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: t('Turn the dial to mA: the meter goes into a gap, in series, so the current flows through it.', 'Otoč přepínač na mA: měřák se zapojí do mezery, do série, aby přes něj tekl proud.') };
+    if (done.has('in') && done.has('out')) return { level: 'good', text: t('Both measured: the same current in and out.', 'Obojí změřeno: dovnitř i ven teče stejný proud.') };
     const i = regOut(ctx, at.reg);
-    if (i < 0.01) return { level: 'info', text: `Nothing flows yet. Bridge ${done.has('in') ? 'the + rail to column 10 with a wire, and put the probes across the OUT gap (columns 12 and 14)' : 'the OUT gap (column 12 to 14) with a wire, and put the probes from the + rail to column 10'}.` };
-    return { level: 'info', text: done.has('in') ? 'Now swap: a wire from + to column 10, the meter between columns 12 and 14.' : 'Probes from the + rail to column 10: the current into IN.' };
+    if (i < 0.01) return { level: 'info', text: done.has('in') ? t('Nothing flows yet. Bridge the + rail to column 10 with a wire, and put the probes across the OUT gap (columns 12 and 14).', 'Zatím nic neteče. Propoj drátem lištu + se sloupcem 10 a hroty dej přes mezeru u OUT (sloupce 12 a 14).') : t('Nothing flows yet. Bridge the OUT gap (column 12 to 14) with a wire, and put the probes from the + rail to column 10.', 'Zatím nic neteče. Propoj drátem mezeru u OUT (sloupec 12 až 14) a hroty dej z lišty + na sloupec 10.') };
+    return { level: 'info', text: done.has('in') ? t('Now swap: a wire from + to column 10, the meter between columns 12 and 14.', 'Teď prohoď: drát z + na sloupec 10, měřák mezi sloupce 12 a 14.') : t('Probes from the + rail to column 10: the current into IN.', 'Hroty z lišty + na sloupec 10: proud do IN.') };
   },
 };
 
