@@ -1,3 +1,6 @@
+import { csPlural, t } from '../i18n';
+// csPlural and t: used once the texts below are translated.
+export { csPlural as _csPluralForTranslation, t as _tForTranslation };
 import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
