@@ -89,6 +89,7 @@ const MAIN: HexDef[] = [
   { id: 'switch-logic', code: 'SL', q: 0, r: 2, title: 'Switch Logic', blurb: 'Logic before transistors: AND, OR and NOT from plain switches, wired in series, in parallel and as change-overs, with their truth tables.', requires: ['switches'], phase: 2, challenges: ['sl-not', 'sl-nand', 'sl-combo'] },
   { id: 'diodes', code: 'DI', q: -1, r: 2, title: 'Diodes', blurb: 'One-way valves for current: polarity, the forward drop, steering current and diode logic.', requires: ['switches'], phase: 3, challenges: ['di-oneway', 'di-drop', 'di-steering', 'di-stack'] },
   { id: 'rectifiers', code: 'RE', q: -2, r: 2, title: 'Rectifiers', blurb: 'Turn AC into DC: one diode, then four, then a capacitor to fill the gaps. Meet the oscilloscope.', requires: ['diodes'], phase: 3, challenges: ['re-halfwave', 're-smooth', 're-load'] },
+  { id: 'regulators', code: 'REG', q: -3, r: 3, title: 'Regulators', blurb: 'A chip that holds 5 V whatever comes in: the LM7805, its headroom, and a real power supply from AC.', requires: ['rectifiers'], phase: 3, challenges: ['rg-five', 'rg-dropout', 'rg-mains'] },
   { id: 'transistors', code: 'TR', q: -1, r: 3, title: 'Transistors', blurb: 'A tiny current switches a big one.', requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
   { id: 'pnp', code: 'PNP', q: -2, r: 4, title: 'PNP Transistors', blurb: 'The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'fet', code: 'FET', q: -1, r: 4, title: 'Unipolar Transistors', blurb: 'MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', requires: ['transistors'], phase: 4, challenges: [] },
@@ -134,6 +135,8 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['rectifiers', 1, 'bridge', 'RE-1', 'Bridge', 'Four diodes turn both halves of AC into DC, and any battery the right way round.', ['br-full', 'br-polarity']],
   ['rectifiers', 2, 'bench-supply', 'RE-2', 'Bench Supply', 'Bridge, capacitor and zener: a steady 5.1 V from AC.', ['bs-five']],
   ['rectifiers', 3, 'doubler', 'RE-3', 'Voltage Doubler', 'Two diodes and two capacitors stack up twice the peak.'],
+  ['regulators', 0, 'adjustable', 'REG-1', 'LM317', 'The adjustable regulator: two resistors set any voltage from 1.25 V up.', ['adj-set', 'adj-knob']],
+  ['regulators', 2, 'reg-heat', 'REG-2', 'Heat', 'Where the extra volts go: watts, heatsinks, thermal shutdown and efficiency.', ['heat-sink', 'heat-watts']],
   ['diodes', 2, 'flyback', 'DI-3', 'Flyback', 'Catch a relay coil’s kick on the scope, then tame it with one diode.', ['fb-kick']],
   ['rlc', 0, 'cap-types', 'RLC-1', 'Cap Types', 'Ceramic, film, electrolytic: which one where, and the voltage each one stands.', ['ct-rating']],
   ['rlc', 1, 'smd-codes', 'RLC-2', 'SMD Codes', 'Read the tiny printed codes on surface-mount resistors.', ['smd-three', 'smd-four']],
@@ -181,6 +184,7 @@ const QUIZZES: [string, number][] = [
   ['oscilloscope', 2],
   ['divider', 0],
   ['va-curves', 5],
+  ['regulators', 4],
 ];
 
 export const HEXES: HexDef[] = [

@@ -10,6 +10,8 @@ export const DATASHEETS: Record<string, string> = {
   '1N4001': 'https://www.onsemi.com/pdf/datasheet/1n4001-d.pdf',
   BZX55C5V1: 'https://www.vishay.com/docs/85604/bzx55.pdf',
   NE555: 'https://www.ti.com/lit/ds/symlink/ne555.pdf',
+  LM7805: 'https://www.ti.com/lit/ds/symlink/lm7800.pdf',
+  LM317: 'https://www.ti.com/lit/ds/symlink/lm317.pdf',
 };
 
 /** Parts in the bin that are modelled on a real part number. */

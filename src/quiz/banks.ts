@@ -1572,6 +1572,113 @@ const VA: QuestionGen[] = [
   },
 ];
 
+const REG: QuestionGen[] = [
+  {
+    id: 'reg-headroom',
+    make: (rng) =>
+      choice(rng, 'What is the lowest input voltage at which an LM7805 still gives a steady 5 V?', 'About 7 V: it needs about 2 V of headroom', ['5 V: input and output are the same', '5.7 V: one diode drop above', '12 V: it is made for car batteries'], 'The transistor inside can only take voltage away, and needs about 2 V across itself to work. Below 7 V in, the output follows the input 2 V lower: dropout.'),
+  },
+  {
+    id: 'reg-power',
+    make(rng) {
+      const vin = pick(rng, [9, 12, 15]);
+      const ma = pick(rng, [100, 200, 250, 400]);
+      const w = ((vin - 5) * ma) / 1000;
+      return {
+        kind: 'number',
+        prompt: `An LM7805 runs from ${vin} V and supplies ${ma} mA. How many watts of heat does it make (ignore its own few mA)?`,
+        unit: 'W',
+        answer: w,
+        explain: `It drops ${vin} − 5 = ${vin - 5} V at ${ma} mA: P = ${vin - 5} V × ${nice(ma / 1000)} A = ${nice(w)} W.`,
+      };
+    },
+  },
+  {
+    id: 'reg-efficiency',
+    make(rng) {
+      const vin = pick(rng, [9, 10, 12, 20]);
+      const eff = (5 / vin) * 100;
+      return {
+        kind: 'number',
+        prompt: `An LM7805 makes 5 V from ${vin} V. Roughly what is its efficiency, in per cent?`,
+        unit: '%',
+        answer: eff,
+        explain: `The same current flows in and out, so power out / power in = 5 V / ${vin} V ≈ ${nice(eff)} %. The rest is heat.`,
+      };
+    },
+  },
+  {
+    id: 'reg-current',
+    make: (rng) =>
+      choice(rng, 'An LM7805 on 12 V supplies 100 mA to its load. About how much current does it take from the 12 V side?', 'About 100 mA (plus a few mA for itself)', ['About 42 mA: power in equals power out', 'About 240 mA: 12 / 5 times as much', 'Nothing: it makes its own'], 'A linear regulator is a valve, not a transformer: the current passes through it. Only the voltage is cut, and the difference becomes heat.'),
+  },
+  {
+    id: 'reg-317-out',
+    make(rng) {
+      const r1 = pick(rng, [220, 240, 330]);
+      const r2 = pick(rng, [330, 560, 680, 1000, 2200]);
+      const v = 1.25 * (1 + r2 / r1);
+      return {
+        kind: 'number',
+        prompt: `An LM317 has R1 = ${ohms(r1)} from OUT to ADJ and R2 = ${ohms(r2)} from ADJ to ground. What is its output voltage?`,
+        unit: 'V',
+        answer: v,
+        explain: `V = 1.25 V × (1 + R2 / R1) = 1.25 × (1 + ${r2} / ${r1}) ≈ ${nice(v)} V.`,
+      };
+    },
+  },
+  {
+    id: 'reg-317-r2',
+    make(rng) {
+      const v = pick(rng, [5, 6.25, 7.5, 10, 12.5]);
+      const r2 = 240 * (v / 1.25 - 1);
+      return {
+        kind: 'number',
+        prompt: `An LM317 with R1 = 240 Ω should give ${nice(v)} V. What R2 (ADJ to ground) does it need?`,
+        unit: 'Ω',
+        answer: r2,
+        explain: `${nice(v)} V / 1.25 V = ${nice(v / 1.25)}, so R2 / R1 = ${nice(v / 1.25 - 1)} and R2 = ${nice(r2)} Ω.`,
+      };
+    },
+  },
+  {
+    id: 'reg-heatsink',
+    make: (rng) =>
+      choice(rng, 'An LM7805 gets too hot and its output switches off by itself. What happened?', 'Thermal shutdown: it protects itself until it cools', ['It burnt out for good', 'The input capacitor is empty', 'It went into dropout'], 'Too much power, (V_in − 5 V) × I, for the package. Less load, a lower input or a heatsink fixes it; the chip comes back once it cools.'),
+  },
+  {
+    id: 'reg-heatsink-why',
+    make: (rng) =>
+      choice(rng, 'What does a heatsink on a regulator do?', 'Spreads its heat into the air, so it can burn more watts', ['Lowers the power it makes', 'Raises the output voltage', 'Lets it work with less headroom'], 'The watts are the same; the heatsink only gets rid of them faster, so the chip stays below its shutdown temperature.'),
+  },
+  {
+    id: 'reg-ripple',
+    make(rng) {
+      const peak = pick(rng, [9, 10, 12]);
+      const ripple = pick(rng, [1, 2, 3, 4]);
+      const low = peak - ripple;
+      const ok = low >= 7;
+      return choice(
+        rng,
+        `After a bridge and capacitor, the voltage swings between ${peak} V and ${low} V. Will an LM7805 give a flat 5 V from it?`,
+        ok ? 'Yes: even the bottom of the ripple is 7 V or more' : 'No: at the bottom of the ripple it has less than 2 V of headroom',
+        [ok ? 'No: it needs a ripple-free input' : 'Yes: it only needs more than 5 V', 'Only without a load', 'Only if the capacitor is removed'],
+        `What counts is the lowest point: ${low} V ${ok ? 'still leaves 2 V of headroom' : 'is less than 7 V, so the output dips with every ripple'}.`,
+      );
+    },
+  },
+  {
+    id: 'reg-vs-zener',
+    make: (rng) =>
+      choice(rng, 'Why use a regulator chip instead of a resistor and a zener diode?', 'It holds the voltage at any load and wastes little current when the load is small', ['It needs less input voltage', 'It makes no heat', 'It works on AC directly'], 'A zener needs a resistor chosen for one load and burns the spare current all the time; the regulator passes only what the load takes, from no load up to an amp or more.'),
+  },
+  {
+    id: 'reg-pins',
+    make: (rng) =>
+      choice(rng, 'An LM7805 in a TO-220 package, printed face towards you, legs down. Which are its legs, from the left?', 'IN, GND, OUT', ['OUT, GND, IN', 'GND, IN, OUT', 'ADJ, OUT, IN'], 'IN, GND, OUT; the metal tab is GND too. ADJ, OUT, IN is the LM317, a different order: always check the datasheet.'),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1590,4 +1697,5 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   oscilloscope: { hexId: 'oscilloscope', ask: 5, questions: OSC },
   divider: { hexId: 'divider', ask: 5, questions: VD },
   'va-curves': { hexId: 'va-curves', ask: 5, questions: VA },
+  regulators: { hexId: 'regulators', ask: 5, questions: REG },
 };

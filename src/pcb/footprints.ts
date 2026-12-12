@@ -394,6 +394,22 @@ const TRIMMER: FootprintDef = {
   court: { hw: 5.05, hh: 3.85 },
 };
 
+/** A regulator in a standing TO-220: pins named by the part's own pinout. */
+const regTo220 = (id: string, names: [string, string, string], what: string): FootprintDef => ({
+  id,
+  lib: 'Package_TO_SOT_THT:TO-220-3_Vertical',
+  title: `TO-220, 3 legs, standing (${what})`,
+  smd: false,
+  pads: names.map((name, k) => ({ num: String(k + 1), x: (k - 1) * 2.54, y: 0, w: 1.905, h: 2.0, shape: k === 0 ? 'rect' : 'roundrect', tht: true, drill: 1.1, name })) as FootprintDef['pads'],
+  silk: [
+    { kind: 'rect', x: -5.1, y: -2.6, w: 10.2, h: 4.4 },
+    { kind: 'line', x1: -5.1, y1: -1.4, x2: 5.1, y2: -1.4 },
+  ],
+  court: { hw: 5.35, hh: 2.85 },
+});
+const REG_7805 = regTo220('U_7805', ['IN', 'GND', 'OUT'], 'LM7805 regulator');
+const REG_317 = regTo220('U_317', ['ADJ', 'OUT', 'IN'], 'LM317 regulator');
+
 /** A wire-ended miniature bulb: its two leads soldered into the board, the glass standing over the silk circle. */
 const LAMP_WIRE: FootprintDef = {
   id: 'LAMP',
@@ -422,13 +438,14 @@ const PHOTORESISTOR: FootprintDef = {
 };
 
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317].map((f) => [f.id, f]),
 );
 
 /** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
   if (fp === 'R_POT') return 'RV';
   if (fp === 'LAMP') return 'LA';
+  if (fp.startsWith('U_')) return 'U';
   if (fp.startsWith('R_')) return 'R';
   if (fp.startsWith('L_')) return 'L';
   if (fp.startsWith('SW_')) return 'SW';

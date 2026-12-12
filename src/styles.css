@@ -354,6 +354,12 @@ p {
   font-weight: 600;
   white-space: nowrap;
   padding: 0 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.selection-bar > :not(.sel-name) {
+  flex-shrink: 0;
 }
 
 /* A pot's wiper slider and an LDR's light buttons, in the selection bar. */
@@ -3903,4 +3909,49 @@ body.col-resizing .maker-workbench .panel {
 
 .sch-lamp.on {
   fill: #ffe28a;
+}
+
+/* TO-220 regulator: black epoxy body, tinned tab, optional finned heatsink; glowing red when hot. */
+.reg-case {
+  fill: #232323;
+  stroke: #0e0e0e;
+  stroke-width: 1;
+}
+
+.reg-case.hot {
+  fill: #5a1d14;
+  stroke: #c8402a;
+}
+
+.reg-case.burnt {
+  fill: #3b3530;
+}
+
+.reg-tab {
+  fill: #c9ccd1;
+  stroke: #8a8e95;
+  stroke-width: 1;
+}
+
+.reg-sink {
+  fill: #9aa3ad;
+  stroke: #6c747d;
+  stroke-width: 1;
+}
+
+.reg-fin {
+  stroke: #6c747d;
+  stroke-width: 1.2;
+}
+
+.reg-text {
+  font: 700 7.5px var(--mono);
+  fill: #e6e6e6;
+  pointer-events: none;
+}
+
+.sch-pin-name {
+  font: 600 9px var(--mono);
+  fill: var(--sch-line);
+  pointer-events: none;
 }

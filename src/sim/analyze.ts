@@ -10,8 +10,8 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
-import type { Circuit, LedColor, LightLevel, Part, TimerState } from '../circuit/types';
+import { npnPins, potPins, regPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import type { Circuit, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
 import { bjtCurrents, diodeCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type LampModel } from './solver';
 
 /**
@@ -158,6 +158,41 @@ export function potHalves(p: Pick<Part, 'ohms' | 'pos'>): [number, number] {
  */
 export const LAMP: LampModel & { amps: number; glowW: number; burnW: number } = { volts: 6, amps: 0.05, coldOhms: 12, hotOhms: 120, p: 0.6, glowW: 0.02, burnW: 1 };
 
+/**
+ * Linear regulators in a TO-220 case. The LM7805 holds OUT 5 V above GND; the LM317 holds OUT
+ * 1.25 V above ADJ (and 50 µA flows out of ADJ). Both need their input about 2 V (LM7805) or
+ * 1.7 V (LM317) above the output (dropout), can only push current out, never take it in, and
+ * limit it at 1.5 A. Everything above the output is burned as heat: past 1 W the chip is too hot
+ * to touch, past 1.5 W it shuts itself down; a heatsink takes five times as much.
+ */
+export const REG_MODELS: Record<RegModel, { vref: number; dropout: number; pins: [string, string, string] }> = {
+  LM7805: { vref: 5, dropout: 2, pins: ['IN', 'GND', 'OUT'] },
+  LM317: { vref: 1.25, dropout: 1.7, pins: ['ADJ', 'OUT', 'IN'] },
+};
+export const REG = { gm: 100, quiescentOhms: 2000, adjA: 50e-6, maxA: 1.5, hotW: 1, shutdownW: 1.5, heatsink: 5 } as const;
+
+/** What a regulator is doing: regulating, in dropout, at its current limit, off (nothing to push), or shut down by heat. */
+export type RegMode = 'reg' | 'drop' | 'limit' | 'off' | 'shutdown';
+export interface RegState {
+  mode: RegMode;
+  /** Output current, IN → OUT, and the heat in the chip. */
+  i: number;
+  power: number;
+  /** Volts from IN to OUT. */
+  headroom: number;
+  hot: boolean;
+}
+
+/** A regulator's pins by role: input, reference (GND or ADJ) and output. Null if it does not fit. */
+export function regRoles(p: Pick<Part, 'legs' | 'model'>): { input: HoleId; ref: HoleId; output: HoleId } | null {
+  const pins = regPins(p.legs);
+  if (!pins) return null;
+  return (p.model ?? 'LM7805') === 'LM317' ? { ref: pins[0], output: pins[1], input: pins[2] } : { input: pins[0], ref: pins[1], output: pins[2] };
+}
+
+const regLimitW = (p: Pick<Part, 'heatsink'>): number => REG.shutdownW * (p.heatsink ? REG.heatsink : 1);
+export const regHotW = (p: Pick<Part, 'heatsink'>): number => REG.hotW * (p.heatsink ? REG.heatsink : 1);
+
 /** Rectifier diode, 1N4001: about 0.7 V at 10 mA, 0.93 V at 1 A; 1 A average rating. */
 export const DIODE = { is: 8.3e-9, nvt: 0.05, maxA: 1, burnA: 2 } as const;
 
@@ -271,6 +306,8 @@ export interface SimResult {
   meter: MeterReading | null;
   /** Diodes and zeners by part id: current anode → cathode, voltage, power. */
   diodes: Map<string, { i: number; v: number; power: number }>;
+  /** Regulators by part id. */
+  regs: Map<string, RegState>;
   /** Lamps by part id: current legs[0] → legs[1], voltage, power. */
   lamps: Map<string, { i: number; v: number; power: number }>;
   /** Relays whose coil current was just cut off: the kick (see Kick). */
@@ -423,10 +460,14 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
   const relays = new Map(circuit.parts.filter((p) => p.kind === 'relay').map((p) => [p.id, Boolean(p.closed) && !p.burnt]));
   // 555 timers keep their flip-flop's state; their comparators may flip it once the voltages are known.
   const timers = new Map(circuit.parts.filter((p) => p.kind === 'timer').map((p): [string, TimerState] => [p.id, p.burnt ? 'off' : (p.timer ?? 'off')]));
-  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess, timers);
+  // Regulators find their mode (regulating, dropout, limit, off, shut down) by trying.
+  const regModes = new Map<string, RegMode>(circuit.parts.filter((p) => p.kind === 'reg').map((p) => [p.id, 'reg']));
+  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess, timers, regModes);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
-  for (let pass = 0; pass < 12; pass++) {
-    let changed = false;
+  for (let pass = 0; pass < 16; pass++) {
+    // While a regulator is still trying modes the solution is a trial, not something to burn parts on.
+    const regMoved = nextRegModes(circuit, result, regModes);
+    let changed = regMoved;
     for (const [id, closed] of relays) {
       const coil = Math.abs(result.current.get(`${id}:coil`) ?? 0);
       const next = closed ? coil >= RELAY.dropOutA : coil >= RELAY.pullInA;
@@ -476,14 +517,14 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       const rated = circuit.parts.find((p) => p.id === id)?.ratedV ?? CAPACITOR.ratedV;
       if (v < -CAPACITOR.reverseV || v > rated) over.add(id);
     }
-    for (const id of over) {
+    for (const id of regMoved ? [] : over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
       newlyBurnt.push(id);
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts, timers);
+    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts, timers, regModes);
   }
 
   const { probeDiff: _diff, ...rest } = result;
@@ -507,7 +548,7 @@ function coilKicks(circuit: Circuit, now: Solved, burnt: ReadonlySet<string>, pr
     const before = p.coilA ?? 0;
     const after = now.current.get(coilKey(p)) ?? 0;
     if (Math.abs(before) < 0.001 || Math.abs(after) > Math.abs(before) * 0.1) continue;
-    const at = solveOnce(circuit, burnt, probes, load, relays, { id: p.id, amps: before });
+    const at = solveOnce(circuit, burnt, probes, load, relays, { id: p.id, amps: before }, undefined, undefined, undefined, modesOf(now));
     const pins = p.kind === 'relay' ? rgbPins(p.legs)! : p.legs;
     const nl = at.netlist;
     const v = (at.netVolts.get(nl.netOfHole(pins[0])) ?? 0) - (at.netVolts.get(nl.netOfHole(pins[1])) ?? 0);
@@ -524,6 +565,43 @@ function coilKicks(circuit: Circuit, now: Solved, burnt: ReadonlySet<string>, pr
     });
   }
   return kicks;
+}
+
+/** The regulators' modes a solution was found with. */
+const modesOf = (s: SimResult): Map<string, RegMode> => new Map([...s.regs].map(([id, r]) => [id, r.mode]));
+
+/**
+ * Move each regulator to the mode its last solution calls for; true if any moved. Regulating or in
+ * dropout, whichever leaves OUT lower; off when it would have to take current in; at the limit past
+ * 1.5 A; shut down (for the rest of this moment) when it heats past what it can shed.
+ */
+function nextRegModes(circuit: Circuit, s: SimResult, modes: Map<string, RegMode>): boolean {
+  let moved = false;
+  const nl = s.netlist;
+  for (const p of circuit.parts) {
+    const now = modes.get(p.id);
+    const r = p.kind === 'reg' ? regRoles(p) : null;
+    if (!now || !r || now === 'shutdown') continue;
+    const st = s.regs.get(p.id);
+    const v = (h: HoleId): number => s.netVolts.get(nl.netOfHole(h)) ?? 0;
+    const m = REG_MODELS[p.model ?? 'LM7805'];
+    const [vi, vr, vo] = [v(r.input), v(r.ref), v(r.output)];
+    const target = vr + m.vref;
+    const head = vi - m.dropout;
+    const best: RegMode = target <= head ? 'reg' : 'drop';
+    let next: RegMode = now;
+    if (st && st.power > regLimitW(p)) next = 'shutdown';
+    else if (now === 'off') next = Math.min(target, head) > vo + 1e-6 ? best : 'off';
+    else if (now === 'limit') next = vo > Math.min(target, head) + 1e-6 ? best : 'limit';
+    else if ((st?.i ?? 0) < -1e-9) next = 'off';
+    else if ((st?.i ?? 0) > REG.maxA) next = 'limit';
+    else next = best;
+    if (next !== now) {
+      modes.set(p.id, next);
+      moved = true;
+    }
+  }
+  return moved;
 }
 
 /** Where a coil's current is kept in `current`: a relay's coil under "<id>:coil", an inductor under its id. */
@@ -566,7 +644,7 @@ function readMeter(
       if (!probes) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       // A voltage already across the probes makes a resistance reading meaningless.
       if (Math.abs(base.probeDiff) > 0.02) return { ...common, status: 'Err', value: null, text: 'Err', unit: '' };
-      const test = solveOnce(circuit, burnt, probes, { i: METER_TEST_A }, base.relays);
+      const test = solveOnce(circuit, burnt, probes, { i: METER_TEST_A }, base.relays, undefined, undefined, undefined, undefined, modesOf(base));
       const r = (test.probeDiff - base.probeDiff) / METER_TEST_A;
       if (!(r < METER_OL_OHMS)) return { ...common, status: 'OL', value: null, text: 'OL', unit: 'MΩ' };
       const ohms = Math.max(0, r);
@@ -598,11 +676,14 @@ function solveOnce(
   guess?: ReadonlyMap<string, number>,
   /** Each 555's output state for this solve (default: what its part holds). */
   timerStates?: ReadonlyMap<string, TimerState>,
+  /** Each regulator's mode for this solve (default: regulating). */
+  regModes?: ReadonlyMap<string, RegMode>,
 ): Solved {
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg');
+  const regParts = circuit.parts.filter((p) => p.kind === 'reg');
   const potParts = circuit.parts.filter((p) => p.kind === 'pot');
   const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
@@ -649,6 +730,12 @@ function solveOnce(
   for (const p of potParts) {
     const pins = potPins(p.legs);
     if (pins) potNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
+  // Regulator pins by role: input, reference (GND or ADJ), output.
+  const regNodes = new Map<string, { input: number; ref: number; output: number }>();
+  for (const p of regParts) {
+    const r = regRoles(p);
+    if (r) regNodes.set(p.id, { input: nodeOf(netlist.netOfHole(r.input)), ref: nodeOf(netlist.netOfHole(r.ref)), output: nodeOf(netlist.netOfHole(r.output)) });
   }
   // 555 pins 1–8, and an inner node of its divider (between 1/3 and 2/3).
   const timerNodes = new Map<string, number[]>();
@@ -702,6 +789,22 @@ function solveOnce(
     const [r1, r2] = potHalves(p);
     if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / r1 });
     if (n[1] !== n[2]) elems.push({ kind: 'G', a: n[1], b: n[2], g: 1 / r2 });
+  }
+
+  for (const p of regParts) {
+    const n = regNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    const m = REG_MODELS[p.model ?? 'LM7805'];
+    // Its own supply current: the LM7805's flows to GND; the LM317's 50 µA flows out of ADJ.
+    if ((p.model ?? 'LM7805') === 'LM7805') {
+      if (n.input !== n.ref) elems.push({ kind: 'G', a: n.input, b: n.ref, g: 1 / REG.quiescentOhms });
+    } else elems.push({ kind: 'I', a: n.ref, b: n.input, i: REG.adjA });
+    if (n.input === n.output) continue;
+    const mode = regModes?.get(p.id) ?? 'reg';
+    // The pass transistor: current from IN to OUT, steered to hold OUT where it belongs.
+    if (mode === 'reg') elems.push({ kind: 'K', a: n.input, b: n.output, cp: n.ref, cn: n.output, gm: REG.gm, i0: REG.gm * m.vref });
+    else if (mode === 'drop') elems.push({ kind: 'K', a: n.input, b: n.output, cp: n.input, cn: n.output, gm: REG.gm, i0: -REG.gm * m.dropout });
+    else if (mode === 'limit') elems.push({ kind: 'I', a: n.output, b: n.input, i: REG.maxA });
   }
 
   for (const p of spdtParts) {
@@ -871,6 +974,19 @@ function solveOnce(
     current.set(p.id, burnt.has(p.id) ? 0 : st === 'high' ? (vcc - out - TIMER.outDropV) / TIMER.outOhms : st === 'low' ? -(out - gnd) / TIMER.outOhms : 0);
   }
 
+  const regs = new Map<string, RegState>();
+  for (const p of regParts) {
+    const n = regNodes.get(p.id);
+    if (!n) continue;
+    const m = REG_MODELS[p.model ?? 'LM7805'];
+    const mode = burnt.has(p.id) ? 'off' : (regModes?.get(p.id) ?? 'reg');
+    const [vi, vr, vo] = [volts(n.input), volts(n.ref), volts(n.output)];
+    const i = n.input === n.output ? 0 : mode === 'reg' ? REG.gm * (vr + m.vref - vo) : mode === 'drop' ? REG.gm * (vi - m.dropout - vo) : mode === 'limit' ? REG.maxA : 0;
+    const power = Math.max(0, i * (vi - vo));
+    regs.set(p.id, { mode, i, power, headroom: vi - vo, hot: power > regHotW(p) });
+    current.set(p.id, i);
+  }
+
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
 
   return {
@@ -890,6 +1006,7 @@ function solveOnce(
     meter: null,
     diodes,
     lamps,
+    regs,
     caps: capVolts,
     kicks: new Map(),
     scope: null,
@@ -931,7 +1048,9 @@ export function traceCurve(circuit: Circuit, red: HoleId, black: HoleId, vmax: n
   let guess: ReadonlyMap<string, number> | undefined;
   for (let k = 0; k <= TRACE_STEPS; k++) {
     const vs = -2 * vmax + (4 * vmax * k) / TRACE_STEPS;
-    const r = solveOnce(c, burnt, { red, black }, { g: 1 / rs, i: vs / rs }, relays, undefined, undefined, guess);
+    const modes = new Map<string, RegMode>(c.parts.filter((p) => p.kind === 'reg').map((p) => [p.id, 'reg']));
+    let r = solveOnce(c, burnt, { red, black }, { g: 1 / rs, i: vs / rs }, relays, undefined, undefined, guess, undefined, modes);
+    for (let pass = 0; pass < 8 && nextRegModes(c, r, modes); pass++) r = solveOnce(c, burnt, { red, black }, { g: 1 / rs, i: vs / rs }, relays, undefined, undefined, r.netVolts, undefined, modes);
     guess = r.netVolts;
     out.push({ v: r.probeDiff, i: (vs - r.probeDiff) / rs });
   }

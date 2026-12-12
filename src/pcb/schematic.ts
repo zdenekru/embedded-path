@@ -284,6 +284,26 @@ const POT: SymbolDef = {
   valueAt: [0, 3.2],
 };
 
+/** A three-pin regulator: a box, IN on the left, OUT on the right, GND (or ADJ) below. */
+const regulator = (pads: { in: string; ref: string; out: string }, ref: 'GND' | 'ADJ'): SymbolDef => ({
+  pins: [
+    { num: pads.in, x: -2 * G, y: 0, name: 'IN' },
+    { num: pads.ref, x: 0, y: 2 * G, name: ref },
+    { num: pads.out, x: 2 * G, y: 0, name: 'OUT' },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-G, 0]),
+    { k: 'rect', x: -G, y: -1.905, w: 2 * G, h: 3.81 },
+    L([G, 0], [2 * G, 0]),
+    L([0, 1.905], [0, 2 * G]),
+    { k: 'text', x: -2.2, y: 0.35, t: 'IN', size: 0.8 },
+    { k: 'text', x: 1.0, y: 0.35, t: 'OUT', size: 0.8 },
+    { k: 'text', x: -0.6, y: 1.6, t: ref, size: 0.8 },
+  ],
+  refAt: [0, -2.8],
+  valueAt: [0, -4.2],
+});
+
 /** Filament lamp: a circle with a cross in it. */
 const LAMP: SymbolDef = {
   pins: [
@@ -339,6 +359,8 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   R_POT: POT,
   R_LDR: LDR,
   LAMP,
+  U_7805: regulator({ in: '1', ref: '2', out: '3' }, 'GND'),
+  U_317: regulator({ in: '3', ref: '1', out: '2' }, 'ADJ'),
 };
 
 /** Pin names of chips the game knows, by value: written inside the box. */

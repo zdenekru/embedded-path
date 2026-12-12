@@ -1,6 +1,7 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import { REG_MODELS, regRoles } from '../sim/analyze';
 import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
@@ -35,7 +36,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -334,6 +335,25 @@ export class SchematicView {
           });
           return;
         }
+        if (p.kind === 'reg') {
+          // Drawn between IN and OUT; GND (or ADJ) reaches across to its own net, like a transistor's base.
+          const r = regRoles(p);
+          if (!r) return;
+          col++;
+          const st = state.sim.regs.get(p.id);
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'reg',
+            label: p.label,
+            value: p.burnt ? 'burnt out' : `${p.model ?? 'LM7805'}${st?.mode === 'shutdown' ? ' · shut down' : st?.mode === 'drop' ? ' · dropout' : ''}`,
+            nets: [nl.netOfHole(r.input), nl.netOfHole(r.output)],
+            baseNet: nl.netOfHole(r.ref),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         if (p.kind === 'lamp') {
           items.push({
             id: p.id,
@@ -487,7 +507,7 @@ export class SchematicView {
         const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
         const yb = levelY.get(it.baseNet)!;
         const bx = it.x - NPN_BASE_DX;
-        const from = it.kind === 'pot' ? it.x - 22 : it.x - 14;
+        const from = it.kind === 'pot' ? it.x - 22 : it.kind === 'reg' ? it.x - 20 : it.x - 14;
         g.append(s('path', { class: 'sch-line', d: `M${from} ${ym} H${bx} V${yb}` }));
         addTerminal(it.baseNet, bx);
       }
@@ -556,7 +576,7 @@ function itemKey(it: Item): string {
 /** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
-  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'pot' && it.nets[0] !== it.nets[1];
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
 }
 
 /** Half the length of a lying symbol, end to end. */
@@ -684,6 +704,21 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('rect', { class: `sch-body${sim.hotResistors.has(it.id) ? ' hot' : ''}`, x: x - 9, y: ym - 24, width: 18, height: 48 }),
       s('line', { class: 'sch-line', x1: x - 22, y1: ym, x2: x - 16, y2: ym }),
       s('path', { class: 'sch-arrowhead', d: `M${x - 9} ${ym} L${x - 17} ${ym - 4.5} L${x - 17} ${ym + 4.5} Z` }),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'reg') {
+    // A box: IN on the side of the input's net, OUT on the other, GND or ADJ on the left.
+    const pins = REG_MODELS[it.part?.model ?? 'LM7805'].pins;
+    const ref = pins.includes('ADJ') ? 'ADJ' : 'GND';
+    const hot = sim.regs.get(it.id)?.hot || sim.regs.get(it.id)?.mode === 'shutdown';
+    const inTop = firstOnTop;
+    g.append(
+      line(yTop, ym - 26),
+      line(ym + 26, yBottom),
+      s('rect', { class: `sch-body${hot ? ' hot' : ''}`, x: x - 20, y: ym - 26, width: 40, height: 52 }),
+      s('text', { class: 'sch-pin-name', x, y: ym - 15, 'text-anchor': 'middle' }, inTop ? 'IN' : 'OUT'),
+      s('text', { class: 'sch-pin-name', x, y: ym + 21, 'text-anchor': 'middle' }, inTop ? 'OUT' : 'IN'),
+      s('text', { class: 'sch-pin-name', x: x - 17, y: ym + 3.5 }, ref),
     );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'lamp') {

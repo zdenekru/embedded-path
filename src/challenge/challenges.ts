@@ -3,8 +3,8 @@ import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
-import type { Battery, Circuit, LedColor, LightLevel, Part } from '../circuit/types';
-import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import type { Battery, Circuit, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
+import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, REG_MODELS, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
@@ -24,7 +24,8 @@ export type ToolItem =
   | { kind: 'inductor' }
   | { kind: 'pot'; ohms: number }
   | { kind: 'ldr' }
-  | { kind: 'lamp' };
+  | { kind: 'lamp' }
+  | { kind: 'reg'; model: RegModel };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -97,6 +98,8 @@ export interface ChallengeDef {
   benchScope?: boolean;
   /** How the bench scope's knobs start. */
   scopeStart?: Partial<ScopeSettings>;
+  /** A heatsink is at hand: a selected regulator gets a button to screw it on or off. */
+  heatsink?: boolean;
   /** The player may swap the source's leads (a button in the top bar of the board). */
   reversible?: boolean;
   toolbox: ToolItem[];
@@ -5228,6 +5231,373 @@ export const LL_PICK: ChallengeDef = {
   },
 };
 
+// ====================================================================== Regulators
+
+const BATTERY_12: Battery = { ...BATTERY, volts: 12 };
+const AC_12V: Battery = { ...BATTERY, volts: 12, ac: { hz: 50 } };
+
+const REGULATOR_CARD: KnowledgeCard = {
+  title: 'The linear regulator',
+  wiki: 'Linear_regulator',
+  html: '<p>Three legs: <b>IN</b>, <b>GND</b>, <b>OUT</b>. Inside, a transistor between IN and OUT is turned up or down a thousand times a second so that OUT stays at exactly 5 V above GND, whatever the input does and whatever the load takes.</p><p>The LM7805 (pins IN, GND, OUT, looking at its printed face) is the classic: any input from about 7 V up, 5 V out.</p>',
+};
+const DROPOUT_CARD: KnowledgeCard = {
+  title: 'Headroom and dropout',
+  wiki: 'Low-dropout_regulator',
+  html: '<p>The transistor inside can only take voltage away, never add it, and it needs some across itself to work: about <b>2 V</b> for the LM7805. Below 7 V in, the output just follows the input 2 V lower: <b>dropout</b>.</p><p>Low-dropout (LDO) regulators get by with a few tenths of a volt.</p>',
+};
+const REG_SUPPLY_CARD: KnowledgeCard = {
+  title: 'Rectify, smooth, regulate',
+  wiki: 'Power_supply#Linear_power_supply',
+  html: '<p>The bridge turns AC into bumps, the capacitor fills the gaps (leaving a little ripple), the regulator irons out the rest. As long as the bottom of the ripple stays above 7 V, the LM7805 gives a flat 5 V.</p><p>This is what was inside every mains adapter for decades.</p>',
+};
+
+/** Regulators of one model on the board, not burnt. */
+const regsOf = (c: Circuit, model: RegModel): Part[] => c.parts.filter((p) => p.kind === 'reg' && !p.burnt && (p.model ?? 'LM7805') === model);
+
+/** A regulator's nets by role. */
+function regNetsOf(ctx: GoalCtx, p: Part): { input: string; ref: string; output: string } | null {
+  const r = regRoles(p);
+  const nl = ctx.sim.netlist;
+  return r ? { input: nl.netOfHole(r.input), ref: nl.netOfHole(r.ref), output: nl.netOfHole(r.output) } : null;
+}
+
+/** The first regulator of this model whose reference (GND or ADJ) and output make sense: output on a strip of its own. */
+function regAt(ctx: GoalCtx, model: RegModel = 'LM7805'): { reg: Part; nets: { input: string; ref: string; output: string } } | null {
+  const nl = ctx.sim.netlist;
+  for (const reg of regsOf(ctx.circuit, model)) {
+    const nets = regNetsOf(ctx, reg);
+    if (!nets) continue;
+    if (nets.output === nl.plus || nets.output === nl.minus || nets.output === nets.input || nets.output === nets.ref) continue;
+    return { reg, nets };
+  }
+  return null;
+}
+
+/** An LM7805 straight on the battery: IN on +, GND on −, OUT on its own strip. */
+function reg5Wired(ctx: GoalCtx): ReturnType<typeof regAt> {
+  const at = regAt(ctx);
+  const nl = ctx.sim.netlist;
+  return at && at.nets.input === nl.plus && at.nets.ref === nl.minus ? at : null;
+}
+
+const regOut = (ctx: GoalCtx, reg: Part): number => ctx.sim.current.get(reg.id) ?? 0;
+
+/** Problems with regulators that come before anything else. */
+function regTrouble(ctx: GoalCtx): Hint | null {
+  const t = meterTrouble(ctx) ?? troubleHint(ctx);
+  if (t) return t;
+  for (const p of ctx.circuit.parts) {
+    if (p.kind !== 'reg') continue;
+    const st = ctx.sim.regs.get(p.id);
+    if (st?.mode === 'shutdown') return { level: 'warn', text: `${p.label} would have to turn too many watts into heat, so it shut itself down: its output is off. Less load, less input voltage, or a heatsink.` };
+    const nets = regNetsOf(ctx, p);
+    if (nets && nets.output === ctx.sim.netlist.plus) return { level: 'warn', text: `${p.label}’s OUT is on the + rail: the pins are ${REG_MODELS[p.model ?? 'LM7805'].pins.join(', ')}, from the left with the printed face towards you.` };
+  }
+  return null;
+}
+
+export const RG_FIVE: ChallengeDef = {
+  id: 'rg-five',
+  title: 'Five volts, steady',
+  brief: 'Wire the LM7805: IN on +, GND on −, OUT on a strip of its own. Measure OUT, then hang a load on it (an LED with a resistor) and measure again: still 5 V (4.9–5.1 V).',
+  intro: {
+    kicker: 'New hex · new part',
+    headline: 'Regulators',
+    body: 'A divider sags under a load, a zener wastes current all the time. A regulator chip does the job properly: whatever comes in (above about 7 V) and whatever the load takes, its output stays at 5 V. Then: what it needs to work, and what it costs.',
+    tools: ['LM7805 regulator (IN, GND, OUT)', 'Red LED, resistors', 'Multimeter'],
+    knowledge: ['The linear regulator', 'Headroom and dropout', 'Rectify, smooth, regulate'],
+  },
+  success: '9 V in, 5.00 V out, with or without the load. The chip turns its inner transistor up and down so that OUT never moves; the 4 V it takes away it turns into a little heat.',
+  battery: BATTERY,
+  meter: true,
+  toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'wired', label: 'LM7805: IN on +, GND on −, OUT on a strip of its own', met: (ctx) => Boolean(reg5Wired(ctx)) },
+    { id: 'measured', label: 'OUT measured at 4.9–5.1 V', latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m !== null && m !== undefined && inside(m, 4.9, 5.1); } },
+    { id: 'loaded', label: 'Still 4.9–5.1 V measured with a load taking at least 5 mA', latch: true, met: (ctx) => { const at = reg5Wired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m !== null && m !== undefined && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.005); } },
+    noBurnt,
+  ],
+  knowledge: [REGULATOR_CARD, DROPOUT_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = regTrouble(ctx);
+    if (t) return t;
+    const reg = regsOf(ctx.circuit, 'LM7805')[0];
+    if (!reg) return { level: 'info', text: 'Put the LM7805 on the board: its three legs go into three neighbouring holes of one row. Left to right: IN, GND, OUT.' };
+    const at = reg5Wired(ctx);
+    if (!at) return { level: 'info', text: `Wire ${reg.label}: IN (left leg) to the + rail, GND (middle) to the − rail, OUT (right) stays on a strip of its own.` };
+    const v = netV(ctx, at.nets.output);
+    const m = readingOn(ctx, [at.nets.output]);
+    const done = ctx.latched ?? new Set<string>();
+    if (m === null) return { level: 'info', text: `OUT is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'the OUT strip')}` };
+    if (done.has('loaded')) return { level: 'good', text: `${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} going out: steady.` };
+    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: `${m.toFixed(2)} V, but nothing takes current from it yet. Add a load from OUT to −: an LED with a resistor in a row.` };
+    return { level: 'info', text: `${m.toFixed(2)} V with ${mA(regOut(ctx, at.reg))} out.` };
+  },
+};
+
+export const RG_DROPOUT: ChallengeDef = {
+  id: 'rg-dropout',
+  title: 'Headroom',
+  brief: 'This LM7805 is fed through R1 (100 Ω), like a long thin cable: the more the load takes, the less reaches IN. Find a load (resistor from OUT to −) that still gets 5 V (4.9–5.1 V) at 9 mA or more, then one that makes OUT sag below 4.8 V, and measure IN while it sags.',
+  success: 'With 470 Ω the input sits at 7.5 V: just enough. With 220 Ω the cable drops more, IN falls to 6.6 V, and the regulator has no room left: OUT follows IN, 2 V lower. Keep the input 2 V above the output, always.',
+  battery: BATTERY,
+  meter: true,
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+    { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h10'], ohms: 100 },
+    { id: 'u1', kind: 'reg', label: 'U1', legs: ['g10', 'g12'], model: 'LM7805' },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  ],
+  toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'ok', label: 'OUT measured at 4.9–5.1 V with at least 9 mA out', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && inside(m, 4.9, 5.1) && regOut(ctx, at.reg) >= 0.009); } },
+    { id: 'sag', label: 'A heavier load: OUT measured below 4.8 V', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.output]); return Boolean(at && m != null && m < 4.8 && m > 1 && regOut(ctx, at.reg) > 0.009); } },
+    { id: 'head', label: 'While it sags: IN measured below 7 V', latch: true, met: (ctx) => { const at = regAt(ctx); const m = at && readingOn(ctx, [at.nets.input]); return Boolean(at && m != null && m < 7 && ctx.sim.regs.get(at.reg.id)?.mode === 'drop'); } },
+  ],
+  knowledge: [DROPOUT_CARD, REGULATOR_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = regTrouble(ctx);
+    if (t) return t;
+    const at = regAt(ctx);
+    if (!at) return { level: 'info', text: 'U1’s OUT is the strip at column 12: put a resistor from there to the − rail.' };
+    const i = regOut(ctx, at.reg);
+    const vin = netV(ctx, at.nets.input);
+    const vout = netV(ctx, at.nets.output);
+    const done = ctx.latched ?? new Set<string>();
+    const mode = ctx.sim.regs.get(at.reg.id)?.mode;
+    if (i < 0.002) return { level: 'info', text: `IN ${vin.toFixed(2)} V, OUT ${vout.toFixed(2)} V, and no load. Put a resistor from OUT (column 12) to −, then measure.` };
+    const state = mode === 'drop' ? `In dropout: IN is only ${vin.toFixed(2)} V, OUT follows 2 V below.` : `${(vin - vout).toFixed(2)} V of headroom.`;
+    if (!done.has('ok')) return { level: 'info', text: `${mA(i)} out. ${state} ${i < 0.009 ? 'The goal wants at least 9 mA and still 5 V.' : probeAdvice(ctx, 'OUT')}` };
+    if (!done.has('sag')) return { level: 'info', text: `${mA(i)} out. ${state} Now a heavier load: smaller resistance, more current, more drop in R1.` };
+    if (!done.has('head')) return { level: 'info', text: `${state} Measure IN (column 10) now.` };
+    return { level: 'good', text: state };
+  },
+};
+
+/** The scope across a regulator's OUT and its GND: the trace (null otherwise). */
+function traceOnOut(ctx: GoalCtx): { at: NonNullable<ReturnType<typeof regAt>>; trace: number[] } | null {
+  const at = regAt(ctx);
+  const r = ctx.reading;
+  if (!at || !r || r.redNet !== at.nets.output || r.blackNet !== at.nets.ref || !ctx.sim.scope) return null;
+  return { at, trace: ctx.sim.scope };
+}
+
+export const RG_MAINS: ChallengeDef = {
+  id: 'rg-mains',
+  title: 'From the wall',
+  brief: 'A 12 V transformer, a bridge and 1000 µF are ready: DC with ripple between columns 20 (+) and 21 (−). Add the LM7805 (IN on 20, GND on 21) and a load on OUT, then put the scope across OUT and GND: a flat 4.9–5.1 V at every moment.',
+  success: 'The capacitor’s voltage still ripples, but it never dips below 7 V, so the LM7805 has room all the time and its output is dead flat. Transformer, bridge, capacitor, regulator: a mains power supply.',
+  battery: AC_12V,
+  meter: true,
+  instrument: 'scope',
+  initial: [
+    { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: ['j9', 'bn9'], color: '#1F1F1F' },
+    { id: 'd1', kind: 'diode', label: 'D1', legs: ['f5', 'f11'] },
+    { id: 'd2', kind: 'diode', label: 'D2', legs: ['g9', 'g11'] },
+    { id: 'd3', kind: 'diode', label: 'D3', legs: ['h7', 'h5'] },
+    { id: 'd4', kind: 'diode', label: 'D4', legs: ['i7', 'i9'] },
+    { id: 'w3', kind: 'wire', label: 'W3', legs: ['h11', 'c20'], color: '#C9281C' },
+    { id: 'w4', kind: 'wire', label: 'W4', legs: ['j7', 'c21'], color: '#1F1F1F' },
+    { id: 'c1', kind: 'capacitor', label: 'C1', legs: ['a20', 'a21'], uf: 1000 },
+  ],
+  toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'led', ledColor: 'red' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'flat', label: 'Scope across OUT and GND: 4.9–5.1 V at every moment', latch: true, met: (ctx) => { const t = traceOnOut(ctx); return Boolean(t && t.trace.every((v) => inside(v, 4.9, 5.1))); } },
+    { id: 'loaded', label: 'A load on OUT taking at least 5 mA', met: (ctx) => { const at = regAt(ctx); return Boolean(at && regOut(ctx, at.reg) >= 0.005); } },
+    noBurnt,
+  ],
+  knowledge: [REG_SUPPLY_CARD, RIPPLE_CARD, DROPOUT_CARD],
+  hint(ctx) {
+    const t = regTrouble(ctx);
+    if (t) return t;
+    const reg = regsOf(ctx.circuit, 'LM7805')[0];
+    if (!reg) return { level: 'info', text: 'Put the LM7805 with IN on column 20 (the capacitor’s +), GND on 21 (its −); OUT lands on 22.' };
+    const at = regAt(ctx);
+    if (!at) return { level: 'info', text: `${reg.label}: IN on column 20, GND on 21, OUT on a strip of its own.` };
+    if (regOut(ctx, at.reg) < 0.005) return { level: 'info', text: 'Now a load from OUT to GND (column 21, not the − rail: that is one of the AC wires): an LED with a resistor.' };
+    const tr = traceOnOut(ctx);
+    if (!tr) return { level: 'info', text: 'Put the scope across OUT: red on the OUT strip, black on GND (column 21).' };
+    const lo = Math.min(...tr.trace);
+    const hi = Math.max(...tr.trace);
+    if (lo >= 4.9 && hi <= 5.1) return { level: 'good', text: `${lo.toFixed(2)}–${hi.toFixed(2)} V: flat. Move red to column 20 to see the ripple the regulator irons out.` };
+    return { level: 'info', text: `OUT swings ${lo.toFixed(2)}–${hi.toFixed(2)} V.` };
+  },
+};
+
+// ====================================================================== Side hex: LM317
+
+const LM317_CARD: KnowledgeCard = {
+  title: 'The adjustable LM317',
+  wiki: 'Voltage_regulator',
+  html: '<p>The LM317 holds OUT exactly <b>1.25 V above its ADJ pin</b>. Put a divider from OUT to −, ADJ on its middle: R1 (OUT to ADJ) carries 1.25 V, and the same current flows on through R2.</p><p class="formula">V<sub>out</sub> = 1.25 V · (1 + R2 / R1)</p><p>Pins, printed face towards you: ADJ, OUT, IN.</p>',
+};
+
+/** An LM317 with IN on +, ADJ on a strip of its own (the divider's tap). */
+function adjWired(ctx: GoalCtx): ReturnType<typeof regAt> {
+  const at = regAt(ctx, 'LM317');
+  const nl = ctx.sim.netlist;
+  if (!at || at.nets.input !== nl.plus) return null;
+  const ref = at.nets.ref;
+  return ref !== nl.plus && ref !== nl.minus && ref !== at.nets.output ? at : null;
+}
+
+function adjHint(ctx: GoalCtx, goal: number): Hint {
+  const reg = regsOf(ctx.circuit, 'LM317')[0];
+  if (!reg) return { level: 'info', text: 'Put the LM317 on the board. Left to right: ADJ, OUT, IN.' };
+  const at = adjWired(ctx);
+  if (!at) return { level: 'info', text: `${reg.label}: IN (right leg) to the + rail; OUT (middle) on its own strip with a resistor down to ADJ’s strip (left leg); from ADJ another resistor to −.` };
+  const v = netV(ctx, at.nets.output);
+  const m = readingOn(ctx, [at.nets.output]);
+  if (m === null) return { level: 'info', text: `OUT is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'OUT')}` };
+  if (Math.abs(m - goal) <= 0.1) return { level: 'good', text: `${m.toFixed(2)} V.` };
+  return { level: 'info', text: `${m.toFixed(2)} V; ${goal} V wanted. ${m < goal ? 'More R2 (ADJ to −) or less R1 (OUT to ADJ).' : 'Less R2 or more R1.'} 1.25 V · (1 + R2 / R1).` };
+}
+
+export const ADJ_SET: ChallengeDef = {
+  id: 'adj-set',
+  title: 'Two resistors set it',
+  brief: 'Make 3.3 V (3.15–3.45 V) from 12 V with the LM317: R1 from OUT to ADJ, R2 from ADJ to −. Pick the pair, then measure OUT.',
+  intro: {
+    kicker: 'Side hex',
+    headline: 'LM317',
+    body: 'The LM7805 gives 5 V and nothing else. Its adjustable cousin, the LM317, gives whatever two resistors tell it: 1.25 V up to almost the input. The same divider formula, turned around.',
+    tools: ['LM317 (ADJ, OUT, IN)', 'Resistors, a 10 kΩ pot', '12 V battery'],
+    knowledge: ['1.25 V above ADJ'],
+  },
+  success: '330 Ω and 560 Ω: 1.25 V · (1 + 560 / 330) = 3.37 V. The 3.3 V that most microcontrollers run on, from any battery.',
+  battery: BATTERY_12,
+  meter: true,
+  toolbox: [{ kind: 'reg', model: 'LM317' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 560 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'adj', label: 'LM317: IN on +, ADJ on the tap between R1 and R2', met: (ctx) => Boolean(adjWired(ctx)) },
+    { id: 'v33', label: 'OUT measured at 3.15–3.45 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 3.15, 3.45); } },
+    noBurnt,
+  ],
+  knowledge: [LM317_CARD, REGULATOR_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    return regTrouble(ctx) ?? adjHint(ctx, 3.3);
+  },
+};
+
+export const ADJ_KNOB: ChallengeDef = {
+  id: 'adj-knob',
+  title: 'Any voltage',
+  brief: 'A bench supply with a knob: 1 kΩ as R1, the 10 kΩ pot as R2 (wiper and one end). Turn it to 3.0 V and measure, then to 9.0 V and measure (±0.1 V each).',
+  success: 'One knob, 1.25 V to 10 V. That is a lab power supply: an LM317, two resistors and a pot.',
+  battery: BATTERY_12,
+  meter: true,
+  toolbox: [{ kind: 'reg', model: 'LM317' }, { kind: 'resistor', ohms: 1000 }, { kind: 'pot', ohms: 10000 }],
+  goals: [
+    { id: 'low', label: 'OUT measured at 2.9–3.1 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 2.9, 3.1); } },
+    { id: 'high', label: 'OUT measured at 8.9–9.1 V', latch: true, met: (ctx) => { const at = adjWired(ctx); const m = at && readingOn(ctx, [at.nets.output]); return m != null && inside(m, 8.9, 9.1); } },
+    noBurnt,
+  ],
+  knowledge: [LM317_CARD, POT_CARD, RHEOSTAT_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    return regTrouble(ctx) ?? adjHint(ctx, done.has('low') ? 9 : 3);
+  },
+};
+
+// ====================================================================== Side hex: Heat
+
+const REG_HEAT_CARD: KnowledgeCard = {
+  title: 'Where the volts go',
+  wiki: 'Linear_regulator#Efficiency_and_heat_dissipation',
+  html: '<p>A linear regulator gets rid of the extra voltage by burning it: <b>P = (V<sub>in</sub> − V<sub>out</sub>) × I</b>. 12 V to 5 V at 200 mA is 1.4 W, the heat of a small torch bulb, in a chip the size of a fingernail.</p><p>A bare TO-220 sheds about 1.5 W; then the LM7805 protects itself and <b>shuts down</b>.</p>',
+};
+const HEATSINK_CARD: KnowledgeCard = {
+  title: 'Heatsinks',
+  wiki: 'Heat_sink',
+  html: '<p>The metal tab is there to be screwed to something: an aluminium heatsink with fins spreads the heat into the air, here five times as much. Select the regulator and press <b>Heatsink on</b>.</p>',
+};
+const EFFICIENCY_CARD: KnowledgeCard = {
+  title: 'Efficiency',
+  wiki: 'Electrical_efficiency',
+  html: '<p>The current into IN is the current out of OUT (plus a few mA the chip uses itself): a linear regulator is a valve, not a transformer. So power out / power in = V<sub>out</sub> / V<sub>in</sub>: 5 V from 12 V is only 42 % efficient.</p><p><b>Switching regulators</b> chop the input instead and reach 90 %: that is in every phone charger.</p>',
+};
+
+/** Lamps from a regulator's OUT to −, and how many of them glow. */
+function lampsOn(ctx: GoalCtx, out: string): { n: number; lit: number } {
+  const nl = ctx.sim.netlist;
+  const on = ctx.circuit.parts.filter((p) => p.kind === 'lamp' && !p.burnt && ((nl.netOfHole(p.legs[0]) === out && nl.netOfHole(p.legs[1]) === nl.minus) || (nl.netOfHole(p.legs[1]) === out && nl.netOfHole(p.legs[0]) === nl.minus)));
+  return { n: on.length, lit: on.filter((p) => (ctx.sim.lamps.get(p.id)?.power ?? 0) >= LAMP.glowW).length };
+}
+
+export const HEAT_SINK: ChallengeDef = {
+  id: 'heat-sink',
+  title: 'Too hot to touch',
+  brief: 'From 12 V, light lamps on the LM7805’s 5 V, each lamp from OUT to the − rail. Add them one by one until the chip gives up and shuts down. Then screw on a heatsink and get five lamps glowing.',
+  success: 'Five lamps take 240 mA. 7 V × 240 mA = 1.7 W: too much for a bare TO-220, which shut itself down. With the heatsink the same heat goes into the fins and the air.',
+  battery: BATTERY_12,
+  meter: false,
+  heatsink: true,
+  toolbox: [{ kind: 'reg', model: 'LM7805' }, { kind: 'lamp' }],
+  goals: [
+    { id: 'shut', label: 'Lamps on OUT until the bare chip shuts down', latch: true, met: (ctx) => regsOf(ctx.circuit, 'LM7805').some((p) => !p.heatsink && ctx.sim.regs.get(p.id)?.mode === 'shutdown') },
+    { id: 'lit', label: 'Five lamps glowing on OUT', met: (ctx) => { const at = reg5Wired(ctx); return Boolean(at && lampsOn(ctx, at.nets.output).lit >= 5); } },
+    noBurnt,
+  ],
+  knowledge: [REG_HEAT_CARD, HEATSINK_CARD, LAMP_CARD],
+  hint(ctx) {
+    const done = ctx.latched ?? new Set<string>();
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const reg = regsOf(ctx.circuit, 'LM7805')[0];
+    if (!reg) return { level: 'info', text: 'Put the LM7805 on the board: IN to +, GND to −, OUT on its own strip.' };
+    const at = reg5Wired(ctx);
+    if (!at) return { level: 'info', text: `Wire ${reg.label}: IN (left) to the + rail, GND (middle) to the − rail.` };
+    const st = ctx.sim.regs.get(at.reg.id);
+    const { n, lit } = lampsOn(ctx, at.nets.output);
+    if (st?.mode === 'shutdown') return { level: 'warn', text: `${n} lamps would need ${formatWatts(7 * (n * 0.047 + 0.005))} of heat in ${reg.label}: it shut down. ${at.reg.heatsink ? 'Even the heatsink cannot take that.' : 'Select it and press Heatsink on.'}` };
+    if (done.has('shut') && lit >= 5) return { level: 'good', text: `${lit} lamps, ${formatWatts(st?.power ?? 0)} into the heatsink.` };
+    return { level: 'info', text: `${lit} lamp${lit === 1 ? '' : 's'} glowing, ${formatWatts(st?.power ?? 0)} of heat in ${reg.label}${st?.hot ? ': hot' : ''}. ${done.has('shut') ? 'Five lamps, with the heatsink on.' : 'Add more lamps from OUT to the − rail.'}` };
+  },
+};
+
+/** The meter on mA with a probe on this net: the reading (null otherwise). */
+function ampsOn(ctx: GoalCtx, net: string): number | null {
+  const r = ctx.reading;
+  if (!r || r.mode !== 'mA' || r.status !== 'ok' || (r.redNet !== net && r.blackNet !== net)) return null;
+  return Math.abs(r.value ?? 0);
+}
+
+export const HEAT_WATTS: ChallengeDef = {
+  id: 'heat-watts',
+  title: 'Where the watts go',
+  brief: 'Two gaps to bridge: from the + rail to IN (column 10), and from OUT (column 12) to the lamps (column 14). Measure the current through each gap with the meter on mA, a wire in the other.',
+  success: 'About 99 mA in and 94 mA out: the same current, less the 5 mA the chip runs on. 12 V × 99 mA = 1.2 W goes in, 5 V × 94 mA = 0.47 W comes out: 40 %. The rest warms the chip.',
+  battery: BATTERY_12,
+  meter: true,
+  initial: [
+    { id: 'u1', kind: 'reg', label: 'U1', legs: ['g10', 'g12'], model: 'LM7805' },
+    { id: 'w1', kind: 'wire', label: 'W1', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+    { id: 'la1', kind: 'lamp', label: 'LA1', legs: ['h14', 'h16'] },
+    { id: 'la2', kind: 'lamp', label: 'LA2', legs: ['g14', 'g16'] },
+    { id: 'w2', kind: 'wire', label: 'W2', legs: ['j16', 'bn16'], color: '#1F1F1F' },
+  ],
+  toolbox: [],
+  goals: [
+    { id: 'in', label: 'Current into IN measured (90–110 mA)', latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.input); return a != null && inside(a, 0.09, 0.11); } },
+    { id: 'out', label: 'Current out of OUT measured (85–105 mA)', latch: true, met: (ctx) => { const at = regAt(ctx); const a = at && ampsOn(ctx, at.nets.output); return a != null && inside(a, 0.085, 0.105); } },
+  ],
+  knowledge: [EFFICIENCY_CARD, REG_HEAT_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const t = regTrouble(ctx);
+    if (t) return t;
+    const at = regAt(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (!at) return { level: 'info', text: 'U1 must stay where it is: IN column 10, GND 11, OUT 12.' };
+    if (ctx.meter?.mode !== 'mA') return { level: 'info', text: 'Turn the dial to mA: the meter goes into a gap, in series, so the current flows through it.' };
+    if (done.has('in') && done.has('out')) return { level: 'good', text: 'Both measured: the same current in and out.' };
+    const i = regOut(ctx, at.reg);
+    if (i < 0.01) return { level: 'info', text: `Nothing flows yet. Bridge ${done.has('in') ? 'the + rail to column 10 with a wire, and put the probes across the OUT gap (columns 12 and 14)' : 'the OUT gap (column 12 to 14) with a wire, and put the probes from the + rail to column 10'}.` };
+    return { level: 'info', text: done.has('in') ? 'Now swap: a wire from + to column 10, the meter between columns 12 and 14.' : 'Probes from the + rail to column 10: the current into IN.' };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     VA_LINE,
@@ -5237,6 +5607,13 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     LP_PAIR,
     LL_MEET,
     LL_PICK,
+    RG_FIVE,
+    RG_DROPOUT,
+    RG_MAINS,
+    ADJ_SET,
+    ADJ_KNOB,
+    HEAT_SINK,
+    HEAT_WATTS,
     FIRST_LIGHT,
     MEASURE_BATTERY,
     VD_HALF,

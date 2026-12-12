@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, coilKey, ldrOhms, rememberTimers, simulate } from '../sim/analyze';
+import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, ldrOhms, rememberTimers, simulate } from '../sim/analyze';
 import { newTracer, tracerView, type TracerView } from '../sim/tracer';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
 import { PART_NUMBERS } from '../circuit/datasheets';
@@ -15,7 +15,7 @@ import { calculatorButton } from '../ui/calculator';
 import { datasheetLink, linkPartNumbers } from '../ui/datasheet';
 import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
-import { formatOhms, resistorBands } from '../ui/format';
+import { formatOhms, formatWatts, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
 import { playBeep, playBurn, playChime, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
@@ -148,9 +148,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
+      if (kind === 'reg') part.model = spec.model ?? 'LM7805';
       if (kind === 'pot') {
         part.ohms = spec.ohms ?? POT.defaultOhms;
         part.pos = 0.5;
@@ -703,6 +704,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             ? `${part.label} · ${formatOhms(part.ohms ?? POT.defaultOhms)} pot, ${Math.round((part.pos ?? 0.5) * 100)} %${burnt}`
           : part.kind === 'ldr'
             ? `${part.label} · LDR, ${LIGHT_NAMES[part.light ?? 'room']}: ${formatOhms(ldrOhms(part))}${burnt}`
+          : part.kind === 'reg'
+            ? `${part.label} · ${regName(part)}${burnt}`
           : part.kind === 'lamp'
             ? `${part.label} · 6 V 50 mA lamp${lampNow(part)}${burnt}`
           : part.kind === 'spdt'
@@ -712,15 +715,25 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'button'
               ? `${part.label} · push button`
               : 'Wire';
+    function regName(p: Part): string {
+      const model = p.model ?? 'LM7805';
+      const pins = REG_MODELS[model].pins.join(' ');
+      const r = sim.regs.get(p.id);
+      const state = !r ? '' : r.mode === 'shutdown' ? ', shut down: too hot' : `, ${formatWatts(r.power)} of heat${r.mode === 'drop' ? ', dropout' : r.mode === 'limit' ? ', current limit' : ''}`;
+      return `${model} (${pins})${p.heatsink ? ' + heatsink' : ''}${state}`;
+    }
     function lampNow(p: Part): string {
       const l = sim.lamps.get(p.id);
       if (!l || p.burnt || Math.abs(l.i) < 1e-4) return '';
       return `: ${Math.abs(l.v).toFixed(2)} V, ${formatOhms(Math.abs(l.v / l.i))} now`;
     }
-    const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}|${part.light ?? ''}`;
+    const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}|${part.light ?? ''}|${Boolean(part.heatsink)}`;
     const nameEl = selectionBar.querySelector('.sel-name');
     if (key === selectionKey && nameEl) {
-      if (nameEl.textContent !== name) nameEl.textContent = name;
+      if (nameEl.textContent !== name) {
+        nameEl.textContent = name;
+        nameEl.setAttribute('title', name);
+      }
       // The slider may be held: only move it when the pot was turned some other way.
       const slider = selectionBar.querySelector<HTMLInputElement>('.pot-slider');
       const pct = String(Math.round((part.pos ?? 0.5) * 100));
@@ -728,7 +741,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       return;
     }
     selectionKey = key;
-    const items: HTMLElement[] = [h('span', { class: 'sel-name' }, name)];
+    const items: HTMLElement[] = [h('span', { class: 'sel-name', title: name }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
     if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
@@ -755,6 +768,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       }
       items.push(seg);
     }
+    if (part.kind === 'reg' && def.heatsink) {
+      items.push(iconButton(ICONS.check, part.heatsink ? 'Unscrew the heatsink from the tab' : 'Screw a heatsink onto the tab: it sheds five times the heat', () => setHeatsink(part.id, !part.heatsink), { text: part.heatsink ? 'Heatsink off' : 'Heatsink on', cls: 'small' }));
+    }
     if (part.kind === 'spdt') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Flip to A' : 'Flip to B', cls: 'small' }));
     items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
@@ -767,6 +783,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const next = Math.round(Math.min(1, Math.max(0, pos)) * 100) / 100;
     if (next === (part.pos ?? 0.5)) return;
     part.pos = next;
+    update();
+  }
+
+  function setHeatsink(id: string, on: boolean): void {
+    const part = circuit.parts.find((p) => p.id === id);
+    if (!part || part.kind !== 'reg') return;
+    if (on) part.heatsink = true;
+    else delete part.heatsink;
+    playClick();
     update();
   }
 
@@ -1028,6 +1053,8 @@ function buildToolbox(
             ? 'LDR (light sensor)'
           : item.kind === 'lamp'
             ? 'Lamp 6 V 50 mA'
+          : item.kind === 'reg'
+            ? `${item.model} regulator`
           : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.smd ? `SMD “${item.unmarked}”` : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
     const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
     btn.append(toolIcon(item), h('span', {}, label));
@@ -1215,6 +1242,17 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('line', { x1: 30, y1: 18, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
         s('circle', { cx: 26, cy: 10, r: 9, fill: '#E0A15A' }),
         s('path', { d: 'M20 6 H31 V8.5 H21 V11 H31 V13.5 H20', fill: 'none', stroke: '#8A2E1A', 'stroke-width': 1.3 }),
+      );
+    case 'reg':
+      // A TO-220: tab with its hole, black body with the type, three legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[19, 26, 33].map((x) => s('line', { x1: x, y1: 18, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('rect', { x: 14, y: 0, width: 24, height: 8, rx: 1, fill: '#C9CCD1' }),
+        s('circle', { cx: 26, cy: 4, r: 1.8, fill: '#8A8E95' }),
+        s('rect', { x: 13, y: 7, width: 26, height: 12, rx: 1, fill: '#232323' }),
+        s('text', { x: 26, y: 15.5, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: '#E6E6E6' }, item.model === 'LM317' ? '317' : '7805'),
       );
     case 'lamp':
       // A wire-ended bulb: a glass globe, the filament on its two posts, two legs.

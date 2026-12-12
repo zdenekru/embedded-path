@@ -16,6 +16,8 @@ export interface SandboxKit {
   instruments: SandboxInstrument[];
   /** The AC source has been met (Rectifiers). */
   ac: boolean;
+  /** A heatsink for regulators has been met (Regulators: Heat). */
+  heatsink?: boolean;
   /** How many challenges the kit was gathered from. */
   from: number;
 }
@@ -36,12 +38,13 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'reg', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 
 function toolKey(t: ToolItem): string {
   if (t.kind === 'resistor') return `resistor:${t.ohms}`;
   if (t.kind === 'pot') return `pot:${t.ohms}`;
+  if (t.kind === 'reg') return `reg:${t.model}`;
   if (t.kind === 'led') return `led:${t.ledColor ?? 'red'}`;
   if (t.kind === 'capacitor') return `capacitor:${t.uf}:${t.ratedV ?? 25}`;
   return t.kind;
@@ -57,6 +60,8 @@ function asTool(p: Part): ToolItem | null {
       return { kind: 'led', ledColor: p.ledColor ?? 'red' };
     case 'pot':
       return { kind: 'pot', ohms: p.ohms ?? 10000 };
+    case 'reg':
+      return { kind: 'reg', model: p.model ?? 'LM7805' };
     case 'capacitor':
       return p.uf ? { kind: 'capacitor', uf: p.uf, ...(p.ratedV ? { ratedV: p.ratedV } : {}) } : null;
     case 'wire':
@@ -70,6 +75,7 @@ function sortValue(t: ToolItem): number {
   if (t.kind === 'resistor' || t.kind === 'pot') return t.ohms;
   if (t.kind === 'capacitor') return t.uf + (t.ratedV ?? 25) / 1000;
   if (t.kind === 'led') return LED_ORDER.indexOf(t.ledColor ?? 'red');
+  if (t.kind === 'reg') return t.model === 'LM317' ? 1 : 0;
   return 0;
 }
 
@@ -78,6 +84,7 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
   const tools = new Map<string, ToolItem>();
   const instruments = new Set<SandboxInstrument>(['none']);
   let ac = false;
+  let heatsink = false;
   const defs = challengeIds.map((id) => CHALLENGES[id]).filter(Boolean);
   for (const def of defs) {
     const items = [...def.toolbox, ...(def.initial ?? []).map(asTool)];
@@ -89,10 +96,11 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
     }
     if (def.meter) instruments.add(def.instrument === 'scope' ? (def.scopeSingle ? 'single' : 'scope') : def.instrument === 'tracer' ? 'tracer' : 'meter');
     if (def.battery.ac) ac = true;
+    if (def.heatsink) heatsink = true;
   }
   const toolbox = [...tools.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || sortValue(a) - sortValue(b));
   const order: SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
-  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, from: defs.length };
+  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, heatsink, from: defs.length };
 }
 
 export const INSTRUMENT_NAMES: Record<SandboxInstrument, string> = {
@@ -128,6 +136,7 @@ export function sandboxDef(kit: SandboxKit, instrument: SandboxInstrument): Chal
     tracer: instrument === 'tracer' ? { range: { ...SANDBOX_TRACER } } : undefined,
     scopeSingle: instrument === 'single',
     reversible: true,
+    heatsink: kit.heatsink,
     toolbox: kit.toolbox,
     goals: [],
     knowledge: [],

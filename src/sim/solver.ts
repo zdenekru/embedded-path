@@ -15,6 +15,11 @@ export type Elem =
   | { kind: 'D'; a: number; b: number; is: number; nvt: number; bz?: Breakdown }
   /** NPN bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. */
   | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number }
+  /**
+   * A voltage-controlled current source: i = gm·(V(cp) − V(cn)) + i0 flows out of node a, through
+   * the device, into node b (a regulator's pass transistor).
+   */
+  | { kind: 'K'; a: number; b: number; cp: number; cn: number; gm: number; i0: number }
   /** A filament lamp between a and b: its resistance rises with the voltage on it (see lampCurrent). */
   | { kind: 'T'; a: number; b: number; lamp: LampModel };
 
@@ -110,9 +115,19 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
     for (const e of elems) {
       if (e.kind === 'G') {
         addG(e.a, e.b, e.g);
+      } else if (e.kind === 'K') {
+        for (const [row, sign] of [[e.a, 1], [e.b, -1]] as const) {
+          if (row < 0) continue;
+          stamp(row, e.cp, sign * e.gm);
+          stamp(row, e.cn, -sign * e.gm);
+          rhs[row] -= sign * e.i0;
+        }
       } else if (e.kind === 'T') {
         const vt = nodeVoltage(v, e.a) - nodeVoltage(v, e.b);
-        const { i, g } = lampCurrent(vt, e.lamp);
+        // The chord (I / V) rather than the tangent: a hot filament's current grows slower than √V,
+        // and plain Newton steps on such a curve overshoot further each time.
+        const { i, g: tangent } = lampCurrent(vt, e.lamp);
+        const g = Math.abs(vt) > 1e-9 ? i / vt : tangent;
         addG(e.a, e.b, g);
         inject(e.a, -(i - g * vt));
         inject(e.b, i - g * vt);

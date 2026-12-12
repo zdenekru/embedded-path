@@ -19,7 +19,7 @@ import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } fro
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
 import { clear, h, s } from '../ui/dom';
-import { formatAmps, formatOhms, resistorBands } from '../ui/format';
+import { formatAmps, formatOhms, formatWatts, resistorBands } from '../ui/format';
 import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
 import { drawTracerBody } from './tracerDraw';
 import { METER_FRAME, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
@@ -548,8 +548,8 @@ export class BreadboardView {
     if (!state || !drag || !drag.moved) return null;
     if (drag.t === 'new') {
       if (!drag.legs) return null;
-      const { kind, ohms, unmarked, ledColor, smd, uf, ratedV } = drag.spec;
-      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV };
+      const { kind, ohms, unmarked, ledColor, smd, uf, ratedV, model } = drag.spec;
+      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV, model };
       return { part, valid: legsValid(state.circuit, kind, drag.legs) };
     }
     if (drag.t === 'probe' || drag.t === 'cursor') return null;
@@ -588,7 +588,7 @@ export class BreadboardView {
         hovered: state.hoverId === part.id,
         ghost: Boolean(isDragged),
         invalid: Boolean(isDragged && !preview.valid),
-        hot: sim.hotResistors.has(part.id),
+        hot: sim.hotResistors.has(part.id) || Boolean(sim.regs.get(part.id)?.hot) || sim.regs.get(part.id)?.mode === 'shutdown',
         ledCurrent: sim.current.get(part.id) ?? 0,
         glow: part.kind === 'lamp' ? lampGlow(sim.lamps.get(part.id)?.power ?? 0) : 0,
         rgb: rgbCurrents(sim, part.id),
@@ -640,6 +640,12 @@ export class BreadboardView {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const tagText = `${part.label} ${formatOhms(part.ohms ?? POT.defaultOhms)} · ${Math.round((part.pos ?? 0.5) * 100)} %`;
         this.labelsLayer.append(tag(c.x, c.y + 26, tagText, sim.hotResistors.has(part.id) ? 'warn' : 'muted'));
+      }
+      if (part.kind === 'reg' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const r = sim.regs.get(part.id);
+        const what = !r || part.burnt ? '' : r.mode === 'shutdown' ? ' · TOO HOT: shut down' : r.hot ? ` · hot, ${formatWatts(r.power)}` : r.mode === 'drop' ? ' · dropout' : r.mode === 'limit' ? ' · current limit' : '';
+        this.labelsLayer.append(tag(c.x, c.y + 26, `${part.label} ${part.model ?? 'LM7805'}${part.heatsink ? ' + heatsink' : ''}${what}`, what && r?.mode !== 'drop' ? 'warn' : 'muted'));
       }
       if (part.kind === 'lamp' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -1006,6 +1012,25 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('circle', { class: 'pot-tip', cx: ux * 6, cy: uy * 6, r: 1.6 }),
     );
     if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-20 -8 L-14 -2 L-17 5 M14 -9 L18 -3 L15 5' }));
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
+  } else if (part.kind === 'reg') {
+    // A TO-220 regulator standing up, seen from above: the black body, its metal tab behind, three legs in a row.
+    const pins = pinsOf(part).map(holePos);
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -31, y: part.heatsink ? -30 : -21, width: 62, height: part.heatsink ? 44 : 35, rx: 6 }));
+    if (part.heatsink) {
+      body.append(s('rect', { class: 'reg-sink', x: -28, y: -27, width: 56, height: 14, rx: 1.5, filter: o.ghost ? null : 'url(#bb-shadow)' }));
+      for (let k = -24; k <= 24; k += 6) body.append(s('line', { class: 'reg-fin', x1: k, y1: -26, x2: k, y2: -14 }));
+    }
+    body.append(
+      s('rect', { class: 'reg-tab', x: -24, y: -17, width: 48, height: 8, rx: 1, filter: o.ghost || part.heatsink ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: o.burnt ? 'reg-case burnt' : `reg-case${o.hot ? ' hot' : ''}`, x: -25, y: -10, width: 50, height: 17, rx: 1.5, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+    );
+    const flip = Math.abs(angle) > 90;
+    body.append(s('text', { class: 'reg-text', x: 0, y: 1.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 -1.5)' : null }, (part.model ?? 'LM7805') === 'LM317' ? 'LM317' : '7805'));
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-14 -8 L-8 -2 L-11 5 M8 -9 L12 -3 L9 5' }));
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
