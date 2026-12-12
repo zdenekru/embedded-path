@@ -1,6 +1,4 @@
 import { csPlural, t } from '../i18n';
-// csPlural and t: used once the texts below are translated.
-export { csPlural as _csPluralForTranslation, t as _tForTranslation };
 import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
@@ -359,7 +357,7 @@ export const MEASURE_DROPS: ChallengeDef = {
     const r = ctx.reading!;
     const led = leds(ctx.circuit)[0];
     const res = resistors(ctx.circuit)[0];
-    if (!led || !res || !ledLit(ctx)) return { level: 'warn', text: t('The LED circuit is not working any more. Press Reset to rebuild it.', 'Obvod s LED už nefunguje. Stiskni Reset a postaví se znovu.') };
+    if (!led || !res || !ledLit(ctx)) return { level: 'warn', text: t('The LED circuit is not working any more. Press Reset to rebuild it.', 'Obvod s LED už nefunguje. Stiskni Obnovit a postaví se znovu.') };
     if (m.mode !== 'V') return { level: 'info', text: t('Set the dial to V⎓ to measure voltage.', 'Pro měření napětí nastav přepínač na V⎓.') };
     if (probesAcross(ctx, led)) return { level: 'good', text: t(`${r.text} V across the LED. Now measure across the resistor.`, `Na LED je ${r.text} V. Teď změř rezistor.`) };
     if (probesAcross(ctx, res)) return { level: 'good', text: t(`${r.text} V across the resistor. Add the LED’s share: do they make 9 V?`, `Na rezistoru je ${r.text} V. Přičti díl LED: dá to 9 V?`) };
@@ -453,7 +451,7 @@ export const MYSTERY_RESISTORS: ChallengeDef = {
     const trouble = meterTrouble(ctx);
     if (trouble) return trouble;
     if (ctx.burntCount > 0 && !ctx.sim.newlyBurnt.length) {
-      return { level: 'warn', text: t('Something burned out in this attempt. Press Reset to start fresh, and measure before you build.', 'V tomto pokusu se něco spálilo. Stiskni Reset, začni znovu a před stavěním měř.') };
+      return { level: 'warn', text: t('Something burned out in this attempt. Press Reset to start fresh, and measure before you build.', 'V tomto pokusu se něco spálilo. Stiskni Obnovit, začni znovu a před stavěním měř.') };
     }
     const r = ctx.reading!;
     if (ctx.meter?.mode === 'ohm') {
@@ -892,7 +890,7 @@ export const CT_BROKEN_WIRE: ChallengeDef = {
     const found = ctx.latched?.has('found') ?? false;
     if (ctx.sim.short || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
     if (!broken && !found) {
-      return { level: 'warn', text: t('The broken wire is gone before the meter found it. Press Reset and find it by measuring: across the broken wire the meter shows OL.', 'Přerušený drát zmizel dřív, než ho multimetr našel. Stiskni Reset a najdi ho měřením: na přerušeném drátu ukáže multimetr OL.') };
+      return { level: 'warn', text: t('The broken wire is gone before the meter found it. Press Reset and find it by measuring: across the broken wire the meter shows OL.', 'Přerušený drát zmizel dřív, než ho multimetr našel. Stiskni Obnovit a najdi ho měřením: na přerušeném drátu ukáže multimetr OL.') };
     }
     if (ledSafe(ctx)) return { level: 'good', text: t('The LED glows: circuit repaired.', 'LED svítí: obvod je opravený.') };
     if (r.status === 'FUSE') return meterTrouble(ctx)!;
@@ -969,7 +967,7 @@ export const CT_HIDDEN_SHORT: ChallengeDef = {
     const d = leds(ctx.circuit)[0];
     const ids = new Set(ctx.circuit.parts.map((p) => p.id));
     if (DECOYS.some((id) => !ids.has(id)) || ['w1', 'w2', 'r1', 'd1'].some((id) => !ids.has(id))) {
-      return { level: 'warn', text: t('That wire was innocent. Press Reset and remove only the wire that causes the short.', 'Ten drát byl nevinný. Stiskni Reset a odstraň jen drát, který způsobuje zkrat.') };
+      return { level: 'warn', text: t('That wire was innocent. Press Reset and remove only the wire that causes the short.', 'Ten drát byl nevinný. Stiskni Obnovit a odstraň jen drát, který způsobuje zkrat.') };
     }
     if (ledSafe(ctx)) return { level: 'good', text: t('The short is gone and the LED glows.', 'Zkrat je pryč a LED svítí.') };
     if (r.status === 'FUSE') return meterTrouble(ctx)!;
@@ -1389,7 +1387,7 @@ function jumperMeterHint(ctx: GoalCtx, spots: { id: string; holes: readonly [Hol
     return { level: 'good', text: t(`${here.name}: ${r.text} ${r.unit}. Put the jumper back (or move on) and measure the next one.`, `${here.name}: ${r.text} ${r.unit}. Vrať propojku zpátky (nebo pokračuj) a změř další.`) };
   }
   const missing = spots.filter((s) => !ctx.circuit.parts.some((p) => p.id === s.id));
-  if (missing.length > 1) return { level: 'warn', text: t(`Take out one jumper at a time, so only one gap needs the meter. Put ${missing.slice(1).map((s) => s.name).join(', ')} back (or press Reset).`, `Vyndávej vždy jen jednu propojku, ať multimetr přemosťuje jen jednu mezeru. Vrať ${missing.slice(1).map((s) => s.name).join(', ')} zpátky (nebo stiskni Reset).`) };
+  if (missing.length > 1) return { level: 'warn', text: t(`Take out one jumper at a time, so only one gap needs the meter. Put ${missing.slice(1).map((s) => s.name).join(', ')} back (or press Reset).`, `Vyndávej vždy jen jednu propojku, ať multimetr přemosťuje jen jednu mezeru. Vrať ${missing.slice(1).map((s) => s.name).join(', ')} zpátky (nebo stiskni Obnovit).`) };
   if (missing.length === 1) {
     const s = missing[0];
     if (ctx.meter?.mode !== 'mA') return { level: 'info', text: t(`${s.name} is out. Set the dial to mA and close its gap with the probes.`, `${s.name} je venku. Nastav přepínač na mA a uzavři mezeru hroty.`) };
@@ -1515,7 +1513,7 @@ export const KC_LOOP: ChallengeDef = {
   hint(ctx) {
     const trouble = meterTrouble(ctx);
     if (trouble) return trouble;
-    if (!ledLit(ctx)) return { level: 'warn', text: t('The loop is broken. Press Reset to rebuild it.', 'Smyčka je přerušená. Stiskni Reset a postaví se znovu.') };
+    if (!ledLit(ctx)) return { level: 'warn', text: t('The loop is broken. Press Reset to rebuild it.', 'Smyčka je přerušená. Stiskni Obnovit a postaví se znovu.') };
     if (ctx.meter?.mode !== 'V') return { level: 'info', text: t('Set the dial to V⎓ to measure voltages.', 'Pro měření napětí nastav přepínač na V⎓.') };
     const l = ctx.latched ?? new Set<string>();
     const ref = designed(KC_LOOP);
@@ -4133,7 +4131,7 @@ const peakToPeak = (ctx: GoalCtx): number => {
 const SCREEN_CARD: KnowledgeCard = {
   title: t('Reading the screen', 'Čtení obrazovky'),
   wiki: 'Oscilloscope', // i18n-ignore
-  html: t('<p>The screen is a grid of <b>divisions</b>. Up and down is voltage: the label says how many volts one division is worth (<b>V/div</b>). Left to right is time: <b>time/div</b>.</p><p>Count divisions and multiply: 3 divisions at 2 V/div is 6 V. The little scope picks its own V/div, so always read the label before the picture.</p>', '<p>Obrazovka je mřížka <b>dílků</b>. Nahoru a dolů je napětí: popisek říká, kolik voltů má jeden dílek (<b>V/div</b>). Zleva doprava je čas: <b>time/div</b>.</p><p>Spočítej dílky a vynásob: 3 dílky při 2 V/div jsou 6 V. Malý osciloskop si V/div volí sám, takže vždycky nejdřív přečti popisek, pak obrázek.</p>'),
+  html: t('<p>The screen is a grid of <b>divisions</b>. Up and down is voltage: the label says how many volts one division is worth (<b>V/div</b>). Left to right is time: <b>time/div</b>.</p><p>Count divisions and multiply: 3 divisions at 2 V/div is 6 V. The little scope picks its own V/div, so always read the label before the picture.</p>', '<p>Obrazovka je mřížka <b>dílků</b>. Nahoru a dolů je napětí: popisek říká, kolik voltů má jeden dílek (<b>V/dílek</b>). Zleva doprava je čas: <b>time/dílek</b>.</p><p>Spočítej dílky a vynásob: 3 dílky při 2 V/dílek jsou 6 V. Malý osciloskop si V/dílek volí sám, takže vždycky nejdřív přečti popisek, pak obrázek.</p>'),
 };
 const INVERT_CARD: KnowledgeCard = {
   title: t('Red minus black', 'Červená minus černá'),
@@ -4143,12 +4141,12 @@ const INVERT_CARD: KnowledgeCard = {
 const VDIV_CARD: KnowledgeCard = {
   title: t('Volts per division', 'Volty na dílek'),
   wiki: 'Oscilloscope', // i18n-ignore
-  html: t('<p>Too few volts per division and the wave runs off the top and bottom: the scope shows <b>CLIP</b> and you cannot see the peaks. Too many and the wave is a flat wiggle you cannot read.</p><p>Aim for a wave that fills most of the 8 divisions: a 6 V peak at 2 V/div reaches 3 divisions above the middle line.</p>', '<p>Při příliš málo voltech na dílek vlna uteče nahoře i dole z obrazovky: osciloskop ukáže <b>CLIP</b> a vrcholy nevidíš. Při příliš mnoha je z vlny plochá vlnovka, která se nedá přečíst.</p><p>Snaž se, aby vlna vyplnila většinu z 8 dílků: vrchol 6 V při 2 V/div sahá 3 dílky nad střední čáru.</p>'),
+  html: t('<p>Too few volts per division and the wave runs off the top and bottom: the scope shows <b>CLIP</b> and you cannot see the peaks. Too many and the wave is a flat wiggle you cannot read.</p><p>Aim for a wave that fills most of the 8 divisions: a 6 V peak at 2 V/div reaches 3 divisions above the middle line.</p>', '<p>Při příliš málo voltech na dílek vlna uteče nahoře i dole z obrazovky: osciloskop ukáže <b>CLIP</b> a vrcholy nevidíš. Při příliš mnoha je z vlny plochá vlnovka, která se nedá přečíst.</p><p>Snaž se, aby vlna vyplnila většinu z 8 dílků: vrchol 6 V při 2 V/dílek sahá 3 dílky nad střední čáru.</p>'),
 };
 const TIMEBASE_CARD: KnowledgeCard = {
   title: t('Time per division', 'Čas na dílek'),
   wiki: 'Time_base_generator',
-  html: t('<p>The <b>timebase</b> sets how fast the dot sweeps across the 10 divisions. Mains is 50 Hz: one period lasts 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>That is exactly one period on screen; 5 ms/div shows two and a half. At 0.5 ms/div you see only a sliver of one wave.</p>', '<p><b>Časová základna</b> určuje, jak rychle bod přejede přes 10 dílků. Síť má 50 Hz: jedna perioda trvá 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>To je na obrazovce přesně jedna perioda; 5 ms/div ukáže dvě a půl. Při 0.5 ms/div vidíš jen kousek jedné vlny.</p>'),
+  html: t('<p>The <b>timebase</b> sets how fast the dot sweeps across the 10 divisions. Mains is 50 Hz: one period lasts 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>That is exactly one period on screen; 5 ms/div shows two and a half. At 0.5 ms/div you see only a sliver of one wave.</p>', '<p><b>Časová základna</b> určuje, jak rychle bod přejede přes 10 dílků. Síť má 50 Hz: jedna perioda trvá 20 ms.</p><p class="formula">10 div × 2 ms/dílek = 20 ms</p><p>To je na obrazovce přesně jedna perioda; 5 ms/dílek ukáže dvě a půl. Při 0.5 ms/dílek vidíš jen kousek jedné vlny.</p>'),
 };
 const TRIGGER_CARD: KnowledgeCard = {
   title: t('The trigger', 'Spouštění'),
@@ -4168,7 +4166,7 @@ const PEAK_CARD: KnowledgeCard = {
 const BENCH_CARD: KnowledgeCard = {
   title: t('The bench scope', 'Stolní osciloskop'),
   wiki: 'Oscilloscope', // i18n-ignore
-  html: t('<p>Knobs on the right: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> and the <b>TRIGGER</b> level, each with − and +. <b>AUTO</b> sets all three to fit the signal; turning any knob takes over by hand again.</p><p><b>CURS</b> switches the cursors: time (t), voltage (V), off. Drag them on the screen; the readout shows the difference.</p>', '<p>Ovladače vpravo: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> a úroveň <b>TRIGGER</b>, každý s − a +. <b>AUTO</b> nastaví všechny tři podle signálu; otočením kteréhokoli ovladače převezmeš řízení zase ručně.</p><p><b>CURS</b> přepíná kurzory: čas (t), napětí (V), vypnuto. Táhni je po obrazovce; údaj ukazuje rozdíl.</p>'),
+  html: t('<p>Knobs on the right: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> and the <b>TRIGGER</b> level, each with − and +. <b>AUTO</b> sets all three to fit the signal; turning any knob takes over by hand again.</p><p><b>CURS</b> switches the cursors: time (t), voltage (V), off. Drag them on the screen; the readout shows the difference.</p>', '<p>Ovladače vpravo: <b>V/DÍLEK</b>, <b>ČAS/DÍLEK</b> a úroveň <b>SPOUŠTĚNÍ</b>, každý s − a +. <b>AUTO</b> nastaví všechny tři podle signálu; otočením kteréhokoli ovladače převezmeš řízení zase ručně.</p><p><b>CURS</b> přepíná kurzory: čas (t), napětí (V), vypnuto. Táhni je po obrazovce; údaj ukazuje rozdíl.</p>'),
 };
 
 /** R1 and R2, 1 kΩ each, in series across the source: R2 gets half. */
@@ -4194,9 +4192,9 @@ export const OSC_FIRST: ChallengeDef = {
     headline: t('Oscilloscope', 'Osciloskop'),
     body: t('A multimeter gives you one number. An oscilloscope draws the voltage as it changes, many times a second: up is +, the middle line is 0 V, time runs to the right. You start with a simple one that sets itself; a proper bench scope with knobs comes next.', 'Multimetr ti dá jedno číslo. Osciloskop kreslí napětí, jak se mění, mnohokrát za sekundu: nahoře je +, prostřední čára je 0 V, čas běží doprava. Začneš s jednoduchým, který se nastavuje sám; pořádný stolní osciloskop s ovladači přijde potom.'),
     tools: [t('Oscilloscope: CH1 (red) and GND (black)', 'Osciloskop: CH1 (červená) a GND (černá)'), t('AC source, 9 V peak, 50 Hz', 'Střídavý zdroj, vrchol 9 V, 50 Hz')],
-    knowledge: [t('Reading the screen: V/div, time/div', 'Čtení obrazovky: V/div, time/div'), t('AC: + and − in turn', 'Střídavé: střídavě + a −'), t('Red minus black', 'Červená minus černá')],
+    knowledge: [t('Reading the screen: V/div, time/div', 'Čtení obrazovky: V/dílek, time/dílek'), t('AC: + and − in turn', 'Střídavé: střídavě + a −'), t('Red minus black', 'Červená minus černá')],
   },
-  success: t('AC swings to +9 V and down to −9 V, 50 times a second. R2 gets half of it, and the little scope quietly changed its V/div to show it big. Swapping the probes turns the picture upside down: the scope draws red measured from black.', 'Střídavé napětí kmitá na +9 V a dolů na −9 V, 50krát za sekundu. R2 dostane polovinu a malý osciloskop potichu změnil V/div, aby ji ukázal velkou. Prohození sond otočí obrázek vzhůru nohama: osciloskop kreslí červenou měřenou vůči černé.'),
+  success: t('AC swings to +9 V and down to −9 V, 50 times a second. R2 gets half of it, and the little scope quietly changed its V/div to show it big. Swapping the probes turns the picture upside down: the scope draws red measured from black.', 'Střídavé napětí kmitá na +9 V a dolů na −9 V, 50krát za sekundu. R2 dostane polovinu a malý osciloskop potichu změnil V/dílek, aby ji ukázal velkou. Prohození sond otočí obrázek vzhůru nohama: osciloskop kreslí červenou měřenou vůči černé.'),
   battery: AC_9V,
   initial: OSC_SERIES_PARTS,
   meter: true,
@@ -4235,7 +4233,7 @@ export const OSC_FIRST: ChallengeDef = {
     const what = probesOnSource(ctx) ? t('the whole source', 'celém zdroji') : traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2')) ? 'R2' : t('that', 'tom');
     const shape = t(`${signed(hi, 1)} V to ${signed(lo, 1)} V across ${what}`, `${signed(hi, 1)} V až ${signed(lo, 1)} V na ${what}`);
     if (!l.has('whole')) return { level: 'info', text: t(`${shape}. Now the whole source: red on column 5 (or the + rail), black on the − rail.`, `${shape}. Teď celý zdroj: červenou na sloupec 5 (nebo lištu +), černou na lištu −.`) };
-    if (!l.has('half')) return { level: 'info', text: t(`${shape}. Now R2 alone: its legs are in columns 10 and 15. Watch the V/div label.`, `${shape}. Teď samotný R2: jeho vývody jsou ve sloupcích 10 a 15. Sleduj popisek V/div.`) };
+    if (!l.has('half')) return { level: 'info', text: t(`${shape}. Now R2 alone: its legs are in columns 10 and 15. Watch the V/div label.`, `${shape}. Teď samotný R2: jeho vývody jsou ve sloupcích 10 a 15. Sleduj popisek V/dílek.`) };
     if (!l.has('flip')) return { level: flipped ? 'good' : 'info', text: flipped ? t(`${shape}, upside down.`, `${shape}, vzhůru nohama.`) : t(`${shape}. Now swap them: red where black is, black where red is.`, `${shape}. Teď je prohoď: červenou tam, kde je černá, černou tam, kde je červená.`) };
     return { level: 'good', text: t(`${shape}${flipped ? ', upside down' : ''}.`, `${shape}${flipped ? ', vzhůru nohama' : ''}.`) };
   },
@@ -4249,10 +4247,10 @@ export const OSC_KNOBS: ChallengeDef = {
     kicker: t('New tool', 'Nový nástroj'),
     headline: t('The bench scope', 'Stolní osciloskop'),
     body: t('A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.', 'Skutečný stolní osciloskop nehádá: měřítko mu nastavíš ovladači. Nauč se ty tři důležité a ukáže ti cokoli. Dokonči tuhle výzvu a zůstane ti na stole: každá výzva s osciloskopem i pískoviště dostanou místo malého právě tenhle.'),
-    tools: [t('Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'Stolní osciloskop: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, kurzory'), t('AC source, 6 V peak, 50 Hz', 'Střídavý zdroj, vrchol 6 V, 50 Hz')],
+    tools: [t('Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'Stolní osciloskop: V/DÍLEK, ČAS/DÍLEK, SPOUŠTĚNÍ, AUTO, kurzory'), t('AC source, 6 V peak, 50 Hz', 'Střídavý zdroj, vrchol 6 V, 50 Hz')],
     knowledge: [t('Volts per division and clipping', 'Volty na dílek a ořezání'), t('Timebase: periods on screen', 'Časová základna: periody na obrazovce'), t('The trigger', 'Spouštění')],
   },
-  success: t('2 V/div puts the 6 V peak three divisions up. At 2 or 5 ms/div one or two and a half periods fit, and with the trigger level inside the wave every sweep starts at the same place. From now on the bench scope is yours, on every bench.', 'Při 2 V/div je vrchol 6 V tři dílky nahoře. Při 2 nebo 5 ms/div se vejde jedna nebo dvě a půl periody, a s úrovní spouštění uvnitř vlny začíná každý průběh na stejném místě. Od teď je stolní osciloskop tvůj, na každém stole.'),
+  success: t('2 V/div puts the 6 V peak three divisions up. At 2 or 5 ms/div one or two and a half periods fit, and with the trigger level inside the wave every sweep starts at the same place. From now on the bench scope is yours, on every bench.', 'Při 2 V/dílek je vrchol 6 V tři dílky nahoře. Při 2 nebo 5 ms/dílek se vejde jedna nebo dvě a půl periody, a s úrovní spouštění uvnitř vlny začíná každý průběh na stejném místě. Od teď je stolní osciloskop tvůj, na každém stole.'),
   battery: { ...BATTERY, volts: 6, ac: { hz: 50 } },
   initial: OSC_LOAD_PARTS,
   meter: true,
@@ -4296,9 +4294,9 @@ export const OSC_KNOBS: ChallengeDef = {
     if (st.auto) return { level: 'info', text: t('AUTO set it all for you. Nice, but this time do it by hand: turn any knob to take over.', 'AUTO všechno nastavilo za tebe. Pěkné, ale tentokrát to udělej ručně: otoč kterýmkoli ovladačem a převezmi řízení.') };
     const peakDivs = Math.max(v.hi, -v.lo) / st.vdiv;
     if (v.clipped) return { level: 'info', text: t(`The wave runs off the screen (CLIP): at ${voltText(st.vdiv)}/div the 6 V peak would need ${peakDivs.toFixed(0)} divisions, and there are only 4 above the middle. Press + under VOLTS/DIV.`, `Vlna utíká z obrazovky (CLIP): při ${voltText(st.vdiv)}/div by vrchol 6 V potřeboval ${peakDivs.toFixed(0)} dílků a nad středem jsou jen 4. Stiskni + pod VOLTS/DIV.`) };
-    if (peakDivs < 2) return { level: 'info', text: t(`A small wiggle: the peak reaches only ${peakDivs.toFixed(1)} divisions. Press − under VOLTS/DIV to make it taller.`, `Malá vlnovka: vrchol sahá jen do ${peakDivs.toFixed(1)} dílku. Stiskni − pod VOLTS/DIV, ať je vyšší.`) };
+    if (peakDivs < 2) return { level: 'info', text: t(`A small wiggle: the peak reaches only ${peakDivs.toFixed(1)} divisions. Press − under VOLTS/DIV to make it taller.`, `Malá vlnovka: vrchol sahá jen do ${peakDivs.toFixed(1)} dílku. Stiskni − pod V/DÍLEK, ať je vyšší.`) };
     if (v.periods < 0.999) return { level: 'info', text: t(`Only ${(v.periods * 100).toFixed(0)} % of one period fits: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, a period is 20 ms. Press + under TIME/DIV.`, `Vejde se jen ${(v.periods * 100).toFixed(0)} % jedné periody: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, perioda je 20 ms. Stiskni + pod TIME/DIV.`) };
-    if (v.periods > 3.001) return { level: 'info', text: t(`${v.periods.toFixed(1)} periods squeezed in. Press − under TIME/DIV until one to three fit.`, `Natlačeno ${v.periods.toFixed(1)} period. Mačkej − pod TIME/DIV, dokud se nevejde jedna až tři.`) };
+    if (v.periods > 3.001) return { level: 'info', text: t(`${v.periods.toFixed(1)} periods squeezed in. Press − under TIME/DIV until one to three fit.`, `Natlačeno ${v.periods.toFixed(1)} period. Mačkej − pod ČAS/DÍLEK, dokud se nevejde jedna až tři.`) };
     if (!v.triggered) return { level: 'info', text: t(`The picture runs: the trigger level (${voltText(st.trig)}, the arrow on the right) is ${st.trig >= v.hi ? 'above' : 'below'} the whole wave, so nothing triggers a sweep. Move it into the wave with ${st.trig >= v.hi ? '−' : '+'} under TRIGGER.`, `Obrázek ujíždí: úroveň spouštění (${voltText(st.trig)}, šipka vpravo) je ${st.trig >= v.hi ? 'nad' : 'pod'} celou vlnou, takže průběh nic nespustí. Posuň ji do vlny tlačítkem ${st.trig >= v.hi ? '−' : '+'} pod TRIGGER.`) };
     return { level: 'good', text: t(`Clear and steady: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, triggered at ${voltText(st.trig)} going up.`, `Čisté a stabilní: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, spouštění na ${voltText(st.trig)} při stoupání.`) };
   },
@@ -4353,7 +4351,7 @@ export const OSC_MEASURE: ChallengeDef = {
     }
     if (!l.has('pp')) {
       if (st.cursors !== 'volts') return { level: 'info', text: t(`Period found: ${timeText(T)}, so ${hzText(hz)}. Now press CURS again for CURS V: two level cursors.`, `Perioda nalezena: ${timeText(T)}, tedy ${hzText(hz)}. Teď stiskni znovu CURS pro CURS V: dva vodorovné kurzory.`) };
-      return { level: 'info', text: t(`ΔV ${voltText(r.dv)}. Put one cursor on the lowest point of the wave and the other on the highest.`, `ΔV ${voltText(r.dv)}. Dej jeden kurzor na nejnižší bod vlny a druhý na nejvyšší.`) + (st.auto ? '' : t(' If the tops are clipped, turn VOLTS/DIV up first.', ' Jestli jsou vrcholy oříznuté, nejdřív zvyš VOLTS/DIV.')) };
+      return { level: 'info', text: t(`ΔV ${voltText(r.dv)}. Put one cursor on the lowest point of the wave and the other on the highest.`, `ΔV ${voltText(r.dv)}. Dej jeden kurzor na nejnižší bod vlny a druhý na nejvyšší.`) + (st.auto ? '' : t(' If the tops are clipped, turn VOLTS/DIV up first.', ' Jestli jsou vrcholy oříznuté, nejdřív zvyš V/DÍLEK.')) };
     }
     return { level: 'good', text: t(`${hzText(hz)}, ${voltText(peakToPeak(ctx))} peak to peak.`, `${hzText(hz)}, ${voltText(peakToPeak(ctx))} špička-špička.`) };
   },

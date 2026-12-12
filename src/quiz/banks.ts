@@ -1310,7 +1310,7 @@ const OSC: QuestionGen[] = [
   {
     id: 'osc-clip',
     make: (rng) =>
-      choice(rng, t('The scope shows the wave with flat tops and bottoms, cut off at the edges of the screen. What do you turn?', 'Osciloskop ukazuje vlnu s plochými vrcholy a dny, useknutou na okrajích obrazovky. Čím otočíš?'), t('VOLTS/DIV up, so each division is worth more volts', 'VOLTS/DIV nahoru, aby každý dílek znamenal víc voltů'), [t('TIME/DIV up', 'TIME/DIV nahoru'), t('The trigger level down', 'Úrovní spouštění dolů'), t('Nothing: the signal really is flat-topped', 'Ničím: signál opravdu má ploché vrcholy')], t('The wave is taller than the 8 divisions at this setting. More volts per division makes it smaller on screen, so the peaks come back into view.', 'Vlna je při tomto nastavení vyšší než 8 dílků. Víc voltů na dílek ji na obrazovce zmenší, takže vrcholy se vrátí do zorného pole.')),
+      choice(rng, t('The scope shows the wave with flat tops and bottoms, cut off at the edges of the screen. What do you turn?', 'Osciloskop ukazuje vlnu s plochými vrcholy a dny, useknutou na okrajích obrazovky. Čím otočíš?'), t('VOLTS/DIV up, so each division is worth more volts', 'V/DÍLEK nahoru, aby každý dílek znamenal víc voltů'), [t('TIME/DIV up', 'ČAS/DÍLEK nahoru'), t('The trigger level down', 'Úrovní spouštění dolů'), t('Nothing: the signal really is flat-topped', 'Ničím: signál opravdu má ploché vrcholy')], t('The wave is taller than the 8 divisions at this setting. More volts per division makes it smaller on screen, so the peaks come back into view.', 'Vlna je při tomto nastavení vyšší než 8 dílků. Víc voltů na dílek ji na obrazovce zmenší, takže vrcholy se vrátí do zorného pole.')),
   },
   {
     id: 'osc-runs',
