@@ -1544,24 +1544,24 @@ function shortWhenPressed(ctx: GoalCtx): boolean {
 }
 
 const NPN_CARD: KnowledgeCard = {
-  title: 'The NPN transistor',
+  title: t('The NPN transistor', 'Tranzistor NPN'),
   wiki: 'Bipolar_junction_transistor',
-  html: '<p>Three pins: <b>collector</b>, <b>base</b>, <b>emitter</b>. A small current into the base lets a current about <b>150 times</b> bigger flow from collector to emitter.</p><p class="formula">I<sub>C</sub> ≈ β · I<sub>B</sub></p><p>No base current: no collector current. The transistor is a valve worked by a trickle.</p>',
+  html: t('<p>Three pins: <b>collector</b>, <b>base</b>, <b>emitter</b>. A small current into the base lets a current about <b>150 times</b> bigger flow from collector to emitter.</p><p class="formula">I<sub>C</sub> ≈ β · I<sub>B</sub></p><p>No base current: no collector current. The transistor is a valve worked by a trickle.</p>', '<p>Tři vývody: <b>kolektor</b>, <b>báze</b>, <b>emitor</b>. Malý proud do báze pustí z kolektoru do emitoru proud zhruba <b>150krát</b> větší.</p><p class="formula">I<sub>C</sub> ≈ β · I<sub>B</sub></p><p>Žádný proud báze: žádný proud kolektoru. Tranzistor je ventil ovládaný pramínkem.</p>'),
 };
 const NPN_PINS_CARD: KnowledgeCard = {
-  title: 'Which pin is which',
+  title: t('Which pin is which', 'Který vývod je který'),
   wiki: 'TO-92',
-  html: '<p>This one is a 2N3904 in a TO-92 case. With the <b>flat face towards you</b>, the pins are <b>E B C</b>, left to right.</p><p>The load (LED and its resistor) goes between + and the <b>collector</b>; the <b>emitter</b> goes to −. Turned around, it barely works: select it and press <b>Flip</b>.</p>',
+  html: t('<p>This one is a 2N3904 in a TO-92 case. With the <b>flat face towards you</b>, the pins are <b>E B C</b>, left to right.</p><p>The load (LED and its resistor) goes between + and the <b>collector</b>; the <b>emitter</b> goes to −. Turned around, it barely works: select it and press <b>Flip</b>.</p>', '<p>Tohle je 2N3904 v pouzdře TO-92. Když je <b>plochou stranou k tobě</b>, má zleva doprava vývody <b>E B C</b>.</p><p>Zátěž (LED a její rezistor) patří mezi + a <b>kolektor</b>; <b>emitor</b> jde na −. Otočený skoro nefunguje: vyber ho a stiskni <b>Otočit</b>.</p>'),
 };
 const BASE_R_CARD: KnowledgeCard = {
-  title: 'Always a base resistor',
+  title: t('Always a base resistor', 'Vždycky rezistor v bázi'),
   wiki: 'Bipolar_junction_transistor#Saturation',
-  html: '<p>Base to emitter is a diode: about <b>0.7 V</b>, then the current shoots up. A resistor sets the base current:</p><p class="formula">I<sub>B</sub> = (9 V − 0.7 V) / R<sub>B</sub></p><p>10 kΩ gives 0.83 mA: plenty to switch 15 mA. Straight on the battery, the transistor burns out.</p>',
+  html: t('<p>Base to emitter is a diode: about <b>0.7 V</b>, then the current shoots up. A resistor sets the base current:</p><p class="formula">I<sub>B</sub> = (9 V − 0.7 V) / R<sub>B</sub></p><p>10 kΩ gives 0.83 mA: plenty to switch 15 mA. Straight on the battery, the transistor burns out.</p>', '<p>Mezi bází a emitorem je dioda: asi <b>0.7 V</b>, pak proud prudce vyletí nahoru. Proud báze nastaví rezistor:</p><p class="formula">I<sub>B</sub> = (9 V − 0.7 V) / R<sub>B</sub></p><p>10 kΩ dá 0.83 mA: bohatě na sepnutí 15 mA. Přímo na baterii se tranzistor spálí.</p>'),
 };
 const SATURATION_CARD: KnowledgeCard = {
-  title: 'Switch or amplifier',
+  title: t('Switch or amplifier', 'Spínač, nebo zesilovač'),
   wiki: 'Bipolar_junction_transistor#Regions_of_operation',
-  html: '<p><b>Active</b>: I<sub>C</sub> = β · I<sub>B</sub>, a bit more base current gives more collector current. That is an amplifier.</p><p><b>Saturated</b>: so much base current that the load gets all it can; C to E is nearly a wire (under 0.3 V). That is a switch, fully on.</p>',
+  html: t('<p><b>Active</b>: I<sub>C</sub> = β · I<sub>B</sub>, a bit more base current gives more collector current. That is an amplifier.</p><p><b>Saturated</b>: so much base current that the load gets all it can; C to E is nearly a wire (under 0.3 V). That is a switch, fully on.</p>', '<p><b>Aktivní režim</b>: I<sub>C</sub> = β · I<sub>B</sub>, o trochu větší proud báze dá větší proud kolektoru. To je zesilovač.</p><p><b>Saturace</b>: proudu báze je tolik, že zátěž dostane všechno, co může; mezi C a E je skoro drát (pod 0.3 V). To je spínač, úplně sepnutý.</p>'),
 };
 
 /** Shared transistor feedback: burnt, missing, backwards, LED lit some other way. */
@@ -1569,41 +1569,41 @@ function npnHint(ctx: GoalCtx): Hint | null {
   const trouble = troubleHint(ctx);
   if (trouble) return trouble;
   const q = transistors(ctx.circuit)[0];
-  if (!q) return { level: 'info', text: 'Put the transistor on the board. With the flat face towards you its pins are E, B, C.' };
-  const t = tState(ctx, q);
+  if (!q) return { level: 'info', text: t('Put the transistor on the board. With the flat face towards you its pins are E, B, C.', 'Polož tranzistor na desku. Plochou stranou k tobě má vývody E, B, C.') };
+  const ts = tState(ctx, q);
   if (!npnPins(q.legs)) return null;
-  if (t?.region === 'reversed') return { level: 'warn', text: `${q.label} is in backwards: emitter and collector are swapped, and it works only feebly that way. Select it and press Flip.` };
-  if (ledLit(ctx) && (t?.ic ?? 0) < LED_MODEL.litA * 0.9) {
-    return { level: 'warn', text: 'The LED is lit, but its current does not go through the transistor. Wire + → resistor → LED → collector (C); emitter (E) → −.' };
+  if (ts?.region === 'reversed') return { level: 'warn', text: t(`${q.label} is in backwards: emitter and collector are swapped, and it works only feebly that way. Select it and press Flip.`, `${q.label} je zapojený obráceně: emitor a kolektor jsou prohozené a takhle funguje jen chabě. Vyber ho a stiskni Otočit.`) };
+  if (ledLit(ctx) && (ts?.ic ?? 0) < LED_MODEL.litA * 0.9) {
+    return { level: 'warn', text: t('The LED is lit, but its current does not go through the transistor. Wire + → resistor → LED → collector (C); emitter (E) → −.', 'LED svítí, ale její proud neteče tranzistorem. Zapoj + → rezistor → LED → kolektor (C); emitor (E) → −.') };
   }
   return null;
 }
 
 export const TR_SWITCH: ChallengeDef = {
   id: 'tr-switch',
-  title: 'A tiny current',
-  brief: 'Let the transistor switch the LED. The LED’s current flows from + through its resistor into the collector, out of the emitter to −. The push button feeds the base through 10 kΩ: a trickle under 1 mA.',
+  title: t('A tiny current', 'Nepatrný proud'),
+  brief: t('Let the transistor switch the LED. The LED’s current flows from + through its resistor into the collector, out of the emitter to −. The push button feeds the base through 10 kΩ: a trickle under 1 mA.', 'Nech tranzistor spínat LED. Proud LED teče z + přes její rezistor do kolektoru a z emitoru ven na −. Tlačítko napájí bázi přes 10 kΩ: pramínek pod 1 mA.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Transistors',
-    body: 'The transistor is the invention behind every chip: a valve for current, opened by a much smaller current. Here it lets a feeble push-button signal switch a whole LED, and later a motor, a relay or a speaker.',
-    tools: ['NPN transistor (2N3904)', 'Resistors: 100 Ω to 1 MΩ'],
-    knowledge: ['Collector, base, emitter', 'Current gain β', 'Base resistor', 'Switch or amplifier'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Transistors', 'Tranzistory'),
+    body: t('The transistor is the invention behind every chip: a valve for current, opened by a much smaller current. Here it lets a feeble push-button signal switch a whole LED, and later a motor, a relay or a speaker.', 'Tranzistor je vynález, na kterém stojí každý čip: ventil pro proud, který otevírá mnohem menší proud. Tady dovolí slabému signálu z tlačítka spínat celou LED, později motor, relé nebo reproduktor.'),
+    tools: [t('NPN transistor (2N3904)', 'Tranzistor NPN (2N3904)'), t('Resistors: 100 Ω to 1 MΩ', 'Rezistory: 100 Ω až 1 MΩ')],
+    knowledge: [t('Collector, base, emitter', 'Kolektor, báze, emitor'), t('Current gain β', 'Proudové zesílení β'), t('Base resistor', 'Rezistor v bázi'), t('Switch or amplifier', 'Spínač, nebo zesilovač')],
   },
-  success: 'Under a milliamp into the base switches over ten into the collector. A microcontroller pin can give only a little current: this is how it drives anything bigger.',
+  success: t('Under a milliamp into the base switches over ten into the collector. A microcontroller pin can give only a little current: this is how it drives anything bigger.', 'Necelý miliampér do báze sepne přes deset do kolektoru. Pin mikrokontroléru dá jen malý proud: takhle s ním ovládá cokoli většího.'),
   battery: BATTERY,
   toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
   goals: [
-    { id: 'through', label: 'The LED’s current flows through the transistor', latch: true, met: ledThroughTransistor },
+    { id: 'through', label: t('The LED’s current flows through the transistor', 'Proud LED teče tranzistorem'), latch: true, met: ledThroughTransistor },
     {
       id: 'tiny',
-      label: 'Under 1 mA into the base switches over 10 mA',
+      label: t('Under 1 mA into the base switches over 10 mA', 'Pod 1 mA do báze sepne přes 10 mA'),
       latch: true,
-      met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => { const t = tState(ctx, q); return Boolean(t && t.ib > 1e-6 && t.ib < 0.001 && t.ic > 0.01); }),
+      met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => { const ts = tState(ctx, q); return Boolean(ts && ts.ib > 1e-6 && ts.ib < 0.001 && ts.ic > 0.01); }),
     },
     {
       id: 'control',
-      label: 'LED lit only while the button is held',
+      label: t('LED lit only while the button is held', 'LED svítí, jen dokud držíš tlačítko'),
       met: (ctx) => transistors(ctx.circuit).length > 0 && controls(ctx.circuit).every((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)),
     },
     noBurnt,
@@ -1613,16 +1613,16 @@ export const TR_SWITCH: ChallengeDef = {
     const h = npnHint(ctx);
     if (h) return h;
     const q = transistors(ctx.circuit)[0];
-    const t = tState(ctx, q)!;
+    const ts = tState(ctx, q)!;
     if (buttonsHeld(ctx.circuit)) {
-      if (t.ib < 1e-6) return { level: 'info', text: 'The button is held, but no current reaches the base. Wire + → button → 10 kΩ → base (B, the middle pin).' };
-      if (t.ib >= 0.001) return { level: 'warn', text: `${formatAmps(t.ib)} into the base: more than needed. Use the 10 kΩ for the base, the 470 Ω for the LED.` };
-      if (ledSafe(ctx)) return { level: 'good', text: `${formatAmps(t.ib)} into the base switches ${formatAmps(t.ic)} through the LED: ${Math.round(t.ic / t.ib)} times as much.` };
-      if (t.ic < LED_MODEL.litA) return { level: 'info', text: 'Base current flows, but the collector has nothing to pull: + → 470 Ω → LED (+ leg first) → collector (C), emitter (E) → −.' };
+      if (ts.ib < 1e-6) return { level: 'info', text: t('The button is held, but no current reaches the base. Wire + → button → 10 kΩ → base (B, the middle pin).', 'Tlačítko držíš, ale do báze neteče žádný proud. Zapoj + → tlačítko → 10 kΩ → báze (B, prostřední vývod).') };
+      if (ts.ib >= 0.001) return { level: 'warn', text: t(`${formatAmps(ts.ib)} into the base: more than needed. Use the 10 kΩ for the base, the 470 Ω for the LED.`, `${formatAmps(ts.ib)} do báze: víc, než je potřeba. Do báze dej 10 kΩ, k LED 470 Ω.`) };
+      if (ledSafe(ctx)) return { level: 'good', text: t(`${formatAmps(ts.ib)} into the base switches ${formatAmps(ts.ic)} through the LED: ${Math.round(ts.ic / ts.ib)} times as much.`, `${formatAmps(ts.ib)} do báze spíná ${formatAmps(ts.ic)} přes LED: ${Math.round(ts.ic / ts.ib)}krát víc.`) };
+      if (ts.ic < LED_MODEL.litA) return { level: 'info', text: t('Base current flows, but the collector has nothing to pull: + → 470 Ω → LED (+ leg first) → collector (C), emitter (E) → −.', 'Proud báze teče, ale kolektor nemá co táhnout: + → 470 Ω → LED (nožičkou + napřed) → kolektor (C), emitor (E) → −.') };
       return circuitHint(ctx);
     }
-    if (ledThroughTransistor(ctx)) return { level: 'warn', text: 'The LED is on without the button: the base gets current some other way. Only the button should feed it.' };
-    return { level: 'info', text: 'Build + → 470 Ω → LED → C and E → −, then + → button → 10 kΩ → B. Hold the button to test.' };
+    if (ledThroughTransistor(ctx)) return { level: 'warn', text: t('The LED is on without the button: the base gets current some other way. Only the button should feed it.', 'LED svítí i bez tlačítka: báze dostává proud jinudy. Napájet ji má jen tlačítko.') };
+    return { level: 'info', text: t('Build + → 470 Ω → LED → C and E → −, then + → button → 10 kΩ → B. Hold the button to test.', 'Postav + → 470 Ω → LED → C a E → −, pak + → tlačítko → 10 kΩ → B. Na zkoušku podrž tlačítko.') };
   },
 };
 
@@ -1636,30 +1636,30 @@ const TR_BASE_FIXED: Part[] = [
 
 export const TR_BASE: ChallengeDef = {
   id: 'tr-base',
-  title: 'Mind the base',
-  brief: 'The LED side is built: + → R1 → D1 → collector, emitter → −. Feed the base (column 11) from + through one of the resistors so the transistor is fully on, saturated, without burning it.',
-  success: '10 kΩ: about 0.8 mA into the base, far more than the 0.1 mA the LED strictly needs. The extra makes sure the transistor is fully on, and C–E drops under 0.3 V.',
+  title: t('Mind the base', 'Pozor na bázi'),
+  brief: t('The LED side is built: + → R1 → D1 → collector, emitter → −. Feed the base (column 11) from + through one of the resistors so the transistor is fully on, saturated, without burning it.', 'Strana s LED je hotová: + → R1 → D1 → kolektor, emitor → −. Napájej bázi (sloupec 11) z + přes jeden z rezistorů tak, aby byl tranzistor úplně sepnutý, v saturaci, a přitom se nespálil.'),
+  success: t('10 kΩ: about 0.8 mA into the base, far more than the 0.1 mA the LED strictly needs. The extra makes sure the transistor is fully on, and C–E drops under 0.3 V.', '10 kΩ: asi 0.8 mA do báze, mnohem víc než 0.1 mA, které LED nezbytně potřebuje. Rezerva zajistí, že je tranzistor úplně sepnutý a na C–E zbude méně než 0.3 V.'),
   battery: BATTERY,
   initial: TR_BASE_FIXED,
   toolbox: [{ kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 100000 }, { kind: 'resistor', ohms: 1000000 }],
   goals: [
-    { id: 'full', label: 'Fully on: saturated, under 0.3 V from C to E', met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => tState(ctx, q)?.region === 'saturated') },
-    { id: 'base', label: 'Base current under 5 mA', met: (ctx) => transistors(ctx.circuit).some((q) => { const t = tState(ctx, q); return Boolean(t && t.ib > 1e-6 && t.ib < 0.005); }) },
-    { id: 'noburn', label: 'Nothing burned out in this attempt', met: (ctx) => ctx.burntCount === 0 },
+    { id: 'full', label: t('Fully on: saturated, under 0.3 V from C to E', 'Úplně sepnutý: v saturaci, pod 0.3 V mezi C a E'), met: (ctx) => ledSafe(ctx) && transistors(ctx.circuit).some((q) => tState(ctx, q)?.region === 'saturated') },
+    { id: 'base', label: t('Base current under 5 mA', 'Proud báze pod 5 mA'), met: (ctx) => transistors(ctx.circuit).some((q) => { const ts = tState(ctx, q); return Boolean(ts && ts.ib > 1e-6 && ts.ib < 0.005); }) },
+    { id: 'noburn', label: t('Nothing burned out in this attempt', 'V tomto pokusu se nic nespálilo'), met: (ctx) => ctx.burntCount === 0 },
   ],
   knowledge: [BASE_R_CARD, SATURATION_CARD, NPN_CARD],
   hint(ctx) {
-    if (ctx.burntCount > 0 && !ctx.sim.newlyBurnt.length) return { level: 'warn', text: 'The transistor burned out in this attempt. Press Reset for a fresh one, and work out the base current first: (9 − 0.7) V / R.' };
+    if (ctx.burntCount > 0 && !ctx.sim.newlyBurnt.length) return { level: 'warn', text: t('The transistor burned out in this attempt. Press Reset for a fresh one, and work out the base current first: (9 − 0.7) V / R.', 'Tranzistor se v tomto pokusu spálil. Stiskni Obnovit pro nový a nejdřív si spočítej proud báze: (9 − 0.7) V / R.') };
     const h = npnHint(ctx);
     if (h) return h;
-    const t = tState(ctx, transistors(ctx.circuit)[0])!;
-    if (t.ib < 1e-6) return { level: 'info', text: 'No base current yet. Put a resistor from the + rail to column 11 (the base), or wire + to a strip and the resistor from there.' };
-    const vce = t.vce.toFixed(2);
-    if (t.region === 'saturated') return { level: 'good', text: `${formatAmps(t.ib)} into the base: saturated, only ${vce} V from C to E. Fully on.` };
-    if (t.ic < 0.005) return { level: 'info', text: `Only ${formatAmps(t.ib)} into the base, × 150 = ${formatAmps(t.ic)}: the LED barely glows. Use a much smaller base resistor.` };
+    const ts = tState(ctx, transistors(ctx.circuit)[0])!;
+    if (ts.ib < 1e-6) return { level: 'info', text: t('No base current yet. Put a resistor from the + rail to column 11 (the base), or wire + to a strip and the resistor from there.', 'Zatím žádný proud báze. Dej rezistor z lišty + do sloupce 11 (báze), nebo přiveď + drátem na pruh a rezistor dej odtamtud.') };
+    const vce = ts.vce.toFixed(2);
+    if (ts.region === 'saturated') return { level: 'good', text: t(`${formatAmps(ts.ib)} into the base: saturated, only ${vce} V from C to E. Fully on.`, `${formatAmps(ts.ib)} do báze: saturace, mezi C a E jen ${vce} V. Úplně sepnutý.`) };
+    if (ts.ic < 0.005) return { level: 'info', text: t(`Only ${formatAmps(ts.ib)} into the base, × 150 = ${formatAmps(ts.ic)}: the LED barely glows. Use a much smaller base resistor.`, `Jen ${formatAmps(ts.ib)} do báze, × 150 = ${formatAmps(ts.ic)}: LED sotva svítí. Dej do báze mnohem menší rezistor.`) };
     return {
       level: 'info',
-      text: `${formatAmps(t.ib)} into the base gives ${formatAmps(t.ic)}, but C–E still takes ${vce} V: the transistor is amplifying, not fully on. A bit more base current.`,
+      text: t(`${formatAmps(ts.ib)} into the base gives ${formatAmps(ts.ic)}, but C–E still takes ${vce} V: the transistor is amplifying, not fully on. A bit more base current.`, `${formatAmps(ts.ib)} do báze dává ${formatAmps(ts.ic)}, ale na C–E pořád zůstává ${vce} V: tranzistor zesiluje, není úplně sepnutý. Trochu víc proudu do báze.`),
     };
   },
 };
@@ -1677,11 +1677,11 @@ const TR_GAIN_WIRES = {
 
 export const TR_GAIN: ChallengeDef = {
   id: 'tr-gain',
-  title: 'Measure the gain',
+  title: t('Measure the gain', 'Změř zesílení'),
   brief:
-    'The base gets its current through 220 kΩ: little enough that the transistor is not saturated. Measure the base current (in W3) and the collector current (in W2, the jumper into the collector). How many times bigger is it? Then check the emitter (W1): what comes out there?',
+    t('The base gets its current through 220 kΩ: little enough that the transistor is not saturated. Measure the base current (in W3) and the collector current (in W2, the jumper into the collector). How many times bigger is it? Then check the emitter (W1): what comes out there?', 'Báze dostává proud přes 220 kΩ: dost málo na to, aby tranzistor nebyl v saturaci. Změř proud báze (ve W3) a proud kolektoru (ve W2, propojce do kolektoru). Kolikrát je větší? Pak se podívej na emitor (W1): co vychází tam?'),
   success:
-    'Ic ÷ Ib ≈ 150: the transistor’s current gain, β (h_FE on a datasheet; every 2N3904 differs a little). And the emitter carries both: Ie = Ic + Ib. Kirchhoff’s current law holds inside a transistor too.',
+    t('Ic ÷ Ib ≈ 150: the transistor’s current gain, β (h_FE on a datasheet; every 2N3904 differs a little). And the emitter carries both: Ie = Ic + Ib. Kirchhoff’s current law holds inside a transistor too.', 'Ic ÷ Ib ≈ 150: proudové zesílení tranzistoru, β (v katalogovém listu h_FE; každý 2N3904 se trochu liší). A emitorem teče obojí: Ie = Ic + Ib. Kirchhoffův proudový zákon platí i uvnitř tranzistoru.'),
   battery: BATTERY,
   meter: true,
   hideCurrents: true,
@@ -1697,61 +1697,61 @@ export const TR_GAIN: ChallengeDef = {
   ],
   toolbox: [],
   goals: [
-    { id: 'ib', label: 'Base current, in W3', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.base, 1e-6) },
-    { id: 'ic', label: 'Collector current, in W2', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.coll, 0.001) },
-    { id: 'ie', label: 'Emitter current, in W1', latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.emitter, 0.001) },
+    { id: 'ib', label: t('Base current, in W3', 'Proud báze, ve W3'), latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.base, 1e-6) },
+    { id: 'ic', label: t('Collector current, in W2', 'Proud kolektoru, ve W2'), latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.coll, 0.001) },
+    { id: 'ie', label: t('Emitter current, in W1', 'Proud emitoru, ve W1'), latch: true, met: (ctx) => meterReplaces(ctx, TR_GAIN_WIRES.emitter, 0.001) },
   ],
   knowledge: [NPN_CARD, JUMPER_METER_CARD, NPN_PINS_CARD, SATURATION_CARD],
   hint(ctx) {
-    const t = designed(TR_GAIN).transistors.get('q1')!;
+    const ts = designed(TR_GAIN).transistors.get('q1')!;
     const l = ctx.latched ?? new Set<string>();
     if (!l.has('ic') && meterReplaces(ctx, TR_GAIN_WIRES.supply, 0.001)) {
       return {
         level: 'info',
-        text: `${ctx.reading!.text} ${ctx.reading!.unit} in W4: right, it is the same current, since + → R1 → LED → collector is one series loop. But measure it where it enters the transistor: put W4 back and take out W2.`,
+        text: t(`${ctx.reading!.text} ${ctx.reading!.unit} in W4: right, it is the same current, since + → R1 → LED → collector is one series loop. But measure it where it enters the transistor: put W4 back and take out W2.`, `${ctx.reading!.text} ${ctx.reading!.unit} ve W4: správně, je to tentýž proud, protože + → R1 → LED → kolektor je jedna sériová smyčka. Ale změř ho tam, kde vstupuje do tranzistoru: vrať W4 a vyndej W2.`),
       };
     }
     const h = jumperMeterHint(ctx, [
-      { id: 'w3', holes: TR_GAIN_WIRES.base, name: 'W3 (base)', goal: 'ib' },
-      { id: 'w2', holes: TR_GAIN_WIRES.coll, name: 'W2 (collector)', goal: 'ic' },
-      { id: 'w1', holes: TR_GAIN_WIRES.emitter, name: 'W1 (emitter)', goal: 'ie' },
-      { id: 'w4', holes: TR_GAIN_WIRES.supply, name: 'W4 (supply)', goal: 'ic' },
+      { id: 'w3', holes: TR_GAIN_WIRES.base, name: t('W3 (base)', 'W3 (báze)'), goal: 'ib' },
+      { id: 'w2', holes: TR_GAIN_WIRES.coll, name: t('W2 (collector)', 'W2 (kolektor)'), goal: 'ic' },
+      { id: 'w1', holes: TR_GAIN_WIRES.emitter, name: t('W1 (emitter)', 'W1 (emitor)'), goal: 'ie' },
+      { id: 'w4', holes: TR_GAIN_WIRES.supply, name: t('W4 (supply)', 'W4 (napájení)'), goal: 'ic' },
     ]);
     if (h && h.level === 'good' && meterReplaces(ctx, TR_GAIN_WIRES.emitter, 0.001)) {
-      return { level: 'good', text: `W1 (emitter): ${ctx.reading!.text} ${ctx.reading!.unit}, a touch more than the collector: the base current comes out here too.` };
+      return { level: 'good', text: t(`W1 (emitter): ${ctx.reading!.text} ${ctx.reading!.unit}, a touch more than the collector: the base current comes out here too.`, `W1 (emitor): ${ctx.reading!.text} ${ctx.reading!.unit}, o chlup víc než kolektor: vychází tudy i proud báze.`) };
     }
     if (l.has('ib') && l.has('ic') && (!h || h.level !== 'good')) {
       // Spell out the units: the two readings are in µA and mA.
-      const gain = `${formatAmps(t.ic)} ÷ ${formatAmps(t.ib)} = ${(t.ic * 1e6).toFixed(0)} µA ÷ ${(t.ib * 1e6).toFixed(1)} µA ≈ ${Math.round(t.ic / t.ib)}: the gain β.`;
-      if (!l.has('ie')) return { level: 'good', text: `${gain} Last one: the emitter wire W1.` };
-      return { level: 'good', text: `${gain} The emitter carries ${formatAmps(t.ic + t.ib)}: Ic + Ib.` };
+      const gain = t(`${formatAmps(ts.ic)} ÷ ${formatAmps(ts.ib)} = ${(ts.ic * 1e6).toFixed(0)} µA ÷ ${(ts.ib * 1e6).toFixed(1)} µA ≈ ${Math.round(ts.ic / ts.ib)}: the gain β.`, `${formatAmps(ts.ic)} ÷ ${formatAmps(ts.ib)} = ${(ts.ic * 1e6).toFixed(0)} µA ÷ ${(ts.ib * 1e6).toFixed(1)} µA ≈ ${Math.round(ts.ic / ts.ib)}: zesílení β.`);
+      if (!l.has('ie')) return { level: 'good', text: t(`${gain} Last one: the emitter wire W1.`, `${gain} Poslední: emitorový drát W1.`) };
+      return { level: 'good', text: t(`${gain} The emitter carries ${formatAmps(ts.ic + ts.ib)}: Ic + Ib.`, `${gain} Emitorem teče ${formatAmps(ts.ic + ts.ib)}: Ic + Ib.`) };
     }
-    return h ?? { level: 'info', text: 'Measure W3 (base), W2 (collector) and W1 (emitter), one at a time.' };
+    return h ?? { level: 'info', text: t('Measure W3 (base), W2 (collector) and W1 (emitter), one at a time.', 'Změř W3 (báze), W2 (kolektor) a W1 (emitor), jeden po druhém.') };
   },
 };
 
 export const TR_NOT: ChallengeDef = {
   id: 'tr-not',
-  title: 'Upside down',
-  brief: 'Make the LED shine while the button is up, and go out while it is pressed. The transistor still switches the LED. Hint: the button can steal the base current.',
-  success: 'Pressing the button pulls the base to −, so the transistor turns off. Out is the opposite of in: a NOT gate, the simplest piece of logic.',
+  title: t('Upside down', 'Naopak'),
+  brief: t('Make the LED shine while the button is up, and go out while it is pressed. The transistor still switches the LED. Hint: the button can steal the base current.', 'Udělej, aby LED svítila, dokud tlačítko není stisknuté, a zhasla, když ho stiskneš. LED pořád spíná tranzistor. Nápověda: tlačítko může proud báze ukrást.'),
+  success: t('Pressing the button pulls the base to −, so the transistor turns off. Out is the opposite of in: a NOT gate, the simplest piece of logic.', 'Stisk tlačítka stáhne bázi na −, takže se tranzistor rozepne. Výstup je opakem vstupu: hradlo NOT, nejjednodušší kousek logiky.'),
   battery: BATTERY,
   toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
   goals: [
-    { id: 'through', label: 'The LED’s current flows through the transistor', latch: true, met: ledThroughTransistor },
+    { id: 'through', label: t('The LED’s current flows through the transistor', 'Proud LED teče tranzistorem'), latch: true, met: ledThroughTransistor },
     {
       id: 'not',
-      label: 'LED on while the button is up, off while pressed',
+      label: t('LED on while the button is up, off while pressed', 'LED svítí, když tlačítko není stisknuté, a nesvítí, když je'),
       met: (ctx) => transistors(ctx.circuit).length > 0 && controls(ctx.circuit).length === 1 && controls(ctx.circuit)[0].kind === 'button' && obeys(ctx, (s) => !s[0]),
     },
-    { id: 'noshort', label: 'No short circuit when pressed', met: (ctx) => controls(ctx.circuit).length > 0 && !shortWhenPressed(ctx) },
+    { id: 'noshort', label: t('No short circuit when pressed', 'Po stisku žádný zkrat'), met: (ctx) => controls(ctx.circuit).length > 0 && !shortWhenPressed(ctx) },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'Stealing the base current',
+      title: t('Stealing the base current', 'Krádež proudu báze'),
       wiki: 'Inverter_(logic_gate)',
-      html: '<p>Feed the base from + through 10 kΩ: the transistor is on. Put the button from the <b>base to −</b>: pressed, it gives the base current an easier way out, and the transistor turns off.</p><p>The 10 kΩ keeps the button from shorting + to −.</p>',
+      html: t('<p>Feed the base from + through 10 kΩ: the transistor is on. Put the button from the <b>base to −</b>: pressed, it gives the base current an easier way out, and the transistor turns off.</p><p>The 10 kΩ keeps the button from shorting + to −.</p>', '<p>Napájej bázi z + přes 10 kΩ: tranzistor je sepnutý. Dej tlačítko z <b>báze na −</b>: stisknuté nabídne proudu báze snazší cestu ven a tranzistor se rozepne.</p><p>Díky 10 kΩ tlačítko nezkratuje + s −.</p>'),
     },
     NPN_CARD,
     BASE_R_CARD,
@@ -1759,14 +1759,14 @@ export const TR_NOT: ChallengeDef = {
   hint(ctx) {
     const h = npnHint(ctx);
     if (h) return h;
-    if (controls(ctx.circuit).length > 0 && shortWhenPressed(ctx)) return { level: 'warn', text: 'Pressing the button would short + to −. Keep the 10 kΩ between + and the base, and the button between the base and −.' };
-    const t = tState(ctx, transistors(ctx.circuit)[0])!;
+    if (controls(ctx.circuit).length > 0 && shortWhenPressed(ctx)) return { level: 'warn', text: t('Pressing the button would short + to −. Keep the 10 kΩ between + and the base, and the button between the base and −.', 'Stisk tlačítka by zkratoval + s −. Nech 10 kΩ mezi + a bází a tlačítko mezi bází a −.') };
+    const ts = tState(ctx, transistors(ctx.circuit)[0])!;
     if (buttonsHeld(ctx.circuit)) {
-      if (ledLit(ctx)) return { level: 'info', text: 'Pressed, and the LED is still on. Pressing must pull the base to −: put the button between the base and the − rail.' };
-      return { level: 'good', text: 'Pressed: the base current goes through the button instead, so the LED is off. Let go to check that it comes back.' };
+      if (ledLit(ctx)) return { level: 'info', text: t('Pressed, and the LED is still on. Pressing must pull the base to −: put the button between the base and the − rail.', 'Stisknuto, a LED pořád svítí. Stisk musí stáhnout bázi na −: dej tlačítko mezi bázi a lištu −.') };
+      return { level: 'good', text: t('Pressed: the base current goes through the button instead, so the LED is off. Let go to check that it comes back.', 'Stisknuto: proud báze teče místo toho tlačítkem, takže LED nesvítí. Pusť ho a ověř, že se zase rozsvítí.') };
     }
-    if (ledThroughTransistor(ctx)) return { level: 'good', text: `Button up: ${formatAmps(t.ib)} into the base, LED on. Now press the button.` };
-    if (t.ib < 1e-6) return { level: 'info', text: 'With the button up, the base needs current: + → 10 kΩ → B. And the LED: + → 470 Ω → LED → C, E → −.' };
+    if (ledThroughTransistor(ctx)) return { level: 'good', text: t(`Button up: ${formatAmps(ts.ib)} into the base, LED on. Now press the button.`, `Tlačítko puštěné: ${formatAmps(ts.ib)} do báze, LED svítí. Teď tlačítko stiskni.`) };
+    if (ts.ib < 1e-6) return { level: 'info', text: t('With the button up, the base needs current: + → 10 kΩ → B. And the LED: + → 470 Ω → LED → C, E → −.', 'S puštěným tlačítkem potřebuje báze proud: + → 10 kΩ → B. A LED: + → 470 Ω → LED → C, E → −.') };
     return circuitHint(ctx);
   },
 };
@@ -1822,60 +1822,60 @@ function gateHint(ctx: GoalCtx, name: string, rule: (a: boolean, b: boolean) => 
   if (h) return h;
   const nq = transistors(ctx.circuit).length;
   const ins = gateInputs(ctx.circuit);
-  if (nq < 2) return { level: 'info', text: `${nq ? 'One transistor so far: a gate with two inputs needs two.' : 'Put two transistors on the board, one per input.'} ${recipe}` };
-  if (ins.length !== 2 || controls(ctx.circuit).length !== 2) return { level: 'info', text: 'Use exactly two slide switches as the inputs: A is the first, B the second. Each feeds one base from + through 10 kΩ.' };
-  if (!leds(ctx.circuit).length) return { level: 'info', text: `Now the LED, the gate’s output. ${recipe}` };
+  if (nq < 2) return { level: 'info', text: `${nq ? t('One transistor so far: a gate with two inputs needs two.', 'Zatím jeden tranzistor: hradlo se dvěma vstupy potřebuje dva.') : t('Put two transistors on the board, one per input.', 'Dej na desku dva tranzistory, jeden na každý vstup.')} ${recipe}` };
+  if (ins.length !== 2 || controls(ctx.circuit).length !== 2) return { level: 'info', text: t('Use exactly two slide switches as the inputs: A is the first, B the second. Each feeds one base from + through 10 kΩ.', 'Jako vstupy použij přesně dva posuvné spínače: A je první, B druhý. Každý napájí jednu bázi z + přes 10 kΩ.') };
+  if (!leds(ctx.circuit).length) return { level: 'info', text: t(`Now the LED, the gate’s output. ${recipe}`, `Teď LED, výstup hradla. ${recipe}`) };
   const table = gateTable(ctx);
   const [a, b] = ins.map((p) => p.label);
   const heavy = table.find((r) => r.inputA >= SIGNAL_MAX_A);
-  if (heavy) return { level: 'warn', text: `A switch carries ${formatAmps(heavy.inputA)}: it is switching the LED itself. The inputs may only feed the bases, through 10 kΩ; the transistors do the switching.` };
+  if (heavy) return { level: 'warn', text: t(`A switch carries ${formatAmps(heavy.inputA)}: it is switching the LED itself. The inputs may only feed the bases, through 10 kΩ; the transistors do the switching.`, `Spínačem teče ${formatAmps(heavy.inputA)}: spíná LED sám. Vstupy smějí jen napájet báze přes 10 kΩ; spínají tranzistory.`) };
   const shown = table.map((r) => `${bit(r.inputs[0])}${bit(r.inputs[1])}→${bit(r.lit)}`).join('  ');
   const wrong = table.find((r) => r.lit !== rule(r.inputs[0], r.inputs[1]));
-  if (!wrong) return { level: 'good', text: `${name}, every row right: ${shown} (${a} ${b} → LED).` };
-  const state = (on: boolean): string => (on ? 'on' : 'off');
+  if (!wrong) return { level: 'good', text: t(`${name}, every row right: ${shown} (${a} ${b} → LED).`, `${name}, všechny řádky správně: ${shown} (${a} ${b} → LED).`) };
+  const state = (on: boolean): string => (on ? t('on', 'zapnutý') : t('off', 'vypnutý'));
   return {
     level: 'info',
-    text: `${a} ${state(wrong.inputs[0])}, ${b} ${state(wrong.inputs[1])}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table: ${shown}. ${recipe}`,
+    text: t(`${a} ${state(wrong.inputs[0])}, ${b} ${state(wrong.inputs[1])}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table: ${shown}. ${recipe}`, `${a} ${state(wrong.inputs[0])}, ${b} ${state(wrong.inputs[1])}: LED ${wrong.lit ? 'svítí' : 'nesvítí'}, ale ${name} chce, aby ${wrong.lit ? 'nesvítila' : 'svítila'}. Tvoje tabulka: ${shown}. ${recipe}`),
   };
 }
 
 const GATE_TOOLS: ToolItem[] = [{ kind: 'npn' }, { kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }];
 
 const TRUTH_TABLE_CARD: KnowledgeCard = {
-  title: 'Truth table',
+  title: t('Truth table', 'Pravdivostní tabulka'),
   wiki: 'Truth_table',
-  html: '<p>A gate is described completely by what it does for <b>every</b> combination of its inputs. 1 means on (switch closed, LED lit), 0 off. Two inputs: four rows.</p><p class="formula">A B → out</p><p>The hint shows your circuit’s table, tested row by row.</p>',
+  html: t('<p>A gate is described completely by what it does for <b>every</b> combination of its inputs. 1 means on (switch closed, LED lit), 0 off. Two inputs: four rows.</p><p class="formula">A B → out</p><p>The hint shows your circuit’s table, tested row by row.</p>', '<p>Hradlo je úplně popsané tím, co dělá pro <b>každou</b> kombinaci svých vstupů. 1 znamená zapnuto (spínač sepnutý, LED svítí), 0 vypnuto. Dva vstupy: čtyři řádky.</p><p class="formula">A B → výstup</p><p>Nápověda ukazuje tabulku tvého obvodu, otestovanou řádek po řádku.</p>'),
 };
 const RTL_CARD: KnowledgeCard = {
-  title: 'Transistors as logic',
+  title: t('Transistors as logic', 'Tranzistory jako logika'),
   wiki: 'Resistor–transistor_logic',
-  html: '<p>Each input feeds one transistor’s base through <b>10 kΩ</b>: a switch that is on turns its transistor on. The inputs carry only a trickle; the transistors switch the LED.</p><p>Early computers were built from exactly this: <b>resistor–transistor logic</b> (RTL).</p>',
+  html: t('<p>Each input feeds one transistor’s base through <b>10 kΩ</b>: a switch that is on turns its transistor on. The inputs carry only a trickle; the transistors switch the LED.</p><p>Early computers were built from exactly this: <b>resistor–transistor logic</b> (RTL).</p>', '<p>Každý vstup napájí bázi jednoho tranzistoru přes <b>10 kΩ</b>: zapnutý spínač sepne svůj tranzistor. Vstupy vedou jen pramínek; LED spínají tranzistory.</p><p>Přesně z tohohle se stavěly rané počítače: <b>rezistorově-tranzistorová logika</b> (RTL).</p>'),
 };
 const GATE_AND_CARD: KnowledgeCard = {
-  title: 'AND: one after the other',
+  title: t('AND: one after the other', 'AND: jeden za druhým'),
   wiki: 'AND_gate',
-  html: '<p>Stack the two transistors: the LED’s current goes into Q2’s collector, out of its emitter into Q1’s collector, and out of Q1’s emitter to −. It can pass only when <b>both</b> are on.</p><p class="formula">out = A · B</p>',
+  html: t('<p>Stack the two transistors: the LED’s current goes into Q2’s collector, out of its emitter into Q1’s collector, and out of Q1’s emitter to −. It can pass only when <b>both</b> are on.</p><p class="formula">out = A · B</p>', '<p>Postav tranzistory nad sebe: proud LED jde do kolektoru Q2, z jeho emitoru do kolektoru Q1 a z emitoru Q1 na −. Projde jen tehdy, když jsou sepnuté <b>oba</b>.</p><p class="formula">výstup = A · B</p>'),
 };
 const GATE_OR_CARD: KnowledgeCard = {
-  title: 'OR: side by side',
+  title: t('OR: side by side', 'OR: vedle sebe'),
   wiki: 'OR_gate',
-  html: '<p>Both transistors between the same two strips: collectors together (under the LED), emitters together (to −). Either one can carry the LED’s current.</p><p class="formula">out = A + B</p>',
+  html: t('<p>Both transistors between the same two strips: collectors together (under the LED), emitters together (to −). Either one can carry the LED’s current.</p><p class="formula">out = A + B</p>', '<p>Oba tranzistory mezi stejnými dvěma pruhy: kolektory spolu (pod LED), emitory spolu (na −). Proud LED zvládne vést kterýkoli z nich.</p><p class="formula">výstup = A + B</p>'),
 };
 const NAND_CARD: KnowledgeCard = {
-  title: 'Inverting: NAND and NOR',
+  title: t('Inverting: NAND and NOR', 'Negace: NAND a NOR'),
   wiki: 'NAND_gate',
-  html: '<p>Feed the LED from + through 470 Ω, LED to −. The point between the resistor and the LED is the <b>output</b>. Transistors from the output to − steal the LED’s current when they turn on, as in the NOT gate.</p><p>Stacked (AND) they give <b>NAND</b>: dark only when both are on. Side by side (OR) they give <b>NOR</b>.</p>',
+  html: t('<p>Feed the LED from + through 470 Ω, LED to −. The point between the resistor and the LED is the <b>output</b>. Transistors from the output to − steal the LED’s current when they turn on, as in the NOT gate.</p><p>Stacked (AND) they give <b>NAND</b>: dark only when both are on. Side by side (OR) they give <b>NOR</b>.</p>', '<p>Napájej LED z + přes 470 Ω, LED na −. Bod mezi rezistorem a LED je <b>výstup</b>. Tranzistory z výstupu na − po sepnutí ukradnou proud LED, stejně jako u hradla NOT.</p><p>Nad sebou (AND) dávají <b>NAND</b>: tma, jen když jsou sepnuté oba. Vedle sebe (OR) dávají <b>NOR</b>.</p>'),
 };
 const UNIVERSAL_CARD: KnowledgeCard = {
-  title: 'Universal gates',
+  title: t('Universal gates', 'Univerzální hradla'),
   wiki: 'Functional_completeness',
-  html: '<p>NAND alone can build every other gate: NOT is a NAND with its inputs joined, AND is NAND then NOT, and so on. The same holds for NOR.</p><p>That is why chips are often made of nothing but NAND gates.</p>',
+  html: t('<p>NAND alone can build every other gate: NOT is a NAND with its inputs joined, AND is NAND then NOT, and so on. The same holds for NOR.</p><p>That is why chips are often made of nothing but NAND gates.</p>', '<p>Ze samotných NAND se dá postavit každé jiné hradlo: NOT je NAND se spojenými vstupy, AND je NAND a za ním NOT a tak dál. Totéž platí pro NOR.</p><p>Proto se čipy často skládají jen z hradel NAND.</p>'),
 };
 
-const AND_RECIPE = 'For AND: + → 470 Ω → LED → Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. A feeds Q1’s base, B feeds Q2’s, each from + through a switch and 10 kΩ.';
-const OR_RECIPE = 'For OR: + → 470 Ω → LED → both collectors; both emitters → −. A feeds one base, B the other, each from + through a switch and 10 kΩ.';
-const NAND_RECIPE = 'For NAND: + → 470 Ω → output strip → LED → −. From the output strip: Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. Each switch feeds a base through 10 kΩ.';
-const NOR_RECIPE = 'For NOR: + → 470 Ω → output strip → LED → −. Both collectors on the output strip, both emitters on −. Each switch feeds a base through 10 kΩ.';
+const AND_RECIPE = t('For AND: + → 470 Ω → LED → Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. A feeds Q1’s base, B feeds Q2’s, each from + through a switch and 10 kΩ.', 'Pro AND: + → 470 Ω → LED → kolektor Q2; emitor Q2 → kolektor Q1; emitor Q1 → −. A napájí bázi Q1, B bázi Q2, každý z + přes spínač a 10 kΩ.');
+const OR_RECIPE = t('For OR: + → 470 Ω → LED → both collectors; both emitters → −. A feeds one base, B the other, each from + through a switch and 10 kΩ.', 'Pro OR: + → 470 Ω → LED → oba kolektory; oba emitory → −. A napájí jednu bázi, B druhou, každý z + přes spínač a 10 kΩ.');
+const NAND_RECIPE = t('For NAND: + → 470 Ω → output strip → LED → −. From the output strip: Q2’s collector; Q2’s emitter → Q1’s collector; Q1’s emitter → −. Each switch feeds a base through 10 kΩ.', 'Pro NAND: + → 470 Ω → výstupní pruh → LED → −. Z výstupního pruhu: kolektor Q2; emitor Q2 → kolektor Q1; emitor Q1 → −. Každý spínač napájí jednu bázi přes 10 kΩ.');
+const NOR_RECIPE = t('For NOR: + → 470 Ω → output strip → LED → −. Both collectors on the output strip, both emitters on −. Each switch feeds a base through 10 kΩ.', 'Pro NOR: + → 470 Ω → výstupní pruh → LED → −. Oba kolektory na výstupní pruh, oba emitory na −. Každý spínač napájí jednu bázi přes 10 kΩ.');
 
 const andRule = (a: boolean, b: boolean): boolean => a && b;
 const orRule = (a: boolean, b: boolean): boolean => a || b;
@@ -1885,8 +1885,8 @@ const norRule = (a: boolean, b: boolean): boolean => !(a || b);
 /** A gate challenge's goals: the parts, the whole truth table, nothing burnt. */
 function gateGoals(name: string, rule: (a: boolean, b: boolean) => boolean): Goal[] {
   return [
-    { id: 'parts', label: 'Two transistors, two switches (A and B), an LED', met: (ctx) => gateBuilt(ctx) && leds(ctx.circuit).length > 0 },
-    { id: 'table', label: `The LED follows A ${name} B in all four combinations; the switches only feed the bases`, met: (ctx) => gateMet(ctx, rule) },
+    { id: 'parts', label: t('Two transistors, two switches (A and B), an LED', 'Dva tranzistory, dva spínače (A a B), LED'), met: (ctx) => gateBuilt(ctx) && leds(ctx.circuit).length > 0 },
+    { id: 'table', label: t(`The LED follows A ${name} B in all four combinations; the switches only feed the bases`, `LED se řídí A ${name} B ve všech čtyřech kombinacích; spínače jen napájejí báze`), met: (ctx) => gateMet(ctx, rule) },
     noBurnt,
   ];
 }
@@ -1927,21 +1927,21 @@ function slHint(ctx: GoalCtx, n: number, name: string, rule: SlRule, recipe: str
   const h = troubleHint(ctx);
   if (h) return h;
   const ins = slInputs(ctx.circuit);
-  const want = n === 1 ? 'one slide switch' : `${n} slide switches`;
-  if (ins.length !== n || controls(ctx.circuit).length !== n) return { level: 'info', text: `Use exactly ${want} as the input${n > 1 ? 's' : ''}${n > 1 ? `: ${ins.length} on the board now` : ''}. ${recipe}` };
-  if (!leds(ctx.circuit).length) return { level: 'info', text: `Now the LED, the output. ${recipe}` };
+  const want = n === 1 ? t('one slide switch', 'jeden posuvný spínač') : t(`${n} slide switches`, `${n} posuvné spínače`);
+  if (ins.length !== n || controls(ctx.circuit).length !== n) return { level: 'info', text: `${t(`Use exactly ${want} as the input${n > 1 ? 's' : ''}`, `Jako ${n > 1 ? 'vstupy' : 'vstup'} použij přesně ${want}`)}${n > 1 ? t(`: ${ins.length} on the board now`, `: teď jich je na desce ${ins.length}`) : ''}. ${recipe}` };
+  if (!leds(ctx.circuit).length) return { level: 'info', text: t(`Now the LED, the output. ${recipe}`, `Teď LED, výstup. ${recipe}`) };
   const table = slTable(ctx);
   const shown = table.map((r) => `${r.inputs.map(bit).join('')}→${bit(r.lit)}`).join('  ');
   const names = ins.map((p) => p.label).join(' ');
-  if (slMet(ctx, n, rule)) return { level: 'good', text: `${name}, every row right: ${shown} (${names} → LED).` };
+  if (slMet(ctx, n, rule)) return { level: 'good', text: t(`${name}, every row right: ${shown} (${names} → LED).`, `${name}, všechny řádky správně: ${shown} (${names} → LED).`) };
   const wrong = table.find((r) => r.lit !== rule(r.inputs)) ?? table[0];
-  const state = wrong.inputs.map((on, i) => `${ins[i].label} ${on ? 'on' : 'off'}`).join(', ');
-  return { level: 'info', text: `${state}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table (${names} → LED): ${shown}. ${recipe}` };
+  const state = wrong.inputs.map((on, i) => `${ins[i].label} ${on ? t('on', 'zapnutý') : t('off', 'vypnutý')}`).join(', ');
+  return { level: 'info', text: t(`${state}: the LED is ${wrong.lit ? 'lit' : 'dark'}, but ${name} wants it ${wrong.lit ? 'dark' : 'lit'}. Your table (${names} → LED): ${shown}. ${recipe}`, `${state}: LED ${wrong.lit ? 'svítí' : 'nesvítí'}, ale ${name} chce, aby ${wrong.lit ? 'nesvítila' : 'svítila'}. Tvoje tabulka (${names} → LED): ${shown}. ${recipe}`) };
 }
 
 function slGoals(n: number, label: string, rule: SlRule): Goal[] {
   return [
-    { id: 'parts', label: `${['', 'One slide switch', 'Two slide switches', 'Three slide switches'][n]} and an LED`, met: (ctx) => slBuilt(ctx, n) },
+    { id: 'parts', label: ['', t('One slide switch and an LED', 'Jeden posuvný spínač a LED'), t('Two slide switches and an LED', 'Dva posuvné spínače a LED'), t('Three slide switches and an LED', 'Tři posuvné spínače a LED')][n], met: (ctx) => slBuilt(ctx, n) },
     { id: 'table', label, met: (ctx) => slMet(ctx, n, rule) },
     noBurnt,
   ];
@@ -1950,80 +1950,80 @@ function slGoals(n: number, label: string, rule: SlRule): Goal[] {
 const SL_TOOLS: ToolItem[] = [{ kind: 'switch' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }];
 
 const SL_NOT_CARD: KnowledgeCard = {
-  title: 'NOT: take the current away',
+  title: t('NOT: take the current away', 'NOT: odveď proud jinam'),
   wiki: 'Inverter_(logic_gate)',
-  html: '<p>+ → 470 Ω → LED → −. A switch from the point between the resistor and the LED straight to − offers the current an easier road: closed, it carries everything past the LED, and the LED goes dark.</p><p>The resistor still limits the current, so nothing is shorted. Switch on, light off: <b>out = NOT A</b>.</p>',
+  html: t('<p>+ → 470 Ω → LED → −. A switch from the point between the resistor and the LED straight to − offers the current an easier road: closed, it carries everything past the LED, and the LED goes dark.</p><p>The resistor still limits the current, so nothing is shorted. Switch on, light off: <b>out = NOT A</b>.</p>', '<p>+ → 470 Ω → LED → −. Spínač z bodu mezi rezistorem a LED rovnou na − nabídne proudu snazší cestu: sepnutý vede všechno kolem LED a LED zhasne.</p><p>Proud pořád omezuje rezistor, takže nic není ve zkratu. Spínač zapnutý, světlo zhasnuté: <b>výstup = NOT A</b>.</p>'),
 };
 const SL_SERIES_CARD: KnowledgeCard = {
-  title: 'Series is AND, parallel is OR',
+  title: t('Series is AND, parallel is OR', 'Sériově je AND, paralelně OR'),
   wiki: 'Boolean_algebra',
-  html: '<p>Two switches in a row (series) conduct only when <b>both</b> are closed: AND. Side by side (parallel), <b>either</b> one will do: OR.</p><p>Put such a pair across the LED instead of in its path, and the answer turns upside down: series gives NAND, parallel gives NOR.</p>',
+  html: t('<p>Two switches in a row (series) conduct only when <b>both</b> are closed: AND. Side by side (parallel), <b>either</b> one will do: OR.</p><p>Put such a pair across the LED instead of in its path, and the answer turns upside down: series gives NAND, parallel gives NOR.</p>', '<p>Dva spínače za sebou (sériově) vedou, jen když jsou sepnuté <b>oba</b>: AND. Vedle sebe (paralelně) stačí <b>kterýkoli</b>: OR.</p><p>Dej takovou dvojici paralelně k LED místo do její cesty a odpověď se obrátí: sériově dá NAND, paralelně NOR.</p>'),
 };
 const SL_COMBO_CARD: KnowledgeCard = {
-  title: 'Building bigger logic',
+  title: t('Building bigger logic', 'Větší logika'),
   wiki: 'Logic_gate',
-  html: '<p>Any logic sentence can be wired: “A and (B or C)” is switch A in series with a parallel pair B, C.</p><p>Relay control cabinets ran whole machines this way, and the same sentences become ladder diagrams in a PLC.</p>',
+  html: t('<p>Any logic sentence can be wired: “A and (B or C)” is switch A in series with a parallel pair B, C.</p><p>Relay control cabinets ran whole machines this way, and the same sentences become ladder diagrams in a PLC.</p>', '<p>Zapojit se dá každá logická věta: „A a (B nebo C)“ je spínač A v sérii s paralelní dvojicí B, C.</p><p>Takhle řídily celé stroje reléové rozvaděče a tytéž věty se v PLC stávají žebříčkovými diagramy.</p>'),
 };
 
-const SL_NOT_RECIPE = 'The LED from + through 470 Ω to −; the switch from the strip between the resistor and the LED to −.';
-const SL_NAND_RECIPE = 'The LED from + through 470 Ω to −; from the strip between the resistor and the LED, S1 then S2 in series to −.';
-const SL_COMBO_RECIPE = 'S1 (the key) in series with S2 and S3 side by side: + → S1 → a strip; from it S2 and S3 both to a second strip; then 470 Ω → LED → −.';
+const SL_NOT_RECIPE = t('The LED from + through 470 Ω to −; the switch from the strip between the resistor and the LED to −.', 'LED z + přes 470 Ω na −; spínač z pruhu mezi rezistorem a LED na −.');
+const SL_NAND_RECIPE = t('The LED from + through 470 Ω to −; from the strip between the resistor and the LED, S1 then S2 in series to −.', 'LED z + přes 470 Ω na −; z pruhu mezi rezistorem a LED S1 a za ním S2 v sérii na −.');
+const SL_COMBO_RECIPE = t('S1 (the key) in series with S2 and S3 side by side: + → S1 → a strip; from it S2 and S3 both to a second strip; then 470 Ω → LED → −.', 'S1 (klíček) v sérii s S2 a S3 vedle sebe: + → S1 → pruh; z něj S2 i S3 na druhý pruh; pak 470 Ω → LED → −.');
 
 export const SL_NOT: ChallengeDef = {
   id: 'sl-not',
-  title: 'Switch on, light off',
-  brief: 'A NOT gate from one slide switch: the LED is lit while the switch is off, and dark while it is on. The switch must not sit in the LED’s path: give the current a way around the LED.',
+  title: t('Switch on, light off', 'Spínač zapnutý, světlo zhasnuté'),
+  brief: t('A NOT gate from one slide switch: the LED is lit while the switch is off, and dark while it is on. The switch must not sit in the LED’s path: give the current a way around the LED.', 'Hradlo NOT z jednoho posuvného spínače: LED svítí, když je spínač vypnutý, a nesvítí, když je zapnutý. Spínač nesmí být v cestě proudu LED: dej proudu cestu kolem LED.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Switch Logic',
-    body: 'Switches in series made AND, side by side OR. Now turn logic upside down: a switch that takes the LED’s current away makes NOT, and from AND, OR and NOT you can build any logic there is.',
-    tools: ['Slide switches as the inputs', 'One LED as the output', '470 Ω'],
-    knowledge: ['NOT: the current takes the easy road', 'NAND from switches', 'Combining gates'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Switch Logic', 'Logika ze spínačů'),
+    body: t('Switches in series made AND, side by side OR. Now turn logic upside down: a switch that takes the LED’s current away makes NOT, and from AND, OR and NOT you can build any logic there is.', 'Spínače v sérii daly AND, vedle sebe OR. Teď logiku obrať: spínač, který LED odebere proud, dělá NOT, a z AND, OR a NOT se dá postavit jakákoli logika.'),
+    tools: [t('Slide switches as the inputs', 'Posuvné spínače jako vstupy'), t('One LED as the output', 'Jedna LED jako výstup'), '470 Ω'],
+    knowledge: [t('NOT: the current takes the easy road', 'NOT: proud jde snazší cestou'), t('NAND from switches', 'NAND ze spínačů'), t('Combining gates', 'Skládání hradel')],
   },
-  success: 'Closed, the switch carries the current past the LED: switch on, light off. Logic engineers call it an inverter.',
+  success: t('Closed, the switch carries the current past the LED: switch on, light off. Logic engineers call it an inverter.', 'Sepnutý spínač vede proud kolem LED: spínač zapnutý, světlo zhasnuté. Logici tomu říkají invertor.'),
   battery: BATTERY,
   toolbox: SL_TOOLS,
-  goals: slGoals(1, 'LED lit when the switch is off, dark when it is on', (x) => !x[0]),
+  goals: slGoals(1, t('LED lit when the switch is off, dark when it is on', 'LED svítí, když je spínač vypnutý, a nesvítí, když je zapnutý'), (x) => !x[0]),
   knowledge: [SL_NOT_CARD, TRUTH_TABLE_CARD],
   hint: (ctx) => slHint(ctx, 1, 'NOT', (x) => !x[0], SL_NOT_RECIPE),
 };
 
 export const SL_NAND: ChallengeDef = {
   id: 'sl-nand',
-  title: 'Two keys to darkness',
-  brief: 'A NAND gate from two slide switches: the LED stays lit, and goes dark only when S1 and S2 are both on.',
-  success: 'Two switches in series across the LED: AND, turned upside down by stealing the current. NAND alone can build every other gate.',
+  title: t('Two keys to darkness', 'Dva klíče ke tmě'),
+  brief: t('A NAND gate from two slide switches: the LED stays lit, and goes dark only when S1 and S2 are both on.', 'Hradlo NAND ze dvou posuvných spínačů: LED svítí a zhasne, jen když jsou zapnuté S1 i S2.'),
+  success: t('Two switches in series across the LED: AND, turned upside down by stealing the current. NAND alone can build every other gate.', 'Dva spínače v sérii paralelně k LED: AND, obrácené krádeží proudu. Ze samotných NAND se dá postavit každé jiné hradlo.'),
   battery: BATTERY,
   toolbox: SL_TOOLS,
-  goals: slGoals(2, 'Dark only when both switches are on, lit in the other three combinations', (x) => !(x[0] && x[1])),
+  goals: slGoals(2, t('Dark only when both switches are on, lit in the other three combinations', 'Tma, jen když jsou zapnuté oba spínače; ve zbylých třech kombinacích svítí'), (x) => !(x[0] && x[1])),
   knowledge: [SL_SERIES_CARD, SL_NOT_CARD, TRUTH_TABLE_CARD],
   hint: (ctx) => slHint(ctx, 2, 'NAND', (x) => !(x[0] && x[1]), SL_NAND_RECIPE),
 };
 
 export const SL_COMBO: ChallengeDef = {
   id: 'sl-combo',
-  title: 'Key and a button',
-  brief: 'A machine starts only with its key turned (S1) and either of two start switches on (S2 or S3): the LED lights for S1 AND (S2 OR S3), in all eight combinations.',
-  success: 'A in series with B and C side by side: your first logic sentence in copper. Every control panel is built of such sentences.',
+  title: t('Key and a button', 'Klíček a tlačítko'),
+  brief: t('A machine starts only with its key turned (S1) and either of two start switches on (S2 or S3): the LED lights for S1 AND (S2 OR S3), in all eight combinations.', 'Stroj se rozběhne, jen když je otočený klíček (S1) a zapnutý jeden ze dvou startovacích spínačů (S2 nebo S3): LED svítí pro S1 AND (S2 OR S3), ve všech osmi kombinacích.'),
+  success: t('A in series with B and C side by side: your first logic sentence in copper. Every control panel is built of such sentences.', 'A v sérii s B a C vedle sebe: tvoje první logická věta v mědi. Z takových vět se skládá každý ovládací panel.'),
   battery: BATTERY,
   toolbox: SL_TOOLS,
-  goals: slGoals(3, 'The LED follows S1 AND (S2 OR S3) in all eight combinations', (x) => x[0] && (x[1] || x[2])),
+  goals: slGoals(3, t('The LED follows S1 AND (S2 OR S3) in all eight combinations', 'LED se řídí S1 AND (S2 OR S3) ve všech osmi kombinacích'), (x) => x[0] && (x[1] || x[2])),
   knowledge: [SL_COMBO_CARD, SL_SERIES_CARD, TRUTH_TABLE_CARD],
-  hint: (ctx) => slHint(ctx, 3, 'S1 AND (S2 OR S3)', (x) => x[0] && (x[1] || x[2]), SL_COMBO_RECIPE),
+  hint: (ctx) => slHint(ctx, 3, 'S1 AND (S2 OR S3)', (x) => x[0] && (x[1] || x[2]), SL_COMBO_RECIPE), // i18n-ignore: a logic expression, the same in every language
 };
 
 export const LG_AND: ChallengeDef = {
   id: 'lg-and',
-  title: 'Both at once',
-  brief: 'Two slide switches are the inputs, A and B. Build an AND gate from two transistors: the LED lights only when A and B are both on. The switches may only feed the bases (through 10 kΩ); the LED’s current must flow through the transistors.',
+  title: t('Both at once', 'Oba naráz'),
+  brief: t('Two slide switches are the inputs, A and B. Build an AND gate from two transistors: the LED lights only when A and B are both on. The switches may only feed the bases (through 10 kΩ); the LED’s current must flow through the transistors.', 'Vstupy A a B jsou dva posuvné spínače. Postav ze dvou tranzistorů hradlo AND: LED svítí, jen když jsou zapnuté A i B. Spínače smějí jen napájet báze (přes 10 kΩ); proud LED musí téct tranzistory.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Logic Gates',
-    body: 'Switches in series and in parallel already made AND and OR. But in a computer, the output of one gate must drive the inputs of the next, with no hand on a switch. Transistors make that possible: a trickle in, a full current out.',
-    tools: ['Two slide switches as inputs A and B', 'NPN transistors (2N3904)', 'Resistors 470 Ω and 10 kΩ'],
-    knowledge: ['Truth tables', 'AND and OR from transistors', 'NAND and NOR', 'Universal gates'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Logic Gates', 'Logická hradla'),
+    body: t('Switches in series and in parallel already made AND and OR. But in a computer, the output of one gate must drive the inputs of the next, with no hand on a switch. Transistors make that possible: a trickle in, a full current out.', 'Spínače v sérii a paralelně už daly AND a OR. Jenže v počítači musí výstup jednoho hradla ovládat vstupy dalšího, bez ruky na spínači. Umožňují to tranzistory: dovnitř pramínek, ven plný proud.'),
+    tools: [t('Two slide switches as inputs A and B', 'Dva posuvné spínače jako vstupy A a B'), t('NPN transistors (2N3904)', 'Tranzistory NPN (2N3904)'), t('Resistors 470 Ω and 10 kΩ', 'Rezistory 470 Ω a 10 kΩ')],
+    knowledge: [t('Truth tables', 'Pravdivostní tabulky'), t('AND and OR from transistors', 'AND a OR z tranzistorů'), t('NAND and NOR', 'NAND a NOR'), t('Universal gates', 'Univerzální hradla')],
   },
-  success: 'Two transistors stacked: the LED’s current must pass both, so both bases must be fed. A gate whose inputs take a trickle and whose output drives a load: that is what lets gates drive gates.',
+  success: t('Two transistors stacked: the LED’s current must pass both, so both bases must be fed. A gate whose inputs take a trickle and whose output drives a load: that is what lets gates drive gates.', 'Dva tranzistory nad sebou: proud LED musí projít oběma, takže proud musí dostat obě báze. Hradlo, jehož vstupy berou pramínek a výstup ovládá zátěž: díky tomu můžou hradla ovládat další hradla.'),
   battery: BATTERY,
   toolbox: GATE_TOOLS,
   goals: gateGoals('AND', andRule),
@@ -2033,9 +2033,9 @@ export const LG_AND: ChallengeDef = {
 
 export const LG_OR: ChallengeDef = {
   id: 'lg-or',
-  title: 'Either one',
-  brief: 'Now an OR gate: the LED lights when A or B (or both) is on. Again two transistors do the switching; the switches only feed the bases.',
-  success: 'Side by side, each transistor is a road of its own for the LED’s current. One on is enough.',
+  title: t('Either one', 'Kterýkoli'),
+  brief: t('Now an OR gate: the LED lights when A or B (or both) is on. Again two transistors do the switching; the switches only feed the bases.', 'Teď hradlo OR: LED svítí, když je zapnutý A nebo B (nebo oba). Spínají zase dva tranzistory; spínače jen napájejí báze.'),
+  success: t('Side by side, each transistor is a road of its own for the LED’s current. One on is enough.', 'Vedle sebe je každý tranzistor samostatnou cestou pro proud LED. Stačí jeden sepnutý.'),
   battery: BATTERY,
   toolbox: GATE_TOOLS,
   goals: gateGoals('OR', orRule),
@@ -2045,9 +2045,9 @@ export const LG_OR: ChallengeDef = {
 
 export const LG_NAND: ChallengeDef = {
   id: 'lg-nand',
-  title: 'Not both',
-  brief: 'A NAND gate (NOT AND): the LED is lit, and goes dark only when A and B are both on. Hint: the transistors can steal the LED’s current, as in the NOT gate.',
-  success: 'Stacked transistors pull the output to − only when both are on: AND, turned upside down. NAND is the workhorse of digital chips.',
+  title: t('Not both', 'Ne oba'),
+  brief: t('A NAND gate (NOT AND): the LED is lit, and goes dark only when A and B are both on. Hint: the transistors can steal the LED’s current, as in the NOT gate.', 'Hradlo NAND (NOT AND): LED svítí a zhasne, jen když jsou zapnuté A i B. Nápověda: tranzistory můžou proud LED ukrást, jako u hradla NOT.'),
+  success: t('Stacked transistors pull the output to − only when both are on: AND, turned upside down. NAND is the workhorse of digital chips.', 'Tranzistory nad sebou stáhnou výstup na −, jen když jsou sepnuté oba: AND, obrácené. NAND je tahoun digitálních čipů.'),
   battery: BATTERY,
   toolbox: GATE_TOOLS,
   goals: gateGoals('NAND', nandRule),
@@ -2057,9 +2057,9 @@ export const LG_NAND: ChallengeDef = {
 
 export const LG_NOR: ChallengeDef = {
   id: 'lg-nor',
-  title: 'Neither',
-  brief: 'Last one, on your own: a NOR gate. The LED lights only when neither A nor B is on.',
-  success: 'Either transistor alone pulls the output down: OR, upside down. With NOR alone you could build a whole computer; the Apollo guidance computer was made of nothing but NOR gates.',
+  title: t('Neither', 'Ani jeden'),
+  brief: t('Last one, on your own: a NOR gate. The LED lights only when neither A nor B is on.', 'Poslední, a sám: hradlo NOR. LED svítí, jen když není zapnutý ani A, ani B.'),
+  success: t('Either transistor alone pulls the output down: OR, upside down. With NOR alone you could build a whole computer; the Apollo guidance computer was made of nothing but NOR gates.', 'Výstup stáhne dolů kterýkoli tranzistor sám: OR, obrácené. Jen z NOR by se dal postavit celý počítač; řídicí počítač Apolla byl složený jen z hradel NOR.'),
   battery: BATTERY,
   toolbox: GATE_TOOLS,
   goals: gateGoals('NOR', norRule),
@@ -2104,41 +2104,41 @@ const anyButtonHeld = (ctx: GoalCtx): boolean => buttonsHeld(ctx.circuit);
 const was = (ctx: GoalCtx, id: string): boolean => Boolean(ctx.latched?.has(id));
 
 const LATCH_CARD: KnowledgeCard = {
-  title: 'Two inverters in a ring',
+  title: t('Two inverters in a ring', 'Dva invertory v kruhu'),
   wiki: 'Flip-flop_(electronics)#Set-reset_latches',
-  html: '<p>Each transistor is a NOT gate, and each one’s output (its collector) feeds the other’s input (its base) through 10 kΩ. If Q1 is on, its collector is low, so Q2 gets nothing and stays off; Q2’s collector is high and keeps Q1 on. The other way round is just as stable.</p><p>Two stable states: <b>one bit</b> of memory.</p>',
+  html: t('<p>Each transistor is a NOT gate, and each one’s output (its collector) feeds the other’s input (its base) through 10 kΩ. If Q1 is on, its collector is low, so Q2 gets nothing and stays off; Q2’s collector is high and keeps Q1 on. The other way round is just as stable.</p><p>Two stable states: <b>one bit</b> of memory.</p>', '<p>Každý tranzistor je hradlo NOT a výstup každého z nich (kolektor) napájí vstup druhého (bázi) přes 10 kΩ. Když je Q1 sepnutý, jeho kolektor je na nízké úrovni, takže Q2 nedostane nic a zůstane rozepnutý; kolektor Q2 je na vysoké úrovni a drží Q1 sepnutý. Opačný stav je stejně stabilní.</p><p>Dva stabilní stavy: <b>jeden bit</b> paměti.</p>'),
 };
 const SR_CARD: KnowledgeCard = {
-  title: 'SET and RESET',
+  title: t('SET and RESET', 'SET a RESET'),
   wiki: 'Flip-flop_(electronics)',
-  html: '<p>To flip it, steal one base’s current for a moment: a button from that base to −. <b>SET</b> pulls Q2’s base down, so Q2 turns off and Q1 on: Q (D1) lights. <b>RESET</b> pulls Q1’s base down: Q̄ (D2) lights.</p><p>Let go, and the ring holds the new state.</p>',
+  html: t('<p>To flip it, steal one base’s current for a moment: a button from that base to −. <b>SET</b> pulls Q2’s base down, so Q2 turns off and Q1 on: Q (D1) lights. <b>RESET</b> pulls Q1’s base down: Q̄ (D2) lights.</p><p>Let go, and the ring holds the new state.</p>', '<p>K překlopení stačí na chvilku ukrást proud jedné báze: tlačítko z té báze na −. <b>SET</b> stáhne dolů bázi Q2, takže se Q2 rozepne a Q1 sepne: rozsvítí se Q (D1). <b>RESET</b> stáhne dolů bázi Q1: rozsvítí se Q̄ (D2).</p><p>Pusť tlačítko a kruh nový stav podrží.</p>'),
 };
 const SRAM_CARD: KnowledgeCard = {
-  title: 'Your computer’s memory',
+  title: t('Your computer’s memory', 'Paměť tvého počítače'),
   wiki: 'Static_random-access_memory',
-  html: '<p>The cache memory inside every processor (SRAM) stores each bit in exactly this: two cross-coupled inverters, six transistors per bit, billions of them.</p><p>Cut the power and the bit is gone: it is <b>volatile</b> memory.</p>',
+  html: t('<p>The cache memory inside every processor (SRAM) stores each bit in exactly this: two cross-coupled inverters, six transistors per bit, billions of them.</p><p>Cut the power and the bit is gone: it is <b>volatile</b> memory.</p>', '<p>Vyrovnávací paměť (cache) v každém procesoru (SRAM) ukládá každý bit přesně takhle: dva křížem propojené invertory, šest tranzistorů na bit, miliardy kusů.</p><p>Vypni napájení a bit je pryč: je to <b>nestálá</b> (volatilní) paměť.</p>'),
 };
 
 export const FF_LATCH: ChallengeDef = {
   id: 'ff-latch',
-  title: 'One bit of memory',
-  brief: 'Q1 and Q2 are wired in a ring: each collector feeds the other’s base through 10 kΩ (R3 and R4, over the top half). D1 shows Q, D2 shows Q̄. Add a SET button from Q2’s base (column 15) to −, and a RESET button from Q1’s base (column 7) to −. Then show that it remembers.',
+  title: t('One bit of memory', 'Jeden bit paměti'),
+  brief: t('Q1 and Q2 are wired in a ring: each collector feeds the other’s base through 10 kΩ (R3 and R4, over the top half). D1 shows Q, D2 shows Q̄. Add a SET button from Q2’s base (column 15) to −, and a RESET button from Q1’s base (column 7) to −. Then show that it remembers.', 'Q1 a Q2 jsou zapojené do kruhu: každý kolektor napájí bázi druhého přes 10 kΩ (R3 a R4, přes horní polovinu). D1 ukazuje Q, D2 ukazuje Q̄. Přidej tlačítko SET z báze Q2 (sloupec 15) na − a tlačítko RESET z báze Q1 (sloupec 7) na −. Pak ukaž, že si pamatuje.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Flip-Flops',
-    body: 'Every gate so far forgets: take the input away and the output follows. Feed two inverters into each other and the circuit remembers what you last told it. That is the first bit of memory.',
-    tools: ['A prebuilt latch: two NPN transistors in a ring', 'Push buttons for SET and RESET'],
-    knowledge: ['Two stable states', 'SET and RESET', 'Volatile memory'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Flip-Flops', 'Klopné obvody'),
+    body: t('Every gate so far forgets: take the input away and the output follows. Feed two inverters into each other and the circuit remembers what you last told it. That is the first bit of memory.', 'Každé dosavadní hradlo zapomíná: vezmi vstup pryč a výstup ho následuje. Zapoj dva invertory do sebe a obvod si pamatuje, co jsi mu řekl naposled. To je první bit paměti.'),
+    tools: [t('A prebuilt latch: two NPN transistors in a ring', 'Předpřipravená západka: dva tranzistory NPN v kruhu'), t('Push buttons for SET and RESET', 'Tlačítka pro SET a RESET')],
+    knowledge: [t('Two stable states', 'Dva stabilní stavy'), t('SET and RESET', 'SET a RESET'), t('Volatile memory', 'Nestálá paměť')],
   },
-  success: 'Pressed once, remembered until told otherwise. This is an SR latch, the simplest flip-flop: the cell behind processor caches and registers.',
+  success: t('Pressed once, remembered until told otherwise. This is an SR latch, the simplest flip-flop: the cell behind processor caches and registers.', 'Jednou stisknuto, zapamatováno, dokud neřekneš jinak. Tohle je SR západka, nejjednodušší klopný obvod: buňka, na které stojí cache a registry procesorů.'),
   battery: BATTERY,
   initial: FF_PARTS,
   toolbox: [{ kind: 'button' }],
   goals: [
-    { id: 'set', label: 'Press SET: D1 (Q) lights, D2 goes dark', latch: true, met: (ctx) => anyButtonHeld(ctx) && ffSet(ctx) },
-    { id: 'keep', label: 'Let go: D1 stays lit', latch: true, met: (ctx) => was(ctx, 'set') && !anyButtonHeld(ctx) && ffSet(ctx) },
-    { id: 'reset', label: 'Press RESET: D2 (Q̄) lights, D1 goes dark', latch: true, met: (ctx) => was(ctx, 'keep') && anyButtonHeld(ctx) && ffReset(ctx) },
-    { id: 'keep2', label: 'Let go: D2 stays lit', latch: true, met: (ctx) => was(ctx, 'reset') && !anyButtonHeld(ctx) && ffReset(ctx) },
+    { id: 'set', label: t('Press SET: D1 (Q) lights, D2 goes dark', 'Stiskni SET: D1 (Q) se rozsvítí, D2 zhasne'), latch: true, met: (ctx) => anyButtonHeld(ctx) && ffSet(ctx) },
+    { id: 'keep', label: t('Let go: D1 stays lit', 'Pusť: D1 svítí dál'), latch: true, met: (ctx) => was(ctx, 'set') && !anyButtonHeld(ctx) && ffSet(ctx) },
+    { id: 'reset', label: t('Press RESET: D2 (Q̄) lights, D1 goes dark', 'Stiskni RESET: D2 (Q̄) se rozsvítí, D1 zhasne'), latch: true, met: (ctx) => was(ctx, 'keep') && anyButtonHeld(ctx) && ffReset(ctx) },
+    { id: 'keep2', label: t('Let go: D2 stays lit', 'Pusť: D2 svítí dál'), latch: true, met: (ctx) => was(ctx, 'reset') && !anyButtonHeld(ctx) && ffReset(ctx) },
     noBurnt,
   ],
   knowledge: [LATCH_CARD, SR_CARD, SRAM_CARD],
@@ -2147,40 +2147,40 @@ export const FF_LATCH: ChallengeDef = {
     if (h) return h;
     const buttons = ctx.circuit.parts.filter((p) => p.kind === 'button');
     if (lit(ctx, 'd1') && lit(ctx, 'd2'))
-      return { level: 'info', text: 'Both LEDs half on: the ring is balanced on a knife’s edge and has not decided yet (a real one would tip at random). Press SET or RESET to make up its mind.' };
-    if (buttons.length < 2) return { level: 'info', text: `${buttons.length ? 'Now the second button' : 'Add two buttons'}: SET from column 15 (Q2’s base) to −, RESET from column 7 (Q1’s base) to −. A button’s other leg needs a wire to the − rail.` };
-    if (!was(ctx, 'set')) return { level: 'info', text: ffSet(ctx) && !anyButtonHeld(ctx) ? 'Q is already 1 (D1 lit). Press RESET first and let go, then SET to see it switch.' : 'Press SET (the button on Q2’s base): Q2 loses its base current, so Q1 turns on and D1 lights.' };
-    if (!was(ctx, 'keep')) return { level: anyButtonHeld(ctx) ? 'good' : 'info', text: anyButtonHeld(ctx) ? 'D1 is on. Now let go.' : 'Hold SET until D1 lights, then let go.' };
-    if (!was(ctx, 'reset')) return { level: 'good', text: 'Let go, and D1 stays on: the ring remembers. Now press RESET (the button on Q1’s base).' };
-    if (!was(ctx, 'keep2')) return { level: 'good', text: 'Flipped: D2 is on. Let go, and see it stay.' };
-    return { level: 'good', text: 'It remembers both ways: one bit of memory.' };
+      return { level: 'info', text: t('Both LEDs half on: the ring is balanced on a knife’s edge and has not decided yet (a real one would tip at random). Press SET or RESET to make up its mind.', 'Obě LED svítí napůl: kruh balancuje na ostří nože a ještě se nerozhodl (skutečný by se náhodně překlopil). Stiskni SET nebo RESET, ať se rozhodne.') };
+    if (buttons.length < 2) return { level: 'info', text: `${buttons.length ? t('Now the second button', 'Teď druhé tlačítko') : t('Add two buttons', 'Přidej dvě tlačítka')}${t(': SET from column 15 (Q2’s base) to −, RESET from column 7 (Q1’s base) to −. A button’s other leg needs a wire to the − rail.', ': SET ze sloupce 15 (báze Q2) na −, RESET ze sloupce 7 (báze Q1) na −. Druhá nožička tlačítka potřebuje drát na lištu −.')}` };
+    if (!was(ctx, 'set')) return { level: 'info', text: ffSet(ctx) && !anyButtonHeld(ctx) ? t('Q is already 1 (D1 lit). Press RESET first and let go, then SET to see it switch.', 'Q už je 1 (D1 svítí). Nejdřív stiskni a pusť RESET, pak SET, ať vidíš, jak se překlopí.') : t('Press SET (the button on Q2’s base): Q2 loses its base current, so Q1 turns on and D1 lights.', 'Stiskni SET (tlačítko na bázi Q2): Q2 přijde o proud báze, takže Q1 sepne a D1 se rozsvítí.') };
+    if (!was(ctx, 'keep')) return { level: anyButtonHeld(ctx) ? 'good' : 'info', text: anyButtonHeld(ctx) ? t('D1 is on. Now let go.', 'D1 svítí. Teď pusť.') : t('Hold SET until D1 lights, then let go.', 'Drž SET, dokud se D1 nerozsvítí, pak pusť.') };
+    if (!was(ctx, 'reset')) return { level: 'good', text: t('Let go, and D1 stays on: the ring remembers. Now press RESET (the button on Q1’s base).', 'Puštěno, a D1 svítí dál: kruh si pamatuje. Teď stiskni RESET (tlačítko na bázi Q1).') };
+    if (!was(ctx, 'keep2')) return { level: 'good', text: t('Flipped: D2 is on. Let go, and see it stay.', 'Překlopeno: D2 svítí. Pusť a uvidíš, že zůstane.') };
+    return { level: 'good', text: t('It remembers both ways: one bit of memory.', 'Pamatuje si oba stavy: jeden bit paměti.') };
   },
 };
 
 export const FF_ALARM: ChallengeDef = {
   id: 'ff-alarm',
-  title: 'Burglar alarm',
-  brief: 'Build your own latch from scratch as an alarm: a DOOR button trips it, and the ALARM LED stays on after the door closes, until someone presses RESET. Show it quiet, tripped, still on after the door closed, and quiet again after RESET.',
-  success: 'The door was open for an instant, the alarm remembers it for good. A latch catches a moment: alarms, “key was pressed” flags, error lights that wait to be acknowledged.',
+  title: t('Burglar alarm', 'Poplašné zařízení'),
+  brief: t('Build your own latch from scratch as an alarm: a DOOR button trips it, and the ALARM LED stays on after the door closes, until someone presses RESET. Show it quiet, tripped, still on after the door closed, and quiet again after RESET.', 'Postav si vlastní západku od nuly jako alarm: tlačítko DVEŘE ho spustí a LED ALARM svítí i po zavření dveří, dokud někdo nestiskne RESET. Ukaž klid, spuštění, svícení i po zavření dveří a znovu klid po RESETu.'),
+  success: t('The door was open for an instant, the alarm remembers it for good. A latch catches a moment: alarms, “key was pressed” flags, error lights that wait to be acknowledged.', 'Dveře byly otevřené jen na okamžik, alarm si to pamatuje napořád. Západka zachytí okamžik: alarmy, příznaky „klávesa byla stisknuta“, chybová světla, která čekají na potvrzení.'),
   battery: BATTERY,
   toolbox: [{ kind: 'npn' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 10000 }],
   goals: [
     {
       id: 'quiet',
-      label: 'Quiet: nothing pressed, the alarm LED dark',
+      label: t('Quiet: nothing pressed, the alarm LED dark', 'Klid: nic nestisknuto, LED alarmu nesvítí'),
       latch: true,
       met: (ctx) => transistors(ctx.circuit).length >= 2 && ctx.circuit.parts.filter((p) => p.kind === 'button').length >= 2 && leds(ctx.circuit).length > 0 && !anyButtonHeld(ctx) && !ledLit(ctx),
     },
-    { id: 'trip', label: 'Press DOOR: the alarm lights', latch: true, met: (ctx) => was(ctx, 'quiet') && anyButtonHeld(ctx) && ledLit(ctx) },
-    { id: 'stays', label: 'Let go: it stays on', latch: true, met: (ctx) => was(ctx, 'trip') && !anyButtonHeld(ctx) && ledLit(ctx) },
-    { id: 'rearm', label: 'Press RESET and let go: quiet again', latch: true, met: (ctx) => was(ctx, 'stays') && !anyButtonHeld(ctx) && !ledLit(ctx) },
+    { id: 'trip', label: t('Press DOOR: the alarm lights', 'Stiskni DVEŘE: alarm se rozsvítí'), latch: true, met: (ctx) => was(ctx, 'quiet') && anyButtonHeld(ctx) && ledLit(ctx) },
+    { id: 'stays', label: t('Let go: it stays on', 'Pusť: svítí dál'), latch: true, met: (ctx) => was(ctx, 'trip') && !anyButtonHeld(ctx) && ledLit(ctx) },
+    { id: 'rearm', label: t('Press RESET and let go: quiet again', 'Stiskni a pusť RESET: zase klid'), latch: true, met: (ctx) => was(ctx, 'stays') && !anyButtonHeld(ctx) && !ledLit(ctx) },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'One LED is enough',
+      title: t('One LED is enough', 'Stačí jedna LED'),
       wiki: 'Flip-flop_(electronics)#Set-reset_latches',
-      html: '<p>The latch needs a load on both collectors, but only one needs to be an LED: the other can be a plain 1 kΩ. Put the ALARM LED (with 470 Ω) on the transistor that turns <b>on</b> when the door is pressed.</p><p>DOOR pulls the <b>other</b> transistor’s base to −; RESET pulls the ALARM transistor’s base to −.</p>',
+      html: t('<p>The latch needs a load on both collectors, but only one needs to be an LED: the other can be a plain 1 kΩ. Put the ALARM LED (with 470 Ω) on the transistor that turns <b>on</b> when the door is pressed.</p><p>DOOR pulls the <b>other</b> transistor’s base to −; RESET pulls the ALARM transistor’s base to −.</p>', '<p>Západka potřebuje zátěž na obou kolektorech, ale LED stačí jen na jednom: druhou zátěží může být obyčejný 1 kΩ. Dej LED ALARM (s 470 Ω) na tranzistor, který po stisku DVEŘÍ <b>sepne</b>.</p><p>DVEŘE stahují na − bázi <b>druhého</b> tranzistoru; RESET stahuje na − bázi tranzistoru s ALARMEM.</p>'),
     },
     LATCH_CARD,
     SR_CARD,
@@ -2190,14 +2190,14 @@ export const FF_ALARM: ChallengeDef = {
     if (h) return h;
     const nq = transistors(ctx.circuit).length;
     const nb = ctx.circuit.parts.filter((p) => p.kind === 'button').length;
-    if (nq < 2) return { level: 'info', text: 'A latch is two transistors in a ring: each collector feeds the other’s base through 10 kΩ, each collector has its load from +, both emitters to −.' };
-    if (!leds(ctx.circuit).length) return { level: 'info', text: 'Loads: + → 470 Ω → ALARM LED → collector of Q1; + → 1 kΩ → collector of Q2. Then cross 10 kΩ from each collector to the other base.' };
-    if (nb < 2) return { level: 'info', text: 'Two buttons: DOOR from Q2’s base to − (Q2 off, so Q1 and the alarm turn on) and RESET from Q1’s base to −.' };
-    if (!was(ctx, 'quiet')) return { level: 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? 'Let go of the buttons first.' : 'The alarm is on. Press RESET and let go: it should go quiet.') : 'Let go of everything: the alarm should be dark.' };
-    if (!was(ctx, 'trip')) return { level: 'info', text: anyButtonHeld(ctx) ? 'A button is held but the alarm stays dark. DOOR must pull the base of the transistor WITHOUT the LED to −.' : 'Quiet. Now press DOOR.' };
-    if (!was(ctx, 'stays')) return { level: ledLit(ctx) ? 'good' : 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? 'Tripped! Let go of DOOR.' : 'Still on after you let go.') : 'It went dark when you let go: there is no memory yet. Is each collector feeding the OTHER base through 10 kΩ?' };
-    if (!was(ctx, 'rearm')) return { level: 'good', text: 'Still on after the door closed. Press RESET and let go.' };
-    return { level: 'good', text: 'Quiet again, until the next intruder.' };
+    if (nq < 2) return { level: 'info', text: t('A latch is two transistors in a ring: each collector feeds the other’s base through 10 kΩ, each collector has its load from +, both emitters to −.', 'Západka jsou dva tranzistory v kruhu: každý kolektor napájí bázi druhého přes 10 kΩ, každý kolektor má svou zátěž z +, oba emitory na −.') };
+    if (!leds(ctx.circuit).length) return { level: 'info', text: t('Loads: + → 470 Ω → ALARM LED → collector of Q1; + → 1 kΩ → collector of Q2. Then cross 10 kΩ from each collector to the other base.', 'Zátěže: + → 470 Ω → LED ALARM → kolektor Q1; + → 1 kΩ → kolektor Q2. Pak křížem 10 kΩ z každého kolektoru na druhou bázi.') };
+    if (nb < 2) return { level: 'info', text: t('Two buttons: DOOR from Q2’s base to − (Q2 off, so Q1 and the alarm turn on) and RESET from Q1’s base to −.', 'Dvě tlačítka: DVEŘE z báze Q2 na − (Q2 se rozepne, takže sepne Q1 a alarm se rozsvítí) a RESET z báze Q1 na −.') };
+    if (!was(ctx, 'quiet')) return { level: 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? t('Let go of the buttons first.', 'Nejdřív pusť tlačítka.') : t('The alarm is on. Press RESET and let go: it should go quiet.', 'Alarm svítí. Stiskni a pusť RESET: měl by se uklidnit.')) : t('Let go of everything: the alarm should be dark.', 'Pusť všechno: alarm má být zhasnutý.') };
+    if (!was(ctx, 'trip')) return { level: 'info', text: anyButtonHeld(ctx) ? t('A button is held but the alarm stays dark. DOOR must pull the base of the transistor WITHOUT the LED to −.', 'Tlačítko je stisknuté, ale alarm nesvítí. DVEŘE musí stáhnout na − bázi tranzistoru BEZ LED.') : t('Quiet. Now press DOOR.', 'Klid. Teď stiskni DVEŘE.') };
+    if (!was(ctx, 'stays')) return { level: ledLit(ctx) ? 'good' : 'info', text: ledLit(ctx) ? (anyButtonHeld(ctx) ? t('Tripped! Let go of DOOR.', 'Spuštěno! Pusť DVEŘE.') : t('Still on after you let go.', 'Svítí i po puštění.')) : t('It went dark when you let go: there is no memory yet. Is each collector feeding the OTHER base through 10 kΩ?', 'Po puštění zhasl: paměť zatím chybí. Napájí každý kolektor DRUHOU bázi přes 10 kΩ?') };
+    if (!was(ctx, 'rearm')) return { level: 'good', text: t('Still on after the door closed. Press RESET and let go.', 'Svítí i po zavření dveří. Stiskni a pusť RESET.') };
+    return { level: 'good', text: t('Quiet again, until the next intruder.', 'Zase klid, až do dalšího vetřelce.') };
   },
 };
 
@@ -2226,64 +2226,64 @@ const s1 = (x: number): string => `${x.toFixed(x < 10 ? 2 : 1)} s`;
 /** What is wrong with the chip's own wiring: power, RESET. Null when it runs. */
 function chipTrouble(ctx: GoalCtx): Hint | null {
   const all = chips(ctx.circuit);
-  if (!all.length) return { level: 'info', text: 'Drag the 555 from the parts bin: it sits across the middle gap, notch on the left, so pin 1 is bottom left. Press R while dragging to turn it round.' };
+  if (!all.length) return { level: 'info', text: t('Drag the 555 from the parts bin: it sits across the middle gap, notch on the left, so pin 1 is bottom left. Press R while dragging to turn it round.', 'Přetáhni 555 ze zásobníku součástek: sedí přes prostřední mezeru, výřezem doleva, takže pin 1 je vlevo dole. Během tažení ho klávesou R otočíš.') };
   const p = all[0];
-  if (p.burnt) return { level: 'bad', text: `${p.label} is burnt: its output was shorted or its supply reversed. Delete it and place a fresh one.` };
+  if (p.burnt) return { level: 'bad', text: t(`${p.label} is burnt: its output was shorted or its supply reversed. Delete it and place a fresh one.`, `${p.label} je spálený: výstup byl ve zkratu nebo napájení obráceně. Smaž ho a polož nový.`) };
   const vcc = chipPinV(ctx, p, 8);
-  if (vcc < -0.5) return { level: 'bad', text: 'The 555 sees its supply the wrong way round: pin 8 (top left) to +, pin 1 (bottom left) to −.' };
-  if (vcc < 4.5) return { level: 'info', text: `The 555 has no power (${vcc.toFixed(1)} V across it). Pin 8 (top left, above pin 1) goes to +, pin 1 (bottom left, next to the notch) to −.` };
-  if (chipPinV(ctx, p, 4) < 0.7) return { level: 'warn', text: 'Pin 4 (RESET, bottom right) is low, which holds the output off. Tie it to + with a jumper; it is meant for an emergency stop.' };
+  if (vcc < -0.5) return { level: 'bad', text: t('The 555 sees its supply the wrong way round: pin 8 (top left) to +, pin 1 (bottom left) to −.', '555 má napájení obráceně: pin 8 (vlevo nahoře) na +, pin 1 (vlevo dole) na −.') };
+  if (vcc < 4.5) return { level: 'info', text: t(`The 555 has no power (${vcc.toFixed(1)} V across it). Pin 8 (top left, above pin 1) goes to +, pin 1 (bottom left, next to the notch) to −.`, `555 nemá napájení (je na něm ${vcc.toFixed(1)} V). Pin 8 (vlevo nahoře, nad pinem 1) patří na +, pin 1 (vlevo dole, u výřezu) na −.`) };
+  if (chipPinV(ctx, p, 4) < 0.7) return { level: 'warn', text: t('Pin 4 (RESET, bottom right) is low, which holds the output off. Tie it to + with a jumper; it is meant for an emergency stop.', 'Pin 4 (RESET, vpravo dole) je na nízké úrovni, a to drží výstup vypnutý. Připoj ho propojkou na +; slouží pro nouzové zastavení.') };
   return null;
 }
 
 const NE555_CARD: KnowledgeCard = {
-  title: 'Inside the 555',
+  title: t('Inside the 555', 'Uvnitř 555'),
   wiki: '555_timer_IC',
-  html: '<p>Three equal resistors split the supply into thirds (that is where the name is said to come from). Two comparators watch two pins:</p><ul><li><b>TRIG</b> (2) below ⅓ of the supply: output <b>high</b>.</li><li><b>THR</b> (6) above ⅔: output <b>low</b>, and <b>DIS</b> (7) shorts to −.</li></ul><p>In between, a flip-flop inside remembers which one happened last, exactly like your latch.</p>',
+  html: t('<p>Three equal resistors split the supply into thirds (that is where the name is said to come from). Two comparators watch two pins:</p><ul><li><b>TRIG</b> (2) below ⅓ of the supply: output <b>high</b>.</li><li><b>THR</b> (6) above ⅔: output <b>low</b>, and <b>DIS</b> (7) shorts to −.</li></ul><p>In between, a flip-flop inside remembers which one happened last, exactly like your latch.</p>', '<p>Tři stejné rezistory dělí napájení na třetiny (odtud prý pochází jméno). Dva komparátory hlídají dva piny:</p><ul><li><b>TRIG</b> (2) pod ⅓ napájení: výstup na <b>vysoké</b> úrovni.</li><li><b>THR</b> (6) nad ⅔: výstup na <b>nízké</b> úrovni a <b>DIS</b> (7) se zkratuje na −.</li></ul><p>Mezi tím si klopný obvod uvnitř pamatuje, co se stalo naposled, přesně jako tvoje západka.</p>'),
 };
 const DIP_CARD: KnowledgeCard = {
-  title: 'Reading a chip’s pins',
+  title: t('Reading a chip’s pins', 'Jak číst piny čipu'),
   wiki: 'Dual_in-line_package',
-  html: '<p>A chip straddles the gap so that each pin gets its own strip. Hold it notch left: <b>pin 1</b> is bottom left (often marked with a dot), and the numbers run <b>anticlockwise</b>: 1–4 along the bottom, 5–8 back along the top. On the 555, pin 8 (VCC) sits right above pin 1 (GND).</p>',
+  html: t('<p>A chip straddles the gap so that each pin gets its own strip. Hold it notch left: <b>pin 1</b> is bottom left (often marked with a dot), and the numbers run <b>anticlockwise</b>: 1–4 along the bottom, 5–8 back along the top. On the 555, pin 8 (VCC) sits right above pin 1 (GND).</p>', '<p>Čip sedí přes mezeru tak, aby měl každý pin vlastní pruh. Drž ho výřezem doleva: <b>pin 1</b> je vlevo dole (často ho značí tečka) a čísla běží <b>proti směru hodinových ručiček</b>: 1–4 podél spodku, 5–8 zpátky podél vršku. U 555 sedí pin 8 (VCC) přímo nad pinem 1 (GND).</p>'),
 };
 const ASTABLE_CARD: KnowledgeCard = {
-  title: 'Astable: it blinks by itself',
+  title: t('Astable: it blinks by itself', 'Astabilní: bliká sám'),
   wiki: '555_timer_IC#Astable',
-  html: '<p>Join THR (6) and TRIG (2) on the capacitor. R1 runs from + to DIS (7), R2 from DIS to the capacitor. The capacitor charges through R1 + R2 until ⅔ of the supply, then DIS empties it through R2 alone down to ⅓, and over again.</p><p class="formula">t<sub>high</sub> = 0.693 · (R1 + R2) · C<br>t<sub>low</sub> = 0.693 · R2 · C</p><p>With 1 kΩ, 10 kΩ and 100 µF: about 0.76 s on, 0.69 s off.</p>',
+  html: t('<p>Join THR (6) and TRIG (2) on the capacitor. R1 runs from + to DIS (7), R2 from DIS to the capacitor. The capacitor charges through R1 + R2 until ⅔ of the supply, then DIS empties it through R2 alone down to ⅓, and over again.</p><p class="formula">t<sub>high</sub> = 0.693 · (R1 + R2) · C<br>t<sub>low</sub> = 0.693 · R2 · C</p><p>With 1 kΩ, 10 kΩ and 100 µF: about 0.76 s on, 0.69 s off.</p>', '<p>Spoj THR (6) a TRIG (2) na kondenzátoru. R1 vede z + na DIS (7), R2 z DIS na kondenzátor. Kondenzátor se nabíjí přes R1 + R2 až na ⅔ napájení, pak ho DIS vybije přes samotný R2 dolů na ⅓, a pořád dokola.</p><p class="formula">t<sub>high</sub> = 0.693 · (R1 + R2) · C<br>t<sub>low</sub> = 0.693 · R2 · C</p><p>S 1 kΩ, 10 kΩ a 100 µF: asi 0.76 s svítí, 0.69 s nesvítí.</p>'),
 };
 const MONO_CARD: KnowledgeCard = {
-  title: 'Monostable: one pulse',
+  title: t('Monostable: one pulse', 'Monostabilní: jeden impulz'),
   wiki: '555_timer_IC#Monostable',
-  html: '<p>TRIG (2) is held high by a pull-up (10 kΩ to +); a button pulls it low for a moment. The output goes high and DIS lets go of the capacitor, which charges through R from + until THR (6, joined to DIS 7) reaches ⅔: the output drops and DIS empties the capacitor, ready for the next press.</p><p class="formula">T = 1.1 · R · C</p>',
+  html: t('<p>TRIG (2) is held high by a pull-up (10 kΩ to +); a button pulls it low for a moment. The output goes high and DIS lets go of the capacitor, which charges through R from + until THR (6, joined to DIS 7) reaches ⅔: the output drops and DIS empties the capacitor, ready for the next press.</p><p class="formula">T = 1.1 · R · C</p>', '<p>TRIG (2) drží na vysoké úrovni pull-up (10 kΩ na +); tlačítko ho na okamžik stáhne dolů. Výstup přejde na vysokou úroveň a DIS pustí kondenzátor, který se nabíjí přes R z +, dokud THR (6, spojený s DIS 7) nedosáhne ⅔: výstup spadne a DIS kondenzátor vybije, připravený na další stisk.</p><p class="formula">T = 1.1 · R · C</p>'),
 };
 const TIMING_CARD: KnowledgeCard = {
-  title: 'Why the supply does not matter',
+  title: t('Why the supply does not matter', 'Proč na napájení nezáleží'),
   wiki: 'RC_time_constant',
-  html: '<p>Both thresholds are fractions of the same supply, and the capacitor charges towards that supply too. Lower the battery and it charges slower, but the finish line moves down with it: the timing depends only on <b>R</b> and <b>C</b>.</p>',
+  html: t('<p>Both thresholds are fractions of the same supply, and the capacitor charges towards that supply too. Lower the battery and it charges slower, but the finish line moves down with it: the timing depends only on <b>R</b> and <b>C</b>.</p>', '<p>Obě prahové úrovně jsou zlomky téhož napájení a kondenzátor se nabíjí také k němu. Sniž napětí baterie a nabíjí se pomaleji, ale cílová čára se posune dolů s ním: časování závisí jen na <b>R</b> a <b>C</b>.</p>'),
 };
 
 export const NT_BLINK: ChallengeDef = {
   id: 'nt-blink',
-  title: 'Blinky',
-  brief: 'Make an LED blink by itself, about once a second (a whole period of 0.8–2 s), with a 555 in astable mode: THR and TRIG on the capacitor, R1 from + to DIS, R2 from DIS to the capacitor, the LED with its 470 Ω on OUT (pin 3).',
+  title: t('Blinky', 'Blikátko'),
+  brief: t('Make an LED blink by itself, about once a second (a whole period of 0.8–2 s), with a 555 in astable mode: THR and TRIG on the capacitor, R1 from + to DIS, R2 from DIS to the capacitor, the LED with its 470 Ω on OUT (pin 3).', 'Rozblikej LED samu od sebe, zhruba jednou za sekundu (celá perioda 0.8–2 s), pomocí 555 v astabilním režimu: THR a TRIG na kondenzátoru, R1 z + na DIS, R2 z DIS na kondenzátor, LED s jejím 470 Ω na OUT (pin 3).'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'The 555 Timer',
-    body: 'Inside this little chip sit two comparators and a flip-flop like the one you just built. Add a resistor and a capacitor and it keeps time: it blinks, beeps, waits. Billions have been made since 1972.',
-    tools: ['NE555 timer in an 8-pin DIP', 'Resistors and capacitors to set the time'],
-    knowledge: ['Pin 1 next to the notch', 'Charge to ⅔, empty to ⅓', 't = 0.693 · R · C'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('The 555 Timer', 'Časovač 555'),
+    body: t('Inside this little chip sit two comparators and a flip-flop like the one you just built. Add a resistor and a capacitor and it keeps time: it blinks, beeps, waits. Billions have been made since 1972.', 'V tomhle malém čipu sedí dva komparátory a klopný obvod, jako ten, který jsi právě postavil. Přidej rezistor a kondenzátor a odměřuje čas: bliká, pípá, čeká. Od roku 1972 se jich vyrobily miliardy.'),
+    tools: [t('NE555 timer in an 8-pin DIP', 'Časovač NE555 v 8pinovém pouzdře DIP'), t('Resistors and capacitors to set the time', 'Rezistory a kondenzátory na nastavení času')],
+    knowledge: [t('Pin 1 next to the notch', 'Pin 1 u výřezu'), t('Charge to ⅔, empty to ⅓', 'Nabít na ⅔, vybít na ⅓'), 't = 0.693 · R · C'],
   },
-  success: 'A clock from three parts. The same circuit, a thousand times faster, beeps a buzzer or drives a stepper; the time only depends on R and C.',
+  success: t('A clock from three parts. The same circuit, a thousand times faster, beeps a buzzer or drives a stepper; the time only depends on R and C.', 'Hodiny ze tří součástek. Tentýž obvod, tisíckrát rychlejší, pípá bzučákem nebo řídí krokový motor; čas závisí jen na R a C.'),
   battery: BATTERY,
   toolbox: [{ kind: 'timer' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 47000 }, { kind: 'capacitor', uf: 10 }, { kind: 'capacitor', uf: 100 }],
   goals: [
-    { id: 'power', label: 'The 555 is powered: pin 8 to +, pin 1 to −, RESET (4) high', latch: true, met: (ctx) => Boolean(runningChip(ctx)) && chipTrouble(ctx) === null },
-    { id: 'osc', label: 'Its output flips by itself', latch: true, met: (ctx) => oscillating(runningChip(ctx)) },
-    { id: 'on', label: 'An LED lights…', latch: true, met: (ctx) => oscillating(runningChip(ctx)) && ledLit(ctx) },
-    { id: 'off', label: '…and goes dark again, by itself', latch: true, met: (ctx) => was(ctx, 'on') && oscillating(runningChip(ctx)) && !ledLit(ctx) && !anyButtonHeld(ctx) },
+    { id: 'power', label: t('The 555 is powered: pin 8 to +, pin 1 to −, RESET (4) high', '555 má napájení: pin 8 na +, pin 1 na −, RESET (4) na vysoké úrovni'), latch: true, met: (ctx) => Boolean(runningChip(ctx)) && chipTrouble(ctx) === null },
+    { id: 'osc', label: t('Its output flips by itself', 'Jeho výstup se sám překlápí'), latch: true, met: (ctx) => oscillating(runningChip(ctx)) },
+    { id: 'on', label: t('An LED lights…', 'LED se rozsvítí…'), latch: true, met: (ctx) => oscillating(runningChip(ctx)) && ledLit(ctx) },
+    { id: 'off', label: t('…and goes dark again, by itself', '…a zase sama zhasne'), latch: true, met: (ctx) => was(ctx, 'on') && oscillating(runningChip(ctx)) && !ledLit(ctx) && !anyButtonHeld(ctx) },
     {
       id: 'rate',
-      label: 'About once a second: a period of 0.8–2 s',
+      label: t('About once a second: a period of 0.8–2 s', 'Zhruba jednou za sekundu: perioda 0.8–2 s'),
       met: (ctx) => {
         const p = runningChip(ctx);
         return Boolean(p && oscillating(p) && periodS(p) >= 0.8 && periodS(p) <= 2);
@@ -2297,37 +2297,37 @@ export const NT_BLINK: ChallengeDef = {
     if (h) return h;
     const p = runningChip(ctx) ?? chips(ctx.circuit)[0];
     if (!oscillating(p)) {
-      if (!chipJoined(ctx, p, 2, 6)) return { level: 'info', text: 'Join THR (6, top, third from the left) and TRIG (2, bottom, second from the left) with a jumper, and put the capacitor from them to −.' };
-      if (p.timer === 'high') return { level: 'info', text: `The output is high and the capacitor is charging (THR at ${chipPinV(ctx, p, 6).toFixed(1)} V, it flips at ${(chipPinV(ctx, p, 5)).toFixed(1)} V). Nothing reaches it? R1 from + to DIS (7), R2 from DIS to pins 2 and 6.` };
-      return { level: 'info', text: 'The output stays low: DIS (7) holds the capacitor empty, so it never charges. R1 goes from + to DIS, R2 from DIS to the capacitor; DIS itself must not touch the capacitor directly.' };
+      if (!chipJoined(ctx, p, 2, 6)) return { level: 'info', text: t('Join THR (6, top, third from the left) and TRIG (2, bottom, second from the left) with a jumper, and put the capacitor from them to −.', 'Spoj propojkou THR (6, nahoře, třetí zleva) a TRIG (2, dole, druhý zleva) a z nich dej kondenzátor na −.') };
+      if (p.timer === 'high') return { level: 'info', text: t(`The output is high and the capacitor is charging (THR at ${chipPinV(ctx, p, 6).toFixed(1)} V, it flips at ${(chipPinV(ctx, p, 5)).toFixed(1)} V). Nothing reaches it? R1 from + to DIS (7), R2 from DIS to pins 2 and 6.`, `Výstup je na vysoké úrovni a kondenzátor se nabíjí (THR má ${chipPinV(ctx, p, 6).toFixed(1)} V, překlopí se při ${(chipPinV(ctx, p, 5)).toFixed(1)} V). Nic do něj neteče? R1 z + na DIS (7), R2 z DIS na piny 2 a 6.`) };
+      return { level: 'info', text: t('The output stays low: DIS (7) holds the capacitor empty, so it never charges. R1 goes from + to DIS, R2 from DIS to the capacitor; DIS itself must not touch the capacitor directly.', 'Výstup zůstává na nízké úrovni: DIS (7) drží kondenzátor vybitý, takže se nikdy nenabije. R1 patří z + na DIS, R2 z DIS na kondenzátor; samotný DIS se kondenzátoru přímo dotýkat nesmí.') };
     }
     const period = periodS(p);
-    const timing = `High ${s1(p.lastHighS!)}, low ${s1(p.lastLowS!)}: one blink every ${s1(period)}.`;
-    if (!was(ctx, 'on')) return { level: 'info', text: `It ticks (${timing}) but no LED lights. Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.` };
-    if (period < 0.8) return { level: 'info', text: `${timing} Too fast: t = 0.693 · R · C, so a bigger capacitor or resistor slows it down.` };
-    if (period > 2) return { level: 'info', text: `${timing} Too slow: use a smaller R2 or capacitor.` };
-    return { level: 'good', text: `${timing} Your own clock.` };
+    const timing = t(`High ${s1(p.lastHighS!)}, low ${s1(p.lastLowS!)}: one blink every ${s1(period)}.`, `Vysoká úroveň ${s1(p.lastHighS!)}, nízká ${s1(p.lastLowS!)}: jedno bliknutí každých ${s1(period)}.`);
+    if (!was(ctx, 'on')) return { level: 'info', text: t(`It ticks (${timing}) but no LED lights. Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.`, `Tiká (${timing}), ale žádná LED nesvítí. Dej LED s 470 Ω z OUT (pin 3, dole, třetí zleva) na −.`) };
+    if (period < 0.8) return { level: 'info', text: t(`${timing} Too fast: t = 0.693 · R · C, so a bigger capacitor or resistor slows it down.`, `${timing} Moc rychle: t = 0.693 · R · C, takže větší kondenzátor nebo rezistor ho zpomalí.`) };
+    if (period > 2) return { level: 'info', text: t(`${timing} Too slow: use a smaller R2 or capacitor.`, `${timing} Moc pomalu: použij menší R2 nebo kondenzátor.`) };
+    return { level: 'good', text: t(`${timing} Your own clock.`, `${timing} Tvoje vlastní hodiny.`) };
   },
 };
 
 export const NT_ONESHOT: ChallengeDef = {
   id: 'nt-oneshot',
-  title: 'Stairwell light',
-  brief: 'A stairwell light: one press, and the LED stays on for about 5 s (4–7 s), then goes off by itself. A 555 in monostable mode: a 10 kΩ pull-up and the button on TRIG (2), THR (6) and DIS (7) joined on the capacitor, R from + to them. T = 1.1 · R · C.',
-  success: 'One press, one measured pulse. Monostables debounce buttons, stretch short blips into visible flashes, and time out stairwell lights to this day.',
+  title: t('Stairwell light', 'Světlo na schodišti'),
+  brief: t('A stairwell light: one press, and the LED stays on for about 5 s (4–7 s), then goes off by itself. A 555 in monostable mode: a 10 kΩ pull-up and the button on TRIG (2), THR (6) and DIS (7) joined on the capacitor, R from + to them. T = 1.1 · R · C.', 'Světlo na schodišti: jeden stisk a LED svítí asi 5 s (4–7 s), pak sama zhasne. 555 v monostabilním režimu: pull-up 10 kΩ a tlačítko na TRIG (2), THR (6) a DIS (7) spojené na kondenzátoru, R z + na ně. T = 1.1 · R · C.'),
+  success: t('One press, one measured pulse. Monostables debounce buttons, stretch short blips into visible flashes, and time out stairwell lights to this day.', 'Jeden stisk, jeden odměřený impulz. Monostabilní obvody ošetřují zákmity tlačítek, natahují krátké špičky na viditelné záblesky a dodnes zhasínají světla na schodištích.'),
   battery: BATTERY,
   toolbox: [{ kind: 'timer' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 47000 }, { kind: 'resistor', ohms: 100000 }, { kind: 'capacitor', uf: 10 }, { kind: 'capacitor', uf: 100 }],
   goals: [
     {
       id: 'idle',
-      label: 'Waiting: the 555 powered, the LED dark, nothing pressed',
+      label: t('Waiting: the 555 powered, the LED dark, nothing pressed', 'Čeká se: 555 napájený, LED nesvítí, nic nestisknuto'),
       latch: true,
       met: (ctx) => Boolean(runningChip(ctx)) && chipTrouble(ctx) === null && leds(ctx.circuit).length > 0 && !anyButtonHeld(ctx) && !ledLit(ctx),
     },
-    { id: 'press', label: 'Press the button: the LED lights', latch: true, met: (ctx) => was(ctx, 'idle') && anyButtonHeld(ctx) && ledLit(ctx) },
+    { id: 'press', label: t('Press the button: the LED lights', 'Stiskni tlačítko: LED se rozsvítí'), latch: true, met: (ctx) => was(ctx, 'idle') && anyButtonHeld(ctx) && ledLit(ctx) },
     {
       id: 'time',
-      label: 'It goes off by itself after 4–7 s',
+      label: t('It goes off by itself after 4–7 s', 'Po 4–7 s sama zhasne'),
       latch: true,
       met: (ctx) => {
         const p = runningChip(ctx);
@@ -2342,38 +2342,38 @@ export const NT_ONESHOT: ChallengeDef = {
     const h = troubleHint(ctx) ?? chipTrouble(ctx);
     if (h) return h;
     const p = runningChip(ctx) ?? chips(ctx.circuit)[0];
-    const t = p.lastHighS;
-    const lastPulse = t !== undefined ? ` The last pulse lasted ${s1(t)}.` : '';
-    if (!leds(ctx.circuit).length) return { level: 'info', text: 'Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.' };
-    if (!ctx.circuit.parts.some((x) => x.kind === 'button')) return { level: 'info', text: 'TRIG (2) needs a 10 kΩ pull-up to +, and a button from TRIG to −: a press pulls it low and starts the pulse.' };
+    const pulse = p.lastHighS;
+    const lastPulse = pulse !== undefined ? t(` The last pulse lasted ${s1(pulse)}.`, ` Poslední impulz trval ${s1(pulse)}.`) : '';
+    if (!leds(ctx.circuit).length) return { level: 'info', text: t('Put the LED with 470 Ω from OUT (pin 3, bottom, third from the left) to −.', 'Dej LED s 470 Ω z OUT (pin 3, dole, třetí zleva) na −.') };
+    if (!ctx.circuit.parts.some((x) => x.kind === 'button')) return { level: 'info', text: t('TRIG (2) needs a 10 kΩ pull-up to +, and a button from TRIG to −: a press pulls it low and starts the pulse.', 'TRIG (2) potřebuje pull-up 10 kΩ na + a tlačítko z TRIG na −: stisk ho stáhne dolů a spustí impulz.') };
     if (p.timer === 'high' && !anyButtonHeld(ctx)) {
-      if (!chipJoined(ctx, p, 6, 7)) return { level: 'info', text: 'Lit and not stopping? Join THR (6) and DIS (7) on the capacitor, with R from + to them, so the capacitor charges and ends the pulse.' };
-      if (chipPinV(ctx, p, 2) < chipPinV(ctx, p, 5) / 2) return { level: 'info', text: 'TRIG (2) sits low even without a press, so it keeps restarting. Give it a 10 kΩ pull-up to +.' };
-      return { level: 'info', text: `On, timing: the capacitor is at ${chipPinV(ctx, p, 6).toFixed(1)} V and the pulse ends at ${chipPinV(ctx, p, 5).toFixed(1)} V.${lastPulse}` };
+      if (!chipJoined(ctx, p, 6, 7)) return { level: 'info', text: t('Lit and not stopping? Join THR (6) and DIS (7) on the capacitor, with R from + to them, so the capacitor charges and ends the pulse.', 'Svítí a nepřestává? Spoj THR (6) a DIS (7) na kondenzátoru a R z + na ně, aby se kondenzátor nabil a ukončil impulz.') };
+      if (chipPinV(ctx, p, 2) < chipPinV(ctx, p, 5) / 2) return { level: 'info', text: t('TRIG (2) sits low even without a press, so it keeps restarting. Give it a 10 kΩ pull-up to +.', 'TRIG (2) je dole i bez stisku, takže se pořád znovu spouští. Dej mu pull-up 10 kΩ na +.') };
+      return { level: 'info', text: t(`On, timing: the capacitor is at ${chipPinV(ctx, p, 6).toFixed(1)} V and the pulse ends at ${chipPinV(ctx, p, 5).toFixed(1)} V.${lastPulse}`, `Svítí, odměřuje: kondenzátor má ${chipPinV(ctx, p, 6).toFixed(1)} V a impulz skončí při ${chipPinV(ctx, p, 5).toFixed(1)} V.${lastPulse}`) };
     }
-    if (!was(ctx, 'press')) return { level: 'info', text: anyButtonHeld(ctx) ? 'Pressed, but the LED stays dark. The button must pull TRIG (2) to −, and the LED hang on OUT (3).' : `Ready. Press the button.${lastPulse}` };
-    if (t !== undefined && (t < 4 || t > 7)) return { level: 'info', text: `${lastPulse.trim()} T = 1.1 · R · C: ${t < 4 ? 'make R or C bigger' : 'make R or C smaller'}, and press again.` };
-    if (was(ctx, 'time')) return { level: 'good', text: `${lastPulse.trim()} Time enough to climb the stairs.` };
-    return { level: 'info', text: `Let go and wait for it to go off.${lastPulse}` };
+    if (!was(ctx, 'press')) return { level: 'info', text: anyButtonHeld(ctx) ? t('Pressed, but the LED stays dark. The button must pull TRIG (2) to −, and the LED hang on OUT (3).', 'Stisknuto, ale LED nesvítí. Tlačítko musí stahovat TRIG (2) na − a LED musí viset na OUT (3).') : t(`Ready. Press the button.${lastPulse}`, `Připraveno. Stiskni tlačítko.${lastPulse}`) };
+    if (pulse !== undefined && (pulse < 4 || pulse > 7)) return { level: 'info', text: t(`${lastPulse.trim()} T = 1.1 · R · C: ${pulse < 4 ? 'make R or C bigger' : 'make R or C smaller'}, and press again.`, `${lastPulse.trim()} T = 1.1 · R · C: ${pulse < 4 ? 'zvětši R nebo C' : 'zmenši R nebo C'} a stiskni znovu.`) };
+    if (was(ctx, 'time')) return { level: 'good', text: t(`${lastPulse.trim()} Time enough to climb the stairs.`, `${lastPulse.trim()} Dost času na to vyjít schody.`) };
+    return { level: 'info', text: t(`Let go and wait for it to go off.${lastPulse}`, `Pusť a počkej, až zhasne.${lastPulse}`) };
   },
 };
 
 // ====================================================================== Side hex: Power
 
 const POWER_CARD: KnowledgeCard = {
-  title: 'Power: volts times amps',
+  title: t('Power: volts times amps', 'Výkon: volty krát ampéry'),
   wiki: 'Electric_power',
-  html: '<p>A part with a voltage across it and a current through it turns energy into heat (or light) at a rate of</p><p class="formula">P = V · I</p><p>For a resistor, with Ohm’s law, also <b>P = I² · R = V² / R</b>. Measured in <b>watts</b>: 1 W = 1000 mW.</p>',
+  html: t('<p>A part with a voltage across it and a current through it turns energy into heat (or light) at a rate of</p><p class="formula">P = V · I</p><p>For a resistor, with Ohm’s law, also <b>P = I² · R = V² / R</b>. Measured in <b>watts</b>: 1 W = 1000 mW.</p>', '<p>Součástka, na které je napětí a kterou teče proud, mění energii na teplo (nebo světlo) rychlostí</p><p class="formula">P = V · I</p><p>Pro rezistor podle Ohmova zákona také <b>P = I² · R = V² / R</b>. Měří se ve <b>wattech</b>: 1 W = 1000 mW.</p>'),
 };
 const RATING_CARD: KnowledgeCard = {
-  title: 'Power rating',
+  title: t('Power rating', 'Jmenovitý výkon'),
   wiki: 'Resistor#Power_dissipation',
-  html: '<p>A small through-hole resistor is rated <b>¼ W</b>. Above that it gets hot; far above, it chars and fails open.</p><p>Resistors for more power (½ W, 1 W, 5 W) are physically bigger, so they can get rid of the heat.</p>',
+  html: t('<p>A small through-hole resistor is rated <b>¼ W</b>. Above that it gets hot; far above, it chars and fails open.</p><p>Resistors for more power (½ W, 1 W, 5 W) are physically bigger, so they can get rid of the heat.</p>', '<p>Malý vývodový rezistor snese <b>¼ W</b>. Nad tím se zahřívá; hodně nad tím zuhelnatí a přeruší se.</p><p>Rezistory na větší výkon (½ W, 1 W, 5 W) jsou fyzicky větší, aby se tepla dokázaly zbavit.</p>'),
 };
 const SHARE_CARD: KnowledgeCard = {
-  title: 'Sharing the heat',
+  title: t('Sharing the heat', 'Dělba tepla'),
   wiki: 'Series_and_parallel_circuits',
-  html: '<p>Equal resistors in <b>series</b> share the voltage; in <b>parallel</b> they share the current. Either way, each one turns only part of the total power into heat.</p><p>Series doubles the resistance, parallel halves it.</p>',
+  html: t('<p>Equal resistors in <b>series</b> share the voltage; in <b>parallel</b> they share the current. Either way, each one turns only part of the total power into heat.</p><p>Series doubles the resistance, parallel halves it.</p>', '<p>Stejné rezistory v <b>sérii</b> si dělí napětí; <b>paralelně</b> si dělí proud. Tak či tak každý mění na teplo jen část celkového výkonu.</p><p>Sériově se odpor zdvojnásobí, paralelně se zpoloviční.</p>'),
 };
 
 const hottest = (ctx: GoalCtx): { part: Part; w: number } | null =>
@@ -2413,17 +2413,17 @@ function meterInSeriesWith(ctx: GoalCtx, part: Part | undefined, minA = 0.001): 
 
 export const PW_HEAT: ChallengeDef = {
   id: 'pw-heat',
-  title: 'Too hot to touch',
+  title: t('Too hot to touch', 'Pálí na dotek'),
   brief:
-    'R1 (100 Ω) sits straight across the 9 V battery, and it is getting hot. Measure the voltage across it and the current through it (meter in series: in place of W1 or W2), and work out its power: P = V × I. Then replace it with resistors that stay under ¼ W but still let at least 25 mA through.',
+    t('R1 (100 Ω) sits straight across the 9 V battery, and it is getting hot. Measure the voltage across it and the current through it (meter in series: in place of W1 or W2), and work out its power: P = V × I. Then replace it with resistors that stay under ¼ W but still let at least 25 mA through.', 'R1 (100 Ω) je přímo na baterii 9 V a hřeje se. Změř napětí na něm a proud, který jím teče (multimetr v sérii: místo W1 nebo W2), a spočítej jeho výkon: P = V × I. Pak ho nahraď rezistory, které zůstanou pod ¼ W, ale pořád pustí aspoň 25 mA.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Power',
-    body: 'Every part that carries a current with a voltage across it turns energy into heat. How much? Volts times amps. Each resistor can shed only so much heat before it cooks.',
-    tools: ['Pocket multimeter', 'Resistors: 100 Ω to 470 Ω'],
-    knowledge: ['P = V × I', 'Power rating: ¼ W'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Power', 'Výkon'),
+    body: t('Every part that carries a current with a voltage across it turns energy into heat. How much? Volts times amps. Each resistor can shed only so much heat before it cooks.', 'Každá součástka, kterou teče proud a je na ní napětí, mění energii na teplo. Kolik? Volty krát ampéry. Každý rezistor dokáže odvést jen omezené množství tepla, než se upeče.'),
+    tools: [t('Pocket multimeter', 'Kapesní multimetr'), t('Resistors: 100 Ω to 470 Ω', 'Rezistory: 100 Ω až 470 Ω')],
+    knowledge: ['P = V × I', t('Power rating: ¼ W', 'Jmenovitý výkon: ¼ W')],
   },
-  success: '9 V × 90 mA ≈ 0.8 W: three times what R1 can take. 330 Ω gives 27 mA and 0.245 W, just under the limit; two 150 Ω in series split the heat too.',
+  success: t('9 V × 90 mA ≈ 0.8 W: three times what R1 can take. 330 Ω gives 27 mA and 0.245 W, just under the limit; two 150 Ω in series split the heat too.', '9 V × 90 mA ≈ 0.8 W: třikrát víc, než R1 snese. 330 Ω dá 27 mA a 0.245 W, těsně pod limitem; teplo si rozdělí i dva 150 Ω v sérii.'),
   battery: BATTERY,
   meter: true,
   initial: [
@@ -2435,15 +2435,15 @@ export const PW_HEAT: ChallengeDef = {
   goals: [
     {
       id: 'v',
-      label: 'Voltage across the resistor (about 9 V)',
+      label: t('Voltage across the resistor (about 9 V)', 'Napětí na rezistoru (asi 9 V)'),
       latch: true,
       // Any resistor will do, in any order: across the battery it reads about 9 V whatever its value.
       met: (ctx) => ctx.meter?.mode === 'V' && measuredAcross(ctx) !== undefined && Math.abs(ctx.reading?.value ?? 0) >= 8.5,
     },
-    { id: 'i', label: 'Current through the resistor (meter in series)', latch: true, met: (ctx) => measuredInSeries(ctx) !== undefined },
+    { id: 'i', label: t('Current through the resistor (meter in series)', 'Proud rezistorem (multimetr v sérii)'), latch: true, met: (ctx) => measuredInSeries(ctx) !== undefined },
     {
       id: 'cool',
-      label: 'No resistor over ¼ W, at least 25 mA flowing',
+      label: t('No resistor over ¼ W, at least 25 mA flowing', 'Žádný rezistor nad ¼ W, teče aspoň 25 mA'),
       met: (ctx) => healthy(ctx) && noneHot(ctx) && ctx.sim.batteryCurrent >= 0.025,
     },
   ],
@@ -2458,20 +2458,20 @@ export const PW_HEAT: ChallengeDef = {
     // Measurements first, in whichever order the player makes them.
     const across = ctx.meter?.mode === 'V' ? measuredAcross(ctx) : undefined;
     if (across) {
-      if (Math.abs(ctx.reading?.value ?? 0) < 8.5) return { level: 'info', text: `${reading} across ${across.label}: not the full battery voltage. Measure a resistor that sits straight across the battery, from + to −.` };
-      return { level: 'good', text: `${reading} across ${across.label}.${l.has('i') ? '' : ' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.'}` };
+      if (Math.abs(ctx.reading?.value ?? 0) < 8.5) return { level: 'info', text: t(`${reading} across ${across.label}: not the full battery voltage. Measure a resistor that sits straight across the battery, from + to −.`, `${reading} na ${across.label}: to není plné napětí baterie. Změř rezistor, který je přímo na baterii, z + na −.`) };
+      return { level: 'good', text: `${t(`${reading} across ${across.label}.`, `${reading} na ${across.label}.`)}${l.has('i') ? '' : t(' Now the current: take W1 or W2 out and let the meter, on mA, close the gap.', ' Teď proud: vyndej W1 nebo W2 a nech mezeru uzavřít multimetr na rozsahu mA.')}` };
     }
     const inSeries = measuredInSeries(ctx);
     if (inSeries) {
-      const sign = (ctx.reading?.value ?? 0) < 0 ? ' (the minus sign: current enters at black; swap the probes for a positive reading)' : '';
-      return { level: 'good', text: `${reading} through ${inSeries.label}${sign}.${l.has('v') ? '' : ' Now the voltage: dial to V, probes on both ends of the resistor.'}` };
+      const sign = (ctx.reading?.value ?? 0) < 0 ? t(' (the minus sign: current enters at black; swap the probes for a positive reading)', ' (znaménko minus: proud vstupuje černým hrotem; pro kladný údaj hroty prohoď)') : '';
+      return { level: 'good', text: `${t(`${reading} through ${inSeries.label}`, `${reading} přes ${inSeries.label}`)}${sign}.${l.has('v') ? '' : t(' Now the voltage: dial to V, probes on both ends of the resistor.', ' Teď napětí: přepínač na V, hroty na oba konce rezistoru.')}` };
     }
     if (resistors(ctx.circuit).length > 0 && !(l.has('v') && l.has('i'))) {
       const gap = [PW_HEAT_WIRES.feed, PW_HEAT_WIRES.ret].some((w) => !ctx.circuit.parts.some((p) => p.kind === 'wire' && p.legs[0] === w[0] && p.legs[1] === w[1]));
-      if (gap && ctx.meter?.mode !== 'mA') return { level: 'info', text: 'A jumper is out: set the dial to mA and close its gap with the probes, so the resistor’s current flows through the meter.' };
-      if (gap) return { level: 'info', text: 'Put the probes in the two strips the missing jumper joined, so the resistor’s current flows through the meter.' };
-      if (!l.has('v')) return { level: 'info', text: 'Measure the voltage across the resistor (dial to V, probes on both of its ends) and the current through it (take W1 or W2 out, meter on mA in the gap).' };
-      return { level: 'info', text: 'Now the current: take W1 or W2 out (select it, then Delete) and let the meter, on mA, close the gap.' };
+      if (gap && ctx.meter?.mode !== 'mA') return { level: 'info', text: t('A jumper is out: set the dial to mA and close its gap with the probes, so the resistor’s current flows through the meter.', 'Jedna propojka chybí: přepni na mA a uzavři její mezeru hroty, aby proud rezistoru tekl multimetrem.') };
+      if (gap) return { level: 'info', text: t('Put the probes in the two strips the missing jumper joined, so the resistor’s current flows through the meter.', 'Dej hroty do dvou pruhů, které spojovala chybějící propojka, aby proud rezistoru tekl multimetrem.') };
+      if (!l.has('v')) return { level: 'info', text: t('Measure the voltage across the resistor (dial to V, probes on both of its ends) and the current through it (take W1 or W2 out, meter on mA in the gap).', 'Změř napětí na rezistoru (přepínač na V, hroty na oba jeho konce) a proud, který jím teče (vyndej W1 nebo W2, multimetr na mA do mezery).') };
+      return { level: 'info', text: t('Now the current: take W1 or W2 out (select it, then Delete) and let the meter, on mA, close the gap.', 'Teď proud: vyndej W1 nebo W2 (vyber ho a stiskni Delete) a nech mezeru uzavřít multimetr na mA.') };
     }
     const top = hottest(ctx);
     const amps = ctx.sim.batteryCurrent;
@@ -2481,27 +2481,27 @@ export const PW_HEAT: ChallengeDef = {
       const i = d.current.get('r1') ?? 0;
       return {
         level: 'warn',
-        text: `P = ${(p / i).toFixed(2)} V × ${formatAmps(i)} ≈ ${formatWatts(p)}: over three times R1’s ¼ W. Take R1 out and find a cooler way to pass at least 25 mA.`,
+        text: t(`P = ${(p / i).toFixed(2)} V × ${formatAmps(i)} ≈ ${formatWatts(p)}: over three times R1’s ¼ W. Take R1 out and find a cooler way to pass at least 25 mA.`, `P = ${(p / i).toFixed(2)} V × ${formatAmps(i)} ≈ ${formatWatts(p)}: přes trojnásobek ¼ W, které R1 snese. Vyndej R1 a najdi chladnější způsob, jak pustit aspoň 25 mA.`),
       };
     }
-    if (!top) return { level: 'info', text: 'R1 is out. Put a resistor (or a few) between column 8 and column 12, where R1 was.' };
-    if (amps < 0.025) return { level: 'info', text: `Only ${formatAmps(amps)} flows: cool, but under 25 mA. Less resistance.` };
-    if (ctx.sim.hotResistors.has(top.part.id)) return { level: 'warn', text: `${formatAmps(amps)}, but ${top.part.label} takes ${formatWatts(top.w)}: over ¼ W. Check with P = V² / R before you place it.` };
-    return { level: 'good', text: `${formatAmps(amps)}, and the hottest resistor, ${top.part.label}, takes ${formatWatts(top.w)}: under ¼ W.` };
+    if (!top) return { level: 'info', text: t('R1 is out. Put a resistor (or a few) between column 8 and column 12, where R1 was.', 'R1 je venku. Dej rezistor (nebo několik) mezi sloupec 8 a sloupec 12, kde byl R1.') };
+    if (amps < 0.025) return { level: 'info', text: t(`Only ${formatAmps(amps)} flows: cool, but under 25 mA. Less resistance.`, `Teče jen ${formatAmps(amps)}: chladné, ale pod 25 mA. Menší odpor.`) };
+    if (ctx.sim.hotResistors.has(top.part.id)) return { level: 'warn', text: t(`${formatAmps(amps)}, but ${top.part.label} takes ${formatWatts(top.w)}: over ¼ W. Check with P = V² / R before you place it.`, `${formatAmps(amps)}, ale ${top.part.label} bere ${formatWatts(top.w)}: přes ¼ W. Než ho položíš, ověř si to přes P = V² / R.`) };
+    return { level: 'good', text: t(`${formatAmps(amps)}, and the hottest resistor, ${top.part.label}, takes ${formatWatts(top.w)}: under ¼ W.`, `${formatAmps(amps)} a nejteplejší rezistor, ${top.part.label}, bere ${formatWatts(top.w)}: pod ¼ W.`) };
   },
 };
 
 export const PW_SHARE: ChallengeDef = {
   id: 'pw-share',
-  title: 'Share the heat',
+  title: t('Share the heat', 'Rozděl teplo'),
   brief:
-    'A little heater should draw 85–95 mA from the 9 V battery: what 100 Ω does, turning 0.8 W into heat. The drawer has only ¼ W, 100 Ω resistors. Build it so that none of them gets hot.',
-  success: 'Two pairs of 100 Ω in series, side by side: the square is 100 Ω again, but each resistor carries half the current at half the voltage, a quarter of the power: 0.2 W each.',
+    t('A little heater should draw 85–95 mA from the 9 V battery: what 100 Ω does, turning 0.8 W into heat. The drawer has only ¼ W, 100 Ω resistors. Build it so that none of them gets hot.', 'Malé topení má brát z baterie 9 V 85–95 mA: tolik co 100 Ω, a měnit tak 0.8 W na teplo. V šuplíku jsou jen rezistory 100 Ω na ¼ W. Postav ho tak, aby se žádný z nich nepřehřál.'),
+  success: t('Two pairs of 100 Ω in series, side by side: the square is 100 Ω again, but each resistor carries half the current at half the voltage, a quarter of the power: 0.2 W each.', 'Dvě dvojice 100 Ω v sérii, vedle sebe: čtverec má zase 100 Ω, ale každým rezistorem teče poloviční proud při polovičním napětí, čtvrtinový výkon: 0.2 W na každý.'),
   battery: BATTERY,
   toolbox: [{ kind: 'resistor', ohms: 100 }],
   goals: [
-    { id: 'draw', label: 'Battery current 85–95 mA', met: (ctx) => healthy(ctx) && ctx.sim.batteryCurrent >= 0.085 && ctx.sim.batteryCurrent <= 0.095 },
-    { id: 'cool', label: 'Every resistor under ¼ W', met: (ctx) => noneHot(ctx) && ctx.sim.batteryCurrent > 0.001 },
+    { id: 'draw', label: t('Battery current 85–95 mA', 'Proud z baterie 85–95 mA'), met: (ctx) => healthy(ctx) && ctx.sim.batteryCurrent >= 0.085 && ctx.sim.batteryCurrent <= 0.095 },
+    { id: 'cool', label: t('Every resistor under ¼ W', 'Každý rezistor pod ¼ W'), met: (ctx) => noneHot(ctx) && ctx.sim.batteryCurrent > 0.001 },
     noBurnt,
   ],
   knowledge: [SHARE_CARD, POWER_CARD, RATING_CARD],
@@ -2509,26 +2509,26 @@ export const PW_SHARE: ChallengeDef = {
     if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return circuitHint(ctx);
     const top = hottest(ctx);
     const amps = ctx.sim.batteryCurrent;
-    if (!top) return { level: 'info', text: 'Start with one 100 Ω from + to −: right current, but watch how hot it gets.' };
-    if (amps < 0.001) return { level: 'info', text: 'No current flows yet: close the loop from + through your resistors to −.' };
+    if (!top) return { level: 'info', text: t('Start with one 100 Ω from + to −: right current, but watch how hot it gets.', 'Začni jedním 100 Ω z + na −: správný proud, ale sleduj, jak se zahřeje.') };
+    if (amps < 0.001) return { level: 'info', text: t('No current flows yet: close the loop from + through your resistors to −.', 'Zatím neteče žádný proud: uzavři smyčku z + přes své rezistory na −.') };
     const hot = ctx.sim.hotResistors.has(top.part.id);
-    const where = amps < 0.085 ? 'too little: less resistance' : amps > 0.095 ? 'too much: more resistance' : 'just right';
-    const heat = hot ? `but ${top.part.label} takes ${formatWatts(top.w)}, over ¼ W` : `and the hottest takes ${formatWatts(top.w)}`;
-    return { level: !hot && where === 'just right' ? 'good' : hot ? 'warn' : 'info', text: `${formatAmps(amps)} (${where}), ${heat}.` };
+    const where = amps < 0.085 ? t('too little: less resistance', 'málo: menší odpor') : amps > 0.095 ? t('too much: more resistance', 'moc: větší odpor') : t('just right', 'tak akorát');
+    const heat = hot ? t(`but ${top.part.label} takes ${formatWatts(top.w)}, over ¼ W`, `ale ${top.part.label} bere ${formatWatts(top.w)}, přes ¼ W`) : t(`and the hottest takes ${formatWatts(top.w)}`, `a nejteplejší bere ${formatWatts(top.w)}`);
+    return { level: !hot && amps >= 0.085 && amps <= 0.095 ? 'good' : hot ? 'warn' : 'info', text: `${formatAmps(amps)} (${where}), ${heat}.` };
   },
 };
 
 // ====================================================================== Side hex: E-Series
 
 const E_SERIES_CARD: KnowledgeCard = {
-  title: 'E-series',
+  title: t('E-series', 'Řady E'),
   wiki: 'E_series_of_preferred_numbers',
-  html: '<p>Resistors come in a fixed set of values per decade. <b>E6</b> (±20 %): 10, 15, 22, 33, 47, 68. <b>E12</b> (±10 %) adds 12, 18, 27, 39, 56, 82. <b>E24</b> (±5 %) has 24.</p><p>Each step is about × 1.21 in E12 (the 12th root of 10), so neighbouring values with their tolerance just touch.</p>',
+  html: t('<p>Resistors come in a fixed set of values per decade. <b>E6</b> (±20 %): 10, 15, 22, 33, 47, 68. <b>E12</b> (±10 %) adds 12, 18, 27, 39, 56, 82. <b>E24</b> (±5 %) has 24.</p><p>Each step is about × 1.21 in E12 (the 12th root of 10), so neighbouring values with their tolerance just touch.</p>', '<p>Rezistory se vyrábějí v pevné sadě hodnot na dekádu. <b>E6</b> (±20 %): 10, 15, 22, 33, 47, 68. <b>E12</b> (±10 %) přidává 12, 18, 27, 39, 56, 82. <b>E24</b> (±5 %) jich má 24.</p><p>V E12 je každý krok zhruba × 1.21 (12. odmocnina z 10), takže se sousední hodnoty i se svou tolerancí právě dotýkají.</p>'),
 };
 const TOLERANCE_CARD: KnowledgeCard = {
-  title: 'Close enough',
+  title: t('Close enough', 'Dost blízko'),
   wiki: 'Engineering_tolerance',
-  html: '<p>A 560 Ω ±5 % resistor can be anything from 532 to 588 Ω. Usually the nearest standard value is fine. When it is not, combine two:</p><p class="formula">series: R = R₁ + R₂ &nbsp; parallel: R = R₁·R₂ / (R₁ + R₂)</p>',
+  html: t('<p>A 560 Ω ±5 % resistor can be anything from 532 to 588 Ω. Usually the nearest standard value is fine. When it is not, combine two:</p><p class="formula">series: R = R₁ + R₂ &nbsp; parallel: R = R₁·R₂ / (R₁ + R₂)</p>', '<p>Rezistor 560 Ω ±5 % může mít cokoli od 532 do 588 Ω. Obvykle stačí nejbližší normalizovaná hodnota. Když ne, zkombinuj dvě:</p><p class="formula">sériově: R = R₁ + R₂ &nbsp; paralelně: R = R₁·R₂ / (R₁ + R₂)</p>'),
 };
 
 const ES_STRIPS = ['a6', 'a16'] as const;
@@ -2549,60 +2549,60 @@ function measuredResistors(ctx: GoalCtx): Part[] {
 
 export const ES_BUILD: ChallengeDef = {
   id: 'es-build',
-  title: '400 Ω from the drawer',
+  title: t('400 Ω from the drawer', '400 Ω ze šuplíku'),
   brief:
-    'The design calls for 400 Ω, but no series makes that value, and the drawer holds only E6 values. Build 400 Ω ±2 % out of at most three resistors and measure it. The meter starts clipped on strips 6 and 16 of the top half; build there, or move the probes to your network.',
+    t('The design calls for 400 Ω, but no series makes that value, and the drawer holds only E6 values. Build 400 Ω ±2 % out of at most three resistors and measure it. The meter starts clipped on strips 6 and 16 of the top half; build there, or move the probes to your network.', 'Návrh chce 400 Ω, ale tuhle hodnotu nemá žádná řada a v šuplíku jsou jen hodnoty E6. Postav 400 Ω ±2 % nejvýš ze tří rezistorů a změř to. Multimetr je na začátku připnutý na pruhy 6 a 16 horní poloviny; stav tam, nebo přesuň hroty ke svému zapojení.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'E-Series',
-    body: 'Why 47 Ω and not 50? Resistor values follow a series: each step a fixed ratio bigger than the last. Learn the series, and how to build any value in between.',
-    tools: ['Resistors: the E6 series, 100 Ω to 1 kΩ', 'Pocket multimeter on Ω'],
-    knowledge: ['E6, E12, E24', 'Tolerance', 'Combining resistors'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('E-Series', 'Řady E'),
+    body: t('Why 47 Ω and not 50? Resistor values follow a series: each step a fixed ratio bigger than the last. Learn the series, and how to build any value in between.', 'Proč 47 Ω, a ne 50? Hodnoty rezistorů tvoří řadu: každý krok je o pevný poměr větší než předchozí. Nauč se řady a jak postavit libovolnou hodnotu mezi nimi.'),
+    tools: [t('Resistors: the E6 series, 100 Ω to 1 kΩ', 'Rezistory: řada E6, 100 Ω až 1 kΩ'), t('Pocket multimeter on Ω', 'Kapesní multimetr na Ω')],
+    knowledge: ['E6, E12, E24', t('Tolerance', 'Tolerance'), t('Combining resistors', 'Kombinování rezistorů')],
   },
-  success: '100 + 150 + 150 = 400 Ω exactly; 680 Ω ∥ 1 kΩ ≈ 405 Ω; 330 Ω + (100 Ω ∥ 220 Ω) ≈ 399 Ω. Any value is a few standard parts away.',
+  success: t('100 + 150 + 150 = 400 Ω exactly; 680 Ω ∥ 1 kΩ ≈ 405 Ω; 330 Ω + (100 Ω ∥ 220 Ω) ≈ 399 Ω. Any value is a few standard parts away.', '100 + 150 + 150 = 400 Ω přesně; 680 Ω ∥ 1 kΩ ≈ 405 Ω; 330 Ω + (100 Ω ∥ 220 Ω) ≈ 399 Ω. Každá hodnota je jen pár normalizovaných součástek daleko.'),
   battery: BATTERY,
   meter: true,
   meterStart: { mode: 'ohm', red: { hole: ES_STRIPS[0] }, black: { hole: ES_STRIPS[1] } },
   toolbox: [100, 150, 220, 330, 470, 680, 1000].map((ohms) => ({ kind: 'resistor', ohms })),
   goals: [
-    { id: 'value', label: 'The meter reads 392–408 Ω', latch: true, met: es400 },
-    { id: 'few', label: '… measured across at most three resistors', latch: true, met: (ctx) => es400(ctx) && measuredResistors(ctx).length <= 3 },
+    { id: 'value', label: t('The meter reads 392–408 Ω', 'Multimetr ukazuje 392–408 Ω'), latch: true, met: es400 },
+    { id: 'few', label: t('… measured across at most three resistors', '… naměřeno nejvýš na třech rezistorech'), latch: true, met: (ctx) => es400(ctx) && measuredResistors(ctx).length <= 3 },
   ],
   knowledge: [E_SERIES_CARD, TOLERANCE_CARD, SERIES_CARD, PARALLEL_CARD],
   hint(ctx) {
     const trouble = meterTrouble(ctx);
-    if (trouble) return trouble.level === 'bad' ? trouble : { level: 'warn', text: 'Err: there is a voltage between the probes. This job needs no battery: keep your resistors away from the + and − rails.' };
-    if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: 'Turn the dial to Ω to measure resistance.' };
+    if (trouble) return trouble.level === 'bad' ? trouble : { level: 'warn', text: t('Err: there is a voltage between the probes. This job needs no battery: keep your resistors away from the + and − rails.', 'Err: mezi hroty je napětí. Tahle úloha baterii nepotřebuje: drž rezistory dál od lišt + a −.') };
+    if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: t('Turn the dial to Ω to measure resistance.', 'Na měření odporu otoč přepínač na Ω.') };
     const r = ctx.reading;
     const n = resistors(ctx.circuit).length;
     if (!r || r.status !== 'ok') {
-      if (!r?.redNet || !r?.blackNet) return { level: 'info', text: 'Put both probe tips into holes at the two ends of your network.' };
-      return { level: 'info', text: n ? 'OL: nothing joins the two probes’ strips yet. One resistor cannot reach from 6 to 16: chain them, or bridge with a wire.' : 'Place resistors so that they join strip 6 (red probe) to strip 16 (black probe).' };
+      if (!r?.redNet || !r?.blackNet) return { level: 'info', text: t('Put both probe tips into holes at the two ends of your network.', 'Zapíchni oba hroty do otvorů na obou koncích svého zapojení.') };
+      return { level: 'info', text: n ? t('OL: nothing joins the two probes’ strips yet. One resistor cannot reach from 6 to 16: chain them, or bridge with a wire.', 'OL: pruhy obou hrotů zatím nic nespojuje. Jeden rezistor z 6 na 16 nedosáhne: zřeť je za sebou, nebo přemosti drátem.') : t('Place resistors so that they join strip 6 (red probe) to strip 16 (black probe).', 'Polož rezistory tak, aby spojily pruh 6 (červený hrot) s pruhem 16 (černý hrot).') };
     }
     const ohms = Math.round(r.value ?? 0);
     if (inRange400(r.value)) {
       const used = measuredResistors(ctx).length;
-      return used <= 3 ? { level: 'good', text: `${ohms} Ω: within 2 % of 400 Ω, with ${used} resistor${used === 1 ? '' : 's'}.` } : { level: 'info', text: `${ohms} Ω, but made of ${used} resistors. Can you do it with three?` };
+      return used <= 3 ? { level: 'good', text: t(`${ohms} Ω: within 2 % of 400 Ω, with ${used} resistor${used === 1 ? '' : 's'}.`, `${ohms} Ω: do 2 % od 400 Ω, s ${used} ${csPlural(used, 'rezistorem', 'rezistory', 'rezistory')}.`) } : { level: 'info', text: t(`${ohms} Ω, but made of ${used} resistors. Can you do it with three?`, `${ohms} Ω, ale z ${used} rezistorů. Zvládneš to se třemi?`) };
     }
-    return { level: 'info', text: `${ohms} Ω between the probes: ${ohms < 400 ? 'too little' : 'too much'}. Aim for 392–408 Ω.` };
+    return { level: 'info', text: t(`${ohms} Ω between the probes: ${ohms < 400 ? 'too little' : 'too much'}. Aim for 392–408 Ω.`, `${ohms} Ω mezi hroty: ${ohms < 400 ? 'málo' : 'moc'}. Miř na 392–408 Ω.`) };
   },
 };
 
 export const ES_LED: ChallengeDef = {
   id: 'es-led',
-  title: 'Exactly 12 mA',
+  title: t('Exactly 12 mA', 'Přesně 12 mA'),
   brief:
-    'A panel needs its red LED at 12 mA, ±0.2 mA, from 9 V. Work out the resistor: (9 V − 2 V) / 12 mA ≈ 583 Ω. That is not a standard value. Get within range by combining the E12 values you have.',
-  success: '560 Ω alone gives 12.5 mA: close, but out. 560 + 22 = 582 Ω lands on 12.0 mA. Precise values cost an extra part; usually the nearest standard one is good enough.',
+    t('A panel needs its red LED at 12 mA, ±0.2 mA, from 9 V. Work out the resistor: (9 V − 2 V) / 12 mA ≈ 583 Ω. That is not a standard value. Get within range by combining the E12 values you have.', 'Panel potřebuje svou červenou LED na 12 mA, ±0.2 mA, z 9 V. Spočítej rezistor: (9 V − 2 V) / 12 mA ≈ 583 Ω. To není normalizovaná hodnota. Dostaň se do rozsahu kombinací hodnot E12, které máš.'),
+  success: t('560 Ω alone gives 12.5 mA: close, but out. 560 + 22 = 582 Ω lands on 12.0 mA. Precise values cost an extra part; usually the nearest standard one is good enough.', 'Samotný 560 Ω dá 12.5 mA: blízko, ale mimo. 560 + 22 = 582 Ω přistane na 12.0 mA. Přesné hodnoty stojí součástku navíc; obvykle stačí nejbližší normalizovaná.'),
   battery: BATTERY,
   toolbox: [{ kind: 'led' }, ...[22, 47, 100, 470, 560, 680].map((ohms): ToolItem => ({ kind: 'resistor', ohms }))],
   goals: [
     {
       id: 'exact',
-      label: 'LED current 11.8–12.2 mA',
+      label: t('LED current 11.8–12.2 mA', 'Proud LED 11.8–12.2 mA'),
       met: (ctx) => leds(ctx.circuit).some((p) => { const i = ledCurrent(ctx, p); return i >= 0.0118 && i <= 0.0122; }),
     },
-    { id: 'one', label: 'Only one LED on the board', met: (ctx) => leds(ctx.circuit).length === 1 },
+    { id: 'one', label: t('Only one LED on the board', 'Na desce jen jedna LED'), met: (ctx) => leds(ctx.circuit).length === 1 },
     noBurnt,
   ],
   knowledge: [TOLERANCE_CARD, E_SERIES_CARD, SERIES_CARD],
@@ -2613,23 +2613,23 @@ export const ES_LED: ChallengeDef = {
     if (!d) return circuitHint(ctx);
     const i = ledCurrent(ctx, d);
     const ma = (i * 1000).toFixed(2);
-    if (i > 0.0122) return { level: 'info', text: `${d.label}: ${ma} mA, a bit too much. Add a little resistance.` };
-    if (i < 0.0118) return { level: 'info', text: `${d.label}: ${ma} mA, a bit too little. Take some resistance away.` };
-    return { level: 'good', text: `${d.label}: ${ma} mA. Spot on.` };
+    if (i > 0.0122) return { level: 'info', text: t(`${d.label}: ${ma} mA, a bit too much. Add a little resistance.`, `${d.label}: ${ma} mA, trochu moc. Přidej trochu odporu.`) };
+    if (i < 0.0118) return { level: 'info', text: t(`${d.label}: ${ma} mA, a bit too little. Take some resistance away.`, `${d.label}: ${ma} mA, trochu málo. Uber trochu odporu.`) };
+    return { level: 'good', text: t(`${d.label}: ${ma} mA. Spot on.`, `${d.label}: ${ma} mA. Přesně.`) };
   },
 };
 
 // ====================================================================== Side hex: Change-over
 
 const SPDT_CARD: KnowledgeCard = {
-  title: 'Change-over switch',
+  title: t('Change-over switch', 'Přepínač'),
   wiki: 'Switch#Contact_terminology',
-  html: '<p>Three pins: the middle one, <b>COM</b>, is joined either to <b>A</b> or to <b>B</b>, never both. Engineers call it <b>SPDT</b>: single pole, double throw.</p><p>Tap it (or select it and press Space) to flip.</p>',
+  html: t('<p>Three pins: the middle one, <b>COM</b>, is joined either to <b>A</b> or to <b>B</b>, never both. Engineers call it <b>SPDT</b>: single pole, double throw.</p><p>Tap it (or select it and press Space) to flip.</p>', '<p>Tři vývody: prostřední, <b>COM</b>, je spojený buď s <b>A</b>, nebo s <b>B</b>, nikdy s oběma. Inženýři mu říkají <b>SPDT</b>: jeden pól, dvě polohy.</p><p>Ťukni na něj (nebo ho vyber a stiskni mezerník) a přepne se.</p>'),
 };
 const STAIRS_CARD: KnowledgeCard = {
-  title: 'Two-way switching',
+  title: t('Two-way switching', 'Schodišťové zapojení'),
   wiki: 'Multiway_switching',
-  html: '<p>A light on the stairs, a switch at the bottom and one at the top: either flips it. Two wires, the <b>travellers</b>, run between the switches: A to A, B to B.</p><p>Battery + goes into one switch’s COM; the lamp hangs off the other’s.</p>',
+  html: t('<p>A light on the stairs, a switch at the bottom and one at the top: either flips it. Two wires, the <b>travellers</b>, run between the switches: A to A, B to B.</p><p>Battery + goes into one switch’s COM; the lamp hangs off the other’s.</p>', '<p>Světlo na schodech, vypínač dole a druhý nahoře: kterýkoli ho přepne. Mezi vypínači vedou dva dráty, <b>korespondenční vodiče</b>: A na A, B na B.</p><p>Plus baterie jde do COM jednoho přepínače; žárovka visí na COM druhého.</p>'),
 };
 
 const spdts = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'spdt' && !p.burnt);
@@ -2658,23 +2658,23 @@ function onlyLit(ctx: GoalCtx, colour: LedColor): boolean {
 
 export const CO_CHOOSE: ChallengeDef = {
   id: 'co-choose',
-  title: 'Red or green',
-  brief: 'One change-over switch, two LEDs: in one position only the red LED is lit, in the other only the green one. Never both, never neither.',
+  title: t('Red or green', 'Červená, nebo zelená'),
+  brief: t('One change-over switch, two LEDs: in one position only the red LED is lit, in the other only the green one. Never both, never neither.', 'Jeden přepínač, dvě LED: v jedné poloze svítí jen červená LED, ve druhé jen zelená. Nikdy obě, nikdy žádná.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Change-over',
-    body: 'A switch with three legs does not just break a circuit: it chooses between two. Railway points for current.',
-    tools: ['Change-over switch (A, COM, B)', 'Red and green LEDs'],
-    knowledge: ['COM, A and B', 'Choosing between two circuits', 'Two-way switching'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Change-over', 'Přepínač'),
+    body: t('A switch with three legs does not just break a circuit: it chooses between two. Railway points for current.', 'Spínač se třemi nožičkami obvod jen nerozpojuje: vybírá mezi dvěma. Výhybka pro proud.'),
+    tools: [t('Change-over switch (A, COM, B)', 'Přepínač (A, COM, B)'), t('Red and green LEDs', 'Červené a zelené LED')],
+    knowledge: [t('COM, A and B', 'COM, A a B'), t('Choosing between two circuits', 'Volba mezi dvěma obvody'), t('Two-way switching', 'Schodišťové zapojení')],
   },
-  success: 'Battery + into COM: A feeds one LED, B the other. Exactly one path is ever closed, so exactly one LED glows.',
+  success: t('Battery + into COM: A feeds one LED, B the other. Exactly one path is ever closed, so exactly one LED glows.', 'Plus baterie do COM: A napájí jednu LED, B druhou. Vždy je uzavřená právě jedna cesta, takže svítí právě jedna LED.'),
   battery: BATTERY,
   toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'led', ledColor: 'green' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'choose', label: 'One position: only red. The other: only green', met: redOrGreen },
+    { id: 'choose', label: t('One position: only red. The other: only green', 'Jedna poloha: jen červená. Druhá: jen zelená'), met: redOrGreen },
     // Latched: the player must really flip the switch and see each LED, not just wire it.
-    { id: 'saw-red', label: 'Flip it to light only the red LED', latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'red') },
-    { id: 'saw-green', label: 'Flip it to light only the green LED', latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'green') },
+    { id: 'saw-red', label: t('Flip it to light only the red LED', 'Přepni tak, aby svítila jen červená LED'), latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'red') },
+    { id: 'saw-green', label: t('Flip it to light only the green LED', 'Přepni tak, aby svítila jen zelená LED'), latch: true, met: (ctx) => redOrGreen(ctx) && onlyLit(ctx, 'green') },
     noBurnt,
   ],
   knowledge: [SPDT_CARD, SWITCH_CARD],
@@ -2683,19 +2683,19 @@ export const CO_CHOOSE: ChallengeDef = {
     if (trouble) return trouble;
     const cs = controls(ctx.circuit);
     const sw = spdts(ctx.circuit)[0];
-    if (!sw) return { level: 'info', text: 'Put the change-over switch on the board. Its middle pin is COM; tap the switch to flip whether COM joins A or B.' };
-    if (cs.length > 1) return { level: 'info', text: 'One change-over switch is enough: remove the others.' };
+    if (!sw) return { level: 'info', text: t('Put the change-over switch on the board. Its middle pin is COM; tap the switch to flip whether COM joins A or B.', 'Polož přepínač na desku. Jeho prostřední vývod je COM; ťuknutím přepneš, jestli je COM spojený s A, nebo s B.') };
+    if (cs.length > 1) return { level: 'info', text: t('One change-over switch is enough: remove the others.', 'Stačí jeden přepínač: ostatní odstraň.') };
     if (redOrGreen(ctx)) {
       const l = ctx.latched ?? new Set<string>();
       const todo = !l.has('saw-red') ? 'red' : !l.has('saw-green') ? 'green' : null;
-      if (todo) return { level: 'good', text: `Wired right. Now flip the switch (tap it) until the ${todo} LED glows.` };
-      return { level: 'good', text: `COM is on ${sw.closed ? 'B' : 'A'}. Flip it and watch the other LED take over.` };
+      if (todo) return { level: 'good', text: t(`Wired right. Now flip the switch (tap it) until the ${todo} LED glows.`, `Zapojeno správně. Teď přepínej (ťukni na přepínač), dokud nebude svítit ${todo === 'red' ? 'červená' : 'zelená'} LED.`) };
+      return { level: 'good', text: t(`COM is on ${sw.closed ? 'B' : 'A'}. Flip it and watch the other LED take over.`, `COM je na ${sw.closed ? 'B' : 'A'}. Přepni a sleduj, jak to převezme druhá LED.`) };
     }
     const a = litColoursWith(ctx, new Set());
     const b = litColoursWith(ctx, new Set([sw.id]));
-    if (a.colours.size === 2 || b.colours.size === 2) return { level: 'info', text: 'Both LEDs light in one position: they share a path. Give each LED its own throw: one on A, one on B.' };
-    if (a.colours.size === 0 && b.colours.size === 0) return { level: 'info', text: 'Neither position lights anything yet. Battery + → COM (the middle pin); A → resistor → one LED → −; B → resistor → the other LED → −.' };
-    if (a.colours.size === 0 || b.colours.size === 0) return { level: 'info', text: `Only one position lights an LED (COM on ${a.colours.size ? 'A' : 'B'}). Wire the other throw to the other LED.` };
+    if (a.colours.size === 2 || b.colours.size === 2) return { level: 'info', text: t('Both LEDs light in one position: they share a path. Give each LED its own throw: one on A, one on B.', 'V jedné poloze svítí obě LED: sdílejí cestu. Dej každé LED vlastní kontakt: jednu na A, druhou na B.') };
+    if (a.colours.size === 0 && b.colours.size === 0) return { level: 'info', text: t('Neither position lights anything yet. Battery + → COM (the middle pin); A → resistor → one LED → −; B → resistor → the other LED → −.', 'Zatím nesvítí nic v žádné poloze. Plus baterie → COM (prostřední vývod); A → rezistor → jedna LED → −; B → rezistor → druhá LED → −.') };
+    if (a.colours.size === 0 || b.colours.size === 0) return { level: 'info', text: t(`Only one position lights an LED (COM on ${a.colours.size ? 'A' : 'B'}). Wire the other throw to the other LED.`, `LED svítí jen v jedné poloze (COM na ${a.colours.size ? 'A' : 'B'}). Druhý kontakt zapoj k druhé LED.`) };
     return circuitHint(ctx);
   },
 };
@@ -2709,16 +2709,16 @@ function twoWay(ctx: GoalCtx): boolean {
 
 export const CO_STAIRS: ChallengeDef = {
   id: 'co-stairs',
-  title: 'Staircase light',
-  brief: 'Two change-over switches, one at each end of the board, one LED: flipping either switch must turn the light on if it is off, and off if it is on.',
-  success: 'Two travellers between the switches: the light is on when both point the same way. Flip either, and they disagree. Every staircase and long corridor is wired like this.',
+  title: t('Staircase light', 'Schodišťový vypínač'),
+  brief: t('Two change-over switches, one at each end of the board, one LED: flipping either switch must turn the light on if it is off, and off if it is on.', 'Dva přepínače, jeden na každém konci desky, jedna LED: přepnutí kteréhokoli z nich musí světlo rozsvítit, když nesvítí, a zhasnout, když svítí.'),
+  success: t('Two travellers between the switches: the light is on when both point the same way. Flip either, and they disagree. Every staircase and long corridor is wired like this.', 'Dva korespondenční vodiče mezi přepínači: světlo svítí, když oba ukazují stejným směrem. Přepni kterýkoli a přestanou se shodovat. Takhle je zapojené každé schodiště a dlouhá chodba.'),
   battery: BATTERY,
   toolbox: [{ kind: 'spdt' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'twoway', label: 'Either switch turns the light on or off', met: twoWay },
+    { id: 'twoway', label: t('Either switch turns the light on or off', 'Kterýkoli přepínač světlo rozsvítí nebo zhasne'), met: twoWay },
     // Latched: the player must really flip the switches and see the light go on and off.
-    { id: 'on', label: 'Switch the light on (safely)', latch: true, met: (ctx) => twoWay(ctx) && ledSafe(ctx) },
-    { id: 'off', label: 'Switch it off again', latch: true, met: (ctx) => twoWay(ctx) && !ledLit(ctx) },
+    { id: 'on', label: t('Switch the light on (safely)', 'Rozsviť světlo (bezpečně)'), latch: true, met: (ctx) => twoWay(ctx) && ledSafe(ctx) },
+    { id: 'off', label: t('Switch it off again', 'Zase ho zhasni'), latch: true, met: (ctx) => twoWay(ctx) && !ledLit(ctx) },
     noBurnt,
   ],
   knowledge: [STAIRS_CARD, SPDT_CARD],
@@ -2727,18 +2727,18 @@ export const CO_STAIRS: ChallengeDef = {
     if (trouble) return trouble;
     const cs = controls(ctx.circuit);
     const n = spdts(ctx.circuit).length;
-    if (n < 2) return { level: 'info', text: n ? 'One switch placed: the stairs need a second one at the other end.' : 'Place two change-over switches, one at each end of the board.' };
-    if (cs.length > 2) return { level: 'info', text: 'Exactly two change-over switches: remove the extra ones.' };
+    if (n < 2) return { level: 'info', text: n ? t('One switch placed: the stairs need a second one at the other end.', 'Jeden přepínač je na místě: schodiště potřebuje druhý na opačném konci.') : t('Place two change-over switches, one at each end of the board.', 'Polož dva přepínače, jeden na každý konec desky.') };
+    if (cs.length > 2) return { level: 'info', text: t('Exactly two change-over switches: remove the extra ones.', 'Přesně dva přepínače: ty navíc odstraň.') };
     if (twoWay(ctx)) {
       const l = ctx.latched ?? new Set<string>();
       const todo = !l.has('on') ? 'on' : !l.has('off') ? 'off' : null;
-      if (todo) return { level: 'good', text: `Wired right: either switch flips the light. Now flip one to switch it ${todo}.` };
-      return { level: 'good', text: 'Either switch flips the light: try them both, like at each end of the stairs.' };
+      if (todo) return { level: 'good', text: t(`Wired right: either switch flips the light. Now flip one to switch it ${todo}.`, `Zapojeno správně: kterýkoli přepínač světlo přepne. Teď jedním přepni, abys ho ${todo === 'on' ? 'rozsvítil' : 'zhasnul'}.`) };
+      return { level: 'good', text: t('Either switch flips the light: try them both, like at each end of the stairs.', 'Kterýkoli přepínač světlo přepne: vyzkoušej oba, jako na obou koncích schodiště.') };
     }
     const lit = [0, 1, 2, 3].map((m) => litWith(ctx, new Set(cs.filter((_, i) => m & (1 << i)).map((p) => p.id))));
-    if (lit.every((x) => !x)) return { level: 'info', text: 'No position lights the LED yet. + → COM of S1; A to A, B to B between the switches; COM of S2 → resistor → LED → −.' };
-    if (lit.every(Boolean)) return { level: 'info', text: 'The LED is on whatever the switches do: something bypasses them. All current must go COM → traveller → COM.' };
-    return { level: 'info', text: 'Some flips do nothing. Join the switches with two travellers, A to A and B to B, and use each switch’s COM for the ends.' };
+    if (lit.every((x) => !x)) return { level: 'info', text: t('No position lights the LED yet. + → COM of S1; A to A, B to B between the switches; COM of S2 → resistor → LED → −.', 'Zatím LED nerozsvítí žádná poloha. + → COM přepínače S1; mezi přepínači A na A, B na B; COM S2 → rezistor → LED → −.') };
+    if (lit.every(Boolean)) return { level: 'info', text: t('The LED is on whatever the switches do: something bypasses them. All current must go COM → traveller → COM.', 'LED svítí, ať přepínače dělají cokoli: něco je obchází. Všechen proud musí jít COM → korespondenční vodič → COM.') };
+    return { level: 'info', text: t('Some flips do nothing. Join the switches with two travellers, A to A and B to B, and use each switch’s COM for the ends.', 'Některá přepnutí nic nedělají. Spoj přepínače dvěma korespondenčními vodiči, A na A a B na B, a COM každého přepínače použij pro konce.') };
   },
 };
 
