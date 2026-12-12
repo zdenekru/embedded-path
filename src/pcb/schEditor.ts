@@ -1,3 +1,4 @@
+import { csPlural, t } from '../i18n';
 import { modal } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
@@ -69,7 +70,7 @@ export class SchEditor {
   ) {
     this.sch = sch;
     this.nets = readNets(sch);
-    this.svg = s('svg', { class: 'sch-edit-svg', role: 'img', 'aria-label': 'Schematic editor' });
+    this.svg = s('svg', { class: 'sch-edit-svg', role: 'img', 'aria-label': t('Schematic editor', 'Editor schématu') });
     this.svg.append(s('defs', {}, s('pattern', { id: 'sch-edit-grid', width: SCH_GRID, height: SCH_GRID, patternUnits: 'userSpaceOnUse' }, s('circle', { cx: 0, cy: 0, r: 0.12, fill: C.grid }))));
     this.world = s('g', {});
     this.preview = s('g', { 'pointer-events': 'none' });
@@ -85,7 +86,7 @@ export class SchEditor {
       minWidth: 10,
       maxWidth: 600,
     });
-    this.toolbar = h('div', { class: 'pcb-tools sch-tools', role: 'toolbar', 'aria-label': 'Schematic tools', 'aria-orientation': 'vertical' });
+    this.toolbar = h('div', { class: 'pcb-tools sch-tools', role: 'toolbar', 'aria-label': t('Schematic tools', 'Nástroje schématu'), 'aria-orientation': 'vertical' });
     this.status = h('div', { class: 'pcb-status sch-status' });
     this.stage = h('div', { class: 'stage pcb-stage sch-edit-stage' }, this.svg, this.zoomControls());
     this.el = h('div', { class: 'pcb-body' }, this.toolbar, h('div', { class: 'pcb-main' }, this.stage, this.status));
@@ -110,7 +111,7 @@ export class SchEditor {
     this.sch.symbols.push({ ref, fp, value, x: this.snap(at.x), y: this.snap(at.y), rot: 0 });
     this.placing = { what: { kind: 'sym', ref }, before };
     this.selection = { kind: 'sym', ref };
-    this.opts.toast(`${ref}: move it where it goes and tap. R or Space turns it, Esc puts it back.`);
+    this.opts.toast(t(`${ref}: move it where it goes and tap. R or Space turns it, Esc puts it back.`, `${ref}: přesuň ji, kam patří, a ťukni. R nebo mezerník ji otočí, Esc ji vrátí.`));
     this.changed();
   }
 
@@ -155,13 +156,13 @@ export class SchEditor {
 
   // ---------------------------------------------------------------- actions
 
-  private setTool(t: 'select' | 'wire'): void {
+  private setTool(tool: 'select' | 'wire'): void {
     if (this.placing) this.cancelPlacing();
     this.endWire();
-    this.tool = t;
-    if (t === 'wire') {
+    this.tool = tool;
+    if (tool === 'wire') {
       this.selection = null;
-      this.opts.toast('Wire: tap a pin, tap where the wire turns, finish on another pin or wire. / turns the corner the other way.');
+      this.opts.toast(t('Wire: tap a pin, tap where the wire turns, finish on another pin or wire. / turns the corner the other way.', 'Vodič: ťukni na pin, ťukni tam, kde vodič zatáčí, a skonči na jiném pinu nebo vodiči. / otočí roh na druhou stranu.'));
     }
     this.render();
   }
@@ -185,7 +186,7 @@ export class SchEditor {
   private pickPower(): void {
     if (document.querySelector('dialog[open]')) return;
     this.stopTools();
-    const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Power net' });
+    const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Power net', 'Napájecí síť') });
     let net: string = POWER_NETS[0];
     let close: () => void = () => undefined;
     const go = (): void => {
@@ -202,10 +203,10 @@ export class SchEditor {
       row.append(b);
     }
     close = modal(
-      [h('div', { class: 'modal-kicker' }, 'Power symbol'), h('h2', {}, 'Which net?'), h('p', { class: 'muted small' }, 'Every power symbol of one name is the same net, wired or not: GND here and GND there are joined.'), row],
+      [h('div', { class: 'modal-kicker' }, t('Power symbol', 'Napájecí značka')), h('h2', {}, t('Which net?', 'Která síť?')), h('p', { class: 'muted small' }, t('Every power symbol of one name is the same net, wired or not: GND here and GND there are joined.', 'Všechny napájecí značky se stejným jménem jsou jedna síť, ať jsou propojené, nebo ne: GND tady a GND tamhle jsou spojené.')), row],
       [
-        { label: 'Cancel', onClick: () => undefined },
-        { label: 'Place', primary: true, onClick: () => this.startPower(net) },
+        { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
+        { label: t('Place', 'Umístit'), primary: true, onClick: () => this.startPower(net) },
       ],
     );
   }
@@ -217,7 +218,7 @@ export class SchEditor {
     this.sch.power.push({ id, net, x: this.snap(at.x), y: this.snap(at.y) });
     this.placing = { what: { kind: 'power', id }, before };
     this.selection = { kind: 'power', id };
-    this.opts.toast(`${net}: tap to put it down on the end of a wire or a pin.`);
+    this.opts.toast(t(`${net}: tap to put it down on the end of a wire or a pin.`, `${net}: ťuknutím ji polož na konec vodiče nebo na pin.`));
     this.changed();
   }
 
@@ -569,23 +570,23 @@ export class SchEditor {
 
   private renderStatus(): void {
     const n = Object.keys(this.nets.netlist).filter((k) => !k.startsWith('unconnected')).length;
-    const parts = [`X ${this.cursor.x.toFixed(2)}  Y ${this.cursor.y.toFixed(2)} mm`, `grid ${SCH_GRID}`, `${this.sch.symbols.length} symbols`, `${n} nets`, `unconnected pins ${this.nets.unconnected.length}`];
-    if (this.nets.clashes.length) parts.push(`shorted power: ${this.nets.clashes[0].join(' + ')}`);
+    const parts = [`X ${this.cursor.x.toFixed(2)}  Y ${this.cursor.y.toFixed(2)} mm`, t(`grid ${SCH_GRID}`, `mřížka ${SCH_GRID}`), t(`${this.sch.symbols.length} symbols`, `${this.sch.symbols.length} ${csPlural(this.sch.symbols.length, 'značka', 'značky', 'značek')}`), t(`${n} nets`, `${n} ${csPlural(n, 'síť', 'sítě', 'sítí')}`), t(`unconnected pins ${this.nets.unconnected.length}`, `nezapojené piny ${this.nets.unconnected.length}`)];
+    if (this.nets.clashes.length) parts.push(t(`shorted power: ${this.nets.clashes[0].join(' + ')}`, `zkratované napájení: ${this.nets.clashes[0].join(' + ')}`));
     this.status.replaceChildren(...parts.map((t, i) => h('span', { class: (i === 4 && this.nets.unconnected.length) || i === 5 ? 'bad' : '' }, t)));
   }
 
   private renderTools(): void {
     const sel = this.selection;
     const items = [
-      this.btn(ICONS.part, 'Add a symbol from the library (A)', 'Symbol', this.placing?.what.kind === 'sym', () => this.opts.library(), 'sch-ico-sym'),
-      this.btn(ICONS.powerSym, 'Add a power symbol: GND, +5V, +9V, +12V (P)', 'Power', this.placing?.what.kind === 'power', () => this.pickPower(), 'sch-ico-power'),
-      this.btn(ICONS.pointer, 'Select and move (Esc)', 'Select', this.tool === 'select' && !this.placing, () => this.setTool('select'), 'sch-ico-select'),
-      this.btn(ICONS.wire, 'Draw wires (W)', 'Wire', this.tool === 'wire', () => this.setTool(this.tool === 'wire' ? 'select' : 'wire'), 'sch-ico-wire'),
+      this.btn(ICONS.part, t('Add a symbol from the library (A)', 'Přidat značku z knihovny (A)'), t('Symbol', 'Značka'), this.placing?.what.kind === 'sym', () => this.opts.library(), 'sch-ico-sym'),
+      this.btn(ICONS.powerSym, t('Add a power symbol: GND, +5V, +9V, +12V (P)', 'Přidat napájecí značku: GND, +5V, +9V, +12V (P)'), t('Power', 'Napájení'), this.placing?.what.kind === 'power', () => this.pickPower(), 'sch-ico-power'),
+      this.btn(ICONS.pointer, t('Select and move (Esc)', 'Vybrat a přesunout (Esc)'), t('Select', 'Výběr'), this.tool === 'select' && !this.placing, () => this.setTool('select'), 'sch-ico-select'),
+      this.btn(ICONS.wire, t('Draw wires (W)', 'Kreslit vodiče (W)'), t('Wire', 'Vodič'), this.tool === 'wire', () => this.setTool(this.tool === 'wire' ? 'select' : 'wire'), 'sch-ico-wire'),
     ];
-    if (this.wiring) items.push(this.btn(ICONS.back, 'Take back the last piece (Backspace)', 'Back', false, () => this.backOne(), 'sch-ico-back'), this.btn(ICONS.check, 'Stop the wire here (Esc)', 'Done', false, () => this.endWire(), 'sch-ico-done'));
-    if (sel?.kind === 'sym' || this.placing?.what.kind === 'sym') items.push(this.btn(ICONS.rotate, 'Turn 90° (R or Space)', 'Rotate', false, () => this.rotate(), 'sch-ico-rotate'));
-    if (sel && !this.placing) items.push(this.btn(ICONS.trash, 'Delete the selection (Delete)', 'Delete', false, () => this.deleteSelected(), 'sch-ico-delete'));
-    items.push(this.btn(ICONS.undo, 'Undo (Ctrl+Z)', 'Undo', false, () => this.undo(), 'sch-ico-undo', this.undoStack.length === 0));
+    if (this.wiring) items.push(this.btn(ICONS.back, t('Take back the last piece (Backspace)', 'Vrátit poslední úsek (Backspace)'), t('Back', 'Zpět'), false, () => this.backOne(), 'sch-ico-back'), this.btn(ICONS.check, t('Stop the wire here (Esc)', 'Ukončit vodič tady (Esc)'), t('Done', 'Hotovo'), false, () => this.endWire(), 'sch-ico-done'));
+    if (sel?.kind === 'sym' || this.placing?.what.kind === 'sym') items.push(this.btn(ICONS.rotate, t('Turn 90° (R or Space)', 'Otočit o 90° (R nebo mezerník)'), t('Rotate', 'Otočit'), false, () => this.rotate(), 'sch-ico-rotate'));
+    if (sel && !this.placing) items.push(this.btn(ICONS.trash, t('Delete the selection (Delete)', 'Smazat výběr (Delete)'), t('Delete', 'Smazat'), false, () => this.deleteSelected(), 'sch-ico-delete'));
+    items.push(this.btn(ICONS.undo, t('Undo (Ctrl+Z)', 'Vrátit (Ctrl+Z)'), t('Undo', 'Vrátit'), false, () => this.undo(), 'sch-ico-undo', this.undoStack.length === 0));
     this.toolbar.replaceChildren(...items);
   }
 
@@ -602,7 +603,7 @@ export class SchEditor {
       b.addEventListener('click', run);
       return b;
     };
-    return h('div', { class: 'zoom-controls' }, btn('+', 'Zoom in', () => this.pz.zoomBy(1.3)), btn('−', 'Zoom out', () => this.pz.zoomBy(1 / 1.3)), btn('⤢', 'Fit to view', () => this.fit()));
+    return h('div', { class: 'zoom-controls' }, btn('+', t('Zoom in', 'Přiblížit'), () => this.pz.zoomBy(1.3)), btn('−', t('Zoom out', 'Oddálit'), () => this.pz.zoomBy(1 / 1.3)), btn('⤢', t('Fit to view', 'Přizpůsobit zobrazení'), () => this.fit()));
   }
 }
 

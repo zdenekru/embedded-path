@@ -1,6 +1,7 @@
 import { FOOTPRINTS, type FootprintDef, type PadDef } from './footprints';
 import { dist, gap, pointBox, type Box, type Pt, type Shape } from './geom';
 import { fillZones, islandTouches, ZONE_RULES, type Thermal, type ZoneFill } from './zones';
+import { csPlural, t } from '../i18n';
 
 export type { Box, Pt } from './geom';
 
@@ -388,7 +389,10 @@ export interface DrcReport {
   conn: Connectivity;
 }
 
-const itemName = (it: CopperItem): string => (it.kind === 'pad' ? `pad ${it.id}` : it.kind === 'via' ? 'a via' : `a ${LAYER_NAMES[it.layer]} track`);
+const itemName = (it: CopperItem): string => (it.kind === 'pad' ? t(`pad ${it.id}`, `ploška ${it.id}`) : it.kind === 'via' ? t('a via', 'prokov') : t(`a ${LAYER_NAMES[it.layer]} track`, `spoj na ${LAYER_NAMES[it.layer]}`));
+
+/** The DRC text of a part left off the board (the editors look for it, so it is built in one place). */
+export const notOnBoard = (ref: string): string => t(`${ref} is not on the board`, `${ref} není na desce`);
 
 export function drc(board: Board, netlist: Netlist): DrcReport {
   const conn = connectivity(board, netlist);
@@ -398,7 +402,7 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
   // KiCad's DRC warns first of all when the zone fills are out of date.
   if (zonesStale(board)) {
     const z = board.zones?.[0] ?? board.fill?.zones?.[0];
-    errors.push({ kind: 'refill', at: z ? z.outline[0] : { x: 0, y: 0 }, text: 'Zone fills are out of date: the pours still have the shape of the last refill (B)' });
+    errors.push({ kind: 'refill', at: z ? z.outline[0] : { x: 0, y: 0 }, text: t('Zone fills are out of date: the pours still have the shape of the last refill (B)', 'Výplně zón jsou zastaralé: rozlitá měď má pořád tvar z posledního přelití (B)') });
   }
 
   // Shorts: one island holding two nets. Marked where the newest piece of copper touches it.
@@ -408,7 +412,7 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
     const nets = [...netsOf.get(isl)!];
     const members = items.map((it, i) => ({ it, i })).filter((m) => island[m.i] === isl && m.it.kind !== 'pad');
     const newest = members.sort((p, q) => q.it.id.localeCompare(p.it.id, undefined, { numeric: true }))[0];
-    errors.push({ kind: 'short', at: newest?.it.at ?? items[[...island.keys()].find((i) => island[i] === isl)!].at, text: `Short circuit: ${nets.join(' and ')} are joined` });
+    errors.push({ kind: 'short', at: newest?.it.at ?? items[[...island.keys()].find((i) => island[i] === isl)!].at, text: t(`Short circuit: ${nets.join(' and ')} are joined`, `Zkrat: ${nets.join(' a ')} jsou spojené`) });
   }
 
   // Clearance: copper of two different islands on one layer, closer than the rule allows.
@@ -425,7 +429,7 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
       const key = [p.kind + p.id, q.kind + q.id].sort().join('|');
       if (seen.has(key)) continue;
       seen.add(key);
-      errors.push({ kind: 'clearance', at: { x: (p.at.x + q.at.x) / 2, y: (p.at.y + q.at.y) / 2 }, text: `Clearance: ${itemName(p)} and ${itemName(q)} are ${g.toFixed(2)} mm apart (at least ${RULES.clearance} mm)` });
+      errors.push({ kind: 'clearance', at: { x: (p.at.x + q.at.x) / 2, y: (p.at.y + q.at.y) / 2 }, text: t(`Clearance: ${itemName(p)} and ${itemName(q)} are ${g.toFixed(2)} mm apart (at least ${RULES.clearance} mm)`, `Izolační vzdálenost: ${itemName(p)} a ${itemName(q)} jsou od sebe ${g.toFixed(2)} mm (nejméně ${RULES.clearance} mm)`) });
     }
   }
 
@@ -436,7 +440,7 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
       const a = courtyard(fps[i]);
       const b = courtyard(fps[j]);
       if (Math.abs(a.c.x - b.c.x) < a.hw + b.hw - 1e-6 && Math.abs(a.c.y - b.c.y) < a.hh + b.hh - 1e-6) {
-        errors.push({ kind: 'courtyard', at: { x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2 }, text: `Courtyards overlap: ${fps[i].ref} and ${fps[j].ref} are too close` });
+        errors.push({ kind: 'courtyard', at: { x: (a.c.x + b.c.x) / 2, y: (a.c.y + b.c.y) / 2 }, text: t(`Courtyards overlap: ${fps[i].ref} and ${fps[j].ref} are too close`, `Překryv courtyardů: ${fps[i].ref} a ${fps[j].ref} jsou příliš blízko`) });
       }
     }
   }
@@ -445,27 +449,27 @@ export function drc(board: Board, netlist: Netlist): DrcReport {
   for (const f of fps) {
     const c = courtyard(f);
     if (c.c.x - c.hw < -1e-6 || c.c.y - c.hh < -1e-6 || c.c.x + c.hw > board.w + 1e-6 || c.c.y + c.hh > board.h + 1e-6) {
-      errors.push({ kind: 'edge', at: c.c, text: `${f.ref} is not on the board` });
+      errors.push({ kind: 'edge', at: c.c, text: notOnBoard(f.ref) });
     }
   }
   const edge = edgeOf(board);
-  for (const t of board.tracks) {
-    const r = t.width / 2 + edge;
-    const xs = [t.a.x, t.b.x];
-    const ys = [t.a.y, t.b.y];
+  for (const tr of board.tracks) {
+    const r = tr.width / 2 + edge;
+    const xs = [tr.a.x, tr.b.x];
+    const ys = [tr.a.y, tr.b.y];
     if (Math.min(...xs) < r || Math.min(...ys) < r || Math.max(...xs) > board.w - r || Math.max(...ys) > board.h - r) {
-      errors.push({ kind: 'edge', at: { x: (t.a.x + t.b.x) / 2, y: (t.a.y + t.b.y) / 2 }, text: `A ${LAYER_NAMES[t.layer]} track runs too close to the board edge (or off it)` });
+      errors.push({ kind: 'edge', at: { x: (tr.a.x + tr.b.x) / 2, y: (tr.a.y + tr.b.y) / 2 }, text: t(`A ${LAYER_NAMES[tr.layer]} track runs too close to the board edge (or off it)`, `Spoj na ${LAYER_NAMES[tr.layer]} vede příliš blízko okraje desky (nebo mimo ni)`) });
     }
   }
   for (const v of board.vias) {
     const r = v.size / 2 + edge;
-    if (v.at.x < r || v.at.y < r || v.at.x > board.w - r || v.at.y > board.h - r) errors.push({ kind: 'edge', at: v.at, text: 'A via sits too close to the board edge' });
+    if (v.at.x < r || v.at.y < r || v.at.x > board.w - r || v.at.y > board.h - r) errors.push({ kind: 'edge', at: v.at, text: t('A via sits too close to the board edge', 'Prokov je příliš blízko okraje desky') });
   }
 
   // Thermal reliefs: a pad held by a single spoke is "starved" (KiCad wants at least two).
   for (const th of conn.thermals) {
     if (th.spokes > 0 && th.spokes < ZONE_RULES.minSpokes) {
-      errors.push({ kind: 'starved', at: th.at, text: `Starved thermal: pad ${th.padId} reaches the zone by ${th.spokes} spoke (at least ${ZONE_RULES.minSpokes})` });
+      errors.push({ kind: 'starved', at: th.at, text: t(`Starved thermal: pad ${th.padId} reaches the zone by ${th.spokes} spoke (at least ${ZONE_RULES.minSpokes})`, `Hladová tepelná propojka: ploška ${th.padId} dosahuje do zóny ${th.spokes} ${csPlural(th.spokes, 'můstkem', 'můstky', 'můstky')} (nejméně ${ZONE_RULES.minSpokes})`) });
     }
   }
 

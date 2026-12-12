@@ -4,6 +4,8 @@
  * Names and dimensions follow KiCad's standard libraries.
  */
 
+import { t } from '../i18n';
+
 export interface PadDef {
   /** Pad number, as in the netlist: "R1.1" is pad 1 of R1. */
   num: string;
@@ -42,7 +44,7 @@ export interface FootprintDef {
 const THT_RESISTOR: FootprintDef = {
   id: 'R_THT',
   lib: 'Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal',
-  title: 'Resistor, through-hole (axial, 10.16 mm pitch)',
+  title: t('Resistor, through-hole (axial, 10.16 mm pitch)', 'Rezistor, vývodový (axiální, rozteč 10.16 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -5.08, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
@@ -59,7 +61,7 @@ const THT_RESISTOR: FootprintDef = {
 const THT_LED: FootprintDef = {
   id: 'LED_THT',
   lib: 'LED_THT:LED_D5.0mm',
-  title: 'LED, through-hole (5 mm)',
+  title: t('LED, through-hole (5 mm)', 'LED, vývodová (5 mm)'),
   smd: false,
   pads: [
     // Pad 1 is square and is the cathode, as on every KiCad LED.
@@ -77,7 +79,7 @@ const THT_LED: FootprintDef = {
 const BATTERY_HEADER: FootprintDef = {
   id: 'BAT_2P',
   lib: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
-  title: 'Battery connector (2-pin header)',
+  title: t('Battery connector (2-pin header)', 'Konektor baterie (2pinová lišta)'),
   smd: false,
   pads: [
     { num: '1', x: 0, y: -1.27, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0, name: '+' },
@@ -93,7 +95,7 @@ const BATTERY_HEADER: FootprintDef = {
 const SMD_RESISTOR: FootprintDef = {
   id: 'R_0805',
   lib: 'Resistor_SMD:R_0805_2012Metric',
-  title: 'Resistor, SMD 0805 (2.0 × 1.25 mm)',
+  title: t('Resistor, SMD 0805 (2.0 × 1.25 mm)', 'Rezistor, SMD 0805 (2.0 × 1.25 mm)'),
   smd: true,
   pads: [
     { num: '1', x: -0.9125, y: 0, w: 1.025, h: 1.4, shape: 'roundrect', tht: false },
@@ -109,7 +111,7 @@ const SMD_RESISTOR: FootprintDef = {
 const SMD_LED: FootprintDef = {
   id: 'LED_0805',
   lib: 'LED_SMD:LED_0805_2012Metric',
-  title: 'LED, SMD 0805 (2.0 × 1.25 mm)',
+  title: t('LED, SMD 0805 (2.0 × 1.25 mm)', 'LED, SMD 0805 (2.0 × 1.25 mm)'),
   smd: true,
   pads: [
     { num: '1', x: -0.9375, y: 0, w: 0.975, h: 1.4, shape: 'roundrect', tht: false, name: 'K' },
@@ -127,7 +129,7 @@ const SMD_LED: FootprintDef = {
 const TERMINAL_BLOCK: FootprintDef = {
   id: 'TERM_2P',
   lib: 'TerminalBlock:TerminalBlock_bornier-2_P5.08mm',
-  title: 'Screw terminal, 2 ways (5.08 mm pitch)',
+  title: t('Screw terminal, 2 ways (5.08 mm pitch)', 'Šroubovací svorkovnice, 2 pozice (rozteč 5.08 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -2.54, y: 0, w: 3, h: 3, shape: 'rect', tht: true, drill: 1.52 },
@@ -143,7 +145,7 @@ const TERMINAL_BLOCK: FootprintDef = {
 const PIN_HEADER_2: FootprintDef = {
   id: 'HDR_2P',
   lib: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
-  title: 'Pin header, 2 pins (2.54 mm)',
+  title: t('Pin header, 2 pins (2.54 mm)', 'Kolíková lišta, 2 piny (2.54 mm)'),
   smd: false,
   pads: [
     { num: '1', x: 0, y: -1.27, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0 },
@@ -156,7 +158,7 @@ const PIN_HEADER_2: FootprintDef = {
 const TO220: FootprintDef = {
   id: 'TO220',
   lib: 'Package_TO_SOT_THT:TO-220-3_Vertical',
-  title: 'TO-220, 3 legs, standing (power transistor)',
+  title: t('TO-220, 3 legs, standing (power transistor)', 'TO-220, 3 vývody, nastojato (výkonový tranzistor)'),
   smd: false,
   pads: [
     { num: '1', x: -2.54, y: 0, w: 1.905, h: 2.0, shape: 'rect', tht: true, drill: 1.1, name: 'G' },
@@ -174,7 +176,7 @@ const TO220: FootprintDef = {
 const DIODE_DO41: FootprintDef = {
   id: 'D_DO41',
   lib: 'Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal',
-  title: 'Diode, through-hole (DO-41, 10.16 mm pitch)',
+  title: t('Diode, through-hole (DO-41, 10.16 mm pitch)', 'Dioda, vývodová (DO-41, rozteč 10.16 mm)'),
   smd: false,
   pads: [
     // Pad 1 is the cathode, square, on the side of the band.
@@ -192,7 +194,7 @@ const DIODE_DO41: FootprintDef = {
 const DIP8: FootprintDef = {
   id: 'DIP8',
   lib: 'Package_DIP:DIP-8_W7.62mm',
-  title: 'DIP-8 chip (two rows of 4, 7.62 mm apart)',
+  title: t('DIP-8 chip (two rows of 4, 7.62 mm apart)', 'Čip DIP-8 (dvě řady po 4, 7.62 mm od sebe)'),
   smd: false,
   // Pin 1 top left, counting down the left row and back up the right one, as on the chip.
   pads: [0, 1, 2, 3, 4, 5, 6, 7].map(
@@ -218,7 +220,7 @@ const DIP8: FootprintDef = {
 const CAP_DISC: FootprintDef = {
   id: 'C_DISC',
   lib: 'Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm',
-  title: 'Ceramic capacitor, through-hole (disc, 5 mm pitch)',
+  title: t('Ceramic capacitor, through-hole (disc, 5 mm pitch)', 'Keramický kondenzátor, vývodový (diskový, rozteč 5 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -2.5, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
@@ -231,7 +233,7 @@ const CAP_DISC: FootprintDef = {
 const CAP_RADIAL: FootprintDef = {
   id: 'CP_RADIAL',
   lib: 'Capacitor_THT:CP_Radial_D5.0mm_P2.50mm',
-  title: 'Electrolytic capacitor, through-hole (5 mm, 2.5 mm pitch)',
+  title: t('Electrolytic capacitor, through-hole (5 mm, 2.5 mm pitch)', 'Elektrolytický kondenzátor, vývodový (5 mm, rozteč 2.5 mm)'),
   smd: false,
   pads: [
     // Pad 1 is +, square, as on every KiCad polarised capacitor.
@@ -250,7 +252,7 @@ const CAP_RADIAL: FootprintDef = {
 const DIODE_DO35: FootprintDef = {
   id: 'D_DO35',
   lib: 'Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal',
-  title: 'Zener diode, through-hole (DO-35 glass, 7.62 mm pitch)',
+  title: t('Zener diode, through-hole (DO-35 glass, 7.62 mm pitch)', 'Zenerova dioda, vývodová (sklo DO-35, rozteč 7.62 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -3.81, y: 0, w: 1.6, h: 1.6, shape: 'rect', tht: true, drill: 0.8, name: 'K' },
@@ -266,7 +268,7 @@ const DIODE_DO35: FootprintDef = {
 const INDUCTOR_AXIAL: FootprintDef = {
   id: 'L_AXIAL',
   lib: 'Inductor_THT:L_Axial_L9.5mm_D4.0mm_P12.70mm_Horizontal',
-  title: 'Inductor, through-hole (axial choke, 12.7 mm pitch)',
+  title: t('Inductor, through-hole (axial choke, 12.7 mm pitch)', 'Cívka, vývodová (axiální tlumivka, rozteč 12.7 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -6.35, y: 0, w: 1.6, h: 1.6, shape: 'circle', tht: true, drill: 0.8 },
@@ -283,7 +285,7 @@ const INDUCTOR_AXIAL: FootprintDef = {
 const SWITCH_SPST: FootprintDef = {
   id: 'SW_SPST',
   lib: 'Button_Switch_THT:SW_Slide_SPST_P2.54mm',
-  title: 'On/off switch, through-hole (2 legs)',
+  title: t('On/off switch, through-hole (2 legs)', 'Vypínač, vývodový (2 vývody)'),
   smd: false,
   pads: [
     { num: '1', x: -1.27, y: 0, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0 },
@@ -299,7 +301,7 @@ const SWITCH_SPST: FootprintDef = {
 const SWITCH_SPDT: FootprintDef = {
   id: 'SW_SPDT',
   lib: 'Button_Switch_THT:SW_Slide_SPDT_P2.54mm',
-  title: 'Change-over switch, through-hole (3 legs, middle one common)',
+  title: t('Change-over switch, through-hole (3 legs, middle one common)', 'Přepínač, vývodový (3 vývody, prostřední společný)'),
   smd: false,
   pads: [
     { num: '1', x: -2.54, y: 0, w: 1.7, h: 1.7, shape: 'rect', tht: true, drill: 1.0, name: 'A' },
@@ -316,7 +318,7 @@ const SWITCH_SPDT: FootprintDef = {
 const PUSH_BUTTON: FootprintDef = {
   id: 'SW_PUSH',
   lib: 'Button_Switch_THT:SW_PUSH_6mm_2pin',
-  title: 'Push button, through-hole (6 mm tactile, 2 legs)',
+  title: t('Push button, through-hole (6 mm tactile, 2 legs)', 'Tlačítko, vývodové (6mm mikrospínač, 2 vývody)'),
   smd: false,
   pads: [
     { num: '1', x: -3.25, y: 0, w: 2, h: 2, shape: 'circle', tht: true, drill: 1.1 },
@@ -332,7 +334,7 @@ const PUSH_BUTTON: FootprintDef = {
 const TO92: FootprintDef = {
   id: 'TO92',
   lib: 'Package_TO_SOT_THT:TO-92_Inline_Wide',
-  title: 'TO-92, 3 legs in a row (small transistor)',
+  title: t('TO-92, 3 legs in a row (small transistor)', 'TO-92, 3 vývody v řadě (malý tranzistor)'),
   smd: false,
   pads: [
     { num: '1', x: -2.54, y: 0, w: 1.5, h: 1.5, shape: 'rect', tht: true, drill: 0.8, name: 'E' },
@@ -350,7 +352,7 @@ const TO92: FootprintDef = {
 const LED_RGB: FootprintDef = {
   id: 'LED_RGB',
   lib: 'LED_THT:LED_D5.0mm-4_RGB',
-  title: 'RGB LED, through-hole (5 mm, 4 legs, common cathode)',
+  title: t('RGB LED, through-hole (5 mm, 4 legs, common cathode)', 'RGB LED, vývodová (5 mm, 4 vývody, společná katoda)'),
   smd: false,
   pads: [
     { num: '1', x: -3.81, y: 0, w: 1.5, h: 1.5, shape: 'rect', tht: true, drill: 0.8, name: 'R' },
@@ -365,7 +367,7 @@ const LED_RGB: FootprintDef = {
 const RELAY: FootprintDef = {
   id: 'RELAY_4P',
   lib: 'Relay_THT:Relay_SPST-NO_4pin',
-  title: 'Relay, through-hole (coil on the left, switch COM and NO on the right)',
+  title: t('Relay, through-hole (coil on the left, switch COM and NO on the right)', 'Relé, vývodové (cívka vlevo, kontakty COM a NO vpravo)'),
   smd: false,
   pads: [
     { num: '1', x: -3.81, y: -3.81, w: 2, h: 2, shape: 'rect', tht: true, drill: 1.1 },
@@ -380,7 +382,7 @@ const RELAY: FootprintDef = {
 const TRIMMER: FootprintDef = {
   id: 'R_POT',
   lib: 'Potentiometer_THT:Potentiometer_Bourns_3296W_Vertical',
-  title: 'Trimmer potentiometer, through-hole (3 legs in a row, wiper in the middle)',
+  title: t('Trimmer potentiometer, through-hole (3 legs in a row, wiper in the middle)', 'Trimr, vývodový (3 vývody v řadě, jezdec uprostřed)'),
   smd: false,
   pads: [
     { num: '1', x: -2.54, y: 0, w: 1.44, h: 1.44, shape: 'rect', tht: true, drill: 0.8 },
@@ -398,7 +400,7 @@ const TRIMMER: FootprintDef = {
 const regTo220 = (id: string, names: [string, string, string], what: string): FootprintDef => ({
   id,
   lib: 'Package_TO_SOT_THT:TO-220-3_Vertical',
-  title: `TO-220, 3 legs, standing (${what})`,
+  title: t(`TO-220, 3 legs, standing (${what})`, `TO-220, 3 vývody, nastojato (${what})`),
   smd: false,
   pads: names.map((name, k) => ({ num: String(k + 1), x: (k - 1) * 2.54, y: 0, w: 1.905, h: 2.0, shape: k === 0 ? 'rect' : 'roundrect', tht: true, drill: 1.1, name })) as FootprintDef['pads'],
   silk: [
@@ -407,14 +409,14 @@ const regTo220 = (id: string, names: [string, string, string], what: string): Fo
   ],
   court: { hw: 5.35, hh: 2.85 },
 });
-const REG_7805 = regTo220('U_7805', ['IN', 'GND', 'OUT'], 'LM7805 regulator');
-const REG_317 = regTo220('U_317', ['ADJ', 'OUT', 'IN'], 'LM317 regulator');
+const REG_7805 = regTo220('U_7805', ['IN', 'GND', 'OUT'], t('LM7805 regulator', 'stabilizátor LM7805'));
+const REG_317 = regTo220('U_317', ['ADJ', 'OUT', 'IN'], t('LM317 regulator', 'stabilizátor LM317'));
 
 /** A wire-ended miniature bulb: its two leads soldered into the board, the glass standing over the silk circle. */
 const LAMP_WIRE: FootprintDef = {
   id: 'LAMP',
   lib: 'Connector_Wire:SolderWire-0.1sqmm_1x02_P3.6mm_D0.4mm_OD1mm',
-  title: 'Miniature filament lamp, wire-ended (2 leads, 3.6 mm)',
+  title: t('Miniature filament lamp, wire-ended (2 leads, 3.6 mm)', 'Miniaturní žárovka s drátovými vývody (2 vývody, 3.6 mm)'),
   smd: false,
   pads: [
     { num: '1', x: -1.8, y: 0, w: 1.4, h: 1.4, shape: 'rect', tht: true, drill: 0.5 },
@@ -427,7 +429,7 @@ const LAMP_WIRE: FootprintDef = {
 const PHOTORESISTOR: FootprintDef = {
   id: 'R_LDR',
   lib: 'OptoDevice:R_LDR_5.1x4.3mm_P3.4mm_Vertical',
-  title: 'Light-dependent resistor, through-hole (5 mm photocell)',
+  title: t('Light-dependent resistor, through-hole (5 mm photocell)', 'Fotorezistor, vývodový (5mm fotobuňka)'),
   smd: false,
   pads: [
     { num: '1', x: -1.7, y: 0, w: 1.5, h: 1.5, shape: 'circle', tht: true, drill: 0.75 },
