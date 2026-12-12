@@ -1,4 +1,5 @@
 import { choice, nice, pick, type QuestionGen, type QuizBank } from './quiz';
+import { csPlural, t } from '../i18n';
 
 /**
  * Question banks for the test diamonds, one per main hex (keyed by its id). Add questions freely:
@@ -20,10 +21,10 @@ const FL: QuestionGen[] = [
       const r = (v - 2) / (ma / 1000);
       return {
         kind: 'number',
-        prompt: `A red LED (about 2 V) should get ${ma} mA from a ${v} V battery. Which resistor does it need?`,
+        prompt: t(`A red LED (about 2 V) should get ${ma} mA from a ${v} V battery. Which resistor does it need?`, `Červená LED (asi 2 V) má z ${v}V baterie dostat ${ma} mA. Jaký rezistor potřebuje?`),
         unit: 'Ω',
         answer: r,
-        explain: `R = (${v} V − 2 V) / ${ma} mA = ${v - 2} V / ${ma / 1000} A ≈ ${nice(r)} Ω.`,
+        explain: t(`R = (${v} V − 2 V) / ${ma} mA = ${v - 2} V / ${ma / 1000} A ≈ ${nice(r)} Ω.`, `R = (${v} V − 2 V) / ${ma} mA = ${v - 2} V / ${ma / 1000} A ≈ ${nice(r)} Ω.`),
       };
     },
   },
@@ -35,10 +36,10 @@ const FL: QuestionGen[] = [
       const ma = ((v - 2) / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A ${v} V battery, a ${ohms(r)} resistor and a red LED (about 2 V) in one loop. How much current flows?`,
+        prompt: t(`A ${v} V battery, a ${ohms(r)} resistor and a red LED (about 2 V) in one loop. How much current flows?`, `${v}V baterie, rezistor ${ohms(r)} a červená LED (asi 2 V) v jedné smyčce. Jaký proud teče?`),
         unit: 'mA',
         answer: ma,
-        explain: `The resistor gets what the LED leaves: ${v} V − 2 V = ${v - 2} V. I = ${v - 2} V / ${r} Ω ≈ ${nice(ma)} mA.`,
+        explain: t(`The resistor gets what the LED leaves: ${v} V − 2 V = ${v - 2} V. I = ${v - 2} V / ${r} Ω ≈ ${nice(ma)} mA.`, `Na rezistor zbude, co nechá LED: ${v} V − 2 V = ${v - 2} V. I = ${v - 2} V / ${r} Ω ≈ ${nice(ma)} mA.`),
       };
     },
   },
@@ -50,32 +51,32 @@ const FL: QuestionGen[] = [
       const v = (ma / 1000) * r;
       return {
         kind: 'number',
-        prompt: `${ma} mA flows through a ${ohms(r)} resistor. What voltage is across it?`,
+        prompt: t(`${ma} mA flows through a ${ohms(r)} resistor. What voltage is across it?`, `Rezistorem ${ohms(r)} teče ${ma} mA. Jaké napětí je na něm?`),
         unit: 'V',
         answer: v,
-        explain: `Ohm’s law: V = I × R = ${ma / 1000} A × ${r} Ω = ${nice(v)} V.`,
+        explain: t(`Ohm’s law: V = I × R = ${ma / 1000} A × ${r} Ω = ${nice(v)} V.`, `Ohmův zákon: V = I × R = ${ma / 1000} A × ${r} Ω = ${nice(v)} V.`),
       };
     },
   },
   {
     id: 'fl-anode',
     make: (rng) =>
-      choice(rng, 'Which leg of an LED is the anode, the one that goes towards +?', 'The longer leg', ['The shorter leg', 'The leg on the flat side of the rim', 'Either one: LEDs work both ways round'], 'The anode is the longer leg; the cathode (−) is shorter, on the flat side of the rim.'),
+      choice(rng, t('Which leg of an LED is the anode, the one that goes towards +?', 'Která nožička LED je anoda, ta, která jde k +?'), t('The longer leg', 'Delší nožička'), [t('The shorter leg', 'Kratší nožička'), t('The leg on the flat side of the rim', 'Nožička u zploštělé strany okraje'), t('Either one: LEDs work both ways round', 'Kterákoli: LED funguje v obou směrech')], t('The anode is the longer leg; the cathode (−) is shorter, on the flat side of the rim.', 'Anoda je delší nožička; katoda (−) je kratší, u zploštělé strany okraje.')),
   },
   {
     id: 'fl-no-resistor',
     make: (rng) =>
-      choice(rng, 'A red LED goes straight onto a 9 V battery, with no resistor. What happens?', 'Far too much current flows and it burns out', ['It glows normally', 'Nothing: without a resistor no current can flow', 'It glows dimly, because 9 V is too much'], 'Above its forward voltage an LED conducts more and more steeply. Only a resistor keeps the current in check.'),
+      choice(rng, t('A red LED goes straight onto a 9 V battery, with no resistor. What happens?', 'Červenou LED připojíš přímo na 9V baterii, bez rezistoru. Co se stane?'), t('Far too much current flows and it burns out', 'Teče příliš velký proud a LED se spálí'), [t('It glows normally', 'Svítí normálně'), t('Nothing: without a resistor no current can flow', 'Nic: bez rezistoru nemůže téct proud'), t('It glows dimly, because 9 V is too much', 'Svítí slabě, protože 9 V je moc')], t('Above its forward voltage an LED conducts more and more steeply. Only a resistor keeps the current in check.', 'Nad svým napětím v propustném směru vede LED čím dál prudčeji. Proud udrží na uzdě jen rezistor.')),
   },
   {
     id: 'fl-breadboard',
     make: (rng) =>
-      choice(rng, 'Which holes of a breadboard are joined inside?', 'The five holes a–e of one column', ['All the holes of row a, along the whole board', 'Holes e and f of the same column, across the middle gap', 'None: you always need a wire'], 'Each column has two strips of five, a–e and f–j, split by the middle gap. Only the long rails run along the board.'),
+      choice(rng, t('Which holes of a breadboard are joined inside?', 'Které otvory nepájivého pole jsou uvnitř propojené?'), t('The five holes a–e of one column', 'Pět otvorů a–e v jednom sloupci'), [t('All the holes of row a, along the whole board', 'Všechny otvory řady a, po celé délce desky'), t('Holes e and f of the same column, across the middle gap', 'Otvory e a f téhož sloupce, přes prostřední mezeru'), t('None: you always need a wire', 'Žádné: vždycky potřebuješ drát')], t('Each column has two strips of five, a–e and f–j, split by the middle gap. Only the long rails run along the board.', 'Každý sloupec má dva pruhy po pěti, a–e a f–j, oddělené prostřední mezerou. Po délce desky vedou jen dlouhé napájecí lišty.')),
   },
   {
     id: 'fl-backwards',
     make: (rng) =>
-      choice(rng, 'An LED with its resistor on 9 V is put in backwards. What happens?', 'It stays dark: current cannot flow that way', ['It lights just the same', 'It burns out at once', 'It lights in another colour'], 'A diode conducts in one direction only. Turned round it blocks, and at a few volts nothing is harmed.'),
+      choice(rng, t('An LED with its resistor on 9 V is put in backwards. What happens?', 'LED s rezistorem na 9 V zapojíš obráceně. Co se stane?'), t('It stays dark: current cannot flow that way', 'Zůstane tmavá: tímto směrem proud téct nemůže'), [t('It lights just the same', 'Svítí úplně stejně'), t('It burns out at once', 'Hned se spálí'), t('It lights in another colour', 'Svítí jinou barvou')], t('A diode conducts in one direction only. Turned round it blocks, and at a few volts nothing is harmed.', 'Dioda vede jen jedním směrem. Obrácená nevede a při pár voltech se nic nepoškodí.')),
   },
 ];
 
@@ -85,22 +86,22 @@ const ME: QuestionGen[] = [
   {
     id: 'me-series',
     make: (rng) =>
-      choice(rng, 'To measure the current through a resistor, where does the meter (on mA) go?', 'In series: open the circuit and let the meter close the gap', ['Across the resistor, a probe on each leg', 'Straight across the battery', 'Anywhere; it does not matter'], 'On mA the meter is nearly a wire. The current must flow through it, so it replaces a piece of the loop.'),
+      choice(rng, t('To measure the current through a resistor, where does the meter (on mA) go?', 'Kam zapojíš multimetr (na mA), když chceš měřit proud rezistorem?'), t('In series: open the circuit and let the meter close the gap', 'Do série: rozpoj obvod a mezeru uzavři multimetrem'), [t('Across the resistor, a probe on each leg', 'Paralelně k rezistoru, hrot na každou nožičku'), t('Straight across the battery', 'Přímo na baterii'), t('Anywhere; it does not matter', 'Kamkoli, na tom nezáleží')], t('On mA the meter is nearly a wire. The current must flow through it, so it replaces a piece of the loop.', 'Na rozsahu mA je multimetr skoro drát. Proud jím musí protékat, takže nahradí kus smyčky.')),
   },
   {
     id: 'me-voltage',
     make: (rng) =>
-      choice(rng, 'How do you measure the voltage across an LED?', 'Dial on V, probes on both LED legs, circuit running', ['Dial on V, take the LED out and probe its legs', 'Dial on mA, probes on both LED legs', 'Dial on Ω, probes on both LED legs'], 'A voltage is a difference between two points: probe both ends of the part while current flows.'),
+      choice(rng, t('How do you measure the voltage across an LED?', 'Jak změříš napětí na LED?'), t('Dial on V, probes on both LED legs, circuit running', 'Přepínač na V, hroty na obě nožičky LED, obvod zapnutý'), [t('Dial on V, take the LED out and probe its legs', 'Přepínač na V, LED vyndej a změř její nožičky'), t('Dial on mA, probes on both LED legs', 'Přepínač na mA, hroty na obě nožičky LED'), t('Dial on Ω, probes on both LED legs', 'Přepínač na Ω, hroty na obě nožičky LED')], t('A voltage is a difference between two points: probe both ends of the part while current flows.', 'Napětí je rozdíl mezi dvěma body: dej hroty na oba konce součástky, zatímco teče proud.')),
   },
   {
     id: 'me-fuse',
     make: (rng) =>
-      choice(rng, 'The dial is on mA and the probes go straight across the battery. What happens?', 'The meter is nearly a wire: a huge current blows its fuse', ['It reads the battery voltage', 'It reads 0, because nothing is in the circuit', 'It shows Err and nothing happens'], 'A 2 Ω shunt across 9 V would take amps. The fuse protects the meter: that is why mA goes only in series.'),
+      choice(rng, t('The dial is on mA and the probes go straight across the battery. What happens?', 'Přepínač je na mA a hroty dáš přímo na baterii. Co se stane?'), t('The meter is nearly a wire: a huge current blows its fuse', 'Multimetr je skoro drát: obrovský proud přepálí jeho pojistku'), [t('It reads the battery voltage', 'Ukáže napětí baterie'), t('It reads 0, because nothing is in the circuit', 'Ukáže 0, protože v obvodu nic není'), t('It shows Err and nothing happens', 'Ukáže Err a nic se nestane')], t('A 2 Ω shunt across 9 V would take amps. The fuse protects the meter: that is why mA goes only in series.', 'Bočník 2 Ω na 9 V by táhl ampéry. Pojistka chrání multimetr: proto se na mA měří jen v sérii.')),
   },
   {
     id: 'me-ohm-powered',
     make: (rng) =>
-      choice(rng, 'Why must a part be unpowered when you measure its resistance?', 'The meter pushes its own small current; a voltage already there spoils the reading', ['A powered resistor changes its value', 'The battery would blow the meter’s fuse', 'It does not matter: Ω works in a running circuit too'], 'An ohmmeter sends a test current and reads the voltage it makes. Any other voltage gets mixed in: the meter shows Err.'),
+      choice(rng, t('Why must a part be unpowered when you measure its resistance?', 'Proč musí být součástka bez napájení, když měříš její odpor?'), t('The meter pushes its own small current; a voltage already there spoils the reading', 'Multimetr pouští vlastní malý proud; napětí, které už tam je, měření pokazí'), [t('A powered resistor changes its value', 'Napájený rezistor změní hodnotu'), t('The battery would blow the meter’s fuse', 'Baterie by přepálila pojistku multimetru'), t('It does not matter: Ω works in a running circuit too', 'Na tom nezáleží: Ω funguje i v zapnutém obvodu')], t('An ohmmeter sends a test current and reads the voltage it makes. Any other voltage gets mixed in: the meter shows Err.', 'Ohmmetr pošle zkušební proud a měří napětí, které vytvoří. Jakékoli jiné napětí se do toho přimíchá: multimetr ukáže Err.')),
   },
   {
     id: 'me-calc-current',
@@ -110,10 +111,10 @@ const ME: QuestionGen[] = [
       const ma = (v / r) * 1000;
       return {
         kind: 'number',
-        prompt: `The meter reads ${v} V across a ${ohms(r)} resistor. How much current flows through it?`,
+        prompt: t(`The meter reads ${v} V across a ${ohms(r)} resistor. How much current flows through it?`, `Multimetr ukazuje na rezistoru ${ohms(r)} napětí ${v} V. Jaký proud jím teče?`),
         unit: 'mA',
         answer: ma,
-        explain: `I = V / R = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. Measure a voltage, know the resistor, and you know the current without opening the circuit.`,
+        explain: t(`I = V / R = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. Measure a voltage, know the resistor, and you know the current without opening the circuit.`, `I = V / R = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. Změř napětí, znáš rezistor, a víš proud, aniž bys rozpojil obvod.`),
       };
     },
   },
@@ -124,17 +125,17 @@ const ME: QuestionGen[] = [
       const led = pick(rng, [1.8, 1.9, 2.0, 2.1]);
       return {
         kind: 'number',
-        prompt: `A ${v} V battery feeds a resistor and an LED in series. The meter reads ${led} V across the LED. What does it read across the resistor?`,
+        prompt: t(`A ${v} V battery feeds a resistor and an LED in series. The meter reads ${led} V across the LED. What does it read across the resistor?`, `${v}V baterie napájí rezistor a LED v sérii. Multimetr ukazuje na LED ${led} V. Co ukáže na rezistoru?`),
         unit: 'V',
         answer: v - led,
-        explain: `The drops round the loop add up to the battery: ${v} V − ${led} V = ${nice(v - led)} V.`,
+        explain: t(`The drops round the loop add up to the battery: ${v} V − ${led} V = ${nice(v - led)} V.`, `Úbytky ve smyčce dají dohromady napětí baterie: ${v} V − ${led} V = ${nice(v - led)} V.`),
       };
     },
   },
   {
     id: 'me-v-resistance',
     make: (rng) =>
-      choice(rng, 'On V, what is the meter’s own resistance like?', 'Very high (megohms), so it barely disturbs the circuit', ['Very low, almost a wire', 'Exactly 1 kΩ', 'The same as the part being measured'], 'A voltmeter sits across a part. With megohms inside it takes almost no current, so the circuit works as before.'),
+      choice(rng, t('On V, what is the meter’s own resistance like?', 'Jaký vlastní odpor má multimetr na rozsahu V?'), t('Very high (megohms), so it barely disturbs the circuit', 'Velmi vysoký (megaohmy), takže obvod skoro neovlivní'), [t('Very low, almost a wire', 'Velmi nízký, skoro drát'), t('Exactly 1 kΩ', 'Přesně 1 kΩ'), t('The same as the part being measured', 'Stejný jako měřená součástka')], t('A voltmeter sits across a part. With megohms inside it takes almost no current, so the circuit works as before.', 'Voltmetr je připojený paralelně k součástce. S megaohmy uvnitř si nevezme skoro žádný proud, takže obvod funguje jako předtím.')),
   },
 ];
 
@@ -148,10 +149,10 @@ const SP: QuestionGen[] = [
       const b = pick(rng, E12_SMALL);
       return {
         kind: 'number',
-        prompt: `${ohms(a)} and ${ohms(b)} in series. What is the total resistance?`,
+        prompt: t(`${ohms(a)} and ${ohms(b)} in series. What is the total resistance?`, `${ohms(a)} a ${ohms(b)} v sérii. Jaký je celkový odpor?`),
         unit: 'Ω',
         answer: a + b,
-        explain: `In series resistances add: ${a} Ω + ${b} Ω = ${a + b} Ω.`,
+        explain: t(`In series resistances add: ${a} Ω + ${b} Ω = ${a + b} Ω.`, `V sérii se odpory sčítají: ${a} Ω + ${b} Ω = ${a + b} Ω.`),
       };
     },
   },
@@ -163,10 +164,10 @@ const SP: QuestionGen[] = [
       const r = (a * b) / (a + b);
       return {
         kind: 'number',
-        prompt: `${ohms(a)} and ${ohms(b)} in parallel. What is the total resistance?`,
+        prompt: t(`${ohms(a)} and ${ohms(b)} in parallel. What is the total resistance?`, `${ohms(a)} a ${ohms(b)} paralelně. Jaký je celkový odpor?`),
         unit: 'Ω',
         answer: r,
-        explain: `R = R₁ × R₂ / (R₁ + R₂) = ${a} × ${b} / ${a + b} ≈ ${nice(r)} Ω: always less than the smaller one.`,
+        explain: t(`R = R₁ × R₂ / (R₁ + R₂) = ${a} × ${b} / ${a + b} ≈ ${nice(r)} Ω: always less than the smaller one.`, `R = R₁ × R₂ / (R₁ + R₂) = ${a} × ${b} / ${a + b} ≈ ${nice(r)} Ω: vždy méně než ten menší.`),
       };
     },
   },
@@ -177,22 +178,22 @@ const SP: QuestionGen[] = [
       const r = pick(rng, [220, 330, 470, 1000, 2200]);
       return {
         kind: 'number',
-        prompt: `${n} resistors of ${ohms(r)} each, all in parallel. What is the total resistance?`,
+        prompt: t(`${n} resistors of ${ohms(r)} each, all in parallel. What is the total resistance?`, `${n} rezistory po ${ohms(r)}, všechny paralelně. Jaký je celkový odpor?`),
         unit: 'Ω',
         answer: r / n,
-        explain: `n equal resistors in parallel: R / n = ${r} Ω / ${n} ≈ ${nice(r / n)} Ω.`,
+        explain: t(`n equal resistors in parallel: R / n = ${r} Ω / ${n} ≈ ${nice(r / n)} Ω.`, `n stejných rezistorů paralelně: R / n = ${r} Ω / ${n} ≈ ${nice(r / n)} Ω.`),
       };
     },
   },
   {
     id: 'sp-current-same',
     make: (rng) =>
-      choice(rng, 'In a series circuit, the current…', 'Is the same through every part', ['Is biggest through the biggest resistor', 'Gets used up along the way', 'Splits between the parts'], 'In series there is only one path: every electron goes through every part, so the current is the same everywhere.'),
+      choice(rng, t('In a series circuit, the current…', 'V sériovém obvodu je proud…'), t('Is the same through every part', 'Stejný ve všech součástkách'), [t('Is biggest through the biggest resistor', 'Největší v největším rezistoru'), t('Gets used up along the way', 'Cestou se spotřebuje'), t('Splits between the parts', 'Rozdělený mezi součástky')], t('In series there is only one path: every electron goes through every part, so the current is the same everywhere.', 'V sérii je jen jedna cesta: každý elektron projde každou součástkou, takže proud je všude stejný.')),
   },
   {
     id: 'sp-voltage-same',
     make: (rng) =>
-      choice(rng, 'Parts in parallel all share the same…', 'Voltage across them', ['Current through them', 'Resistance', 'Power'], 'Parallel parts hang between the same two nodes, so they see the same voltage; the current splits between them.'),
+      choice(rng, t('Parts in parallel all share the same…', 'Součástky zapojené paralelně mají všechny stejné…'), t('Voltage across them', 'Napětí'), [t('Current through them', 'Proud'), t('Resistance', 'Odpor'), t('Power', 'Výkon')], t('Parallel parts hang between the same two nodes, so they see the same voltage; the current splits between them.', 'Paralelní součástky visí mezi stejnými dvěma uzly, takže mají stejné napětí; proud se mezi ně dělí.')),
   },
   {
     id: 'sp-two-leds',
@@ -202,10 +203,10 @@ const SP: QuestionGen[] = [
       const ma = ((v - 4) / r) * 1000;
       return {
         kind: 'number',
-        prompt: `Two red LEDs (about 2 V each) and a ${ohms(r)} resistor in series on ${v} V. How much current flows?`,
+        prompt: t(`Two red LEDs (about 2 V each) and a ${ohms(r)} resistor in series on ${v} V. How much current flows?`, `Dvě červené LED (každá asi 2 V) a rezistor ${ohms(r)} v sérii na ${v} V. Jaký proud teče?`),
         unit: 'mA',
         answer: ma,
-        explain: `The LEDs take 2 × 2 V = 4 V; the resistor the rest, ${v - 4} V. I = ${v - 4} V / ${r} Ω ≈ ${nice(ma)} mA.`,
+        explain: t(`The LEDs take 2 × 2 V = 4 V; the resistor the rest, ${v - 4} V. I = ${v - 4} V / ${r} Ω ≈ ${nice(ma)} mA.`, `LED si vezmou 2 × 2 V = 4 V; rezistor zbytek, ${v - 4} V. I = ${v - 4} V / ${r} Ω ≈ ${nice(ma)} mA.`),
       };
     },
   },
@@ -218,10 +219,10 @@ const SP: QuestionGen[] = [
       const ma = (v / a + v / b) * 1000;
       return {
         kind: 'number',
-        prompt: `${ohms(a)} and ${ohms(b)} in parallel, straight on a ${v} V battery. How much current does the battery give?`,
+        prompt: t(`${ohms(a)} and ${ohms(b)} in parallel, straight on a ${v} V battery. How much current does the battery give?`, `${ohms(a)} a ${ohms(b)} paralelně, přímo na ${v}V baterii. Jaký proud baterie dodává?`),
         unit: 'mA',
         answer: ma,
-        explain: `Each branch gets the full ${v} V: ${nice((v / a) * 1000)} mA + ${nice((v / b) * 1000)} mA ≈ ${nice(ma)} mA. The currents add (Kirchhoff).`,
+        explain: t(`Each branch gets the full ${v} V: ${nice((v / a) * 1000)} mA + ${nice((v / b) * 1000)} mA ≈ ${nice(ma)} mA. The currents add (Kirchhoff).`, `Každá větev dostane plných ${v} V: ${nice((v / a) * 1000)} mA + ${nice((v / b) * 1000)} mA ≈ ${nice(ma)} mA. Proudy se sčítají (Kirchhoff).`),
       };
     },
   },
@@ -233,17 +234,17 @@ const SW: QuestionGen[] = [
   {
     id: 'sw-and',
     make: (rng) =>
-      choice(rng, 'Two switches in series with an LED. When is it lit?', 'Only when both are closed (AND)', ['When either one is closed (OR)', 'When exactly one is closed', 'Never: two switches block each other'], 'In series the current must pass both: one open switch breaks the whole loop.'),
+      choice(rng, t('Two switches in series with an LED. When is it lit?', 'Dva spínače v sérii s LED. Kdy svítí?'), t('Only when both are closed (AND)', 'Jen když jsou sepnuté oba (AND)'), [t('When either one is closed (OR)', 'Když je sepnutý kterýkoli z nich (OR)'), t('When exactly one is closed', 'Když je sepnutý právě jeden'), t('Never: two switches block each other', 'Nikdy: dva spínače se navzájem blokují')], t('In series the current must pass both: one open switch breaks the whole loop.', 'V sérii musí proud projít oběma: jeden rozepnutý spínač přeruší celou smyčku.')),
   },
   {
     id: 'sw-or',
     make: (rng) =>
-      choice(rng, 'Two push buttons in parallel, in series with an LED. When is it lit?', 'When either one, or both, is pressed (OR)', ['Only when both are pressed (AND)', 'Only when exactly one is pressed', 'Always'], 'In parallel each button is its own path round the gap: either one closes the loop.'),
+      choice(rng, t('Two push buttons in parallel, in series with an LED. When is it lit?', 'Dvě tlačítka paralelně, v sérii s LED. Kdy svítí?'), t('When either one, or both, is pressed (OR)', 'Když je stisknuté kterékoli z nich, nebo obě (OR)'), [t('Only when both are pressed (AND)', 'Jen když jsou stisknutá obě (AND)'), t('Only when exactly one is pressed', 'Jen když je stisknuté právě jedno'), t('Always', 'Vždycky')], t('In parallel each button is its own path round the gap: either one closes the loop.', 'Paralelně je každé tlačítko samostatná cesta přes mezeru: smyčku uzavře kterékoli z nich.')),
   },
   {
     id: 'sw-momentary',
     make: (rng) =>
-      choice(rng, 'What makes a push button different from a slide switch?', 'It is closed only while you hold it (momentary)', ['It can carry more current', 'It has no contacts inside', 'It stays closed until pressed again'], 'A push button springs back when released: a doorbell, not a light switch.'),
+      choice(rng, t('What makes a push button different from a slide switch?', 'Čím se tlačítko liší od posuvného spínače?'), t('It is closed only while you hold it (momentary)', 'Je sepnuté, jen dokud ho držíš (bez aretace)'), [t('It can carry more current', 'Unese větší proud'), t('It has no contacts inside', 'Nemá uvnitř žádné kontakty'), t('It stays closed until pressed again', 'Zůstane sepnuté, dokud ho znovu nestiskneš')], t('A push button springs back when released: a doorbell, not a light switch.', 'Tlačítko se po puštění vrátí zpět: jako zvonek, ne jako vypínač světla.')),
   },
   {
     id: 'sw-combos',
@@ -251,18 +252,18 @@ const SW: QuestionGen[] = [
       const n = pick(rng, [2, 3, 4, 5]);
       return {
         kind: 'number',
-        prompt: `A circuit has ${n} on/off switches. How many different on/off combinations must you try to check every case?`,
-        unit: 'combinations',
+        prompt: t(`A circuit has ${n} on/off switches. How many different on/off combinations must you try to check every case?`, `Obvod má ${n} ${csPlural(n, 'spínač', 'spínače', 'spínačů')}. Kolik různých kombinací zapnuto/vypnuto musíš vyzkoušet, abys prověřil každý případ?`),
+        unit: t('combinations', 'kombinací'),
         answer: 2 ** n,
         tolerance: 0,
-        explain: `Each switch doubles the count: 2^${n} = ${2 ** n}. This is how the game checks your switch circuits.`,
+        explain: t(`Each switch doubles the count: 2^${n} = ${2 ** n}. This is how the game checks your switch circuits.`, `Každý spínač počet zdvojnásobí: 2^${n} = ${2 ** n}. Přesně takhle hra kontroluje tvoje obvody se spínači.`),
       };
     },
   },
   {
     id: 'sw-across-led',
     make: (rng) =>
-      choice(rng, 'A switch is wired across an LED (in parallel with it); the resistor stays in series. Closing the switch…', 'Turns the LED off: the current takes the switch instead', ['Turns the LED on', 'Burns the LED out', 'Shorts the battery'], 'A closed switch is nearly a wire, so the LED gets almost no voltage. The resistor still limits the current, so nothing is shorted.'),
+      choice(rng, t('A switch is wired across an LED (in parallel with it); the resistor stays in series. Closing the switch…', 'Spínač je zapojený paralelně k LED; rezistor zůstává v sérii. Sepnutí spínače…'), t('Turns the LED off: the current takes the switch instead', 'LED zhasne: proud půjde místo ní spínačem'), [t('Turns the LED on', 'LED rozsvítí'), t('Burns the LED out', 'LED spálí'), t('Shorts the battery', 'Zkratuje baterii')], t('A closed switch is nearly a wire, so the LED gets almost no voltage. The resistor still limits the current, so nothing is shorted.', 'Sepnutý spínač je skoro drát, takže LED nedostane skoro žádné napětí. Rezistor dál omezuje proud, takže nic není ve zkratu.')),
   },
   {
     id: 'sw-relay-coil',
@@ -272,17 +273,17 @@ const SW: QuestionGen[] = [
       const ma = (v / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A relay coil of ${r} Ω is switched onto ${v} V. How much current does the coil take?`,
+        prompt: t(`A relay coil of ${r} Ω is switched onto ${v} V. How much current does the coil take?`, `Cívku relé s odporem ${r} Ω připojíš na ${v} V. Jaký proud si cívka vezme?`),
         unit: 'mA',
         answer: ma,
-        explain: `The coil is a resistance of wire: I = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. More than a small button or chip pin likes to switch.`,
+        explain: t(`The coil is a resistance of wire: I = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. More than a small button or chip pin likes to switch.`, `Cívka je odpor drátu: I = ${v} V / ${r} Ω ≈ ${nice(ma)} mA. Víc, než rádo spíná malé tlačítko nebo vývod čipu.`),
       };
     },
   },
   {
     id: 'sw-placement',
     make: (rng) =>
-      choice(rng, 'Where does a simple on/off switch for an LED go?', 'In series with the LED, so it breaks the loop when off', ['In parallel with the battery', 'Across the resistor', 'Anywhere on the breadboard, as long as it is near'], 'Open, the switch is a gap in the only path: no current, no light.'),
+      choice(rng, t('Where does a simple on/off switch for an LED go?', 'Kam patří jednoduchý vypínač pro LED?'), t('In series with the LED, so it breaks the loop when off', 'Do série s LED, aby ve vypnutém stavu přerušil smyčku'), [t('In parallel with the battery', 'Paralelně k baterii'), t('Across the resistor', 'Paralelně k rezistoru'), t('Anywhere on the breadboard, as long as it is near', 'Kamkoli na nepájivé pole, hlavně ať je blízko')], t('Open, the switch is a gap in the only path: no current, no light.', 'Rozepnutý spínač je mezera v jediné cestě: žádný proud, žádné světlo.')),
   },
 ];
 
@@ -297,10 +298,10 @@ const TR: QuestionGen[] = [
       const ua = ((v - 0.7) / rb) * 1e6;
       return {
         kind: 'number',
-        prompt: `An NPN transistor’s base is fed from ${v} V through ${ohms(rb)}; base to emitter takes about 0.7 V. How much base current flows?`,
+        prompt: t(`An NPN transistor’s base is fed from ${v} V through ${ohms(rb)}; base to emitter takes about 0.7 V. How much base current flows?`, `Báze tranzistoru NPN je napájená z ${v} V přes ${ohms(rb)}; mezi bází a emitorem je asi 0.7 V. Jaký proud teče do báze?`),
         unit: 'µA',
         answer: ua,
-        explain: `Ib = (${v} V − 0.7 V) / ${rb} Ω = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ua)} µA.`,
+        explain: t(`Ib = (${v} V − 0.7 V) / ${rb} Ω = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ua)} µA.`, `Ib = (${v} V − 0.7 V) / ${rb} Ω = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ua)} µA.`),
       };
     },
   },
@@ -312,10 +313,10 @@ const TR: QuestionGen[] = [
       const ma = (beta * ib) / 1000;
       return {
         kind: 'number',
-        prompt: `A transistor with gain β = ${beta} gets ${ib} µA into its base, and it is not saturated. What is its collector current?`,
+        prompt: t(`A transistor with gain β = ${beta} gets ${ib} µA into its base, and it is not saturated. What is its collector current?`, `Tranzistor se zesílením β = ${beta} dostává do báze ${ib} µA a není v saturaci. Jaký je jeho kolektorový proud?`),
         unit: 'mA',
         answer: ma,
-        explain: `Ic = β × Ib = ${beta} × ${ib} µA = ${beta * ib} µA = ${nice(ma)} mA.`,
+        explain: t(`Ic = β × Ib = ${beta} × ${ib} µA = ${beta * ib} µA = ${nice(ma)} mA.`, `Ic = β × Ib = ${beta} × ${ib} µA = ${beta * ib} µA = ${nice(ma)} mA.`),
       };
     },
   },
@@ -327,10 +328,10 @@ const TR: QuestionGen[] = [
       const ic = (beta * ib) / 1000;
       return {
         kind: 'number',
-        prompt: `You measure ${ib} µA into the base and ${nice(ic)} mA into the collector. What is the transistor’s gain β?`,
+        prompt: t(`You measure ${ib} µA into the base and ${nice(ic)} mA into the collector. What is the transistor’s gain β?`, `Naměříš ${ib} µA do báze a ${nice(ic)} mA do kolektoru. Jaké je zesílení tranzistoru β?`),
         unit: '×',
         answer: beta,
-        explain: `β = Ic / Ib = ${nice(ic)} mA / ${ib} µA = ${beta * ib} µA / ${ib} µA = ${beta}.`,
+        explain: t(`β = Ic / Ib = ${nice(ic)} mA / ${ib} µA = ${beta * ib} µA / ${ib} µA = ${beta}.`, `β = Ic / Ib = ${nice(ic)} mA / ${ib} µA = ${beta * ib} µA / ${ib} µA = ${beta}.`),
       };
     },
   },
@@ -341,11 +342,11 @@ const TR: QuestionGen[] = [
       const ib = pick(rng, [0.5, 1, 2]);
       return {
         kind: 'number',
-        prompt: `A saturated transistor switch: ${ic} mA into the collector, ${ib} mA into the base. How much current leaves the emitter?`,
+        prompt: t(`A saturated transistor switch: ${ic} mA into the collector, ${ib} mA into the base. How much current leaves the emitter?`, `Tranzistorový spínač v saturaci: ${ic} mA do kolektoru, ${ib} mA do báze. Jaký proud vytéká z emitoru?`),
         unit: 'mA',
         answer: ic + ib,
         tolerance: 0.01,
-        explain: `Everything that goes in comes out: Ie = Ic + Ib = ${ic} mA + ${ib} mA = ${nice(ic + ib)} mA.`,
+        explain: t(`Everything that goes in comes out: Ie = Ic + Ib = ${ic} mA + ${ib} mA = ${nice(ic + ib)} mA.`, `Co vteče dovnitř, musí vytéct ven: Ie = Ic + Ib = ${ic} mA + ${ib} mA = ${nice(ic + ib)} mA.`),
       };
     },
   },
@@ -357,32 +358,32 @@ const TR: QuestionGen[] = [
       const ua = (ic / beta) * 1000;
       return {
         kind: 'number',
-        prompt: `A load needs ${ic} mA through the collector, and β = ${beta}. What is the least base current that can let it through?`,
+        prompt: t(`A load needs ${ic} mA through the collector, and β = ${beta}. What is the least base current that can let it through?`, `Zátěž potřebuje ${ic} mA kolektorem a β = ${beta}. Jaký nejmenší proud báze ho dokáže propustit?`),
         unit: 'µA',
         answer: ua,
-        explain: `Ib = Ic / β = ${ic} mA / ${beta} ≈ ${nice(ua)} µA. For a switch, give it several times more, to be sure it saturates.`,
+        explain: t(`Ib = Ic / β = ${ic} mA / ${beta} ≈ ${nice(ua)} µA. For a switch, give it several times more, to be sure it saturates.`, `Ib = Ic / β = ${ic} mA / ${beta} ≈ ${nice(ua)} µA. Pro spínač dej několikrát víc, aby určitě přešel do saturace.`),
       };
     },
   },
   {
     id: 'tr-pins',
     make: (rng) =>
-      choice(rng, 'A 2N3904 in a TO-92 case, flat face towards you. Which are its pins, left to right?', 'E B C', ['C B E', 'B C E', 'E C B'], 'Emitter, base, collector, flat face towards you: check the datasheet, since other transistors differ.'),
+      choice(rng, t('A 2N3904 in a TO-92 case, flat face towards you. Which are its pins, left to right?', '2N3904 v pouzdře TO-92, plochou stranou k tobě. Jaké má vývody zleva doprava?'), 'E B C', ['C B E', 'B C E', 'E C B'], t('Emitter, base, collector, flat face towards you: check the datasheet, since other transistors differ.', 'Emitor, báze, kolektor, plochou stranou k tobě: ověř si to v katalogovém listu, jiné tranzistory to mají jinak.')),
   },
   {
     id: 'tr-base-resistor',
     make: (rng) =>
-      choice(rng, 'Why does the base always need a resistor?', 'Base to emitter is a diode: without a resistor its current shoots up and burns the transistor', ['To make the transistor switch faster', 'The base resistor sets the collector voltage', 'It does not; the base can go straight to +'], 'Like an LED, the base-emitter junction conducts steeply above about 0.7 V. The resistor sets a safe base current.'),
+      choice(rng, t('Why does the base always need a resistor?', 'Proč báze vždycky potřebuje rezistor?'), t('Base to emitter is a diode: without a resistor its current shoots up and burns the transistor', 'Mezi bází a emitorem je dioda: bez rezistoru proud vyletí nahoru a spálí tranzistor'), [t('To make the transistor switch faster', 'Aby tranzistor spínal rychleji'), t('The base resistor sets the collector voltage', 'Rezistor v bázi nastavuje napětí kolektoru'), t('It does not; the base can go straight to +', 'Nepotřebuje; báze může jít přímo na +')], t('Like an LED, the base-emitter junction conducts steeply above about 0.7 V. The resistor sets a safe base current.', 'Přechod báze–emitor vede nad asi 0.7 V prudce, stejně jako LED. Rezistor nastaví bezpečný proud báze.')),
   },
   {
     id: 'tr-saturated',
     make: (rng) =>
-      choice(rng, 'A transistor switch is fully on (saturated) when…', 'C to E drops under about 0.3 V and the load gets all it can', ['The base current is exactly Ic / β', 'The collector current equals the base current', 'The base voltage reaches the battery voltage'], 'With plenty of base current the transistor cannot pass more than the load allows: C–E is nearly a wire.'),
+      choice(rng, t('A transistor switch is fully on (saturated) when…', 'Tranzistorový spínač je plně sepnutý (v saturaci), když…'), t('C to E drops under about 0.3 V and the load gets all it can', 'napětí C–E klesne pod asi 0.3 V a zátěž dostane všechno, co může'), [t('The base current is exactly Ic / β', 'proud báze je přesně Ic / β'), t('The collector current equals the base current', 'kolektorový proud se rovná proudu báze'), t('The base voltage reaches the battery voltage', 'napětí báze dosáhne napětí baterie')], t('With plenty of base current the transistor cannot pass more than the load allows: C–E is nearly a wire.', 'S dostatkem proudu báze tranzistor nemůže propustit víc, než dovolí zátěž: C–E je skoro drát.')),
   },
   {
     id: 'tr-not',
     make: (rng) =>
-      choice(rng, 'The base is fed through 10 kΩ, and a button joins the base to −. Pressing the button…', 'Turns the transistor off: the base current goes through the button instead', ['Turns the transistor fully on', 'Shorts the battery', 'Burns the transistor'], 'The button gives the base current an easier way out. The 10 kΩ keeps + from shorting to −: a NOT gate.'),
+      choice(rng, t('The base is fed through 10 kΩ, and a button joins the base to −. Pressing the button…', 'Báze je napájená přes 10 kΩ a tlačítko spojuje bázi s −. Stisk tlačítka…'), t('Turns the transistor off: the base current goes through the button instead', 'tranzistor vypne: proud báze půjde místo toho tlačítkem'), [t('Turns the transistor fully on', 'tranzistor plně sepne'), t('Shorts the battery', 'zkratuje baterii'), t('Burns the transistor', 'spálí tranzistor')], t('The button gives the base current an easier way out. The 10 kΩ keeps + from shorting to −: a NOT gate.', 'Tlačítko dá proudu báze snazší cestu ven. Rezistor 10 kΩ brání zkratu + na −: hradlo NOT.')),
   },
 ];
 
@@ -397,10 +398,10 @@ const DI: QuestionGen[] = [
       const ma = ((v - 0.7 - 2) / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A ${v} V battery, a 1N4001 diode (0.7 V), a red LED (2 V) and ${ohms(r)} in one loop. How much current flows?`,
+        prompt: t(`A ${v} V battery, a 1N4001 diode (0.7 V), a red LED (2 V) and ${ohms(r)} in one loop. How much current flows?`, `${v}V baterie, dioda 1N4001 (0.7 V), červená LED (2 V) a ${ohms(r)} v jedné smyčce. Jaký proud teče?`),
         unit: 'mA',
         answer: ma,
-        explain: `The resistor gets what the diode and LED leave: ${v} − 0.7 − 2 = ${nice(v - 2.7)} V. I = ${nice(v - 2.7)} V / ${ohms(r)} ≈ ${nice(ma)} mA.`,
+        explain: t(`The resistor gets what the diode and LED leave: ${v} − 0.7 − 2 = ${nice(v - 2.7)} V. I = ${nice(v - 2.7)} V / ${ohms(r)} ≈ ${nice(ma)} mA.`, `Na rezistor zbude, co nechá dioda a LED: ${v} − 0.7 − 2 = ${nice(v - 2.7)} V. I = ${nice(v - 2.7)} V / ${ohms(r)} ≈ ${nice(ma)} mA.`),
       };
     },
   },
@@ -410,10 +411,10 @@ const DI: QuestionGen[] = [
       const v = pick(rng, [5, 6, 9, 12]);
       return {
         kind: 'number',
-        prompt: `A ${v} V battery, a silicon diode the right way round and a resistor in series. What does the meter show across the resistor?`,
+        prompt: t(`A ${v} V battery, a silicon diode the right way round and a resistor in series. What does the meter show across the resistor?`, `${v}V baterie, správně otočená křemíková dioda a rezistor v sérii. Co ukáže multimetr na rezistoru?`),
         unit: 'V',
         answer: v - 0.7,
-        explain: `The conducting diode keeps about 0.7 V: the resistor gets ${v} − 0.7 = ${nice(v - 0.7)} V.`,
+        explain: t(`The conducting diode keeps about 0.7 V: the resistor gets ${v} − 0.7 = ${nice(v - 0.7)} V.`, `Vodivá dioda si nechá asi 0.7 V: rezistor dostane ${v} − 0.7 = ${nice(v - 0.7)} V.`),
       };
     },
   },
@@ -425,10 +426,10 @@ const DI: QuestionGen[] = [
       const r = (v - 5.1) / (ma / 1000);
       return {
         kind: 'number',
-        prompt: `A 5.1 V zener on a ${v} V supply should carry ${ma} mA. Which series resistor does it need?`,
+        prompt: t(`A 5.1 V zener on a ${v} V supply should carry ${ma} mA. Which series resistor does it need?`, `Zenerovou diodou 5.1 V na napájení ${v} V má téct ${ma} mA. Jaký sériový rezistor potřebuje?`),
         unit: 'Ω',
         answer: r,
-        explain: `The resistor takes ${v} − 5.1 = ${nice(v - 5.1)} V. R = ${nice(v - 5.1)} V / ${ma} mA ≈ ${nice(r)} Ω.`,
+        explain: t(`The resistor takes ${v} − 5.1 = ${nice(v - 5.1)} V. R = ${nice(v - 5.1)} V / ${ma} mA ≈ ${nice(r)} Ω.`, `Na rezistoru bude ${v} − 5.1 = ${nice(v - 5.1)} V. R = ${nice(v - 5.1)} V / ${ma} mA ≈ ${nice(r)} Ω.`),
       };
     },
   },
@@ -439,37 +440,37 @@ const DI: QuestionGen[] = [
       const mw = 5.1 * ma;
       return {
         kind: 'number',
-        prompt: `A BZX55C5V1 (5.1 V zener) carries ${ma} mA. How much power does it turn into heat?`,
+        prompt: t(`A BZX55C5V1 (5.1 V zener) carries ${ma} mA. How much power does it turn into heat?`, `BZX55C5V1 (Zenerova dioda 5.1 V) vede ${ma} mA. Jaký výkon mění na teplo?`),
         unit: 'mW',
         answer: mw,
-        explain: `P = V × I = 5.1 V × ${ma} mA ≈ ${nice(mw)} mW. Its limit is 500 mW.`,
+        explain: t(`P = V × I = 5.1 V × ${ma} mA ≈ ${nice(mw)} mW. Its limit is 500 mW.`, `P = V × I = 5.1 V × ${ma} mA ≈ ${nice(mw)} mW. Její limit je 500 mW.`),
       };
     },
   },
   {
     id: 'di-band',
     make: (rng) =>
-      choice(rng, 'Which way does a diode let current through?', 'From the anode into the cathode: towards the band', ['From the band towards the plain end', 'Both ways, but more one way', 'Only when the band faces +'], 'The band marks the cathode. Conventional current flows from anode to cathode, in the direction the triangle in the symbol points.'),
+      choice(rng, t('Which way does a diode let current through?', 'Kterým směrem dioda propouští proud?'), t('From the anode into the cathode: towards the band', 'Z anody do katody: směrem k proužku'), [t('From the band towards the plain end', 'Od proužku k neoznačenému konci'), t('Both ways, but more one way', 'Oběma směry, ale jedním víc'), t('Only when the band faces +', 'Jen když proužek míří k +')], t('The band marks the cathode. Conventional current flows from anode to cathode, in the direction the triangle in the symbol points.', 'Proužek označuje katodu. Proud (technický směr) teče z anody do katody, tam, kam ukazuje trojúhelník ve schematické značce.')),
   },
   {
     id: 'di-reverse',
     make: (rng) =>
-      choice(rng, 'A diode is in backwards, in series with a resistor, on 9 V. What does the meter show across the diode?', 'About 9 V: nothing flows, so the resistor drops nothing', ['About 0.7 V', '0 V', 'About 8.3 V'], 'A blocking diode is an open gap. With no current, the resistor drops 0 V, so the whole battery appears across the gap.'),
+      choice(rng, t('A diode is in backwards, in series with a resistor, on 9 V. What does the meter show across the diode?', 'Dioda je zapojená obráceně, v sérii s rezistorem, na 9 V. Co ukáže multimetr na diodě?'), t('About 9 V: nothing flows, so the resistor drops nothing', 'Asi 9 V: nic neteče, takže na rezistoru nic neubyde'), [t('About 0.7 V', 'Asi 0.7 V'), '0 V', t('About 8.3 V', 'Asi 8.3 V')], t('A blocking diode is an open gap. With no current, the resistor drops 0 V, so the whole battery appears across the gap.', 'Nevodivá dioda je rozpojená mezera. Bez proudu je úbytek na rezistoru 0 V, takže celé napětí baterie je na té mezeře.')),
   },
   {
     id: 'di-flyback',
     make: (rng) =>
-      choice(rng, 'How does a flyback diode go across a relay coil?', 'Across the coil, band towards the + side', ['Across the coil, band towards −', 'In series with the coil, band towards −', 'Across the switch contact'], 'Band to +: while powered it is reversed and idle. When the current is cut, the coil’s current circles through it. Band to −, it would short the supply.'),
+      choice(rng, t('How does a flyback diode go across a relay coil?', 'Jak se zapojuje ochranná (nulová) dioda k cívce relé?'), t('Across the coil, band towards the + side', 'Paralelně k cívce, proužkem k +'), [t('Across the coil, band towards −', 'Paralelně k cívce, proužkem k −'), t('In series with the coil, band towards −', 'Do série s cívkou, proužkem k −'), t('Across the switch contact', 'Paralelně ke kontaktu spínače')], t('Band to +: while powered it is reversed and idle. When the current is cut, the coil’s current circles through it. Band to −, it would short the supply.', 'Proužek k +: dokud je cívka napájená, je dioda v závěrném směru a nic nedělá. Když se proud přeruší, proud cívky krouží přes ni. Proužkem k − by zkratovala napájení.')),
   },
   {
     id: 'di-steering',
     make: (rng) =>
-      choice(rng, 'Two buttons should both light one shared LED, but each also its own. Why diodes from each button, instead of a wire joining them?', 'A wire joins the buttons: either one would light both own LEDs. Diodes only let current into the shared LED', ['Diodes make the shared LED brighter', 'A wire would short the battery', 'Diodes debounce the buttons'], 'Diodes let current go only one way: from each button into the shared node, never back out to the other button.'),
+      choice(rng, t('Two buttons should both light one shared LED, but each also its own. Why diodes from each button, instead of a wire joining them?', 'Dvě tlačítka mají obě rozsvítit jednu společnou LED, ale každé i svou vlastní. Proč diody od každého tlačítka, a ne drát, který je spojí?'), t('A wire joins the buttons: either one would light both own LEDs. Diodes only let current into the shared LED', 'Drát tlačítka propojí: kterékoli by rozsvítilo obě vlastní LED. Diody pustí proud jen do společné LED'), [t('Diodes make the shared LED brighter', 'Diody udělají společnou LED jasnější'), t('A wire would short the battery', 'Drát by zkratoval baterii'), t('Diodes debounce the buttons', 'Diody odstraní zákmity tlačítek')], t('Diodes let current go only one way: from each button into the shared node, never back out to the other button.', 'Diody pustí proud jen jedním směrem: od každého tlačítka do společného uzlu, nikdy zpátky k druhému tlačítku.')),
   },
   {
     id: 'di-zener-load',
     make: (rng) =>
-      choice(rng, 'A zener regulator: the load suddenly wants more current than the series resistor can pass. What happens?', 'The zener gets nothing, stops regulating, and the voltage sags', ['The zener burns out', 'The voltage rises above the zener voltage', 'The zener takes current from the load'], 'The resistor sets the total. The zener only takes what the load leaves; with nothing left, it is just a blocking diode.'),
+      choice(rng, t('A zener regulator: the load suddenly wants more current than the series resistor can pass. What happens?', 'Stabilizátor se Zenerovou diodou: zátěž najednou chce víc proudu, než sériový rezistor propustí. Co se stane?'), t('The zener gets nothing, stops regulating, and the voltage sags', 'Na Zenerovu diodu nic nezbude, přestane stabilizovat a napětí poklesne'), [t('The zener burns out', 'Zenerova dioda se spálí'), t('The voltage rises above the zener voltage', 'Napětí vystoupí nad Zenerovo napětí'), t('The zener takes current from the load', 'Zenerova dioda vezme proud zátěži')], t('The resistor sets the total. The zener only takes what the load leaves; with nothing left, it is just a blocking diode.', 'Rezistor určuje celkový proud. Zenerova dioda si vezme jen to, co nechá zátěž; když nic nezbude, je to jen nevodivá dioda.')),
   },
   {
     id: 'di-stack',
@@ -477,18 +478,18 @@ const DI: QuestionGen[] = [
       const k = pick(rng, [2, 3, 4, 5]);
       return {
         kind: 'number',
-        prompt: `${k} silicon diodes in series, all conducting a few mA. Roughly what voltage is across the whole string?`,
+        prompt: t(`${k} silicon diodes in series, all conducting a few mA. Roughly what voltage is across the whole string?`, `${k} ${csPlural(k, 'křemíková dioda', 'křemíkové diody', 'křemíkových diod')} v sérii, všemi teče pár mA. Jaké napětí je zhruba na celé řadě?`),
         unit: 'V',
         answer: k * 0.7,
         tolerance: 0.05,
-        explain: `Each conducting diode takes about 0.7 V: ${k} × 0.7 = ${nice(k * 0.7)} V. It barely changes with the current.`,
+        explain: t(`Each conducting diode takes about 0.7 V: ${k} × 0.7 = ${nice(k * 0.7)} V. It barely changes with the current.`, `Každá vodivá dioda si vezme asi 0.7 V: ${k} × 0.7 = ${nice(k * 0.7)} V. S proudem se to skoro nemění.`),
       };
     },
   },
   {
     id: 'di-and',
     make: (rng) =>
-      choice(rng, 'A diode AND gate: a resistor pulls the output up to +, each input connects through a diode (band towards the input). One input is at −. The output is…', 'Low, about 0.7 V: that input’s diode pulls it down', ['High: the other input is still at +', 'Exactly half the supply', 'Floating: nothing drives it'], 'Any input at − conducts through its diode and drags the output down. Only with all inputs at + do the diodes block and the pull-up wins.'),
+      choice(rng, t('A diode AND gate: a resistor pulls the output up to +, each input connects through a diode (band towards the input). One input is at −. The output is…', 'Diodové hradlo AND: rezistor táhne výstup nahoru k +, každý vstup je připojený přes diodu (proužkem ke vstupu). Jeden vstup je na −. Výstup je…'), t('Low, about 0.7 V: that input’s diode pulls it down', 'nízko, asi 0.7 V: dioda toho vstupu ho stáhne dolů'), [t('High: the other input is still at +', 'vysoko: druhý vstup je pořád na +'), t('Exactly half the supply', 'přesně na polovině napájení'), t('Floating: nothing drives it', 'plovoucí: nic ho neřídí')], t('Any input at − conducts through its diode and drags the output down. Only with all inputs at + do the diodes block and the pull-up wins.', 'Kterýkoli vstup na − vede přes svou diodu a stáhne výstup dolů. Jen když jsou všechny vstupy na +, diody nevedou a vyhraje rezistor k +.')),
   },
 ];
 
@@ -501,10 +502,10 @@ const RE: QuestionGen[] = [
       const peak = pick(rng, [6, 9, 12, 15, 24]);
       return {
         kind: 'number',
-        prompt: `AC with a ${peak} V peak goes through one silicon diode into a resistor. How high do the bumps on the resistor reach?`,
+        prompt: t(`AC with a ${peak} V peak goes through one silicon diode into a resistor. How high do the bumps on the resistor reach?`, `Střídavé napětí s vrcholem ${peak} V jde přes jednu křemíkovou diodu do rezistoru. Kam až sahají vrcholky na rezistoru?`),
         unit: 'V',
         answer: peak - 0.7,
-        explain: `One diode drop: ${peak} − 0.7 = ${nice(peak - 0.7)} V. And only on every other half-wave.`,
+        explain: t(`One diode drop: ${peak} − 0.7 = ${nice(peak - 0.7)} V. And only on every other half-wave.`, `Jeden úbytek na diodě: ${peak} − 0.7 = ${nice(peak - 0.7)} V. A jen v každé druhé půlvlně.`),
       };
     },
   },
@@ -514,17 +515,17 @@ const RE: QuestionGen[] = [
       const peak = pick(rng, [6, 9, 12, 15, 24]);
       return {
         kind: 'number',
-        prompt: `AC with a ${peak} V peak feeds a bridge of four silicon diodes and a resistor. What is the peak voltage on the resistor?`,
+        prompt: t(`AC with a ${peak} V peak feeds a bridge of four silicon diodes and a resistor. What is the peak voltage on the resistor?`, `Střídavé napětí s vrcholem ${peak} V napájí můstek ze čtyř křemíkových diod a rezistor. Jaké je vrcholové napětí na rezistoru?`),
         unit: 'V',
         answer: peak - 1.4,
-        explain: `Two diodes conduct in each half: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, on every half-wave.`,
+        explain: t(`Two diodes conduct in each half: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, on every half-wave.`, `V každé půlvlně vedou dvě diody: ${peak} − 2 × 0.7 = ${nice(peak - 1.4)} V, v každé půlvlně.`),
       };
     },
   },
   {
     id: 're-dc-meter',
     make: (rng) =>
-      choice(rng, 'A DC voltmeter on a 9 V peak, 50 Hz sine (no diode) shows about…', '0 V: the + and − halves average out', ['9 V', '6.4 V', '18 V'], 'A DC meter averages; a symmetric sine averages to zero. To see AC, use a scope (or the meter’s AC range).'),
+      choice(rng, t('A DC voltmeter on a 9 V peak, 50 Hz sine (no diode) shows about…', 'Stejnosměrný voltmetr na sinusovce s vrcholem 9 V a 50 Hz (bez diody) ukáže asi…'), t('0 V: the + and − halves average out', '0 V: kladná a záporná půlvlna se vyprůměrují'), ['9 V', '6.4 V', '18 V'], t('A DC meter averages; a symmetric sine averages to zero. To see AC, use a scope (or the meter’s AC range).', 'Stejnosměrný rozsah průměruje; souměrná sinusovka má průměr nula. Na střídavé napětí použij osciloskop (nebo střídavý rozsah multimetru).')),
   },
   {
     id: 're-ripple',
@@ -534,11 +535,11 @@ const RE: QuestionGen[] = [
       const v = ma / 1000 / (50 * uf * 1e-6);
       return {
         kind: 'number',
-        prompt: `A half-wave rectifier on 50 Hz, a ${uf} µF capacitor, and the load draws ${ma} mA. About how big is the ripple?`,
+        prompt: t(`A half-wave rectifier on 50 Hz, a ${uf} µF capacitor, and the load draws ${ma} mA. About how big is the ripple?`, `Jednocestný usměrňovač na 50 Hz, kondenzátor ${uf} µF a zátěž odebírá ${ma} mA. Jak velké je zhruba zvlnění?`),
         unit: 'V',
         answer: v,
         tolerance: 0.05,
-        explain: `Ripple ≈ I ÷ (f × C) = ${ma} mA ÷ (50 Hz × ${uf} µF) ≈ ${nice(v)} V.`,
+        explain: t(`Ripple ≈ I ÷ (f × C) = ${ma} mA ÷ (50 Hz × ${uf} µF) ≈ ${nice(v)} V.`, `Zvlnění ≈ I ÷ (f × C) = ${ma} mA ÷ (50 Hz × ${uf} µF) ≈ ${nice(v)} V.`),
       };
     },
   },
@@ -550,28 +551,28 @@ const RE: QuestionGen[] = [
       const uf = (ma / 1000 / (100 * ripple)) * 1e6;
       return {
         kind: 'number',
-        prompt: `A bridge rectifier on 50 Hz (so 100 refills a second) feeds ${ma} mA. Which capacitance keeps the ripple to ${ripple} V?`,
+        prompt: t(`A bridge rectifier on 50 Hz (so 100 refills a second) feeds ${ma} mA. Which capacitance keeps the ripple to ${ripple} V?`, `Můstkový usměrňovač na 50 Hz (tedy 100 dobití za sekundu) dodává ${ma} mA. Jaká kapacita udrží zvlnění na ${ripple} V?`),
         unit: 'µF',
         answer: uf,
         tolerance: 0.05,
-        explain: `C ≈ I ÷ (f × ripple) = ${ma} mA ÷ (100 Hz × ${ripple} V) ≈ ${nice(uf)} µF. Then pick the next bigger standard value.`,
+        explain: t(`C ≈ I ÷ (f × ripple) = ${ma} mA ÷ (100 Hz × ${ripple} V) ≈ ${nice(uf)} µF. Then pick the next bigger standard value.`, `C ≈ I ÷ (f × zvlnění) = ${ma} mA ÷ (100 Hz × ${ripple} V) ≈ ${nice(uf)} µF. Pak vyber nejbližší vyšší řadovou hodnotu.`),
       };
     },
   },
   {
     id: 're-full-vs-half',
     make: (rng) =>
-      choice(rng, 'Same load, same capacitor: you swap a half-wave rectifier for a bridge. The ripple…', 'Halves: the capacitor is refilled twice as often', ['Doubles', 'Stays the same', 'Disappears completely'], 'A bridge passes both halves: 100 refills a second instead of 50, so the capacitor has half as long to sag.'),
+      choice(rng, t('Same load, same capacitor: you swap a half-wave rectifier for a bridge. The ripple…', 'Stejná zátěž, stejný kondenzátor: jednocestný usměrňovač vyměníš za můstek. Zvlnění…'), t('Halves: the capacitor is refilled twice as often', 'se zmenší na polovinu: kondenzátor se dobíjí dvakrát častěji'), [t('Doubles', 'se zdvojnásobí'), t('Stays the same', 'zůstane stejné'), t('Disappears completely', 'úplně zmizí')], t('A bridge passes both halves: 100 refills a second instead of 50, so the capacitor has half as long to sag.', 'Můstek propustí obě půlvlny: 100 dobití za sekundu místo 50, takže kondenzátor má na pokles poloviční čas.')),
   },
   {
     id: 're-polarity',
     make: (rng) =>
-      choice(rng, 'Where does the stripe of an electrolytic capacitor go in a rectifier?', 'To the − side (the stripe marks the negative leg)', ['To the + side', 'Either way, it does not matter', 'Towards the AC source'], 'Electrolytics are polarised: the stripe is −. Backwards they heat up and can pop.'),
+      choice(rng, t('Where does the stripe of an electrolytic capacitor go in a rectifier?', 'Kam patří proužek elektrolytického kondenzátoru v usměrňovači?'), t('To the − side (the stripe marks the negative leg)', 'K − (proužek označuje zápornou nožičku)'), [t('To the + side', 'K +'), t('Either way, it does not matter', 'Kamkoli, na tom nezáleží'), t('Towards the AC source', 'Ke zdroji střídavého napětí')], t('Electrolytics are polarised: the stripe is −. Backwards they heat up and can pop.', 'Elektrolytické kondenzátory mají polaritu: proužek je −. Obráceně se zahřívají a můžou bouchnout.')),
   },
   {
     id: 're-load-ripple',
     make: (rng) =>
-      choice(rng, 'A smoothed supply: the load suddenly draws three times the current. The ripple becomes…', 'About three times bigger', ['About three times smaller', 'The same', 'Zero'], 'Ripple ≈ I ÷ (f × C): it grows in proportion to the current the capacitor must deliver between refills.'),
+      choice(rng, t('A smoothed supply: the load suddenly draws three times the current. The ripple becomes…', 'Vyfiltrovaný zdroj: zátěž najednou odebírá trojnásobný proud. Zvlnění bude…'), t('About three times bigger', 'asi třikrát větší'), [t('About three times smaller', 'asi třikrát menší'), t('The same', 'stejné'), t('Zero', 'nulové')], t('Ripple ≈ I ÷ (f × C): it grows in proportion to the current the capacitor must deliver between refills.', 'Zvlnění ≈ I ÷ (f × C): roste úměrně proudu, který musí kondenzátor dodat mezi dobitími.')),
   },
 ];
 
@@ -586,10 +587,10 @@ const RLC: QuestionGen[] = [
       const tau = r * uf * 1e-6;
       return {
         kind: 'number',
-        prompt: `A ${ohms(r)} resistor charges a ${uf} µF capacitor. What is the time constant τ?`,
+        prompt: t(`A ${ohms(r)} resistor charges a ${uf} µF capacitor. What is the time constant τ?`, `Rezistor ${ohms(r)} nabíjí kondenzátor ${uf} µF. Jaká je časová konstanta τ?`),
         unit: 's',
         answer: tau,
-        explain: `τ = R × C = ${r} Ω × ${uf / 1e6} F = ${nice(tau)} s.`,
+        explain: t(`τ = R × C = ${r} Ω × ${uf / 1e6} F = ${nice(tau)} s.`, `τ = R × C = ${r} Ω × ${uf / 1e6} F = ${nice(tau)} s.`),
       };
     },
   },
@@ -599,18 +600,18 @@ const RLC: QuestionGen[] = [
       const v = pick(rng, [5, 9, 12]);
       return {
         kind: 'number',
-        prompt: `An empty capacitor charges from ${v} V through a resistor. What voltage does it reach after one time constant?`,
+        prompt: t(`An empty capacitor charges from ${v} V through a resistor. What voltage does it reach after one time constant?`, `Prázdný kondenzátor se nabíjí z ${v} V přes rezistor. Jakého napětí dosáhne po jedné časové konstantě?`),
         unit: 'V',
         answer: v * 0.632,
         tolerance: 0.03,
-        explain: `After τ it has 63 % of the way: 0.63 × ${v} V ≈ ${nice(v * 0.632)} V.`,
+        explain: t(`After τ it has 63 % of the way: 0.63 × ${v} V ≈ ${nice(v * 0.632)} V.`, `Po τ má za sebou 63 % cesty: 0.63 × ${v} V ≈ ${nice(v * 0.632)} V.`),
       };
     },
   },
   {
     id: 'rlc-full',
     make: (rng) =>
-      choice(rng, 'After about how many time constants is a charging capacitor as good as full (over 99 %)?', 'Five', ['One', 'Two', 'Never, it only gets to 63 %'], '1τ: 63 %, 2τ: 86 %, 3τ: 95 %, 5τ: over 99 %. Engineers call 5τ “done”.'),
+      choice(rng, t('After about how many time constants is a charging capacitor as good as full (over 99 %)?', 'Zhruba po kolika časových konstantách je nabíjený kondenzátor prakticky plný (přes 99 %)?'), t('Five', 'Po pěti'), [t('One', 'Po jedné'), t('Two', 'Po dvou'), t('Never, it only gets to 63 %', 'Nikdy, dostane se jen na 63 %')], t('1τ: 63 %, 2τ: 86 %, 3τ: 95 %, 5τ: over 99 %. Engineers call 5τ “done”.', '1τ: 63 %, 2τ: 86 %, 3τ: 95 %, 5τ: přes 99 %. Inženýři po 5τ říkají „hotovo“.')),
   },
   {
     id: 'rlc-parallel',
@@ -619,10 +620,10 @@ const RLC: QuestionGen[] = [
       const b = pick(rng, [470, 1000, 2200]);
       return {
         kind: 'number',
-        prompt: `A ${a} µF and a ${b} µF capacitor side by side (in parallel). What capacitance do they make together?`,
+        prompt: t(`A ${a} µF and a ${b} µF capacitor side by side (in parallel). What capacitance do they make together?`, `Kondenzátor ${a} µF a kondenzátor ${b} µF vedle sebe (paralelně). Jakou kapacitu mají dohromady?`),
         unit: 'µF',
         answer: a + b,
-        explain: `In parallel, capacitances add: ${a} + ${b} = ${a + b} µF. (The opposite of resistors.)`,
+        explain: t(`In parallel, capacitances add: ${a} + ${b} = ${a + b} µF. (The opposite of resistors.)`, `Paralelně se kapacity sčítají: ${a} + ${b} = ${a + b} µF. (Opačně než u rezistorů.)`),
       };
     },
   },
@@ -632,10 +633,10 @@ const RLC: QuestionGen[] = [
       const c = pick(rng, [220, 470, 1000, 2200]);
       return {
         kind: 'number',
-        prompt: `Two ${c} µF capacitors in series. What capacitance do they make?`,
+        prompt: t(`Two ${c} µF capacitors in series. What capacitance do they make?`, `Dva kondenzátory ${c} µF v sérii. Jakou kapacitu mají dohromady?`),
         unit: 'µF',
         answer: c / 2,
-        explain: `Two equal capacitors in series give half: ${c} ÷ 2 = ${nice(c / 2)} µF. In exchange, each sees only half the voltage.`,
+        explain: t(`Two equal capacitors in series give half: ${c} ÷ 2 = ${nice(c / 2)} µF. In exchange, each sees only half the voltage.`, `Dva stejné kondenzátory v sérii dají polovinu: ${c} ÷ 2 = ${nice(c / 2)} µF. Výměnou za to je na každém jen polovina napětí.`),
       };
     },
   },
@@ -647,18 +648,18 @@ const RLC: QuestionGen[] = [
       const mj = 0.5 * uf * 1e-6 * v * v * 1000;
       return {
         kind: 'number',
-        prompt: `How much energy does a ${uf} µF capacitor hold at ${v} V?`,
+        prompt: t(`How much energy does a ${uf} µF capacitor hold at ${v} V?`, `Kolik energie má kondenzátor ${uf} µF nabitý na ${v} V?`),
         unit: 'mJ',
         answer: mj,
         tolerance: 0.03,
-        explain: `E = ½ × C × V² = ½ × ${uf / 1e6} F × ${v}² V² ≈ ${nice(mj)} mJ.`,
+        explain: t(`E = ½ × C × V² = ½ × ${uf / 1e6} F × ${v}² V² ≈ ${nice(mj)} mJ.`, `E = ½ × C × V² = ½ × ${uf / 1e6} F × ${v}² V² ≈ ${nice(mj)} mJ.`),
       };
     },
   },
   {
     id: 'rlc-rating',
     make: (rng) =>
-      choice(rng, 'A 1000 µF electrolytic rated 6.3 V goes straight across a 9 V battery. What happens?', 'It is over its rating: the oxide breaks down and it can pop', ['It charges to 6.3 V and stops there', 'Nothing, the rating is only a recommendation', 'It charges to 9 V more slowly'], 'The rated voltage is a hard limit. Above it the insulating oxide fails; pick a rating well above what the capacitor will see.'),
+      choice(rng, t('A 1000 µF electrolytic rated 6.3 V goes straight across a 9 V battery. What happens?', 'Elektrolytický kondenzátor 1000 µF na 6.3 V připojíš přímo na 9V baterii. Co se stane?'), t('It is over its rating: the oxide breaks down and it can pop', 'Je nad svým jmenovitým napětím: oxid se prorazí a kondenzátor může bouchnout'), [t('It charges to 6.3 V and stops there', 'Nabije se na 6.3 V a tam se zastaví'), t('Nothing, the rating is only a recommendation', 'Nic, jmenovité napětí je jen doporučení'), t('It charges to 9 V more slowly', 'Nabije se na 9 V, jen pomaleji')], t('The rated voltage is a hard limit. Above it the insulating oxide fails; pick a rating well above what the capacitor will see.', 'Jmenovité napětí je tvrdá mez. Nad ní izolační oxid selže; vyber kondenzátor na napětí s dobrou rezervou nad tím, co na něm bude.')),
   },
   {
     id: 'rlc-smd3',
@@ -666,27 +667,27 @@ const RLC: QuestionGen[] = [
       const [code, value] = pick(rng, [['471', 470], ['102', 1000], ['472', 4700], ['103', 10000], ['221', 220], ['333', 33000]] as [string, number][]);
       return {
         kind: 'number',
-        prompt: `An SMD resistor is marked “${code}”. What is its resistance?`,
+        prompt: t(`An SMD resistor is marked “${code}”. What is its resistance?`, `SMD rezistor je označený „${code}“. Jaký má odpor?`),
         unit: 'Ω',
         answer: value,
-        explain: `Two digits, then that many zeros: ${code.slice(0, 2)} and ${code[2]} zero${code[2] === '1' ? '' : 's'} = ${value} Ω.`,
+        explain: t(`Two digits, then that many zeros: ${code.slice(0, 2)} and ${code[2]} zero${code[2] === '1' ? '' : 's'} = ${value} Ω.`, `Dvě číslice a za nimi tolik nul: ${code.slice(0, 2)} a ${code[2]} ${csPlural(Number(code[2]), 'nula', 'nuly', 'nul')} = ${value} Ω.`),
       };
     },
   },
   {
     id: 'rlc-smd-r',
     make: (rng) =>
-      choice(rng, 'An SMD resistor is marked “4R7”. What is it?', '4.7 Ω', ['47 Ω', '4.7 kΩ', '470 Ω'], 'R stands for the decimal point: 4R7 = 4.7 Ω, 68R0 = 68 Ω.'),
+      choice(rng, t('An SMD resistor is marked “4R7”. What is it?', 'SMD rezistor je označený „4R7“. Co to je?'), '4.7 Ω', ['47 Ω', '4.7 kΩ', '470 Ω'], t('R stands for the decimal point: 4R7 = 4.7 Ω, 68R0 = 68 Ω.', 'R stojí místo desetinné tečky: 4R7 = 4.7 Ω, 68R0 = 68 Ω.')),
   },
   {
     id: 'rlc-coil-dc',
     make: (rng) =>
-      choice(rng, 'A 100 mH inductor with 25 Ω of copper sits in a steady DC circuit. What does it look like to the circuit?', 'A 25 Ω resistor', ['An open circuit', 'A short at first, then an open circuit', 'A 100 Ω resistor'], 'On steady DC a coil is just its copper. Its inductance only matters while the current changes.'),
+      choice(rng, t('A 100 mH inductor with 25 Ω of copper sits in a steady DC circuit. What does it look like to the circuit?', 'Cívka 100 mH s odporem mědi 25 Ω je v ustáleném stejnosměrném obvodu. Jak se obvodu jeví?'), t('A 25 Ω resistor', 'Jako rezistor 25 Ω'), [t('An open circuit', 'Jako rozpojený obvod'), t('A short at first, then an open circuit', 'Nejdřív jako zkrat, pak jako rozpojený obvod'), t('A 100 Ω resistor', 'Jako rezistor 100 Ω')], t('On steady DC a coil is just its copper. Its inductance only matters while the current changes.', 'V ustáleném stejnosměrném obvodu je cívka jen svá měď. Její indukčnost se projeví, jen když se proud mění.')),
   },
   {
     id: 'rlc-coil-kick',
     make: (rng) =>
-      choice(rng, 'Current flows through a coil; you open the switch. Why can a big voltage appear?', 'The coil keeps its current flowing and raises the voltage until it finds a path', ['The battery’s voltage adds up inside the coil', 'The switch stores charge like a capacitor', 'It cannot: a coil only ever drops voltage'], 'A coil fights changes of current. Cut off, its field drives the current on, at whatever voltage that takes: an arc at the contact, or a flash through an LED.'),
+      choice(rng, t('Current flows through a coil; you open the switch. Why can a big voltage appear?', 'Cívkou teče proud; rozepneš spínač. Proč se může objevit velké napětí?'), t('The coil keeps its current flowing and raises the voltage until it finds a path', 'Cívka udržuje svůj proud a zvyšuje napětí, dokud nenajde cestu'), [t('The battery’s voltage adds up inside the coil', 'Napětí baterie se v cívce sčítá'), t('The switch stores charge like a capacitor', 'Spínač uchovává náboj jako kondenzátor'), t('It cannot: a coil only ever drops voltage', 'Nemůže: na cívce napětí vždycky jen ubývá')], t('A coil fights changes of current. Cut off, its field drives the current on, at whatever voltage that takes: an arc at the contact, or a flash through an LED.', 'Cívka se brání změnám proudu. Když ji odpojíš, její pole žene proud dál, s jakýmkoli napětím, které je k tomu potřeba: jiskra na kontaktu nebo záblesk LED.')),
   },
 ];
 
@@ -709,7 +710,8 @@ const LG: QuestionGen[] = [
       const a = rng() < 0.5;
       const b = rng() < 0.5;
       const out = GATES[gate](a, b);
-      return choice(rng, `A ${gate} gate gets A = ${b01(a)} and B = ${b01(b)}. What is its output?`, b01(out), [b01(!out)], `${gate}: ${{ AND: '1 only when both are 1', OR: '1 when at least one is 1', NAND: '0 only when both are 1', NOR: '1 only when both are 0', XOR: '1 when they differ' }[gate]}. So ${b01(a)} ${gate} ${b01(b)} = ${b01(out)}.`);
+      const rule = { AND: t('1 only when both are 1', '1 jen když jsou oba 1'), OR: t('1 when at least one is 1', '1 když je aspoň jeden 1'), NAND: t('0 only when both are 1', '0 jen když jsou oba 1'), NOR: t('1 only when both are 0', '1 jen když jsou oba 0'), XOR: t('1 when they differ', '1 když se liší') }[gate];
+      return choice(rng, t(`A ${gate} gate gets A = ${b01(a)} and B = ${b01(b)}. What is its output?`, `Hradlo ${gate} dostane A = ${b01(a)} a B = ${b01(b)}. Jaký je jeho výstup?`), b01(out), [b01(!out)], t(`${gate}: ${rule}. So ${b01(a)} ${gate} ${b01(b)} = ${b01(out)}.`, `${gate}: ${rule}. Takže ${b01(a)} ${gate} ${b01(b)} = ${b01(out)}.`));
     },
   },
   {
@@ -717,7 +719,7 @@ const LG: QuestionGen[] = [
     make(rng) {
       const gate = pick(rng, ['AND', 'OR', 'NAND', 'NOR']);
       const table = [false, true].flatMap((a) => [false, true].map((b) => `${b01(a)}${b01(b)}→${b01(GATES[gate](a, b))}`)).join(', ');
-      return choice(rng, `Which gate has this truth table (A B → out): ${table}?`, gate, ['AND', 'OR', 'NAND', 'NOR', 'XOR'].filter((g) => g !== gate).slice(0, 3), `Read the rows: ${table}. That is ${gate}.`);
+      return choice(rng, t(`Which gate has this truth table (A B → out): ${table}?`, `Které hradlo má tuto pravdivostní tabulku (A B → výstup): ${table}?`), gate, ['AND', 'OR', 'NAND', 'NOR', 'XOR'].filter((g) => g !== gate).slice(0, 3), t(`Read the rows: ${table}. That is ${gate}.`, `Přečti řádky: ${table}. To je ${gate}.`));
     },
   },
   {
@@ -726,11 +728,11 @@ const LG: QuestionGen[] = [
       const n = pick(rng, [2, 3, 4, 5]);
       return {
         kind: 'number',
-        prompt: `How many rows does the truth table of a gate with ${n} inputs have?`,
-        unit: 'rows',
+        prompt: t(`How many rows does the truth table of a gate with ${n} inputs have?`, `Kolik řádků má pravdivostní tabulka hradla s ${n} vstupy?`),
+        unit: t('rows', 'řádků'),
         answer: 2 ** n,
         tolerance: 0,
-        explain: `Each input is 0 or 1, so the combinations double with every input: 2^${n} = ${2 ** n}.`,
+        explain: t(`Each input is 0 or 1, so the combinations double with every input: 2^${n} = ${2 ** n}.`, `Každý vstup je 0 nebo 1, takže s každým vstupem se počet kombinací zdvojnásobí: 2^${n} = ${2 ** n}.`),
       };
     },
   },
@@ -742,10 +744,10 @@ const LG: QuestionGen[] = [
       const ma = (v - 0.7) / rb * 1000;
       return {
         kind: 'number',
-        prompt: `An input switch feeds a gate transistor’s base from ${v} V through ${ohms(rb)}. How much current does the input carry (base–emitter takes 0.7 V)?`,
+        prompt: t(`An input switch feeds a gate transistor’s base from ${v} V through ${ohms(rb)}. How much current does the input carry (base–emitter takes 0.7 V)?`, `Vstupní spínač napájí bázi tranzistoru hradla z ${v} V přes ${ohms(rb)}. Jaký proud vstupem teče (na přechodu báze–emitor je 0.7 V)?`),
         unit: 'mA',
         answer: ma,
-        explain: `I = (${v} V − 0.7 V) / ${ohms(rb)} = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA: only a trickle, while the transistor switches the LED’s full current.`,
+        explain: t(`I = (${v} V − 0.7 V) / ${ohms(rb)} = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA: only a trickle, while the transistor switches the LED’s full current.`, `I = (${v} V − 0.7 V) / ${ohms(rb)} = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA: jen malinký proud, zatímco tranzistor spíná plný proud LED.`),
       };
     },
   },
@@ -759,10 +761,10 @@ const LG: QuestionGen[] = [
       const ua = (ic / beta) * 1e6;
       return {
         kind: 'number',
-        prompt: `A gate’s transistor switches a red LED (2 V) with ${r} Ω from ${v} V. Its gain is β = ${beta}. What is the least base current that lets the full LED current flow?`,
+        prompt: t(`A gate’s transistor switches a red LED (2 V) with ${r} Ω from ${v} V. Its gain is β = ${beta}. What is the least base current that lets the full LED current flow?`, `Tranzistor hradla spíná červenou LED (2 V) s ${r} Ω z ${v} V. Jeho zesílení je β = ${beta}. Jaký nejmenší proud báze nechá téct plný proud LED?`),
         unit: 'µA',
         answer: ua,
-        explain: `The LED wants Ic = (${v} − 2) V / ${r} Ω ≈ ${nice(ic * 1000)} mA. Ib = Ic / β = ${nice(ic * 1000)} mA / ${beta} ≈ ${nice(ua)} µA. Real gates give several times more, to be sure it saturates.`,
+        explain: t(`The LED wants Ic = (${v} − 2) V / ${r} Ω ≈ ${nice(ic * 1000)} mA. Ib = Ic / β = ${nice(ic * 1000)} mA / ${beta} ≈ ${nice(ua)} µA. Real gates give several times more, to be sure it saturates.`, `LED chce Ic = (${v} − 2) V / ${r} Ω ≈ ${nice(ic * 1000)} mA. Ib = Ic / β = ${nice(ic * 1000)} mA / ${beta} ≈ ${nice(ua)} µA. Skutečná hradla dávají několikrát víc, aby tranzistor určitě přešel do saturace.`),
       };
     },
   },
@@ -774,32 +776,32 @@ const LG: QuestionGen[] = [
       const ma = ((v - 2) / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A NOR gate: + ${v} V → ${ohms(r)} → output → red LED (2 V) → −, transistors from the output to −. Both inputs are 0. How much current does the LED get?`,
+        prompt: t(`A NOR gate: + ${v} V → ${ohms(r)} → output → red LED (2 V) → −, transistors from the output to −. Both inputs are 0. How much current does the LED get?`, `Hradlo NOR: + ${v} V → ${ohms(r)} → výstup → červená LED (2 V) → −, tranzistory z výstupu na −. Oba vstupy jsou 0. Jaký proud dostane LED?`),
         unit: 'mA',
         answer: ma,
-        explain: `With both inputs 0 both transistors are off and steal nothing: the LED gets (${v} V − 2 V) / ${r} Ω ≈ ${nice(ma)} mA.`,
+        explain: t(`With both inputs 0 both transistors are off and steal nothing: the LED gets (${v} V − 2 V) / ${r} Ω ≈ ${nice(ma)} mA.`, `Když jsou oba vstupy 0, oba tranzistory jsou vypnuté a nic neberou: LED dostane (${v} V − 2 V) / ${r} Ω ≈ ${nice(ma)} mA.`),
       };
     },
   },
   {
     id: 'lg-stacked',
     make: (rng) =>
-      choice(rng, 'Two transistors are stacked (one’s emitter into the other’s collector) between the output and −, with the LED fed from + through a resistor to the output. Which gate is it?', 'NAND', ['AND', 'NOR', 'OR'], 'The output is pulled down (LED dark) only when both transistors are on: NOT (A AND B) = NAND.'),
+      choice(rng, t('Two transistors are stacked (one’s emitter into the other’s collector) between the output and −, with the LED fed from + through a resistor to the output. Which gate is it?', 'Dva tranzistory jsou nad sebou (emitor jednoho do kolektoru druhého) mezi výstupem a −, LED je napájená z + přes rezistor do výstupu. Které hradlo to je?'), 'NAND', ['AND', 'NOR', 'OR'], t('The output is pulled down (LED dark) only when both transistors are on: NOT (A AND B) = NAND.', 'Výstup se stáhne dolů (LED nesvítí), jen když jsou oba tranzistory sepnuté: NOT (A AND B) = NAND.')),
   },
   {
     id: 'lg-base-r',
     make: (rng) =>
-      choice(rng, 'Why does every gate input feed its transistor’s base through 10 kΩ, and not straight from the switch?', 'The base–emitter junction is a diode: without a resistor the current shoots up and burns it', ['To make the gate slower, so it does not flicker', 'The resistor adds 10 kΩ of gain', 'So that the LED gets more current'], 'Base to emitter takes about 0.7 V, then the current rises steeply. The resistor sets a safe base current: (9 − 0.7) V / 10 kΩ ≈ 0.83 mA.'),
+      choice(rng, t('Why does every gate input feed its transistor’s base through 10 kΩ, and not straight from the switch?', 'Proč každý vstup hradla napájí bázi svého tranzistoru přes 10 kΩ, a ne přímo ze spínače?'), t('The base–emitter junction is a diode: without a resistor the current shoots up and burns it', 'Přechod báze–emitor je dioda: bez rezistoru proud vyletí nahoru a spálí ho'), [t('To make the gate slower, so it does not flicker', 'Aby bylo hradlo pomalejší a neblikalo'), t('The resistor adds 10 kΩ of gain', 'Rezistor přidá 10 kΩ zesílení'), t('So that the LED gets more current', 'Aby LED dostala víc proudu')], t('Base to emitter takes about 0.7 V, then the current rises steeply. The resistor sets a safe base current: (9 − 0.7) V / 10 kΩ ≈ 0.83 mA.', 'Mezi bází a emitorem je asi 0.7 V a nad tím proud prudce roste. Rezistor nastaví bezpečný proud báze: (9 − 0.7) V / 10 kΩ ≈ 0.83 mA.')),
   },
   {
     id: 'lg-demorgan',
     make: (rng) =>
-      choice(rng, 'Which is the same as NOT (A AND B)?', '(NOT A) OR (NOT B)', ['(NOT A) AND (NOT B)', 'A OR B', 'NOT (A OR B)'], 'De Morgan’s law: inverting an AND turns it into an OR of the inverted inputs. NAND is 0 only when both are 1, so it is 1 whenever at least one input is 0.'),
+      choice(rng, t('Which is the same as NOT (A AND B)?', 'Co je totéž jako NOT (A AND B)?'), '(NOT A) OR (NOT B)', ['(NOT A) AND (NOT B)', 'A OR B', 'NOT (A OR B)'], t('De Morgan’s law: inverting an AND turns it into an OR of the inverted inputs. NAND is 0 only when both are 1, so it is 1 whenever at least one input is 0.', 'De Morganův zákon: negací AND vznikne OR negovaných vstupů. NAND je 0 jen tehdy, když jsou oba vstupy 1, takže je 1 vždy, když je aspoň jeden vstup 0.')), // i18n-ignore (logic expressions)
   },
   {
     id: 'lg-universal',
     make: (rng) =>
-      choice(rng, 'You join both inputs of a NAND gate together. What does it become?', 'A NOT gate', ['An AND gate', 'An OR gate', 'A wire: out = in'], 'With A = B the table has only 00→1 and 11→0: the output is the input inverted. That is how NAND alone builds every other gate.'),
+      choice(rng, t('You join both inputs of a NAND gate together. What does it become?', 'Spojíš oba vstupy hradla NAND dohromady. Co z něj bude?'), t('A NOT gate', 'Hradlo NOT'), [t('An AND gate', 'Hradlo AND'), t('An OR gate', 'Hradlo OR'), t('A wire: out = in', 'Drát: výstup = vstup')], t('With A = B the table has only 00→1 and 11→0: the output is the input inverted. That is how NAND alone builds every other gate.', 'S A = B má tabulka jen 00→1 a 11→0: výstup je negovaný vstup. Takhle se ze samotných NAND dá postavit každé jiné hradlo.')),
   },
 ];
 
@@ -809,24 +811,26 @@ const SL: QuestionGen[] = [
   {
     id: 'sl-series',
     make: (rng) =>
-      choice(rng, 'Two switches in series in the LED’s path. Which logic do they make?', 'AND', ['OR', 'NOT', 'NOR'], 'The current must pass both: the LED lights only when both are closed. 1 · 1 = 1, any 0 gives 0.'),
+      choice(rng, t('Two switches in series in the LED’s path. Which logic do they make?', 'Dva spínače v sérii v cestě LED. Jakou logiku tvoří?'), 'AND', ['OR', 'NOT', 'NOR'], t('The current must pass both: the LED lights only when both are closed. 1 · 1 = 1, any 0 gives 0.', 'Proud musí projít oběma: LED svítí, jen když jsou sepnuté oba. 1 · 1 = 1, jakákoli 0 dá 0.')),
   },
   {
     id: 'sl-parallel',
     make: (rng) =>
-      choice(rng, 'Two switches side by side (in parallel) in the LED’s path. Which logic do they make?', 'OR', ['AND', 'NAND', 'NOT'], 'Either switch gives the current a road: one closed is enough.'),
+      choice(rng, t('Two switches side by side (in parallel) in the LED’s path. Which logic do they make?', 'Dva spínače vedle sebe (paralelně) v cestě LED. Jakou logiku tvoří?'), 'OR', ['AND', 'NAND', 'NOT'], t('Either switch gives the current a road: one closed is enough.', 'Každý ze spínačů dá proudu cestu: stačí jeden sepnutý.')),
   },
   {
     id: 'sl-across',
     make(rng) {
       const series = rng() < 0.5;
       const gate = series ? 'NAND' : 'NOR';
+      const how = series ? t('in series', 'v sérii') : t('side by side', 'vedle sebe');
+      const why = series ? t('series (AND) turned upside down is NAND', 'sériové zapojení (AND) obrácené naruby je NAND') : t('parallel (OR) turned upside down is NOR', 'paralelní zapojení (OR) obrácené naruby je NOR');
       return choice(
         rng,
-        `Two switches ${series ? 'in series' : 'side by side'} across the LED (from the point between resistor and LED to −). What is the LED?`,
+        t(`Two switches ${how} across the LED (from the point between resistor and LED to −). What is the LED?`, `Dva spínače ${how} paralelně k LED (z bodu mezi rezistorem a LED na −). Co je LED?`),
         gate,
         [series ? 'AND' : 'OR', series ? 'NOR' : 'NAND', 'NOT'],
-        `Closed, they carry the current past the LED, so the LED is the opposite of what the switches conduct: ${series ? 'series (AND) turned upside down is NAND' : 'parallel (OR) turned upside down is NOR'}.`,
+        t(`Closed, they carry the current past the LED, so the LED is the opposite of what the switches conduct: ${why}.`, `Sepnuté vedou proud mimo LED, takže LED dělá opak toho, co spínače vedou: ${why}.`),
       );
     },
   },
@@ -835,14 +839,14 @@ const SL: QuestionGen[] = [
     make(rng) {
       const [a, b, c] = [rng() < 0.5, rng() < 0.5, rng() < 0.5];
       const out = a && (b || c);
-      return choice(rng, `A machine runs for A AND (B OR C). A = ${b01(a)}, B = ${b01(b)}, C = ${b01(c)}. Does it run?`, out ? 'Yes (1)' : 'No (0)', [out ? 'No (0)' : 'Yes (1)'], `B OR C = ${b01(b || c)}; A AND that = ${b01(a)} AND ${b01(b || c)} = ${b01(out)}.`);
+      return choice(rng, t(`A machine runs for A AND (B OR C). A = ${b01(a)}, B = ${b01(b)}, C = ${b01(c)}. Does it run?`, `Stroj běží pro A AND (B OR C). A = ${b01(a)}, B = ${b01(b)}, C = ${b01(c)}. Běží?`), out ? t('Yes (1)', 'Ano (1)') : t('No (0)', 'Ne (0)'), [out ? t('No (0)', 'Ne (0)') : t('Yes (1)', 'Ano (1)')], t(`B OR C = ${b01(b || c)}; A AND that = ${b01(a)} AND ${b01(b || c)} = ${b01(out)}.`, `B OR C = ${b01(b || c)}; A AND tohle = ${b01(a)} AND ${b01(b || c)} = ${b01(out)}.`));
     },
   },
   {
     id: 'sl-rows',
     make(rng) {
       const n = pick(rng, [2, 3, 4]);
-      return { kind: 'number', prompt: `A control panel has ${n} switches. How many combinations must you try to test its logic completely?`, unit: 'rows', answer: 2 ** n, tolerance: 0, explain: `Each switch is on or off: 2 · 2 … = 2^${n} = ${2 ** n} rows.` };
+      return { kind: 'number', prompt: t(`A control panel has ${n} switches. How many combinations must you try to test its logic completely?`, `Ovládací panel má ${n} spínače. Kolik kombinací musíš vyzkoušet, abys jeho logiku otestoval úplně?`), unit: t('rows', 'řádků'), answer: 2 ** n, tolerance: 0, explain: t(`Each switch is on or off: 2 · 2 … = 2^${n} = ${2 ** n} rows.`, `Každý spínač je zapnutý nebo vypnutý: 2 · 2 … = 2^${n} = ${2 ** n} řádků.`) };
     },
   },
   {
@@ -853,16 +857,16 @@ const SL: QuestionGen[] = [
       const ma = (v / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A NOT gate from a switch: + ${v} V → ${ohms(r)} → LED → −, the switch from between resistor and LED to −. With the switch closed, how much current flows through it?`,
+        prompt: t(`A NOT gate from a switch: + ${v} V → ${ohms(r)} → LED → −, the switch from between resistor and LED to −. With the switch closed, how much current flows through it?`, `Hradlo NOT ze spínače: + ${v} V → ${ohms(r)} → LED → −, spínač z bodu mezi rezistorem a LED na −. Jaký proud teče sepnutým spínačem?`),
         unit: 'mA',
         answer: ma,
-        explain: `Closed, the switch puts the resistor straight across the battery (the LED gets 0 V and is dark): I = ${v} V / ${ohms(r)} ≈ ${nice(ma)} mA. That is why the resistor must stay: without it the switch would short the battery.`,
+        explain: t(`Closed, the switch puts the resistor straight across the battery (the LED gets 0 V and is dark): I = ${v} V / ${ohms(r)} ≈ ${nice(ma)} mA. That is why the resistor must stay: without it the switch would short the battery.`, `Sepnutý spínač připojí rezistor přímo na baterii (LED dostane 0 V a nesvítí): I = ${v} V / ${ohms(r)} ≈ ${nice(ma)} mA. Proto tam rezistor musí zůstat: bez něj by spínač zkratoval baterii.`),
       };
     },
   },
   {
     id: 'sl-notnot',
-    make: (rng) => choice(rng, 'Two NOT gates one after the other. What comes out?', 'The input, unchanged', ['Always 0', 'Always 1', 'The input, inverted'], 'Inverting twice brings you back: NOT (NOT A) = A.'),
+    make: (rng) => choice(rng, t('Two NOT gates one after the other. What comes out?', 'Dvě hradla NOT za sebou. Co vyjde ven?'), t('The input, unchanged', 'Vstup, beze změny'), [t('Always 0', 'Vždy 0'), t('Always 1', 'Vždy 1'), t('The input, inverted', 'Vstup, negovaný')], t('Inverting twice brings you back: NOT (NOT A) = A.', 'Dvojí negace tě vrátí zpátky: NOT (NOT A) = A.')),
   },
 ];
 
@@ -872,37 +876,37 @@ const FLN: QuestionGen[] = [
   {
     id: 'fln-ratsnest',
     make: (rng) =>
-      choice(rng, 'In the board editor, what are the thin white lines between pads?', 'The ratsnest: connections the schematic wants that are not copper yet', ['Tracks already routed on the bottom layer', 'The board outline', 'Where the drill goes'], 'Each line is a connection still missing. Route a track along it and it disappears; none left means every net is joined.'),
+      choice(rng, t('In the board editor, what are the thin white lines between pads?', 'Co jsou v editoru desky tenké bílé čáry mezi ploškami?'), t('The ratsnest: connections the schematic wants that are not copper yet', 'Ratsnest (vzdušné spoje): propojení, která chce schéma, ale ještě nejsou z mědi'), [t('Tracks already routed on the bottom layer', 'Spoje už vedené ve spodní vrstvě'), t('The board outline', 'Obrys desky'), t('Where the drill goes', 'Kde se bude vrtat')], t('Each line is a connection still missing. Route a track along it and it disappears; none left means every net is joined.', 'Každá čára je propojení, které ještě chybí. Veď podél ní spoj a zmizí; když žádná nezbude, jsou propojené všechny sítě.')),
   },
   {
     id: 'fln-cross',
     make: (rng) =>
-      choice(rng, 'Two tracks of different nets cross each other on F.Cu. What happens?', 'A short circuit: copper that touches is one wire', ['Nothing, tracks are insulated', 'The upper one wins', 'DRC adds a via'], 'Tracks on one layer are bare copper on the same surface: where they cross they join. To cross, one of them must go to the other layer.'),
+      choice(rng, t('Two tracks of different nets cross each other on F.Cu. What happens?', 'Dva spoje různých sítí se na F.Cu kříží. Co se stane?'), t('A short circuit: copper that touches is one wire', 'Zkrat: měď, která se dotýká, je jeden vodič'), [t('Nothing, tracks are insulated', 'Nic, spoje jsou izolované'), t('The upper one wins', 'Vyhraje ten horní'), t('DRC adds a via', 'DRC přidá prokov')], t('Tracks on one layer are bare copper on the same surface: where they cross they join. To cross, one of them must go to the other layer.', 'Spoje v jedné vrstvě jsou holá měď na stejném povrchu: kde se kříží, tam se spojí. Aby se mohly křížit, jeden z nich musí přejít do druhé vrstvy.')),
   },
   {
     id: 'fln-smd-bottom',
     make: (rng) =>
-      choice(rng, 'A track on the bottom layer (B.Cu) runs to an SMD resistor on the top. How does it get there?', 'Through a via, then the last bit on top', ['Straight onto the pad: pads are on both sides', 'Through the resistor’s leg hole', 'It cannot: SMD parts only take top tracks, ever'], 'An SMD pad is copper on the top surface only, with no hole. A via is the plated hole that carries the track up.'),
+      choice(rng, t('A track on the bottom layer (B.Cu) runs to an SMD resistor on the top. How does it get there?', 'Spoj ve spodní vrstvě (B.Cu) vede k SMD rezistoru nahoře. Jak se k němu dostane?'), t('Through a via, then the last bit on top', 'Přes prokov a poslední kousek nahoře'), [t('Straight onto the pad: pads are on both sides', 'Přímo na plošku: plošky jsou na obou stranách'), t('Through the resistor’s leg hole', 'Otvorem pro nožičku rezistoru'), t('It cannot: SMD parts only take top tracks, ever', 'Nijak: k SMD součástkám vedou vždy jen horní spoje')], t('An SMD pad is copper on the top surface only, with no hole. A via is the plated hole that carries the track up.', 'SMD ploška je měď jen na horním povrchu, bez otvoru. Prokov je pokovený otvor, který spoj převede nahoru.')),
   },
   {
     id: 'fln-tht',
     make: (rng) =>
-      choice(rng, 'Why can a through-hole (THT) pad be reached from either layer?', 'Its drilled hole is plated: the pad is copper on top, bottom and inside', ['THT pads are bigger', 'The leg bends over on the bottom', 'It cannot: only from the top'], 'The plated hole joins the pad on both sides, just like a via does.'),
+      choice(rng, t('Why can a through-hole (THT) pad be reached from either layer?', 'Proč se k plošce pro vývodovou součástku (THT) dá dostat z kterékoli vrstvy?'), t('Its drilled hole is plated: the pad is copper on top, bottom and inside', 'Její vrtaný otvor je pokovený: ploška je měď nahoře, dole i uvnitř'), [t('THT pads are bigger', 'THT plošky jsou větší'), t('The leg bends over on the bottom', 'Nožička se dole ohne'), t('It cannot: only from the top', 'Nedá: jen shora')], t('The plated hole joins the pad on both sides, just like a via does.', 'Pokovený otvor spojí plošku na obou stranách, přesně jako prokov.')),
   },
   {
     id: 'fln-0805',
     make: (rng) =>
-      choice(rng, 'An 0805 resistor measures about…', '2.0 × 1.25 mm', ['8 × 5 mm', '0.8 × 0.5 mm', '20 × 12.5 mm'], '0805 is 0.08 × 0.05 inch: about 2.0 × 1.25 mm (metric name 2012).'),
+      choice(rng, t('An 0805 resistor measures about…', 'Rezistor 0805 měří asi…'), '2.0 × 1.25 mm', ['8 × 5 mm', '0.8 × 0.5 mm', '20 × 12.5 mm'], t('0805 is 0.08 × 0.05 inch: about 2.0 × 1.25 mm (metric name 2012).', '0805 znamená 0.08 × 0.05 palce: asi 2.0 × 1.25 mm (metrické označení 2012).')),
   },
   {
     id: 'fln-why-smd',
     make: (rng) =>
-      choice(rng, 'Why are nearly all boards made with surface-mount parts today?', 'Smaller, no drilling, both sides usable, and machines place them fast', ['They carry more current', 'They are easier to solder by hand', 'Through-hole parts are no longer made'], 'Hand soldering and strength favour through-hole; size, cost and automatic assembly favour SMD.'),
+      choice(rng, t('Why are nearly all boards made with surface-mount parts today?', 'Proč se dnes skoro všechny desky dělají se součástkami pro povrchovou montáž?'), t('Smaller, no drilling, both sides usable, and machines place them fast', 'Jsou menší, nic se nevrtá, dají se využít obě strany a stroje je osazují rychle'), [t('They carry more current', 'Snesou větší proud'), t('They are easier to solder by hand', 'Snáz se pájejí ručně'), t('Through-hole parts are no longer made', 'Vývodové součástky se už nevyrábějí')], t('Hand soldering and strength favour through-hole; size, cost and automatic assembly favour SMD.', 'Ruční pájení a pevnost mluví pro vývodové součástky; velikost, cena a automatické osazování pro SMD.')),
   },
   {
     id: 'fln-led-pad',
     make: (rng) =>
-      choice(rng, 'On a KiCad LED footprint, pad 1 is the square one. What is it?', 'The cathode (K), the − side', ['The anode (A), the + side', 'Either: LEDs do not care', 'A mounting pad, not connected'], 'Pad 1 of a diode or LED is the cathode, marked square; the silkscreen flat or bracket is on that side too.'),
+      choice(rng, t('On a KiCad LED footprint, pad 1 is the square one. What is it?', 'Na pouzdru (footprintu) LED v KiCadu je ploška 1 ta čtvercová. Co to je?'), t('The cathode (K), the − side', 'Katoda (K), strana −'), [t('The anode (A), the + side', 'Anoda (A), strana +'), t('Either: LEDs do not care', 'Kterákoli: LED je to jedno'), t('A mounting pad, not connected', 'Montážní ploška, nepřipojená')], t('Pad 1 of a diode or LED is the cathode, marked square; the silkscreen flat or bracket is on that side too.', 'Ploška 1 diody nebo LED je katoda, označená čtvercem; zploštění nebo závorka v potisku je taky na té straně.')),
   },
   {
     id: 'fln-gap',
@@ -910,13 +914,14 @@ const FLN: QuestionGen[] = [
       const pitch = pick(rng, [0.6, 0.635, 0.8, 1.0, 1.27]);
       const w = pick(rng, [0.2, 0.25, 0.3, 0.4]);
       const gap = pitch - w;
+      const verdict = gap >= 0.2 ? t('That passes a 0.2 mm clearance rule.', 'To splní pravidlo izolační mezery 0.2 mm.') : t('Under the 0.2 mm rule: DRC would complain.', 'Pod pravidlem 0.2 mm: DRC by si stěžovalo.');
       return {
         kind: 'number',
-        prompt: `Two parallel tracks, each ${w} mm wide, run with their centre lines ${pitch} mm apart. How wide is the copper-free gap between them?`,
+        prompt: t(`Two parallel tracks, each ${w} mm wide, run with their centre lines ${pitch} mm apart. How wide is the copper-free gap between them?`, `Dva rovnoběžné spoje, každý ${w} mm široký, mají osy ${pitch} mm od sebe. Jak široká je mezera bez mědi mezi nimi?`),
         unit: 'mm',
         answer: gap,
         tolerance: 0.01,
-        explain: `Each track takes half its width from the space: ${pitch} − ${w}/2 − ${w}/2 = ${nice(gap)} mm. ${gap >= 0.2 ? 'That passes a 0.2 mm clearance rule.' : 'Under the 0.2 mm rule: DRC would complain.'}`,
+        explain: t(`Each track takes half its width from the space: ${pitch} − ${w}/2 − ${w}/2 = ${nice(gap)} mm. ${verdict}`, `Každý spoj ubere z prostoru polovinu své šířky: ${pitch} − ${w}/2 − ${w}/2 = ${nice(gap)} mm. ${verdict}`),
       };
     },
   },
@@ -929,11 +934,11 @@ const FLN: QuestionGen[] = [
       const mohm = ((1.72e-8 * (len / 1000)) / ((w / 1000) * 35e-6)) * 1000;
       return {
         kind: 'number',
-        prompt: `A track is ${w} mm wide, ${len} mm long, in standard 35 µm copper (resistivity 1.72·10⁻⁸ Ω·m). What is its resistance?`,
+        prompt: t(`A track is ${w} mm wide, ${len} mm long, in standard 35 µm copper (resistivity 1.72·10⁻⁸ Ω·m). What is its resistance?`, `Spoj je ${w} mm široký, ${len} mm dlouhý, ve standardní mědi 35 µm (rezistivita 1.72·10⁻⁸ Ω·m). Jaký má odpor?`),
         unit: 'mΩ',
         answer: mohm,
         tolerance: 0.03,
-        explain: `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} m / (${w / 1000} m · 35·10⁻⁶ m) ≈ ${nice(mohm)} mΩ. Small, but a wider track carries big currents with less drop and less heat.`,
+        explain: t(`R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} m / (${w / 1000} m · 35·10⁻⁶ m) ≈ ${nice(mohm)} mΩ. Small, but a wider track carries big currents with less drop and less heat.`, `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} m / (${w / 1000} m · 35·10⁻⁶ m) ≈ ${nice(mohm)} mΩ. Málo, ale širší spoj povede velké proudy s menším úbytkem a menším teplem.`),
       };
     },
   },
@@ -942,7 +947,7 @@ const FLN: QuestionGen[] = [
     make(rng) {
       const n = pick(rng, [3, 4, 6, 8, 10]);
       const len = (n - 1) * 2.54;
-      return { kind: 'number', prompt: `A pin header has ${n} pins at the standard 2.54 mm (0.1 inch) pitch. How far is the first pin’s centre from the last one’s?`, unit: 'mm', answer: len, tolerance: 0.005, explain: `${n} pins leave ${n - 1} gaps: ${n - 1} · 2.54 mm = ${nice(len)} mm. That is why the editor’s grid is 1.27 mm, half a pitch.` };
+      return { kind: 'number', prompt: t(`A pin header has ${n} pins at the standard 2.54 mm (0.1 inch) pitch. How far is the first pin’s centre from the last one’s?`, `Kolíková lišta má ${n} ${csPlural(n, 'kolík', 'kolíky', 'kolíků')} ve standardní rozteči 2.54 mm (0.1 palce). Jak daleko je střed prvního kolíku od středu posledního?`), unit: 'mm', answer: len, tolerance: 0.005, explain: t(`${n} pins leave ${n - 1} gaps: ${n - 1} · 2.54 mm = ${nice(len)} mm. That is why the editor’s grid is 1.27 mm, half a pitch.`, `${n} ${csPlural(n, 'kolík', 'kolíky', 'kolíků')} = ${n - 1} ${csPlural(n - 1, 'mezera', 'mezery', 'mezer')}: ${n - 1} · 2.54 mm = ${nice(len)} mm. Proto má mřížka editoru 1.27 mm, polovinu rozteče.`) };
     },
   },
 ];
@@ -953,7 +958,7 @@ const ZON: QuestionGen[] = [
   {
     id: 'zon-what',
     make: (rng) =>
-      choice(rng, 'What does a copper zone (pour) do on a board?', 'Fills an outline with copper of one net, keeping clear of all other nets', ['Draws the board outline', 'Marks where no copper may go', 'Joins every net into one'], 'You give it an outline and a net (usually GND); the editor fills it wherever the clearance rules allow.'),
+      choice(rng, t('What does a copper zone (pour) do on a board?', 'Co dělá na desce měděná zóna (rozlitá měď)?'), t('Fills an outline with copper of one net, keeping clear of all other nets', 'Vyplní obrys mědí jedné sítě a drží si odstup od všech ostatních sítí'), [t('Draws the board outline', 'Kreslí obrys desky'), t('Marks where no copper may go', 'Označuje, kde nesmí být měď'), t('Joins every net into one', 'Spojí všechny sítě do jedné')], t('You give it an outline and a net (usually GND); the editor fills it wherever the clearance rules allow.', 'Zadáš jí obrys a síť (obvykle GND); editor ji vyplní všude, kde to dovolí pravidla izolačních mezer.')),
   },
   {
     id: 'zon-slot',
@@ -963,47 +968,47 @@ const ZON: QuestionGen[] = [
       const slot = w + 2 * c;
       return {
         kind: 'number',
-        prompt: `A ${w} mm track of another net runs through a ground pour with a zone clearance of ${c} mm. How wide is the gap the pour leaves for it, from pour edge to pour edge?`,
+        prompt: t(`A ${w} mm track of another net runs through a ground pour with a zone clearance of ${c} mm. How wide is the gap the pour leaves for it, from pour edge to pour edge?`, `Spoj jiné sítě o šířce ${w} mm vede přes zemní zónu s izolační mezerou zóny ${c} mm. Jak širokou mezeru mu zóna nechá, od okraje zóny k okraji?`),
         unit: 'mm',
         answer: slot,
         tolerance: 0.01,
-        explain: `The track itself plus the clearance on both sides: ${w} + 2 · ${c} = ${nice(slot)} mm.`,
+        explain: t(`The track itself plus the clearance on both sides: ${w} + 2 · ${c} = ${nice(slot)} mm.`, `Samotný spoj plus izolační mezera na obou stranách: ${w} + 2 · ${c} = ${nice(slot)} mm.`),
       };
     },
   },
   {
     id: 'zon-thermal',
     make: (rng) =>
-      choice(rng, 'Why are pads joined to a pour by thermal reliefs (spokes) and not solid copper?', 'So the pour does not soak up the soldering iron’s heat', ['To carry more current', 'To keep the clearance rule', 'So the pad cannot short'], 'A solid connection to a big copper area cools the joint faster than the iron heats it; narrow spokes carry the current but little heat.'),
+      choice(rng, t('Why are pads joined to a pour by thermal reliefs (spokes) and not solid copper?', 'Proč se plošky připojují k zóně tepelnými propojkami (thermal relief, paprsky), a ne plnou mědí?'), t('So the pour does not soak up the soldering iron’s heat', 'Aby zóna nevysála teplo páječky'), [t('To carry more current', 'Aby vedly větší proud'), t('To keep the clearance rule', 'Aby se dodrželo pravidlo izolační mezery'), t('So the pad cannot short', 'Aby ploška nemohla udělat zkrat')], t('A solid connection to a big copper area cools the joint faster than the iron heats it; narrow spokes carry the current but little heat.', 'Plné spojení s velkou plochou mědi chladí pájený spoj rychleji, než ho páječka ohřeje; úzké paprsky vedou proud, ale málo tepla.')),
   },
   {
     id: 'zon-starved',
     make: (rng) =>
-      choice(rng, 'A pad’s thermal relief reaches the pour by only one spoke: tracks of other nets hug it. What does DRC call it?', 'A starved thermal: KiCad wants at least two spokes', ['A short circuit', 'Dead copper', 'Nothing: one spoke is enough'], 'Other copper pushes the pour back from the pad, so its spokes find nothing to join. Give the pad room for two or more.'),
+      choice(rng, t('A pad’s thermal relief reaches the pour by only one spoke: tracks of other nets hug it. What does DRC call it?', 'Tepelná propojka plošky dosáhne na zónu jen jedním paprskem: kolem se tisknou spoje jiných sítí. Jak tomu DRC říká?'), t('A starved thermal: KiCad wants at least two spokes', 'Hladová propojka (starved thermal): KiCad chce aspoň dva paprsky'), [t('A short circuit', 'Zkrat'), t('Dead copper', 'Mrtvá měď'), t('Nothing: one spoke is enough', 'Nijak: jeden paprsek stačí')], t('Other copper pushes the pour back from the pad, so its spokes find nothing to join. Give the pad room for two or more.', 'Jiná měď odtlačí zónu od plošky, takže její paprsky nemají kam se připojit. Dej plošce místo pro dva nebo víc.')),
   },
   {
     id: 'zon-dead',
     make: (rng) =>
-      choice(rng, 'A patch of the ground pour is ringed by other tracks and joins no ground pad. What does KiCad do with it?', 'Removes it: an unconnected island is dead copper', ['Joins it to the nearest net', 'Reports a short circuit', 'Keeps it as it is'], 'Unconnected copper is an antenna, not ground. A stitching via to the other layer’s pour can bring it back.'),
+      choice(rng, t('A patch of the ground pour is ringed by other tracks and joins no ground pad. What does KiCad do with it?', 'Kousek zemní zóny je obklíčený jinými spoji a nepřipojuje se k žádné zemní plošce. Co s ním KiCad udělá?'), t('Removes it: an unconnected island is dead copper', 'Odstraní ho: nepřipojený ostrůvek je mrtvá měď'), [t('Joins it to the nearest net', 'Připojí ho k nejbližší síti'), t('Reports a short circuit', 'Ohlásí zkrat'), t('Keeps it as it is', 'Nechá ho, jak je')], t('Unconnected copper is an antenna, not ground. A stitching via to the other layer’s pour can bring it back.', 'Nepřipojená měď je anténa, ne zem. Vrátit ho může sešívací prokov do zóny v druhé vrstvě.')),
   },
   {
     id: 'zon-stitch',
     make: (rng) =>
-      choice(rng, 'GND is poured on both layers. What are stitching vias for?', 'Joining the two pours into one ground, in many places', ['Carrying signals between layers', 'Holding the board in its case', 'Marking where to drill'], 'Many vias sew the pours together: no part of either is left hanging, and return currents always find a short path.'),
+      choice(rng, t('GND is poured on both layers. What are stitching vias for?', 'GND je rozlitá v obou vrstvách. K čemu jsou sešívací prokovy?'), t('Joining the two pours into one ground, in many places', 'Spojují obě zóny do jedné země, na mnoha místech'), [t('Carrying signals between layers', 'Převádějí signály mezi vrstvami'), t('Holding the board in its case', 'Drží desku v krabičce'), t('Marking where to drill', 'Označují, kde vrtat')], t('Many vias sew the pours together: no part of either is left hanging, and return currents always find a short path.', 'Mnoho prokovů zóny sešije dohromady: žádná část nezůstane viset ve vzduchu a zpětné proudy vždy najdou krátkou cestu.')),
   },
   {
     id: 'zon-cut',
     make: (rng) =>
-      choice(rng, 'A track on the bottom layer runs across the whole ground plane, from one side of its outline to the other. What happens to the plane?', 'It is cut in two halves that no longer join', ['Nothing, the pour flows under the track', 'The track becomes ground', 'DRC moves the track'], 'The pour keeps its clearance round the track, so a track from edge to edge is a wall. Move it to the other layer, or keep it short.'),
+      choice(rng, t('A track on the bottom layer runs across the whole ground plane, from one side of its outline to the other. What happens to the plane?', 'Spoj ve spodní vrstvě vede přes celou zemní plochu, z jedné strany jejího obrysu na druhou. Co se s plochou stane?'), t('It is cut in two halves that no longer join', 'Rozdělí se na dvě poloviny, které už nejsou spojené'), [t('Nothing, the pour flows under the track', 'Nic, zóna proteče pod spojem'), t('The track becomes ground', 'Ze spoje se stane zem'), t('DRC moves the track', 'DRC spoj posune')], t('The pour keeps its clearance round the track, so a track from edge to edge is a wall. Move it to the other layer, or keep it short.', 'Zóna si kolem spoje drží izolační mezeru, takže spoj od okraje k okraji je zeď. Přesuň ho do druhé vrstvy, nebo ho udělej krátký.')),
   },
   {
     id: 'zon-smd',
     make: (rng) =>
-      choice(rng, 'The ground plane is on the bottom (B.Cu). How does an SMD part’s ground pad on the top reach it?', 'A short track to a via that drops into the plane', ['It touches the plane through the board', 'A thermal relief joins it', 'It cannot, SMD parts need a top pour'], 'An SMD pad is top copper only; the via carries ground down to the plane.'),
+      choice(rng, t('The ground plane is on the bottom (B.Cu). How does an SMD part’s ground pad on the top reach it?', 'Zemní plocha je dole (B.Cu). Jak se k ní dostane zemní ploška SMD součástky nahoře?'), t('A short track to a via that drops into the plane', 'Krátkým spojem k prokovu, který vede dolů do plochy'), [t('It touches the plane through the board', 'Dotýká se plochy skrz desku'), t('A thermal relief joins it', 'Připojí ji tepelná propojka'), t('It cannot, SMD parts need a top pour', 'Nedostane, SMD součástky potřebují zónu nahoře')], t('An SMD pad is top copper only; the via carries ground down to the plane.', 'SMD ploška je jen horní měď; prokov převede zem dolů do plochy.')),
   },
   {
     id: 'zon-refill',
-    make: (rng) => choice(rng, 'In KiCad, you moved a track through a pour. Which key refills all zones?', 'B', ['R', 'Z', 'V'], 'B refills the zones (here they refill by themselves). R rotates, V adds a via, and Ctrl+Shift+Z starts a new zone.'),
+    make: (rng) => choice(rng, t('In KiCad, you moved a track through a pour. Which key refills all zones?', 'V KiCadu jsi posunul spoj přes zónu. Která klávesa znovu vyplní všechny zóny?'), 'B', ['R', 'Z', 'V'], t('B refills the zones (here they refill by themselves). R rotates, V adds a via, and Ctrl+Shift+Z starts a new zone.', 'B znovu vyplní zóny (tady se vyplňují samy). R otáčí, V přidá prokov a Ctrl+Shift+Z začne novou zónu.')),
   },
   {
     id: 'zon-spokes',
@@ -1013,11 +1018,11 @@ const ZON: QuestionGen[] = [
       const area = n * w * 0.035;
       return {
         kind: 'number',
-        prompt: `A thermal relief has ${n} spokes, each ${w} mm wide, in 35 µm copper. What copper cross-section carries the pad’s current?`,
+        prompt: t(`A thermal relief has ${n} spokes, each ${w} mm wide, in 35 µm copper. What copper cross-section carries the pad’s current?`, `Tepelná propojka má ${n} paprsky, každý ${w} mm široký, v mědi 35 µm. Jaký průřez mědi vede proud plošky?`),
         unit: 'mm²',
         answer: area,
         tolerance: 0.02,
-        explain: `Each spoke is ${w} mm × 0.035 mm; ${n} of them: ${n} · ${w} · 0.035 = ${nice(area)} mm². A 0.25 mm track has 0.00875 mm².`,
+        explain: t(`Each spoke is ${w} mm × 0.035 mm; ${n} of them: ${n} · ${w} · 0.035 = ${nice(area)} mm². A 0.25 mm track has 0.00875 mm².`, `Každý paprsek má ${w} mm × 0.035 mm; ${n} paprsky: ${n} · ${w} · 0.035 = ${nice(area)} mm². Spoj 0.25 mm má 0.00875 mm².`),
       };
     },
   },
@@ -1030,11 +1035,11 @@ const ZON: QuestionGen[] = [
       const g = a * b * 0.035 * 8.96e-3;
       return {
         kind: 'number',
-        prompt: `A ${a} × ${b} mm board is poured with copper on one whole side, 35 µm thick. Copper weighs 8.96 g/cm³. About how much copper is that?`,
+        prompt: t(`A ${a} × ${b} mm board is poured with copper on one whole side, 35 µm thick. Copper weighs 8.96 g/cm³. About how much copper is that?`, `Deska ${a} × ${b} mm má celou jednu stranu zalitou mědí o tloušťce 35 µm. Měď má hustotu 8.96 g/cm³. Kolik mědi to zhruba je?`),
         unit: 'g',
         answer: g,
         tolerance: 0.03,
-        explain: `Volume ${a} · ${b} · 0.035 = ${nice(a * b * 0.035)} mm³ = ${nice((a * b * 0.035) / 1000)} cm³; times 8.96 g/cm³ ≈ ${nice(g)} g. That is the copper a pour keeps; without it the etching bath dissolves it.`,
+        explain: t(`Volume ${a} · ${b} · 0.035 = ${nice(a * b * 0.035)} mm³ = ${nice((a * b * 0.035) / 1000)} cm³; times 8.96 g/cm³ ≈ ${nice(g)} g. That is the copper a pour keeps; without it the etching bath dissolves it.`, `Objem ${a} · ${b} · 0.035 = ${nice(a * b * 0.035)} mm³ = ${nice((a * b * 0.035) / 1000)} cm³; krát 8.96 g/cm³ ≈ ${nice(g)} g. Tolik mědi zóna zachová; bez ní by ji leptací lázeň rozpustila.`),
       };
     },
   },
@@ -1054,11 +1059,11 @@ const LAY: QuestionGen[] = [
       const area = (a / 0.1322) ** (1 / 0.725);
       return {
         kind: 'number',
-        prompt: `By IPC-2221 (outer layer, 1 oz = 1.378 mil copper, 10 °C warming: A = (I / 0.1322)^1.379 square mils), how wide must a track be for ${a} A?`,
+        prompt: t(`By IPC-2221 (outer layer, 1 oz = 1.378 mil copper, 10 °C warming: A = (I / 0.1322)^1.379 square mils), how wide must a track be for ${a} A?`, `Podle IPC-2221 (vnější vrstva, 1 oz = 1.378 mil mědi, oteplení 10 °C: A = (I / 0.1322)^1.379 čtverečních milů) jak široký musí být spoj pro ${a} A?`),
         unit: 'mm',
         answer: w,
         tolerance: 0.05,
-        explain: `A = (${a} / 0.1322)^1.379 ≈ ${nice(area)} mil². Width = ${nice(area)} / 1.378 ≈ ${nice(area / 1.378)} mil = ${nice(w)} mm.`,
+        explain: t(`A = (${a} / 0.1322)^1.379 ≈ ${nice(area)} mil². Width = ${nice(area)} / 1.378 ≈ ${nice(area / 1.378)} mil = ${nice(w)} mm.`, `A = (${a} / 0.1322)^1.379 ≈ ${nice(area)} mil². Šířka = ${nice(area)} / 1.378 ≈ ${nice(area / 1.378)} mil = ${nice(w)} mm.`),
       };
     },
   },
@@ -1067,18 +1072,18 @@ const LAY: QuestionGen[] = [
     make(rng) {
       const a = pick(rng, [1, 2, 3]);
       const [right, ...wrong] = { 1: ['0.5 mm', '0.25 mm', '0.8 mm', '1.5 mm'], 2: ['0.8 mm', '0.25 mm', '0.5 mm', '1.5 mm'], 3: ['1.5 mm', '0.5 mm', '1.0 mm', '2.0 mm'] }[a]!;
-      return choice(rng, `A track must carry ${a} A (IPC-2221 asks ${nice(ipcMm(a))} mm). Which is the narrowest of KiCad’s usual widths that will do?`, right, wrong, `Round up, never down: ${right} is the first width at or above ${nice(ipcMm(a))} mm. Wider is fine too, just uses more room.`);
+      return choice(rng, t(`A track must carry ${a} A (IPC-2221 asks ${nice(ipcMm(a))} mm). Which is the narrowest of KiCad’s usual widths that will do?`, `Spoj musí vést ${a} A (IPC-2221 žádá ${nice(ipcMm(a))} mm). Která z obvyklých šířek v KiCadu je nejužší, jež postačí?`), right, wrong, t(`Round up, never down: ${right} is the first width at or above ${nice(ipcMm(a))} mm. Wider is fine too, just uses more room.`, `Zaokrouhluj nahoru, nikdy dolů: ${right} je první šířka rovná nebo větší než ${nice(ipcMm(a))} mm. Širší je taky v pořádku, jen zabere víc místa.`));
     },
   },
   {
     id: 'lay-return',
     make: (rng) =>
-      choice(rng, 'A motor draws 2 A through a wide + track. How wide must its ground (return) track be?', 'Just as wide: the same 2 A comes back', ['Thin: ground carries no current', 'Half as wide', 'It does not matter, ground is everywhere'], 'Every amp that goes out comes back. A thin return is as bad as a thin + track; a ground pour is wide anyway.'),
+      choice(rng, t('A motor draws 2 A through a wide + track. How wide must its ground (return) track be?', 'Motor odebírá 2 A širokým spojem +. Jak široký musí být jeho zemní (zpětný) spoj?'), t('Just as wide: the same 2 A comes back', 'Stejně široký: vrací se stejné 2 A'), [t('Thin: ground carries no current', 'Tenký: zemí neteče proud'), t('Half as wide', 'Poloviční'), t('It does not matter, ground is everywhere', 'Na tom nezáleží, zem je všude')], t('Every amp that goes out comes back. A thin return is as bad as a thin + track; a ground pour is wide anyway.', 'Každý ampér, který odteče, se zase vrátí. Tenký zpětný spoj je stejně špatný jako tenký spoj +; zemní zóna je široká tak jako tak.')),
   },
   {
     id: 'lay-why-wide',
     make: (rng) =>
-      choice(rng, 'Why does a track carrying amps need to be wide?', 'A thin one heats up: its resistance turns the current into heat', ['Wide tracks look better', 'Current flows only along the edges', 'So the solder sticks'], 'Copper on a board is only 35 µm thick. P = I²·R: more current in the same thin track means much more heat.'),
+      choice(rng, t('Why does a track carrying amps need to be wide?', 'Proč musí být spoj, kterým tečou ampéry, široký?'), t('A thin one heats up: its resistance turns the current into heat', 'Tenký se zahřeje: jeho odpor mění proud na teplo'), [t('Wide tracks look better', 'Široké spoje vypadají líp'), t('Current flows only along the edges', 'Proud teče jen po okrajích'), t('So the solder sticks', 'Aby chytla pájka')], t('Copper on a board is only 35 µm thick. P = I²·R: more current in the same thin track means much more heat.', 'Měď na desce je silná jen 35 µm. P = I²·R: větší proud ve stejném tenkém spoji znamená mnohem víc tepla.')),
   },
   {
     id: 'lay-drop',
@@ -1090,11 +1095,11 @@ const LAY: QuestionGen[] = [
       const mv = r * a * 1000;
       return {
         kind: 'number',
-        prompt: `A ${w} mm wide, ${len} mm long track (35 µm copper, 1.72·10⁻⁸ Ω·m) carries ${a} A. How much voltage does it lose?`,
+        prompt: t(`A ${w} mm wide, ${len} mm long track (35 µm copper, 1.72·10⁻⁸ Ω·m) carries ${a} A. How much voltage does it lose?`, `Spojem ${w} mm širokým a ${len} mm dlouhým (měď 35 µm, 1.72·10⁻⁸ Ω·m) teče ${a} A. Kolik napětí na něm ubude?`),
         unit: 'mV',
         answer: mv,
         tolerance: 0.03,
-        explain: `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} / (${w / 1000} · 35·10⁻⁶) ≈ ${nice(r * 1000)} mΩ. V = I·R = ${a} A · ${nice(r * 1000)} mΩ ≈ ${nice(mv)} mV.`,
+        explain: t(`R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} / (${w / 1000} · 35·10⁻⁶) ≈ ${nice(r * 1000)} mΩ. V = I·R = ${a} A · ${nice(r * 1000)} mΩ ≈ ${nice(mv)} mV.`, `R = ρ·L / (w·t) = 1.72·10⁻⁸ · ${len / 1000} / (${w / 1000} · 35·10⁻⁶) ≈ ${nice(r * 1000)} mΩ. V = I·R = ${a} A · ${nice(r * 1000)} mΩ ≈ ${nice(mv)} mV.`),
       };
     },
   },
@@ -1108,36 +1113,36 @@ const LAY: QuestionGen[] = [
       const mw = a * a * r * 1000;
       return {
         kind: 'number',
-        prompt: `A ${w} mm, ${len} mm long track in 35 µm copper (1.72·10⁻⁸ Ω·m) carries ${a} A. How much heat does it make?`,
+        prompt: t(`A ${w} mm, ${len} mm long track in 35 µm copper (1.72·10⁻⁸ Ω·m) carries ${a} A. How much heat does it make?`, `Spojem ${w} mm, ${len} mm dlouhým v mědi 35 µm (1.72·10⁻⁸ Ω·m) teče ${a} A. Kolik tepla vyrobí?`),
         unit: 'mW',
         answer: mw,
         tolerance: 0.03,
-        explain: `R ≈ ${nice(r * 1000)} mΩ; P = I²·R = ${a}² · ${nice(r)} Ω ≈ ${nice(mw)} mW, all of it in a strip of copper thinner than a hair.`,
+        explain: t(`R ≈ ${nice(r * 1000)} mΩ; P = I²·R = ${a}² · ${nice(r)} Ω ≈ ${nice(mw)} mW, all of it in a strip of copper thinner than a hair.`, `R ≈ ${nice(r * 1000)} mΩ; P = I²·R = ${a}² · ${nice(r)} Ω ≈ ${nice(mw)} mW, a to všechno v proužku mědi tenčím než vlas.`),
       };
     },
   },
   {
     id: 'lay-2oz',
     make: (rng) =>
-      choice(rng, 'The board house offers 2 oz copper (70 µm) instead of 1 oz (35 µm). What does it do for a power track?', 'The same current fits in about half the width', ['Nothing, only the width counts', 'It needs twice the width', 'It makes the track solder better'], 'Twice as thick, twice the cross-section per millimetre of width: the track can be about half as wide for the same current.'),
+      choice(rng, t('The board house offers 2 oz copper (70 µm) instead of 1 oz (35 µm). What does it do for a power track?', 'Výrobce desek nabízí měď 2 oz (70 µm) místo 1 oz (35 µm). Co to udělá pro výkonový spoj?'), t('The same current fits in about half the width', 'Stejný proud se vejde zhruba do poloviční šířky'), [t('Nothing, only the width counts', 'Nic, počítá se jen šířka'), t('It needs twice the width', 'Potřebuje dvojnásobnou šířku'), t('It makes the track solder better', 'Spoj se líp pájí')], t('Twice as thick, twice the cross-section per millimetre of width: the track can be about half as wide for the same current.', 'Dvakrát silnější, dvakrát větší průřez na milimetr šířky: pro stejný proud může být spoj zhruba poloviční.')),
   },
   {
     id: 'lay-decouple',
     make: (rng) =>
-      choice(rng, 'Where does a chip’s 100 nF decoupling capacitor go?', 'Right next to its supply and ground pins, with short tracks', ['Anywhere on the + line', 'Next to the battery connector', 'Under the chip on the far side of the board, as far as possible'], 'It delivers the chip’s quick gulps of current on the spot. Long tracks to it act as coils and make it useless.'),
+      choice(rng, t('Where does a chip’s 100 nF decoupling capacitor go?', 'Kam patří blokovací kondenzátor 100 nF u čipu?'), t('Right next to its supply and ground pins, with short tracks', 'Hned vedle jeho napájecích a zemních vývodů, s krátkými spoji'), [t('Anywhere on the + line', 'Kamkoli na vedení +'), t('Next to the battery connector', 'Vedle konektoru baterie'), t('Under the chip on the far side of the board, as far as possible', 'Pod čip na druhou stranu desky, co nejdál')], t('It delivers the chip’s quick gulps of current on the spot. Long tracks to it act as coils and make it useless.', 'Dodává čipu rychlé doušky proudu přímo na místě. Dlouhé spoje k němu se chovají jako cívky a udělají ho k ničemu.')),
   },
   {
     id: 'lay-dip',
     make(rng) {
       const n = pick(rng, [8, 14, 16]);
       const k = pick(rng, [1, 2, 3]);
-      return choice(rng, `On a DIP-${n} chip seen from the top, pin 1 is top left by the notch. Which pin sits opposite pin ${k}, in the other row?`, `Pin ${n + 1 - k}`, [...new Set([k + n / 2, n - k, k + 1, n / 2 + 1 - k, n])].filter((x) => x !== n + 1 - k && x !== k && x > 0).slice(0, 3).map((x) => `Pin ${x}`), `The count runs down the left row and back up the right one, so opposite pins add up to ${n + 1}: ${k} + ${n + 1 - k}.`);
+      return choice(rng, t(`On a DIP-${n} chip seen from the top, pin 1 is top left by the notch. Which pin sits opposite pin ${k}, in the other row?`, `Na čipu DIP-${n} při pohledu shora je vývod 1 vlevo nahoře u výřezu. Který vývod leží naproti vývodu ${k}, ve druhé řadě?`), t(`Pin ${n + 1 - k}`, `Vývod ${n + 1 - k}`), [...new Set([k + n / 2, n - k, k + 1, n / 2 + 1 - k, n])].filter((x) => x !== n + 1 - k && x !== k && x > 0).slice(0, 3).map((x) => t(`Pin ${x}`, `Vývod ${x}`)), t(`The count runs down the left row and back up the right one, so opposite pins add up to ${n + 1}: ${k} + ${n + 1 - k}.`, `Číslování jde dolů levou řadou a zpátky nahoru pravou, takže protilehlé vývody dají dohromady ${n + 1}: ${k} + ${n + 1 - k}.`));
     },
   },
   {
     id: 'lay-place',
     make: (rng) =>
-      choice(rng, 'You start a layout from the netlist: all footprints lie in a heap beside the board. What do you place first?', 'The connectors, at the board’s edge, then the parts with big currents', ['The smallest resistors', 'The silkscreen text', 'The ground pour'], 'Connectors are fixed by the case and the cables; then power parts close together, so the big-current paths are short; the small parts fill in round them.'),
+      choice(rng, t('You start a layout from the netlist: all footprints lie in a heap beside the board. What do you place first?', 'Začínáš návrh desky z netlistu: všechna pouzdra leží na hromadě vedle desky. Co umístíš jako první?'), t('The connectors, at the board’s edge, then the parts with big currents', 'Konektory na okraj desky, pak součástky s velkými proudy'), [t('The smallest resistors', 'Nejmenší rezistory'), t('The silkscreen text', 'Text potisku'), t('The ground pour', 'Zemní zónu')], t('Connectors are fixed by the case and the cables; then power parts close together, so the big-current paths are short; the small parts fill in round them.', 'Konektory určuje krabička a kabely; pak výkonové součástky blízko sebe, aby cesty velkých proudů byly krátké; malé součástky se doplní kolem nich.')),
   },
 ];
 
@@ -1147,27 +1152,27 @@ const AZ: QuestionGen[] = [
   {
     id: 'az-stale',
     make: (rng) =>
-      choice(rng, 'In KiCad you route a new +5V track straight through the ground pour and send the board off without refilling the zones. What comes back?', 'A board where the old ground copper runs across the new track: a short', ['A board with the pour opened round the track', 'A board without the ground pour', 'Nothing: the board house refills it'], 'A zone keeps the shape of its last fill. Press B after every change, and always before plotting the Gerbers; DRC warns while fills are out of date.'),
+      choice(rng, t('In KiCad you route a new +5V track straight through the ground pour and send the board off without refilling the zones. What comes back?', 'V KiCadu povedeš nový spoj +5V přímo přes zemní zónu a desku pošleš do výroby, aniž bys znovu vyplnil zóny. Co ti přijde?'), t('A board where the old ground copper runs across the new track: a short', 'Deska, kde stará zemní měď vede přes nový spoj: zkrat'), [t('A board with the pour opened round the track', 'Deska se zónou otevřenou kolem spoje'), t('A board without the ground pour', 'Deska bez zemní zóny'), t('Nothing: the board house refills it', 'Nic: výrobce desek ji vyplní znovu')], t('A zone keeps the shape of its last fill. Press B after every change, and always before plotting the Gerbers; DRC warns while fills are out of date.', 'Zóna si drží tvar posledního vyplnění. Po každé změně zmáčkni B, a vždycky před vykreslením Gerberů; DRC varuje, dokud je vyplnění zastaralé.')),
   },
   {
     id: 'az-when',
     make: (rng) =>
-      choice(rng, 'When must the zones be refilled at the very latest?', 'Right before making the Gerbers for the board house', ['Only when a new zone is drawn', 'Never, the copper follows by itself', 'After soldering'], 'The Gerbers carry the fills exactly as they are. Refill (B), run DRC, then plot.'),
+      choice(rng, t('When must the zones be refilled at the very latest?', 'Kdy nejpozději se musí zóny znovu vyplnit?'), t('Right before making the Gerbers for the board house', 'Těsně před vytvořením Gerberů pro výrobce desek'), [t('Only when a new zone is drawn', 'Jen když se kreslí nová zóna'), t('Never, the copper follows by itself', 'Nikdy, měď se přizpůsobí sama'), t('After soldering', 'Po zapájení')], t('The Gerbers carry the fills exactly as they are. Refill (B), run DRC, then plot.', 'Gerbery obsahují vyplnění přesně tak, jak jsou. Znovu vyplň (B), spusť DRC, pak vykresli.')),
   },
   {
     id: 'az-via',
     make: (rng) =>
-      choice(rng, 'Zones are refilled by hand. You drop a stitching via into the ground pour. When does the pour take it in?', 'At the next refill (B)', ['At once', 'Never, vias need a track', 'When DRC runs'], 'Until the refill, the pour keeps its old shape; the refill then pours round the via and joins it.'),
+      choice(rng, t('Zones are refilled by hand. You drop a stitching via into the ground pour. When does the pour take it in?', 'Zóny se vyplňují ručně. Vložíš sešívací prokov do zemní zóny. Kdy ho zóna pohltí?'), t('At the next refill (B)', 'Při dalším vyplnění (B)'), [t('At once', 'Okamžitě'), t('Never, vias need a track', 'Nikdy, prokovy potřebují spoj'), t('When DRC runs', 'Když se spustí DRC')], t('Until the refill, the pour keeps its old shape; the refill then pours round the via and joins it.', 'Až do vyplnění si zóna drží starý tvar; vyplnění ji pak rozlije kolem prokovu a připojí ho.')),
   },
   {
     id: 'az-priority',
     make: (rng) =>
-      choice(rng, 'A +12V zone and a GND zone on the same layer overlap. What does the editor do?', 'The zone with the higher priority fills first; the other keeps its clearance from it', ['It joins them: a short', 'It fills neither', 'It fills both, one on top of the other'], 'Zones of different nets never touch: where outlines overlap, priority decides who gets the copper, and the zone clearance stays between them.'),
+      choice(rng, t('A +12V zone and a GND zone on the same layer overlap. What does the editor do?', 'Zóna +12V a zóna GND ve stejné vrstvě se překrývají. Co udělá editor?'), t('The zone with the higher priority fills first; the other keeps its clearance from it', 'Zóna s vyšší prioritou se vyplní první; druhá od ní drží izolační mezeru'), [t('It joins them: a short', 'Spojí je: zkrat'), t('It fills neither', 'Nevyplní ani jednu'), t('It fills both, one on top of the other', 'Vyplní obě, jednu přes druhou')], t('Zones of different nets never touch: where outlines overlap, priority decides who gets the copper, and the zone clearance stays between them.', 'Zóny různých sítí se nikdy nedotýkají: kde se obrysy překrývají, rozhodne priorita, kdo dostane měď, a izolační mezera zóny mezi nimi zůstane.')),
   },
   {
     id: 'az-power-pour',
     make: (rng) =>
-      choice(rng, 'Why pour the supply of a motor board as a zone instead of routing a track?', 'A pour is far wider than a track: less warming and less voltage drop', ['Zones need no clearance', 'Zones carry no current', 'Tracks cannot carry more than 1 A'], 'A zone is the widest track there is. Thin signal tracks still get routed, and the pours flow round them.'),
+      choice(rng, t('Why pour the supply of a motor board as a zone instead of routing a track?', 'Proč rozlít napájení desky pro motor jako zónu, místo abys vedl spoj?'), t('A pour is far wider than a track: less warming and less voltage drop', 'Zóna je mnohem širší než spoj: menší oteplení a menší úbytek napětí'), [t('Zones need no clearance', 'Zóny nepotřebují izolační mezeru'), t('Zones carry no current', 'Zónami neteče proud'), t('Tracks cannot carry more than 1 A', 'Spoje neunesou víc než 1 A')], t('A zone is the widest track there is. Thin signal tracks still get routed, and the pours flow round them.', 'Zóna je ten nejširší spoj, jaký existuje. Tenké signálové spoje se dál vedou a zóny je obtečou.')),
   },
   {
     id: 'az-drop',
@@ -1180,22 +1185,22 @@ const AZ: QuestionGen[] = [
       const mv = amps * ohm * 1000;
       return {
         kind: 'number',
-        prompt: `A +12V pour, ${w} mm wide and ${len} mm long, 35 µm copper (0.0172 Ω·mm²/m), carries ${amps} A. How much voltage does it lose along its length?`,
+        prompt: t(`A +12V pour, ${w} mm wide and ${len} mm long, 35 µm copper (0.0172 Ω·mm²/m), carries ${amps} A. How much voltage does it lose along its length?`, `Zónou +12V, ${w} mm širokou a ${len} mm dlouhou, z mědi 35 µm (0.0172 Ω·mm²/m), teče ${amps} A. Kolik napětí po délce ztratí?`),
         unit: 'mV',
         answer: mv,
         tolerance: 0.03,
-        explain: `R = ρ · L / A = 0.0172 · ${len / 1000} m / (${w} · 0.035 mm²) ≈ ${nice(ohm * 1000)} mΩ. ΔV = ${amps} A · ${nice(ohm * 1000)} mΩ ≈ ${nice(mv)} mV. A 0.25 mm track would lose ${nice(w / 0.25)} times as much.`,
+        explain: t(`R = ρ · L / A = 0.0172 · ${len / 1000} m / (${w} · 0.035 mm²) ≈ ${nice(ohm * 1000)} mΩ. ΔV = ${amps} A · ${nice(ohm * 1000)} mΩ ≈ ${nice(mv)} mV. A 0.25 mm track would lose ${nice(w / 0.25)} times as much.`, `R = ρ · L / A = 0.0172 · ${len / 1000} m / (${w} · 0.035 mm²) ≈ ${nice(ohm * 1000)} mΩ. ΔV = ${amps} A · ${nice(ohm * 1000)} mΩ ≈ ${nice(mv)} mV. Spoj 0.25 mm by ztratil ${nice(w / 0.25)}krát víc.`),
       };
     },
   },
   {
     id: 'az-edge-why',
     make: (rng) =>
-      choice(rng, 'Why should a pour not run right up to the board edge?', 'The board is milled or V-scored out of its panel: the cut would tear the copper', ['Copper at the edge is not conductive', 'The solder mask cannot cover it', 'The ratsnest cannot reach it'], 'Cut copper leaves burrs and bare copper that corrodes, and smeared copper can join layers. Keep copper back from the outline.'),
+      choice(rng, t('Why should a pour not run right up to the board edge?', 'Proč by zóna neměla sahat až k okraji desky?'), t('The board is milled or V-scored out of its panel: the cut would tear the copper', 'Deska se z panelu frézuje nebo drážkuje (V-score): řez by měď roztrhl'), [t('Copper at the edge is not conductive', 'Měď na okraji nevede'), t('The solder mask cannot cover it', 'Nepájivá maska ji nedokáže zakrýt'), t('The ratsnest cannot reach it', 'Ratsnest na ni nedosáhne')], t('Cut copper leaves burrs and bare copper that corrodes, and smeared copper can join layers. Keep copper back from the outline.', 'Říznutá měď nechá otřepy a holou měď, která koroduje, a rozmazaná měď může spojit vrstvy. Drž měď dál od obrysu.')),
   },
   {
     id: 'az-edge-default',
-    make: (rng) => choice(rng, 'What is KiCad’s default copper-to-board-edge clearance (Board Setup → Constraints)?', '0.5 mm', ['0 mm', '0.05 mm', '5 mm'], 'Half a millimetre keeps the cutter off the copper; V-scored panels often want more, about 1 mm.'),
+    make: (rng) => choice(rng, t('What is KiCad’s default copper-to-board-edge clearance (Board Setup → Constraints)?', 'Jaká je výchozí izolační mezera mezi mědí a okrajem desky v KiCadu (Board Setup → Constraints)?'), '0.5 mm', ['0 mm', '0.05 mm', '5 mm'], t('Half a millimetre keeps the cutter off the copper; V-scored panels often want more, about 1 mm.', 'Půl milimetru udrží frézu od mědi; drážkované panely (V-score) často chtějí víc, asi 1 mm.')),
   },
   {
     id: 'az-edge-width',
@@ -1205,22 +1210,22 @@ const AZ: QuestionGen[] = [
       const fill = w - 2 * e;
       return {
         kind: 'number',
-        prompt: `A GND zone is drawn exactly on the outline of a ${w} mm wide board; copper to board edge is ${e} mm. How wide is the poured copper from side to side?`,
+        prompt: t(`A GND zone is drawn exactly on the outline of a ${w} mm wide board; copper to board edge is ${e} mm. How wide is the poured copper from side to side?`, `Zóna GND je nakreslená přesně po obrysu desky široké ${w} mm; mezera mezi mědí a okrajem desky je ${e} mm. Jak široká je rozlitá měď od strany ke straně?`),
         unit: 'mm',
         answer: fill,
         tolerance: 0.005,
-        explain: `The rule pulls the fill back on both sides: ${w} − 2 · ${e} = ${nice(fill)} mm.`,
+        explain: t(`The rule pulls the fill back on both sides: ${w} − 2 · ${e} = ${nice(fill)} mm.`, `Pravidlo stáhne vyplnění zpět na obou stranách: ${w} − 2 · ${e} = ${nice(fill)} mm.`),
       };
     },
   },
   {
     id: 'az-both-gnd',
     make: (rng) =>
-      choice(rng, 'A two-layer board: GND poured on the top. Which pour is safest on the bottom?', 'GND as well, stitched to the top with vias', ['+V, so the supply has a plane too', 'No copper at all', 'A pour with no net'], 'Top and bottom are only the board’s thickness apart. A burr or scratch at the edge joining GND to GND does nothing; joining GND to +V shorts the supply.'),
+      choice(rng, t('A two-layer board: GND poured on the top. Which pour is safest on the bottom?', 'Dvouvrstvá deska: GND rozlitá nahoře. Která zóna je dole nejbezpečnější?'), t('GND as well, stitched to the top with vias', 'Taky GND, sešitá s horní prokovy'), [t('+V, so the supply has a plane too', '+V, aby i napájení mělo svou plochu'), t('No copper at all', 'Vůbec žádná měď'), t('A pour with no net', 'Zóna bez sítě')], t('Top and bottom are only the board’s thickness apart. A burr or scratch at the edge joining GND to GND does nothing; joining GND to +V shorts the supply.', 'Horní a spodní strana jsou od sebe jen o tloušťku desky. Otřep nebo škrábnutí na okraji, které spojí GND s GND, nic neudělá; spojení GND s +V zkratuje napájení.')),
   },
   {
     id: 'az-thick',
-    make: (rng) => choice(rng, 'How far apart are the top and bottom copper of a standard two-layer board?', 'About 1.6 mm, the board’s thickness', ['About 0.035 mm', 'About 16 mm', 'About 0.2 mm'], 'A standard FR-4 board is 1.6 mm thick; the copper itself is only 35 µm. At the edge, a scratch easily bridges 1.6 mm.'),
+    make: (rng) => choice(rng, t('How far apart are the top and bottom copper of a standard two-layer board?', 'Jak daleko od sebe je horní a spodní měď standardní dvouvrstvé desky?'), t('About 1.6 mm, the board’s thickness', 'Asi 1.6 mm, tloušťka desky'), [t('About 0.035 mm', 'Asi 0.035 mm'), t('About 16 mm', 'Asi 16 mm'), t('About 0.2 mm', 'Asi 0.2 mm')], t('A standard FR-4 board is 1.6 mm thick; the copper itself is only 35 µm. At the edge, a scratch easily bridges 1.6 mm.', 'Standardní deska FR-4 je silná 1.6 mm; samotná měď jen 35 µm. Na okraji škrábnutí snadno přemostí 1.6 mm.')),
   },
 ];
 
@@ -1235,10 +1240,10 @@ const OSC: QuestionGen[] = [
       const v = vdiv * divs;
       return {
         kind: 'number',
-        prompt: `The scope is set to ${nice(vdiv)} V/div. The top of a sine wave is ${nice(divs)} divisions above the middle line. What is its peak voltage?`,
+        prompt: t(`The scope is set to ${nice(vdiv)} V/div. The top of a sine wave is ${nice(divs)} divisions above the middle line. What is its peak voltage?`, `Osciloskop je nastavený na ${nice(vdiv)} V/dílek. Vrchol sinusovky je ${nice(divs)} ${Number.isInteger(divs) ? csPlural(divs, 'dílek', 'dílky', 'dílků') : 'dílku'} nad prostřední čarou. Jaké je její vrcholové napětí?`),
         unit: 'V',
         answer: v,
-        explain: `Divisions times volts per division: ${nice(divs)} × ${nice(vdiv)} V = ${nice(v)} V.`,
+        explain: t(`Divisions times volts per division: ${nice(divs)} × ${nice(vdiv)} V = ${nice(v)} V.`, `Dílky krát volty na dílek: ${nice(divs)} × ${nice(vdiv)} V = ${nice(v)} V.`),
       };
     },
   },
@@ -1251,10 +1256,10 @@ const OSC: QuestionGen[] = [
       const hz = 1000 / ms;
       return {
         kind: 'number',
-        prompt: `At ${nice(tdiv)} ms/div, one whole period of a wave spans ${divs} divisions. What is its frequency?`,
+        prompt: t(`At ${nice(tdiv)} ms/div, one whole period of a wave spans ${divs} divisions. What is its frequency?`, `Při ${nice(tdiv)} ms/dílek zabere jedna celá perioda vlny ${divs} ${csPlural(divs, 'dílek', 'dílky', 'dílků')}. Jaký je její kmitočet?`),
         unit: 'Hz',
         answer: hz,
-        explain: `T = ${divs} × ${nice(tdiv)} ms = ${nice(ms)} ms, and f = 1 / T = 1 / ${nice(ms / 1000)} s = ${nice(hz)} Hz.`,
+        explain: t(`T = ${divs} × ${nice(tdiv)} ms = ${nice(ms)} ms, and f = 1 / T = 1 / ${nice(ms / 1000)} s = ${nice(hz)} Hz.`, `T = ${divs} × ${nice(tdiv)} ms = ${nice(ms)} ms a f = 1 / T = 1 / ${nice(ms / 1000)} s = ${nice(hz)} Hz.`),
       };
     },
   },
@@ -1266,10 +1271,10 @@ const OSC: QuestionGen[] = [
       const periods = (10 * tdiv * hz) / 1000;
       return {
         kind: 'number',
-        prompt: `A ${hz} Hz signal on a scope with 10 divisions across, set to ${tdiv} ms/div. How many whole periods are on the screen?`,
-        unit: 'periods',
+        prompt: t(`A ${hz} Hz signal on a scope with 10 divisions across, set to ${tdiv} ms/div. How many whole periods are on the screen?`, `Signál ${hz} Hz na osciloskopu s 10 dílky na šířku, nastaveném na ${tdiv} ms/dílek. Kolik celých period je na obrazovce?`),
+        unit: t('periods', 'period'),
         answer: periods,
-        explain: `The screen shows 10 × ${tdiv} ms = ${10 * tdiv} ms. One period is 1 / ${hz} Hz = ${nice(1000 / hz)} ms, so ${10 * tdiv} / ${nice(1000 / hz)} = ${nice(periods)} periods.`,
+        explain: t(`The screen shows 10 × ${tdiv} ms = ${10 * tdiv} ms. One period is 1 / ${hz} Hz = ${nice(1000 / hz)} ms, so ${10 * tdiv} / ${nice(1000 / hz)} = ${nice(periods)} periods.`, `Obrazovka ukazuje 10 × ${tdiv} ms = ${10 * tdiv} ms. Jedna perioda je 1 / ${hz} Hz = ${nice(1000 / hz)} ms, takže ${10 * tdiv} / ${nice(1000 / hz)} = ${nice(periods)} ${csPlural(periods, 'perioda', 'periody', 'period')}.`),
       };
     },
   },
@@ -1278,13 +1283,14 @@ const OSC: QuestionGen[] = [
     make(rng) {
       const peak = pick(rng, [5, 9, 12, 17, 325]);
       const rms = peak / Math.SQRT2;
+      const mains = peak === 325 ? t(' That is mains: 230 V RMS.', ' To je síť: 230 V RMS.') : '';
       return {
         kind: 'number',
-        prompt: `A sine wave peaks at ${peak} V. What is its RMS voltage?`,
+        prompt: t(`A sine wave peaks at ${peak} V. What is its RMS voltage?`, `Sinusovka má vrchol ${peak} V. Jaké je její efektivní napětí (RMS)?`),
         unit: 'V',
         answer: rms,
         tolerance: 0.02,
-        explain: `For a sine, RMS = peak / √2 = ${peak} / 1.414 ≈ ${nice(rms)} V.${peak === 325 ? ' That is mains: 230 V RMS.' : ''}`,
+        explain: t(`For a sine, RMS = peak / √2 = ${peak} / 1.414 ≈ ${nice(rms)} V.${mains}`, `Pro sinusovku RMS = vrchol / √2 = ${peak} / 1.414 ≈ ${nice(rms)} V.${mains}`),
       };
     },
   },
@@ -1294,41 +1300,41 @@ const OSC: QuestionGen[] = [
       const peak = pick(rng, [3, 4.5, 6, 9, 12]);
       return {
         kind: 'number',
-        prompt: `A sine wave goes from −${nice(peak)} V to +${nice(peak)} V. What is its peak-to-peak voltage?`,
+        prompt: t(`A sine wave goes from −${nice(peak)} V to +${nice(peak)} V. What is its peak-to-peak voltage?`, `Sinusovka jde od −${nice(peak)} V do +${nice(peak)} V. Jaké je její napětí špička-špička?`),
         unit: 'V',
         answer: 2 * peak,
-        explain: `From the bottom to the top: ${nice(peak)} V − (−${nice(peak)} V) = ${nice(2 * peak)} V, twice the peak.`,
+        explain: t(`From the bottom to the top: ${nice(peak)} V − (−${nice(peak)} V) = ${nice(2 * peak)} V, twice the peak.`, `Od spodku k vrcholu: ${nice(peak)} V − (−${nice(peak)} V) = ${nice(2 * peak)} V, dvojnásobek vrcholu.`),
       };
     },
   },
   {
     id: 'osc-clip',
     make: (rng) =>
-      choice(rng, 'The scope shows the wave with flat tops and bottoms, cut off at the edges of the screen. What do you turn?', 'VOLTS/DIV up, so each division is worth more volts', ['TIME/DIV up', 'The trigger level down', 'Nothing: the signal really is flat-topped'], 'The wave is taller than the 8 divisions at this setting. More volts per division makes it smaller on screen, so the peaks come back into view.'),
+      choice(rng, t('The scope shows the wave with flat tops and bottoms, cut off at the edges of the screen. What do you turn?', 'Osciloskop ukazuje vlnu s plochými vrcholy a dny, useknutou na okrajích obrazovky. Čím otočíš?'), t('VOLTS/DIV up, so each division is worth more volts', 'VOLTS/DIV nahoru, aby každý dílek znamenal víc voltů'), [t('TIME/DIV up', 'TIME/DIV nahoru'), t('The trigger level down', 'Úrovní spouštění dolů'), t('Nothing: the signal really is flat-topped', 'Ničím: signál opravdu má ploché vrcholy')], t('The wave is taller than the 8 divisions at this setting. More volts per division makes it smaller on screen, so the peaks come back into view.', 'Vlna je při tomto nastavení vyšší než 8 dílků. Víc voltů na dílek ji na obrazovce zmenší, takže vrcholy se vrátí do zorného pole.')),
   },
   {
     id: 'osc-runs',
     make: (rng) =>
-      choice(rng, 'The wave on the scope keeps sliding across the screen and will not stand still. What is wrong?', 'The trigger level is outside the wave, so no sweep is triggered', ['The volts per division are too small', 'The probes are the wrong way round', 'The signal has no frequency'], 'Every sweep starts where the wave crosses the trigger level going up. With the level above or below the whole wave there is no such point, and each sweep starts somewhere else.'),
+      choice(rng, t('The wave on the scope keeps sliding across the screen and will not stand still. What is wrong?', 'Vlna na osciloskopu pořád ujíždí po obrazovce a nechce stát. Co je špatně?'), t('The trigger level is outside the wave, so no sweep is triggered', 'Úroveň spouštění je mimo vlnu, takže se žádný běh nespustí'), [t('The volts per division are too small', 'Voltů na dílek je příliš málo'), t('The probes are the wrong way round', 'Sondy jsou obráceně'), t('The signal has no frequency', 'Signál nemá kmitočet')], t('Every sweep starts where the wave crosses the trigger level going up. With the level above or below the whole wave there is no such point, and each sweep starts somewhere else.', 'Každý běh začíná tam, kde vlna protne úroveň spouštění směrem nahoru. Když je úroveň nad celou vlnou nebo pod ní, takový bod neexistuje a každý běh začne jinde.')),
   },
   {
     id: 'osc-swap',
     make: (rng) =>
-      choice(rng, 'You swap the red and the black probe on an AC signal. What happens on the screen?', 'The wave turns upside down', ['Nothing changes', 'The wave doubles in height', 'The frequency halves'], 'The scope draws red measured from black. Swapped, every value changes sign.'),
+      choice(rng, t('You swap the red and the black probe on an AC signal. What happens on the screen?', 'Na střídavém signálu prohodíš červenou a černou sondu. Co se stane na obrazovce?'), t('The wave turns upside down', 'Vlna se otočí vzhůru nohama'), [t('Nothing changes', 'Nic se nezmění'), t('The wave doubles in height', 'Vlna bude dvakrát vyšší'), t('The frequency halves', 'Kmitočet se sníží na polovinu')], t('The scope draws red measured from black. Swapped, every value changes sign.', 'Osciloskop kreslí červenou měřenou vůči černé. Po prohození každá hodnota změní znaménko.')),
   },
   {
     id: 'osc-dc-meter',
     make: (rng) =>
-      choice(rng, 'A DC multimeter across a 9 V-peak, 50 Hz sine shows nearly 0 V. Why?', 'A DC meter shows the average, and the + and − halves cancel', ['The meter is broken', 'The sine is only 0 V', 'The meter reads RMS'], 'Half of each period is +, half is −: the average is 0 V. A scope shows the whole wave; a true-RMS AC meter would show 6.4 V.'),
+      choice(rng, t('A DC multimeter across a 9 V-peak, 50 Hz sine shows nearly 0 V. Why?', 'Multimetr na stejnosměrném rozsahu ukazuje na sinusovce s vrcholem 9 V a 50 Hz skoro 0 V. Proč?'), t('A DC meter shows the average, and the + and − halves cancel', 'Stejnosměrný rozsah ukazuje průměr a kladná a záporná půlvlna se vyruší'), [t('The meter is broken', 'Multimetr je rozbitý'), t('The sine is only 0 V', 'Sinusovka má jen 0 V'), t('The meter reads RMS', 'Multimetr měří RMS')], t('Half of each period is +, half is −: the average is 0 V. A scope shows the whole wave; a true-RMS AC meter would show 6.4 V.', 'Polovina každé periody je +, polovina −: průměr je 0 V. Osciloskop ukáže celou vlnu; multimetr s True RMS na střídavém rozsahu by ukázal 6.4 V.')),
   },
   {
     id: 'osc-mains',
-    make: (rng) => choice(rng, 'How long is one period of 50 Hz mains?', '20 ms', ['50 ms', '2 ms', '5 ms'], 'T = 1 / f = 1 / 50 Hz = 0.02 s = 20 ms. (60 Hz mains in America: 16.7 ms.)'),
+    make: (rng) => choice(rng, t('How long is one period of 50 Hz mains?', 'Jak dlouho trvá jedna perioda sítě 50 Hz?'), '20 ms', ['50 ms', '2 ms', '5 ms'], t('T = 1 / f = 1 / 50 Hz = 0.02 s = 20 ms. (60 Hz mains in America: 16.7 ms.)', 'T = 1 / f = 1 / 50 Hz = 0.02 s = 20 ms. (Síť 60 Hz v Americe: 16.7 ms.)')),
   },
   {
     id: 'osc-auto',
     make: (rng) =>
-      choice(rng, 'What does the AUTO (autoset) button of a scope do?', 'Picks volts/div, time/div and the trigger level to fit the signal', ['Measures the frequency on its own', 'Turns the scope off when idle', 'Swaps the probes'], 'Autoset looks at the signal and sets the three main knobs. Good to start from, but it can only guess what you want to see.'),
+      choice(rng, t('What does the AUTO (autoset) button of a scope do?', 'Co dělá tlačítko AUTO (autoset) na osciloskopu?'), t('Picks volts/div, time/div and the trigger level to fit the signal', 'Zvolí V/dílek, čas/dílek a úroveň spouštění podle signálu'), [t('Measures the frequency on its own', 'Sám změří kmitočet'), t('Turns the scope off when idle', 'Vypne osciloskop, když se nepoužívá'), t('Swaps the probes', 'Prohodí sondy')], t('Autoset looks at the signal and sets the three main knobs. Good to start from, but it can only guess what you want to see.', 'Autoset se podívá na signál a nastaví tři hlavní knoflíky. Dobré pro začátek, ale může jen hádat, co chceš vidět.')),
   },
 ];
 
@@ -1346,10 +1352,10 @@ const VD: QuestionGen[] = [
       const v = (vin * r2) / (r1 + r2);
       return {
         kind: 'number',
-        prompt: `${ohms(r1)} from +${vin} V to a middle strip, ${ohms(r2)} from there to 0 V. What voltage is on the middle strip?`,
+        prompt: t(`${ohms(r1)} from +${vin} V to a middle strip, ${ohms(r2)} from there to 0 V. What voltage is on the middle strip?`, `${ohms(r1)} z +${vin} V na prostřední pruh, ${ohms(r2)} odtud na 0 V. Jaké napětí je na prostředním pruhu?`),
         unit: 'V',
         answer: v,
-        explain: `V = ${vin} V × ${ohms(r2)} / (${ohms(r1)} + ${ohms(r2)}) ≈ ${nice(v)} V. The lower resistor’s share of the total sets the voltage.`,
+        explain: t(`V = ${vin} V × ${ohms(r2)} / (${ohms(r1)} + ${ohms(r2)}) ≈ ${nice(v)} V. The lower resistor’s share of the total sets the voltage.`, `V = ${vin} V × ${ohms(r2)} / (${ohms(r1)} + ${ohms(r2)}) ≈ ${nice(v)} V. Napětí určuje podíl spodního rezistoru na celku.`),
       };
     },
   },
@@ -1361,10 +1367,10 @@ const VD: QuestionGen[] = [
       const r2 = (r1 * vout) / (vin - vout);
       return {
         kind: 'number',
-        prompt: `A divider from ${vin} V should give ${vout} V. The upper resistor is ${ohms(r1)}. Which lower resistor does it need?`,
+        prompt: t(`A divider from ${vin} V should give ${vout} V. The upper resistor is ${ohms(r1)}. Which lower resistor does it need?`, `Dělič z ${vin} V má dávat ${vout} V. Horní rezistor má ${ohms(r1)}. Jaký spodní rezistor potřebuje?`),
         unit: 'Ω',
         answer: r2,
-        explain: `The lower one takes ${vout} V, the upper one the other ${vin - vout} V, and the same current runs through both, so R₂ / R₁ = ${vout} / ${vin - vout}: R₂ = ${ohms(r1)} × ${vout} / ${vin - vout} ≈ ${ohms(Math.round(r2))}.`,
+        explain: t(`The lower one takes ${vout} V, the upper one the other ${vin - vout} V, and the same current runs through both, so R₂ / R₁ = ${vout} / ${vin - vout}: R₂ = ${ohms(r1)} × ${vout} / ${vin - vout} ≈ ${ohms(Math.round(r2))}.`, `Na spodním je ${vout} V, na horním zbylých ${vin - vout} V a oběma teče stejný proud, takže R₂ / R₁ = ${vout} / ${vin - vout}: R₂ = ${ohms(r1)} × ${vout} / ${vin - vout} ≈ ${ohms(Math.round(r2))}.`),
       };
     },
   },
@@ -1376,17 +1382,17 @@ const VD: QuestionGen[] = [
       const ma = (vin / (2 * r)) * 1000;
       return {
         kind: 'number',
-        prompt: `Two ${ohms(r)} resistors divide ${vin} V in half. How much current runs down the divider?`,
+        prompt: t(`Two ${ohms(r)} resistors divide ${vin} V in half. How much current runs down the divider?`, `Dva rezistory ${ohms(r)} dělí ${vin} V napůl. Jaký proud teče děličem?`),
         unit: 'mA',
         answer: ma,
-        explain: `They are in series: ${ohms(2 * r)} in total. I = ${vin} V / ${2 * r} Ω ≈ ${nice(ma)} mA, all the time, whether anything uses the middle or not.`,
+        explain: t(`They are in series: ${ohms(2 * r)} in total. I = ${vin} V / ${2 * r} Ω ≈ ${nice(ma)} mA, all the time, whether anything uses the middle or not.`, `Jsou v sérii: celkem ${ohms(2 * r)}. I = ${vin} V / ${2 * r} Ω ≈ ${nice(ma)} mA, pořád, ať už střed něco používá, nebo ne.`),
       };
     },
   },
   {
     id: 'vd-scale',
     make: (rng) =>
-      choice(rng, 'A 1 kΩ + 1 kΩ divider is swapped for 10 kΩ + 10 kΩ. With nothing connected to the middle, what changes?', 'The voltage stays the same; ten times less current flows', ['The voltage drops to a tenth', 'The voltage rises ten times', 'Nothing at all, not even the current'], 'Only the ratio sets the voltage. The total resistance sets the current, so bigger values waste less power, but they sag more under a load.'),
+      choice(rng, t('A 1 kΩ + 1 kΩ divider is swapped for 10 kΩ + 10 kΩ. With nothing connected to the middle, what changes?', 'Dělič 1 kΩ + 1 kΩ vyměníš za 10 kΩ + 10 kΩ. Ke středu není nic připojeno. Co se změní?'), t('The voltage stays the same; ten times less current flows', 'Napětí zůstane stejné; teče desetkrát menší proud'), [t('The voltage drops to a tenth', 'Napětí klesne na desetinu'), t('The voltage rises ten times', 'Napětí stoupne desetkrát'), t('Nothing at all, not even the current', 'Vůbec nic, ani proud')], t('Only the ratio sets the voltage. The total resistance sets the current, so bigger values waste less power, but they sag more under a load.', 'Napětí určuje jen poměr. Celkový odpor určuje proud, takže větší hodnoty plýtvají menším výkonem, ale pod zátěží víc poklesnou.')),
   },
   {
     id: 'vd-load',
@@ -1399,22 +1405,22 @@ const VD: QuestionGen[] = [
       const v = (vin * par) / (r + par);
       return {
         kind: 'number',
-        prompt: `Two ${ohms(r)} resistors divide ${vin} V. A ${ohms(load)} load is connected from the middle to 0 V. What is the middle voltage now?`,
+        prompt: t(`Two ${ohms(r)} resistors divide ${vin} V. A ${ohms(load)} load is connected from the middle to 0 V. What is the middle voltage now?`, `Dva rezistory ${ohms(r)} dělí ${vin} V. Ze středu na 0 V připojíš zátěž ${ohms(load)}. Jaké je teď napětí ve středu?`),
         unit: 'V',
         answer: v,
-        explain: `The load sits in parallel with the lower resistor: ${ohms(r)} ∥ ${ohms(load)} = ${ohms(Math.round(par))}. Then V = ${vin} V × ${ohms(Math.round(par))} / (${ohms(r)} + ${ohms(Math.round(par))}) ≈ ${nice(v)} V, not ${nice(vin / 2)} V.`,
+        explain: t(`The load sits in parallel with the lower resistor: ${ohms(r)} ∥ ${ohms(load)} = ${ohms(Math.round(par))}. Then V = ${vin} V × ${ohms(Math.round(par))} / (${ohms(r)} + ${ohms(Math.round(par))}) ≈ ${nice(v)} V, not ${nice(vin / 2)} V.`, `Zátěž je paralelně ke spodnímu rezistoru: ${ohms(r)} ∥ ${ohms(load)} = ${ohms(Math.round(par))}. Pak V = ${vin} V × ${ohms(Math.round(par))} / (${ohms(r)} + ${ohms(Math.round(par))}) ≈ ${nice(v)} V, ne ${nice(vin / 2)} V.`),
       };
     },
   },
   {
     id: 'vd-sag',
     make: (rng) =>
-      choice(rng, 'Why does a divider’s output drop when a load is connected to it?', 'The load is in parallel with the lower resistor, which lowers its resistance', ['The load raises the battery’s voltage', 'The load is in series with the upper resistor', 'The divider’s resistors heat up and change value'], 'Current into the load comes through the upper resistor too, while the lower half now has two paths: less resistance below, so a smaller share of the voltage.'),
+      choice(rng, t('Why does a divider’s output drop when a load is connected to it?', 'Proč napětí na výstupu děliče klesne, když k němu připojíš zátěž?'), t('The load is in parallel with the lower resistor, which lowers its resistance', 'Zátěž je paralelně ke spodnímu rezistoru, a tím snižuje jeho odpor'), [t('The load raises the battery’s voltage', 'Zátěž zvýší napětí baterie'), t('The load is in series with the upper resistor', 'Zátěž je v sérii s horním rezistorem'), t('The divider’s resistors heat up and change value', 'Rezistory děliče se zahřejí a změní hodnotu')], t('Current into the load comes through the upper resistor too, while the lower half now has two paths: less resistance below, so a smaller share of the voltage.', 'Proud do zátěže teče taky přes horní rezistor, zatímco spodní polovina má teď dvě cesty: menší odpor dole, takže i menší podíl napětí.')),
   },
   {
     id: 'vd-stiff',
     make: (rng) =>
-      choice(rng, 'A rule of thumb for a divider that holds its voltage under a load:', 'Let at least ten times the load’s current run down the divider', ['Make the upper resistor ten times the lower one', 'Make both resistors ten times the load’s resistance', 'Put a resistor in series with the load'], 'If the divider carries much more current than the load takes, the load is a small change. The price is power wasted all the time.'),
+      choice(rng, t('A rule of thumb for a divider that holds its voltage under a load:', 'Pravidlo palce pro dělič, který pod zátěží udrží napětí:'), t('Let at least ten times the load’s current run down the divider', 'Nech děličem téct aspoň desetinásobek proudu zátěže'), [t('Make the upper resistor ten times the lower one', 'Udělej horní rezistor desetkrát větší než spodní'), t('Make both resistors ten times the load’s resistance', 'Udělej oba rezistory desetkrát větší než odpor zátěže'), t('Put a resistor in series with the load', 'Dej do série se zátěží rezistor')], t('If the divider carries much more current than the load takes, the load is a small change. The price is power wasted all the time.', 'Když děličem teče mnohem víc proudu, než si bere zátěž, je zátěž jen malá změna. Cenou je výkon, který se neustále ztrácí.')),
   },
   {
     id: 'vd-wiper',
@@ -1424,27 +1430,27 @@ const VD: QuestionGen[] = [
       const v = (vin * pct) / 100;
       return {
         kind: 'number',
-        prompt: `A pot has its ends on 0 V and ${vin} V. Its wiper is turned ${pct} % of the way from the 0 V end. What voltage is on the wiper?`,
+        prompt: t(`A pot has its ends on 0 V and ${vin} V. Its wiper is turned ${pct} % of the way from the 0 V end. What voltage is on the wiper?`, `Potenciometr má konce na 0 V a ${vin} V. Jezdec je otočený na ${pct} % dráhy od konce 0 V. Jaké napětí je na jezdci?`),
         unit: 'V',
         answer: v,
-        explain: `The wiper splits the track: ${pct} % of it lies below, so it gets ${pct} % of ${vin} V = ${nice(v)} V.`,
+        explain: t(`The wiper splits the track: ${pct} % of it lies below, so it gets ${pct} % of ${vin} V = ${nice(v)} V.`, `Jezdec rozdělí odporovou dráhu: ${pct} % z ní leží pod ním, takže dostane ${pct} % z ${vin} V = ${nice(v)} V.`),
       };
     },
   },
   {
     id: 'vd-ldr',
     make: (rng) =>
-      choice(rng, 'An LDR from a middle strip to 0 V, a 10 kΩ resistor from +9 V to that strip. The room gets darker. What does the middle do?', 'It rises: the LDR’s resistance grows, so it takes a bigger share', ['It falls: less light, less voltage', 'Nothing: a divider always gives half', 'It rises, but only if the LDR is at the top'], 'In the dark the LDR’s resistance shoots up. As the lower part of the divider, a bigger resistance means a bigger share of the 9 V.'),
+      choice(rng, t('An LDR from a middle strip to 0 V, a 10 kΩ resistor from +9 V to that strip. The room gets darker. What does the middle do?', 'Fotorezistor z prostředního pruhu na 0 V, rezistor 10 kΩ z +9 V na tentýž pruh. V místnosti se setmí. Co udělá střed?'), t('It rises: the LDR’s resistance grows, so it takes a bigger share', 'Stoupne: odpor fotorezistoru roste, takže si vezme větší podíl'), [t('It falls: less light, less voltage', 'Klesne: méně světla, méně napětí'), t('Nothing: a divider always gives half', 'Nic: dělič dává vždycky polovinu'), t('It rises, but only if the LDR is at the top', 'Stoupne, ale jen když je fotorezistor nahoře')], t('In the dark the LDR’s resistance shoots up. As the lower part of the divider, a bigger resistance means a bigger share of the 9 V.', 'Ve tmě odpor fotorezistoru vyletí nahoru. Jako spodní část děliče znamená větší odpor větší podíl z 9 V.')),
   },
   {
     id: 'vd-rheostat',
     make: (rng) =>
-      choice(rng, 'A pot is wired with only its wiper and one end pin. What has it become?', 'A variable resistor: from 0 Ω up to its full value', ['A short circuit', 'A fixed resistor of its full value', 'A voltage divider with three outputs'], 'With the third pin free, only the stretch of track between the end and the wiper counts. Turning it sets the resistance (a rheostat).'),
+      choice(rng, t('A pot is wired with only its wiper and one end pin. What has it become?', 'Potenciometr je zapojený jen jezdcem a jedním krajním vývodem. Co se z něj stalo?'), t('A variable resistor: from 0 Ω up to its full value', 'Proměnný rezistor: od 0 Ω až po plnou hodnotu'), [t('A short circuit', 'Zkrat'), t('A fixed resistor of its full value', 'Pevný rezistor s plnou hodnotou'), t('A voltage divider with three outputs', 'Dělič napětí se třemi výstupy')], t('With the third pin free, only the stretch of track between the end and the wiper counts. Turning it sets the resistance (a rheostat).', 'Když je třetí vývod volný, počítá se jen úsek dráhy mezi koncem a jezdcem. Otáčením nastavuješ odpor (reostat).')),
   },
   {
     id: 'vd-power',
     make: (rng) =>
-      choice(rng, 'Why don’t circuits power a motor or a lamp from a voltage divider?', 'The voltage sags under the load, and the divider wastes power all the time', ['Dividers only work on AC', 'A divider can only make half the supply', 'The motor would see a higher voltage than the battery'], 'A load comparable to the divider pulls the middle down; a stiff divider must carry far more current than the load. To feed real loads, use a regulator.'),
+      choice(rng, t('Why don’t circuits power a motor or a lamp from a voltage divider?', 'Proč obvody nenapájejí motor nebo žárovku z děliče napětí?'), t('The voltage sags under the load, and the divider wastes power all the time', 'Napětí pod zátěží poklesne a dělič neustále plýtvá výkonem'), [t('Dividers only work on AC', 'Děliče fungují jen se střídavým napětím'), t('A divider can only make half the supply', 'Dělič umí udělat jen polovinu napájení'), t('The motor would see a higher voltage than the battery', 'Motor by dostal vyšší napětí než baterie')], t('A load comparable to the divider pulls the middle down; a stiff divider must carry far more current than the load. To feed real loads, use a regulator.', 'Zátěž srovnatelná s děličem stáhne střed dolů; tvrdý dělič musí vést mnohem větší proud než zátěž. Na napájení skutečných zátěží použij stabilizátor.')),
   },
 ];
 
@@ -1459,17 +1465,17 @@ const VA: QuestionGen[] = [
       const ma = (v / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A straight line through zero on the curve tracer passes through ${v} V, ${nice(ma)} mA. What resistance is it?`,
+        prompt: t(`A straight line through zero on the curve tracer passes through ${v} V, ${nice(ma)} mA. What resistance is it?`, `Přímka procházející nulou na charakterografu prochází bodem ${v} V, ${nice(ma)} mA. Jaký je to odpor?`),
         unit: 'Ω',
         answer: r,
-        explain: `R = V / I = ${v} V / ${nice(ma)} mA ≈ ${ohms(r)}. Any point on a straight line through zero gives the same answer.`,
+        explain: t(`R = V / I = ${v} V / ${nice(ma)} mA ≈ ${ohms(r)}. Any point on a straight line through zero gives the same answer.`, `R = V / I = ${v} V / ${nice(ma)} mA ≈ ${ohms(r)}. Kterýkoli bod přímky procházející nulou dá stejný výsledek.`),
       };
     },
   },
   {
     id: 'va-steeper',
     make: (rng) =>
-      choice(rng, 'Two straight lines through zero on the tracer: line A is steeper than line B. Which part has less resistance?', 'A: at the same voltage it passes more current', ['B: the flatter line', 'Both the same: both are straight', 'You cannot tell without the voltage'], 'Steep means much current for little voltage. The slope is 1 / R: the steeper the line, the smaller the resistance.'),
+      choice(rng, t('Two straight lines through zero on the tracer: line A is steeper than line B. Which part has less resistance?', 'Dvě přímky procházející nulou na charakterografu: přímka A je strmější než přímka B. Která součástka má menší odpor?'), t('A: at the same voltage it passes more current', 'A: při stejném napětí propustí větší proud'), [t('B: the flatter line', 'B: ta plošší přímka'), t('Both the same: both are straight', 'Obě stejný: obě jsou přímky'), t('You cannot tell without the voltage', 'Bez napětí se to nedá říct')], t('Steep means much current for little voltage. The slope is 1 / R: the steeper the line, the smaller the resistance.', 'Strmá znamená velký proud při malém napětí. Sklon je 1 / R: čím strmější přímka, tím menší odpor.')),
   },
   {
     id: 'va-parallel',
@@ -1479,27 +1485,27 @@ const VA: QuestionGen[] = [
       const ma = ((2 * v) / r) * 1000;
       return {
         kind: 'number',
-        prompt: `Two ${ohms(r)} resistors side by side are traced together. How much current does the curve show at ${v} V?`,
+        prompt: t(`Two ${ohms(r)} resistors side by side are traced together. How much current does the curve show at ${v} V?`, `Dva rezistory ${ohms(r)} vedle sebe se měří na charakterografu společně. Jaký proud ukáže charakteristika při ${v} V?`),
         unit: 'mA',
         answer: ma,
-        explain: `Side by side, both get ${v} V and each takes ${nice((v / r) * 1000)} mA: the currents add, ${nice(ma)} mA. The pair is ${ohms(r / 2)}.`,
+        explain: t(`Side by side, both get ${v} V and each takes ${nice((v / r) * 1000)} mA: the currents add, ${nice(ma)} mA. The pair is ${ohms(r / 2)}.`, `Vedle sebe mají oba ${v} V a každým teče ${nice((v / r) * 1000)} mA: proudy se sčítají, ${nice(ma)} mA. Dvojice má ${ohms(r / 2)}.`),
       };
     },
   },
   {
     id: 'va-knee-si',
     make: (rng) =>
-      choice(rng, 'Where does the forward curve of a silicon rectifier diode such as the 1N4001 bend upwards (its knee)?', 'At about 0.6–0.7 V', ['At about 2 V', 'At 0 V: it conducts from the start', 'At the supply voltage'], 'Below the knee almost nothing flows; past it the current shoots up while the voltage hardly moves. That is the familiar 0.7 V drop.'),
+      choice(rng, t('Where does the forward curve of a silicon rectifier diode such as the 1N4001 bend upwards (its knee)?', 'Kde se charakteristika křemíkové usměrňovací diody, jako je 1N4001, v propustném směru ohne nahoru (koleno)?'), t('At about 0.6–0.7 V', 'Asi při 0.6–0.7 V'), [t('At about 2 V', 'Asi při 2 V'), t('At 0 V: it conducts from the start', 'Při 0 V: vede od začátku'), t('At the supply voltage', 'Při napájecím napětí')], t('Below the knee almost nothing flows; past it the current shoots up while the voltage hardly moves. That is the familiar 0.7 V drop.', 'Pod kolenem neteče skoro nic; za ním proud vyletí nahoru, zatímco napětí se skoro nehne. To je známý úbytek 0.7 V.')),
   },
   {
     id: 'va-reverse',
     make: (rng) =>
-      choice(rng, 'What does a diode’s curve look like at negative voltage (connected backwards)?', 'Flat along zero: almost no current', ['A straight line, like a resistor', 'A mirror of the forward knee', 'A vertical line'], 'A diode is a one-way valve: backwards it blocks (until a much higher breakdown voltage, which zeners use on purpose).'),
+      choice(rng, t('What does a diode’s curve look like at negative voltage (connected backwards)?', 'Jak vypadá charakteristika diody při záporném napětí (zapojené obráceně)?'), t('Flat along zero: almost no current', 'Plochá podél nuly: skoro žádný proud'), [t('A straight line, like a resistor', 'Přímka, jako u rezistoru'), t('A mirror of the forward knee', 'Zrcadlový obraz kolena v propustném směru'), t('A vertical line', 'Svislá čára')], t('A diode is a one-way valve: backwards it blocks (until a much higher breakdown voltage, which zeners use on purpose).', 'Dioda je jednosměrný ventil: v závěrném směru nevede (až do mnohem vyššího průrazného napětí, které Zenerovy diody využívají záměrně).')),
   },
   {
     id: 'va-led-colour',
     make: (rng) =>
-      choice(rng, 'Two LEDs on the tracer: one has its knee at about 2.0 V, the other at 2.9 V. Which colours are they most likely?', '2.0 V red, 2.9 V green', ['2.0 V green, 2.9 V red', 'Both red', 'You cannot tell anything from the knee'], 'Red LEDs bend at about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) at 2.9–3.1 V. The knee is the forward voltage.'),
+      choice(rng, t('Two LEDs on the tracer: one has its knee at about 2.0 V, the other at 2.9 V. Which colours are they most likely?', 'Dvě LED na charakterografu: jedna má koleno asi při 2.0 V, druhá při 2.9 V. Jaké barvy to nejspíš jsou?'), t('2.0 V red, 2.9 V green', '2.0 V červená, 2.9 V zelená'), [t('2.0 V green, 2.9 V red', '2.0 V zelená, 2.9 V červená'), t('Both red', 'Obě červené'), t('You cannot tell anything from the knee', 'Z kolena se nedá nic poznat')], t('Red LEDs bend at about 1.8–2.0 V, yellow 2.1 V, green and blue (InGaN) at 2.9–3.1 V. The knee is the forward voltage.', 'Červené LED se ohýbají asi při 1.8–2.0 V, žluté při 2.1 V, zelené a modré (InGaN) při 2.9–3.1 V. Koleno je napětí v propustném směru.')),
   },
   {
     id: 'va-series',
@@ -1509,10 +1515,10 @@ const VA: QuestionGen[] = [
       const v = 2 + (r * ma) / 1000;
       return {
         kind: 'number',
-        prompt: `A red LED needs 2.0 V for ${ma} mA. It is traced in a row with ${ohms(r)}. At what voltage does the pair’s curve pass ${ma} mA?`,
+        prompt: t(`A red LED needs 2.0 V for ${ma} mA. It is traced in a row with ${ohms(r)}. At what voltage does the pair’s curve pass ${ma} mA?`, `Červená LED potřebuje na ${ma} mA napětí 2.0 V. Na charakterografu se měří v sérii s ${ohms(r)}. Při jakém napětí projde charakteristika dvojice hodnotou ${ma} mA?`),
         unit: 'V',
         answer: v,
-        explain: `In a row, the same ${ma} mA flows through both and the volts add: 2.0 V + ${ohms(r)} × ${ma} mA = ${nice(v)} V.`,
+        explain: t(`In a row, the same ${ma} mA flows through both and the volts add: 2.0 V + ${ohms(r)} × ${ma} mA = ${nice(v)} V.`, `V sérii teče oběma stejných ${ma} mA a napětí se sčítají: 2.0 V + ${ohms(r)} × ${ma} mA = ${nice(v)} V.`),
       };
     },
   },
@@ -1523,17 +1529,17 @@ const VA: QuestionGen[] = [
       const r = v / a;
       return {
         kind: 'number',
-        prompt: `A bulb is rated ${v} V, ${nice(a * 1000)} mA. What is its resistance when it glows at its rated voltage?`,
+        prompt: t(`A bulb is rated ${v} V, ${nice(a * 1000)} mA. What is its resistance when it glows at its rated voltage?`, `Žárovka je na ${v} V, ${nice(a * 1000)} mA. Jaký má odpor, když svítí při jmenovitém napětí?`),
         unit: 'Ω',
         answer: r,
-        explain: `R = ${v} V / ${nice(a * 1000)} mA = ${ohms(r)}. Cold, a tungsten filament has only about a tenth of that.`,
+        explain: t(`R = ${v} V / ${nice(a * 1000)} mA = ${ohms(r)}. Cold, a tungsten filament has only about a tenth of that.`, `R = ${v} V / ${nice(a * 1000)} mA = ${ohms(r)}. Studené wolframové vlákno má jen asi desetinu.`),
       };
     },
   },
   {
     id: 'va-lamp-shape',
     make: (rng) =>
-      choice(rng, 'Why does a filament lamp’s V-A curve bend over instead of being a straight line?', 'The filament heats up, and hot tungsten resists more', ['The glass blocks current at high voltage', 'It has a knee like a diode', 'The battery runs down during the sweep'], 'More voltage, more power, a hotter filament, more resistance: the current grows slower than the voltage. Cold, it is steep (low resistance): the switch-on surge.'),
+      choice(rng, t('Why does a filament lamp’s V-A curve bend over instead of being a straight line?', 'Proč se V-A charakteristika žárovky ohýbá, místo aby byla přímka?'), t('The filament heats up, and hot tungsten resists more', 'Vlákno se zahřívá a horký wolfram má větší odpor'), [t('The glass blocks current at high voltage', 'Sklo při vysokém napětí blokuje proud'), t('It has a knee like a diode', 'Má koleno jako dioda'), t('The battery runs down during the sweep', 'Baterie se během měření vybíjí')], t('More voltage, more power, a hotter filament, more resistance: the current grows slower than the voltage. Cold, it is steep (low resistance): the switch-on surge.', 'Víc napětí, víc výkonu, teplejší vlákno, větší odpor: proud roste pomaleji než napětí. Studená je strmá (malý odpor): proudový náraz při zapnutí.')),
   },
   {
     id: 'll-ends',
@@ -1543,10 +1549,10 @@ const VA: QuestionGen[] = [
       const ma = (vin / r) * 1000;
       return {
         kind: 'number',
-        prompt: `A ${vin} V battery feeds a part through ${ohms(r)}. Its load line starts at ${vin} V with no current. How much current does it show at 0 V (the part replaced by a wire)?`,
+        prompt: t(`A ${vin} V battery feeds a part through ${ohms(r)}. Its load line starts at ${vin} V with no current. How much current does it show at 0 V (the part replaced by a wire)?`, `${vin}V baterie napájí součástku přes ${ohms(r)}. Zatěžovací přímka začíná v ${vin} V bez proudu. Jaký proud ukazuje při 0 V (součástka nahrazená drátem)?`),
         unit: 'mA',
         answer: ma,
-        explain: `At 0 V across the part, the whole ${vin} V is on the resistor: I = ${vin} V / ${ohms(r)} ≈ ${nice(ma)} mA. The load line runs straight between the two ends.`,
+        explain: t(`At 0 V across the part, the whole ${vin} V is on the resistor: I = ${vin} V / ${ohms(r)} ≈ ${nice(ma)} mA. The load line runs straight between the two ends.`, `Při 0 V na součástce je celých ${vin} V na rezistoru: I = ${vin} V / ${ohms(r)} ≈ ${nice(ma)} mA. Zatěžovací přímka vede rovně mezi oběma konci.`),
       };
     },
   },
@@ -1558,17 +1564,17 @@ const VA: QuestionGen[] = [
       const r = ((vin - 2) / ma) * 1000;
       return {
         kind: 'number',
-        prompt: `A red LED’s curve passes 2.0 V at ${ma} mA. From ${vin} V, which resistor makes the load line cross it right there?`,
+        prompt: t(`A red LED’s curve passes 2.0 V at ${ma} mA. From ${vin} V, which resistor makes the load line cross it right there?`, `Charakteristika červené LED prochází bodem 2.0 V při ${ma} mA. Jaký rezistor z ${vin} V zajistí, že ji zatěžovací přímka protne právě tam?`),
         unit: 'Ω',
         answer: r,
-        explain: `The line must pass ${vin} V at 0 mA and 2.0 V at ${ma} mA: the resistor takes the other ${vin - 2} V at ${ma} mA, R = ${vin - 2} V / ${ma} mA ≈ ${ohms(Math.round(r))}.`,
+        explain: t(`The line must pass ${vin} V at 0 mA and 2.0 V at ${ma} mA: the resistor takes the other ${vin - 2} V at ${ma} mA, R = ${vin - 2} V / ${ma} mA ≈ ${ohms(Math.round(r))}.`, `Přímka musí projít bodem ${vin} V při 0 mA a 2.0 V při ${ma} mA: na rezistoru je zbylých ${vin - 2} V při ${ma} mA, R = ${vin - 2} V / ${ma} mA ≈ ${ohms(Math.round(r))}.`),
       };
     },
   },
   {
     id: 'll-flatter',
     make: (rng) =>
-      choice(rng, 'A load line feeds an LED. The resistor is swapped for a bigger one. What happens on the tracer?', 'The line gets flatter and the crossing slides down to less current', ['The line moves up: more current', 'The LED’s curve changes shape', 'Nothing: the line always ends at the battery voltage'], 'Both lines still start at the battery voltage, but a bigger resistor gives less current at 0 V: a flatter line, meeting the LED’s knee lower down.'),
+      choice(rng, t('A load line feeds an LED. The resistor is swapped for a bigger one. What happens on the tracer?', 'Zatěžovací přímka napájí LED. Rezistor vyměníš za větší. Co se stane na charakterografu?'), t('The line gets flatter and the crossing slides down to less current', 'Přímka bude plošší a průsečík sklouzne dolů k menšímu proudu'), [t('The line moves up: more current', 'Přímka se posune nahoru: větší proud'), t('The LED’s curve changes shape', 'Charakteristika LED změní tvar'), t('Nothing: the line always ends at the battery voltage', 'Nic: přímka vždy končí na napětí baterie')], t('Both lines still start at the battery voltage, but a bigger resistor gives less current at 0 V: a flatter line, meeting the LED’s knee lower down.', 'Obě přímky pořád začínají na napětí baterie, ale větší rezistor dá při 0 V menší proud: plošší přímka, která potká koleno LED níž.')),
   },
 ];
 
@@ -1576,7 +1582,7 @@ const REG: QuestionGen[] = [
   {
     id: 'reg-headroom',
     make: (rng) =>
-      choice(rng, 'What is the lowest input voltage at which an LM7805 still gives a steady 5 V?', 'About 7 V: it needs about 2 V of headroom', ['5 V: input and output are the same', '5.7 V: one diode drop above', '12 V: it is made for car batteries'], 'The transistor inside can only take voltage away, and needs about 2 V across itself to work. Below 7 V in, the output follows the input 2 V lower: dropout.'),
+      choice(rng, t('What is the lowest input voltage at which an LM7805 still gives a steady 5 V?', 'Jaké nejnižší vstupní napětí ještě stačí, aby LM7805 dával stálých 5 V?'), t('About 7 V: it needs about 2 V of headroom', 'Asi 7 V: potřebuje asi 2 V rezervu'), [t('5 V: input and output are the same', '5 V: vstup a výstup jsou stejné'), t('5.7 V: one diode drop above', '5.7 V: o jeden úbytek diody víc'), t('12 V: it is made for car batteries', '12 V: je dělaný pro autobaterie')], t('The transistor inside can only take voltage away, and needs about 2 V across itself to work. Below 7 V in, the output follows the input 2 V lower: dropout.', 'Tranzistor uvnitř umí napětí jen ubrat a ke své práci potřebuje asi 2 V na sobě. Pod 7 V na vstupu sleduje výstup vstup o 2 V níž: dropout.')),
   },
   {
     id: 'reg-power',
@@ -1586,10 +1592,10 @@ const REG: QuestionGen[] = [
       const w = ((vin - 5) * ma) / 1000;
       return {
         kind: 'number',
-        prompt: `An LM7805 runs from ${vin} V and supplies ${ma} mA. How many watts of heat does it make (ignore its own few mA)?`,
+        prompt: t(`An LM7805 runs from ${vin} V and supplies ${ma} mA. How many watts of heat does it make (ignore its own few mA)?`, `LM7805 běží z ${vin} V a dodává ${ma} mA. Kolik wattů tepla vyrobí (jeho vlastních pár mA zanedbej)?`),
         unit: 'W',
         answer: w,
-        explain: `It drops ${vin} − 5 = ${vin - 5} V at ${ma} mA: P = ${vin - 5} V × ${nice(ma / 1000)} A = ${nice(w)} W.`,
+        explain: t(`It drops ${vin} − 5 = ${vin - 5} V at ${ma} mA: P = ${vin - 5} V × ${nice(ma / 1000)} A = ${nice(w)} W.`, `Ubírá ${vin} − 5 = ${vin - 5} V při ${ma} mA: P = ${vin - 5} V × ${nice(ma / 1000)} A = ${nice(w)} W.`),
       };
     },
   },
@@ -1600,17 +1606,17 @@ const REG: QuestionGen[] = [
       const eff = (5 / vin) * 100;
       return {
         kind: 'number',
-        prompt: `An LM7805 makes 5 V from ${vin} V. Roughly what is its efficiency, in per cent?`,
+        prompt: t(`An LM7805 makes 5 V from ${vin} V. Roughly what is its efficiency, in per cent?`, `LM7805 dělá 5 V z ${vin} V. Jaká je zhruba jeho účinnost v procentech?`),
         unit: '%',
         answer: eff,
-        explain: `The same current flows in and out, so power out / power in = 5 V / ${vin} V ≈ ${nice(eff)} %. The rest is heat.`,
+        explain: t(`The same current flows in and out, so power out / power in = 5 V / ${vin} V ≈ ${nice(eff)} %. The rest is heat.`, `Dovnitř i ven teče stejný proud, takže výkon na výstupu / výkon na vstupu = 5 V / ${vin} V ≈ ${nice(eff)} %. Zbytek je teplo.`),
       };
     },
   },
   {
     id: 'reg-current',
     make: (rng) =>
-      choice(rng, 'An LM7805 on 12 V supplies 100 mA to its load. About how much current does it take from the 12 V side?', 'About 100 mA (plus a few mA for itself)', ['About 42 mA: power in equals power out', 'About 240 mA: 12 / 5 times as much', 'Nothing: it makes its own'], 'A linear regulator is a valve, not a transformer: the current passes through it. Only the voltage is cut, and the difference becomes heat.'),
+      choice(rng, t('An LM7805 on 12 V supplies 100 mA to its load. About how much current does it take from the 12 V side?', 'LM7805 na 12 V dodává zátěži 100 mA. Jaký proud zhruba odebírá ze strany 12 V?'), t('About 100 mA (plus a few mA for itself)', 'Asi 100 mA (plus pár mA pro sebe)'), [t('About 42 mA: power in equals power out', 'Asi 42 mA: výkon na vstupu se rovná výkonu na výstupu'), t('About 240 mA: 12 / 5 times as much', 'Asi 240 mA: 12 / 5krát víc'), t('Nothing: it makes its own', 'Nic: vyrábí si vlastní')], t('A linear regulator is a valve, not a transformer: the current passes through it. Only the voltage is cut, and the difference becomes heat.', 'Lineární stabilizátor je ventil, ne transformátor: proud jím prochází. Ubere se jen napětí a rozdíl se změní v teplo.')),
   },
   {
     id: 'reg-317-out',
@@ -1620,10 +1626,10 @@ const REG: QuestionGen[] = [
       const v = 1.25 * (1 + r2 / r1);
       return {
         kind: 'number',
-        prompt: `An LM317 has R1 = ${ohms(r1)} from OUT to ADJ and R2 = ${ohms(r2)} from ADJ to ground. What is its output voltage?`,
+        prompt: t(`An LM317 has R1 = ${ohms(r1)} from OUT to ADJ and R2 = ${ohms(r2)} from ADJ to ground. What is its output voltage?`, `LM317 má R1 = ${ohms(r1)} z OUT na ADJ a R2 = ${ohms(r2)} z ADJ na zem. Jaké je jeho výstupní napětí?`),
         unit: 'V',
         answer: v,
-        explain: `V = 1.25 V × (1 + R2 / R1) = 1.25 × (1 + ${r2} / ${r1}) ≈ ${nice(v)} V.`,
+        explain: t(`V = 1.25 V × (1 + R2 / R1) = 1.25 × (1 + ${r2} / ${r1}) ≈ ${nice(v)} V.`, `V = 1.25 V × (1 + R2 / R1) = 1.25 × (1 + ${r2} / ${r1}) ≈ ${nice(v)} V.`),
       };
     },
   },
@@ -1634,22 +1640,22 @@ const REG: QuestionGen[] = [
       const r2 = 240 * (v / 1.25 - 1);
       return {
         kind: 'number',
-        prompt: `An LM317 with R1 = 240 Ω should give ${nice(v)} V. What R2 (ADJ to ground) does it need?`,
+        prompt: t(`An LM317 with R1 = 240 Ω should give ${nice(v)} V. What R2 (ADJ to ground) does it need?`, `LM317 s R1 = 240 Ω má dávat ${nice(v)} V. Jaký R2 (z ADJ na zem) potřebuje?`),
         unit: 'Ω',
         answer: r2,
-        explain: `${nice(v)} V / 1.25 V = ${nice(v / 1.25)}, so R2 / R1 = ${nice(v / 1.25 - 1)} and R2 = ${nice(r2)} Ω.`,
+        explain: t(`${nice(v)} V / 1.25 V = ${nice(v / 1.25)}, so R2 / R1 = ${nice(v / 1.25 - 1)} and R2 = ${nice(r2)} Ω.`, `${nice(v)} V / 1.25 V = ${nice(v / 1.25)}, takže R2 / R1 = ${nice(v / 1.25 - 1)} a R2 = ${nice(r2)} Ω.`),
       };
     },
   },
   {
     id: 'reg-heatsink',
     make: (rng) =>
-      choice(rng, 'An LM7805 gets too hot and its output switches off by itself. What happened?', 'Thermal shutdown: it protects itself until it cools', ['It burnt out for good', 'The input capacitor is empty', 'It went into dropout'], 'Too much power, (V_in − 5 V) × I, for the package. Less load, a lower input or a heatsink fixes it; the chip comes back once it cools.'),
+      choice(rng, t('An LM7805 gets too hot and its output switches off by itself. What happened?', 'LM7805 se přehřeje a jeho výstup se sám vypne. Co se stalo?'), t('Thermal shutdown: it protects itself until it cools', 'Tepelná ochrana: chrání se, dokud nevychladne'), [t('It burnt out for good', 'Natrvalo se spálil'), t('The input capacitor is empty', 'Vstupní kondenzátor je prázdný'), t('It went into dropout', 'Přešel do dropoutu')], t('Too much power, (V_in − 5 V) × I, for the package. Less load, a lower input or a heatsink fixes it; the chip comes back once it cools.', 'Na pouzdro je to moc výkonu, (V_in − 5 V) × I. Pomůže menší zátěž, nižší vstupní napětí nebo chladič; čip se vrátí, jakmile vychladne.')),
   },
   {
     id: 'reg-heatsink-why',
     make: (rng) =>
-      choice(rng, 'What does a heatsink on a regulator do?', 'Spreads its heat into the air, so it can burn more watts', ['Lowers the power it makes', 'Raises the output voltage', 'Lets it work with less headroom'], 'The watts are the same; the heatsink only gets rid of them faster, so the chip stays below its shutdown temperature.'),
+      choice(rng, t('What does a heatsink on a regulator do?', 'Co dělá chladič na stabilizátoru?'), t('Spreads its heat into the air, so it can burn more watts', 'Rozvádí jeho teplo do vzduchu, takže může spálit víc wattů'), [t('Lowers the power it makes', 'Sníží výkon, který vyrábí'), t('Raises the output voltage', 'Zvýší výstupní napětí'), t('Lets it work with less headroom', 'Umožní mu pracovat s menší rezervou napětí')], t('The watts are the same; the heatsink only gets rid of them faster, so the chip stays below its shutdown temperature.', 'Wattů je stejně; chladič se jich jen rychleji zbaví, takže čip zůstane pod teplotou, při které se vypíná.')),
   },
   {
     id: 'reg-ripple',
@@ -1658,24 +1664,25 @@ const REG: QuestionGen[] = [
       const ripple = pick(rng, [1, 2, 3, 4]);
       const low = peak - ripple;
       const ok = low >= 7;
+      const why = ok ? t('still leaves 2 V of headroom', 'pořád nechává 2 V rezervu') : t('is less than 7 V, so the output dips with every ripple', 'je méně než 7 V, takže výstup klesne s každou vlnkou');
       return choice(
         rng,
-        `After a bridge and capacitor, the voltage swings between ${peak} V and ${low} V. Will an LM7805 give a flat 5 V from it?`,
-        ok ? 'Yes: even the bottom of the ripple is 7 V or more' : 'No: at the bottom of the ripple it has less than 2 V of headroom',
-        [ok ? 'No: it needs a ripple-free input' : 'Yes: it only needs more than 5 V', 'Only without a load', 'Only if the capacitor is removed'],
-        `What counts is the lowest point: ${low} V ${ok ? 'still leaves 2 V of headroom' : 'is less than 7 V, so the output dips with every ripple'}.`,
+        t(`After a bridge and capacitor, the voltage swings between ${peak} V and ${low} V. Will an LM7805 give a flat 5 V from it?`, `Za můstkem a kondenzátorem kolísá napětí mezi ${peak} V a ${low} V. Dá z toho LM7805 rovných 5 V?`),
+        ok ? t('Yes: even the bottom of the ripple is 7 V or more', 'Ano: i spodek zvlnění je 7 V nebo víc') : t('No: at the bottom of the ripple it has less than 2 V of headroom', 'Ne: na spodku zvlnění má méně než 2 V rezervu'),
+        [ok ? t('No: it needs a ripple-free input', 'Ne: potřebuje vstup bez zvlnění') : t('Yes: it only needs more than 5 V', 'Ano: stačí mu víc než 5 V'), t('Only without a load', 'Jen bez zátěže'), t('Only if the capacitor is removed', 'Jen když se kondenzátor odstraní')],
+        t(`What counts is the lowest point: ${low} V ${why}.`, `Rozhoduje nejnižší bod: ${low} V ${why}.`),
       );
     },
   },
   {
     id: 'reg-vs-zener',
     make: (rng) =>
-      choice(rng, 'Why use a regulator chip instead of a resistor and a zener diode?', 'It holds the voltage at any load and wastes little current when the load is small', ['It needs less input voltage', 'It makes no heat', 'It works on AC directly'], 'A zener needs a resistor chosen for one load and burns the spare current all the time; the regulator passes only what the load takes, from no load up to an amp or more.'),
+      choice(rng, t('Why use a regulator chip instead of a resistor and a zener diode?', 'Proč použít čip stabilizátoru místo rezistoru a Zenerovy diody?'), t('It holds the voltage at any load and wastes little current when the load is small', 'Drží napětí při jakékoli zátěži a při malé zátěži plýtvá jen málo proudem'), [t('It needs less input voltage', 'Potřebuje menší vstupní napětí'), t('It makes no heat', 'Nevyrábí žádné teplo'), t('It works on AC directly', 'Funguje přímo se střídavým napětím')], t('A zener needs a resistor chosen for one load and burns the spare current all the time; the regulator passes only what the load takes, from no load up to an amp or more.', 'Zenerova dioda potřebuje rezistor vybraný pro jednu zátěž a přebytečný proud neustále pálí; stabilizátor propustí jen to, co si zátěž vezme, od nulové zátěže až po ampér a víc.')),
   },
   {
     id: 'reg-pins',
     make: (rng) =>
-      choice(rng, 'An LM7805 in a TO-220 package, printed face towards you, legs down. Which are its legs, from the left?', 'IN, GND, OUT', ['OUT, GND, IN', 'GND, IN, OUT', 'ADJ, OUT, IN'], 'IN, GND, OUT; the metal tab is GND too. ADJ, OUT, IN is the LM317, a different order: always check the datasheet.'),
+      choice(rng, t('An LM7805 in a TO-220 package, printed face towards you, legs down. Which are its legs, from the left?', 'LM7805 v pouzdře TO-220, potištěnou stranou k tobě, nožičkami dolů. Jaké má vývody zleva?'), 'IN, GND, OUT', ['OUT, GND, IN', 'GND, IN, OUT', 'ADJ, OUT, IN'], t('IN, GND, OUT; the metal tab is GND too. ADJ, OUT, IN is the LM317, a different order: always check the datasheet.', 'IN, GND, OUT; kovová ploška je taky GND. ADJ, OUT, IN je LM317, jiné pořadí: vždycky si ověř katalogový list.')), // i18n-ignore (pin names)
   },
 ];
 
