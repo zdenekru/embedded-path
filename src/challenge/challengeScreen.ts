@@ -24,6 +24,7 @@ import { DSO_PARK } from '../views/dsoDraw';
 import { SchematicView } from '../views/schematicView';
 import type { BenchActions, BenchState } from './bench';
 import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
+import { csPlural, t } from '../i18n';
 import { INSTRUMENT_NAMES, sandboxDef, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
@@ -210,7 +211,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       playClick();
       if (mode === 'off' && meter.fuseBlown) {
         meter.fuseBlown = false;
-        toast('Spare fuse fitted. The meter is ready again.');
+        toast(t('Spare fuse fitted. The meter is ready again.', 'Náhradní pojistka je vyměněná. Multimetr je zase připravený.'));
       }
       update();
     },
@@ -293,17 +294,17 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter));
   const resetBtn = iconButton(
     ICONS.reset,
-    prebuilt ? 'Reset this challenge' : 'Clear the breadboard',
+    prebuilt ? t('Reset this challenge', 'Restartovat tuto výzvu') : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
     () => {
       modal(
         [
-          h('h2', {}, prebuilt ? 'Reset this challenge?' : 'Clear the breadboard?'),
-          h('p', {}, prebuilt ? 'The board, the meter and your progress on this attempt go back to the start.' : sandbox ? 'All parts and wires will be removed. The source and the instrument stay.' : 'All parts and wires will be removed. The battery stays.'),
+          h('h2', {}, prebuilt ? t('Reset this challenge?', 'Restartovat tuto výzvu?') : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
+          h('p', {}, prebuilt ? t('The board, the meter and your progress on this attempt go back to the start.', 'Deska, multimetr i tvůj postup v tomto pokusu se vrátí na začátek.') : sandbox ? t('All parts and wires will be removed. The source and the instrument stay.', 'Všechny součástky a dráty zmizí. Zdroj a přístroj zůstanou.') : t('All parts and wires will be removed. The battery stays.', 'Všechny součástky a dráty zmizí. Baterie zůstane.')),
         ],
         [
-          { label: 'Cancel', onClick: () => undefined },
+          { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
           {
-            label: prebuilt ? 'Reset' : 'Clear',
+            label: prebuilt ? t('Reset', 'Restartovat') : t('Clear', 'Vyčistit'),
             primary: true,
             onClick: () => {
               restart();
@@ -314,25 +315,25 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         ],
       );
     },
-    { text: prebuilt ? 'Reset' : 'Clear', cls: 'small' },
+    { text: prebuilt ? t('Reset', 'Restartovat') : t('Clear', 'Vyčistit'), cls: 'small' },
   );
 
   // Turn the source around: its leads swap rails.
   const swapBtn = iconButton(
     ICONS.flip,
-    'Swap the battery leads',
+    t('Swap the battery leads', 'Prohodit vývody baterie'),
     () => {
       const b = circuit.battery;
       [b.plus, b.minus] = [b.minus, b.plus];
       playClick();
       update();
     },
-    { text: 'Swap battery', cls: 'small' },
+    { text: t('Swap battery', 'Prohodit baterii'), cls: 'small' },
   );
 
   // Sandbox: more breadboards side by side.
-  const addBoardBtn = iconButton(ICONS.plus, 'Put another breadboard to the right', () => setBoards((circuit.boards ?? 1) + 1), { text: 'Add breadboard', cls: 'small' });
-  const removeBoardBtn = iconButton(ICONS.minus, 'Take the rightmost breadboard away (it must be empty)', () => setBoards((circuit.boards ?? 1) - 1), { text: 'Remove', cls: 'small' });
+  const addBoardBtn = iconButton(ICONS.plus, t('Put another breadboard to the right', 'Přidat vpravo další nepájivé pole'), () => setBoards((circuit.boards ?? 1) + 1), { text: t('Add breadboard', 'Přidat pole'), cls: 'small' });
+  const removeBoardBtn = iconButton(ICONS.minus, t('Take the rightmost breadboard away (it must be empty)', 'Odstranit nepájivé pole úplně vpravo (musí být prázdné)'), () => setBoards((circuit.boards ?? 1) - 1), { text: t('Remove', 'Odstranit'), cls: 'small' });
   const paintBoardBtns = (): void => {
     const n = circuit.boards ?? 1;
     addBoardBtn.hidden = n >= MAX_BOARDS;
@@ -342,27 +343,27 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   const bbPanel = h(
     'section',
-    { class: 'panel bb-panel', 'aria-label': 'Breadboard' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Breadboard'), selectionBar, h('div', { class: 'spacer' }), ...(sandbox ? [addBoardBtn, removeBoardBtn] : []), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
+    { class: 'panel bb-panel', 'aria-label': t('Breadboard', 'Nepájivé pole') },
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Breadboard', 'Nepájivé pole')), selectionBar, h('div', { class: 'spacer' }), ...(sandbox ? [addBoardBtn, removeBoardBtn] : []), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
   // Parts dragged around the schematic go back to where the automatic layout puts them.
-  const autoLayoutBtn = iconButton(ICONS.reset, 'Put every part back in its automatic place', () => sch.resetLayout(), { text: 'Auto layout', cls: 'small' });
+  const autoLayoutBtn = iconButton(ICONS.reset, t('Put every part back in its automatic place', 'Vrátit všechny součástky na jejich automatické místo'), () => sch.resetLayout(), { text: t('Auto layout', 'Automaticky rozmístit'), cls: 'small' });
   // Turn the selected part's symbol in the schematic (the breadboard is not touched).
-  const rotateBtn = iconButton(ICONS.rotate, 'Turn the selected part in the schematic (R)', () => rotateSelected(), { text: 'Rotate', cls: 'small' });
+  const rotateBtn = iconButton(ICONS.rotate, t('Turn the selected part in the schematic (R)', 'Otočit vybranou součástku ve schématu (R)'), () => rotateSelected(), { text: t('Rotate', 'Otočit'), cls: 'small' });
   rotateBtn.disabled = true;
   function rotateSelected(): void {
     if (selectedId && sch.canRotate(selectedId)) sch.rotate(selectedId);
   }
   const schPanel = h(
     'section',
-    { class: 'panel sch-panel', 'aria-label': 'Schematic' },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, 'Schematic'), h('span', { class: 'panel-sub' }, 'live mirror of the breadboard'), h('div', { class: 'spacer' }), rotateBtn, autoLayoutBtn),
+    { class: 'panel sch-panel', 'aria-label': t('Schematic', 'Schéma') },
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('live mirror of the breadboard', 'živý obraz nepájivého pole')), h('div', { class: 'spacer' }), rotateBtn, autoLayoutBtn),
     h('div', { class: 'stage sch-stage' }, sch.el, zoomControls(sch)),
   );
 
-  const tabBb = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'true' }, 'Breadboard');
-  const tabSch = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, 'Schematic');
+  const tabBb = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'true' }, t('Breadboard', 'Nepájivé pole'));
+  const tabSch = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, t('Schematic', 'Schéma'));
   const workbench = h('main', { class: 'workbench', 'data-view': 'bb' }, bbPanel, schPanel);
   const showView = (v: 'bb' | 'sch'): void => {
     workbench.dataset.view = v;
@@ -384,10 +385,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         h(
           'div',
           { class: 'card brief' },
-          h('div', { class: 'card-kicker' }, 'Free build'),
+          h('div', { class: 'card-kicker' }, t('Free build', 'Volná stavba')),
           h('h2', {}, def.title),
           h('p', {}, def.brief),
-          h('p', { class: 'muted' }, `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} challenges. Every challenge you finish can add more.`),
+          h('p', { class: 'muted' }, t(
+            `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} challenges. Every challenge you finish can add more.`,
+            `${sandbox.kit.toolbox.length} ${csPlural(sandbox.kit.toolbox.length, 'součástka', 'součástky', 'součástek')} z ${sandbox.kit.from} ${sandbox.kit.from === 1 ? 'výzvy' : 'výzev'}. Každá další splněná výzva může přidat další.`,
+          )),
         ),
         ...(sandbox.kit.ac ? [deskCard()] : []),
       )
@@ -397,12 +401,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         h(
           'div',
           { class: 'card brief' },
-          h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${challengeCode(hex!, def.id)}`),
+          h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
           h('h2', {}, def.title),
           linkPartNumbers(h('p', {}, def.brief)),
         ),
         knowledgeCarousel(def),
-        h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Goals'), goalsList),
+        h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList),
       );
 
   /** Sandbox: which instrument is on the desk and what powers the board. */
@@ -427,7 +431,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const rows: HTMLElement[] = [];
     if (kit.ac) {
       rows.push(
-        group<'dc' | 'ac'>('Source', [['dc', '9 V battery'], ['ac', '9 V AC, 50 Hz']], () => (circuit.battery.ac ? 'ac' : 'dc'), (v) => {
+        group<'dc' | 'ac'>(t('Source', 'Zdroj'), [['dc', t('9 V battery', 'Baterie 9 V')], ['ac', t('9 V AC, 50 Hz', '9 V střídavé, 50 Hz')]], () => (circuit.battery.ac ? 'ac' : 'dc'), (v) => {
           circuit.battery.ac = v === 'ac' ? { hz: 50 } : undefined;
           capture = null;
           playClick();
@@ -435,7 +439,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         }),
       );
     }
-    return h('div', { class: 'card desk' }, h('div', { class: 'card-kicker' }, 'On the desk'), ...rows);
+    return h('div', { class: 'card desk' }, h('div', { class: 'card-kicker' }, t('On the desk', 'Na stole')), ...rows);
   }
 
   /** Sandbox: the instruments section of the parts bin; a press opens one, a second press puts it away. */
@@ -446,10 +450,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     return h(
       'div',
       { class: 'toolbox-instruments' },
-      h('div', { class: 'toolbox-title' }, 'Instruments'),
+      h('div', { class: 'toolbox-title' }, t('Instruments', 'Přístroje')),
       ...list.map((i) => {
         const on = instrument === i;
-        const b = h('button', { class: 'tool instrument', type: 'button', 'aria-pressed': String(on), title: on ? `Put the ${INSTRUMENT_NAMES[i].toLowerCase()} away` : `Put the ${INSTRUMENT_NAMES[i].toLowerCase()} on the desk` });
+        const b = h('button', { class: 'tool instrument', type: 'button', 'aria-pressed': String(on), title: on ? t(`Put the ${INSTRUMENT_NAMES[i].toLowerCase()} away`, `${INSTRUMENT_NAMES[i]}: uklidit ze stolu`) : t(`Put the ${INSTRUMENT_NAMES[i].toLowerCase()} on the desk`, `${INSTRUMENT_NAMES[i]}: postavit na stůl`) });
         b.append(instrumentIcon(i), h('span', {}, INSTRUMENT_NAMES[i]));
         b.addEventListener('click', () => setInstrument(on ? 'none' : i));
         return b;
@@ -466,7 +470,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       const onIt = (hole: string): boolean => (parseHole(hole)?.col ?? 0) > lastCol;
       const probes = meter ? (['red', 'black'] as const).some((w) => { const pos = meter![w]; return 'hole' in pos && onIt(pos.hole); }) : false;
       if (circuit.parts.some((p) => p.legs.some(onIt)) || probes) {
-        toast(`Take everything off breadboard ${now} first.`);
+        toast(t(`Take everything off breadboard ${now} first.`, `Nejdřív z nepájivého pole ${now} všechno sundej.`));
         return;
       }
     }
@@ -502,7 +506,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   function devRestartHere(): { title: string; run(): void } {
     if (sandbox || !hex) {
       return {
-        title: 'Dev mode: empty the sandbox board (the rest of the game stays)',
+        title: t('Dev mode: empty the sandbox board (the rest of the game stays)', 'Vývojářský režim: vyprázdnit desku pískoviště (zbytek hry zůstane)'),
         run: () => {
           restart();
           sch.resetLayout();
@@ -511,7 +515,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       };
     }
     return {
-      title: 'Dev mode: start this challenge again as if never played (the rest of the game stays)',
+      title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít tuto výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
       run: () => {
         store.forget(def.id);
         nav.toChallenge(hex.id, def.id);
@@ -519,15 +523,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     };
   }
 
-  const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
+  const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const topExtra = [mapBtn, calculatorButton()];
   if (sandbox?.pcbMaker) topExtra.unshift(moveToMakerButton(sandbox.pcbMaker));
   // Dev mode only (npm run dev): finish the challenge without building anything.
-  if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
+  if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : ['Map', 'Breadboard Sandbox'], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
+    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Pískoviště s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -678,54 +682,55 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       selectionBar.replaceChildren();
       return;
     }
-    const burnt = part.burnt ? ' (burnt)' : '';
+    const burnt = part.burnt ? t(' (burnt)', ' (spáleno)') : '';
     const name =
       part.kind === 'resistor'
-        ? `${part.label} · ${part.smd ? `SMD resistor “${part.unmarked}”` : part.unmarked ? `unmarked ${part.unmarked}` : formatOhms(part.ohms ?? 0)}${burnt}`
+        ? `${part.label} · ${part.smd ? t(`SMD resistor “${part.unmarked}”`, `SMD rezistor „${part.unmarked}“`) : part.unmarked ? t(`unmarked ${part.unmarked}`, `neoznačený ${part.unmarked}`) : formatOhms(part.ohms ?? 0)}${burnt}`
         : part.kind === 'led'
-          ? `${part.label} · ${part.ledColor ?? 'red'} LED${burnt}`
+          ? `${part.label} · ${LED_COLOR_NAMES[part.ledColor ?? 'red']} LED${burnt}`
           : part.kind === 'rgb'
             ? `${part.label} · RGB LED${burnt}`
             : part.kind === 'relay'
-              ? `${part.label} · 9 V relay, contact ${part.closed ? 'closed' : 'open'}${burnt}`
+              ? `${part.label} · ${part.closed ? t('9 V relay, contact closed', 'relé 9 V, kontakt sepnutý') : t('9 V relay, contact open', 'relé 9 V, kontakt rozepnutý')}${burnt}`
             : part.kind === 'npn'
-              ? `${part.label} · NPN transistor (E B C)${burnt}`
+              ? `${part.label} · ${t('NPN transistor (E B C)', 'tranzistor NPN (E B C)')}${burnt}`
             : part.kind === 'timer'
-              ? `${part.label} · NE555 timer, output ${part.timer === 'high' ? 'high' : part.timer === 'low' ? 'low' : 'off (no supply)'}${burnt}`
+              ? `${part.label} · ${part.timer === 'high' ? t('NE555 timer, output high', 'časovač NE555, výstup ve vysoké úrovni') : part.timer === 'low' ? t('NE555 timer, output low', 'časovač NE555, výstup v nízké úrovni') : t('NE555 timer, output off (no supply)', 'časovač NE555, výstup vypnutý (bez napájení)')}${burnt}`
             : part.kind === 'diode'
-              ? `${part.label} · 1N4001 diode (band = cathode)${burnt}`
+              ? `${part.label} · ${t('1N4001 diode (band = cathode)', 'dioda 1N4001 (proužek = katoda)')}${burnt}`
             : part.kind === 'capacitor'
-              ? `${part.label} · ${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V${burnt}`
+              ? `${part.label} · ${t(`${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V`, `${part.uf} µF ${part.ratedV ?? 25} V elektrolytický (pruh = −), drží ${(part.vC ?? 0).toFixed(2)} V`)}${burnt}`
             : part.kind === 'inductor'
-              ? `${part.label} · 100 mH inductor, 25 Ω winding${burnt}`
+              ? `${part.label} · ${t('100 mH inductor, 25 Ω winding', 'cívka 100 mH, vinutí 25 Ω')}${burnt}`
             : part.kind === 'zener'
-              ? `${part.label} · 5.1 V zener BZX55C5V1 (band = cathode)${burnt}`
+              ? `${part.label} · ${t('5.1 V zener BZX55C5V1 (band = cathode)', 'Zenerova dioda 5.1 V BZX55C5V1 (proužek = katoda)')}${burnt}`
           : part.kind === 'pot'
-            ? `${part.label} · ${formatOhms(part.ohms ?? POT.defaultOhms)} pot, ${Math.round((part.pos ?? 0.5) * 100)} %${burnt}`
+            ? `${part.label} · ${t(`${formatOhms(part.ohms ?? POT.defaultOhms)} pot, ${Math.round((part.pos ?? 0.5) * 100)} %`, `potenciometr ${formatOhms(part.ohms ?? POT.defaultOhms)}, ${Math.round((part.pos ?? 0.5) * 100)} %`)}${burnt}`
           : part.kind === 'ldr'
-            ? `${part.label} · LDR, ${LIGHT_NAMES[part.light ?? 'room']}: ${formatOhms(ldrOhms(part))}${burnt}`
+            ? `${part.label} · ${t('LDR', 'fotorezistor')}, ${LIGHT_NAMES[part.light ?? 'room']}: ${formatOhms(ldrOhms(part))}${burnt}`
           : part.kind === 'reg'
             ? `${part.label} · ${regName(part)}${burnt}`
           : part.kind === 'lamp'
-            ? `${part.label} · 6 V 50 mA lamp${lampNow(part)}${burnt}`
+            ? `${part.label} · ${t('6 V 50 mA lamp', 'žárovka 6 V 50 mA')}${lampNow(part)}${burnt}`
           : part.kind === 'spdt'
-            ? `${part.label} · change-over switch, COM to ${part.closed ? 'B' : 'A'}`
+            ? `${part.label} · ${t('change-over switch, COM to', 'přepínač, COM na')} ${part.closed ? 'B' : 'A'}`
           : part.kind === 'switch'
-            ? `${part.label} · slide switch, ${part.closed ? 'on' : 'off'}`
+            ? `${part.label} · ${part.closed ? t('slide switch, on', 'posuvný spínač, zapnuto') : t('slide switch, off', 'posuvný spínač, vypnuto')}`
             : part.kind === 'button'
-              ? `${part.label} · push button`
-              : 'Wire';
+              ? `${part.label} · ${t('push button', 'tlačítko')}`
+              : t('Wire', 'Drát');
     function regName(p: Part): string {
       const model = p.model ?? 'LM7805';
       const pins = REG_MODELS[model].pins.join(' ');
       const r = sim.regs.get(p.id);
-      const state = !r ? '' : r.mode === 'shutdown' ? ', shut down: too hot' : `, ${formatWatts(r.power)} of heat${r.mode === 'drop' ? ', dropout' : r.mode === 'limit' ? ', current limit' : ''}`;
-      return `${model} (${pins})${p.heatsink ? ' + heatsink' : ''}${state}`;
+      const limit = r?.mode === 'drop' ? t(', dropout', ', pod minimálním úbytkem (dropout)') : r?.mode === 'limit' ? t(', current limit', ', proudové omezení') : '';
+      const state = !r ? '' : r.mode === 'shutdown' ? t(', shut down: too hot', ', vypnuto: přehřátí') : `${t(`, ${formatWatts(r.power)} of heat`, `, ${formatWatts(r.power)} tepla`)}${limit}`;
+      return `${model} (${pins})${p.heatsink ? t(' + heatsink', ' + chladič') : ''}${state}`;
     }
     function lampNow(p: Part): string {
       const l = sim.lamps.get(p.id);
       if (!l || p.burnt || Math.abs(l.i) < 1e-4) return '';
-      return `: ${Math.abs(l.v).toFixed(2)} V, ${formatOhms(Math.abs(l.v / l.i))} now`;
+      return t(`: ${Math.abs(l.v).toFixed(2)} V, ${formatOhms(Math.abs(l.v / l.i))} now`, `: ${Math.abs(l.v).toFixed(2)} V, teď ${formatOhms(Math.abs(l.v / l.i))}`);
     }
     const key = `${part.id}|${part.kind}|${Boolean(part.closed)}|${Boolean(part.burnt)}|${part.light ?? ''}|${Boolean(part.heatsink)}`;
     const nameEl = selectionBar.querySelector('.sel-name');
@@ -742,37 +747,37 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     }
     selectionKey = key;
     const items: HTMLElement[] = [h('span', { class: 'sel-name', title: name }, name)];
-    if (part.kind === 'led') items.push(iconButton(ICONS.flip, 'Flip the LED around (F)', flipSelected, { text: 'Flip', cls: 'small' }));
+    if (part.kind === 'led') items.push(iconButton(ICONS.flip, t('Flip the LED around (F)', 'Otočit LED (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
-    if (partNumber) items.push(datasheetLink(partNumber, `${partNumber} datasheet`));
-    if (part.kind === 'capacitor') items.push(iconButton(ICONS.flip, 'Turn it around: swap + and − (F)', flipSelected, { text: 'Flip', cls: 'small' }));
-    if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, 'Turn it around: swap anode and cathode (F)', flipSelected, { text: 'Flip', cls: 'small' }));
-    if (part.kind === 'npn') items.push(iconButton(ICONS.flip, 'Turn it around: swap emitter and collector (F)', flipSelected, { text: 'Flip', cls: 'small' }));
-    if (part.kind === 'switch') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Turn off' : 'Turn on', cls: 'small' }));
+    if (partNumber) items.push(datasheetLink(partNumber, t(`${partNumber} datasheet`, `Katalogový list ${partNumber}`)));
+    if (part.kind === 'capacitor') items.push(iconButton(ICONS.flip, t('Turn it around: swap + and − (F)', 'Otočit: prohodit + a − (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, t('Turn it around: swap anode and cathode (F)', 'Otočit: prohodit anodu a katodu (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'npn') items.push(iconButton(ICONS.flip, t('Turn it around: swap emitter and collector (F)', 'Otočit: prohodit emitor a kolektor (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'switch') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Turn off', 'Vypnout') : t('Turn on', 'Zapnout'), cls: 'small' }));
     if (part.kind === 'pot') {
       const pct = Math.round((part.pos ?? 0.5) * 100);
-      const slider = h('input', { class: 'pot-slider', type: 'range', min: '0', max: '100', step: '1', value: String(pct), 'aria-label': `${part.label} wiper position, % of the way from pin 1 to pin 3` }) as HTMLInputElement;
+      const slider = h('input', { class: 'pot-slider', type: 'range', min: '0', max: '100', step: '1', value: String(pct), 'aria-label': t(`${part.label} wiper position, % of the way from pin 1 to pin 3`, `${part.label}: poloha jezdce v % cesty od vývodu 1 k vývodu 3`) }) as HTMLInputElement;
       slider.addEventListener('input', () => turnPot(part.id, Number(slider.value) / 100));
       items.push(
-        iconButton(ICONS.minus, 'Turn towards pin 1 ([, Shift for 10 %)', () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) - 0.01), { cls: 'small' }),
+        iconButton(ICONS.minus, t('Turn towards pin 1 ([, Shift for 10 %)', 'Otočit k vývodu 1 ([, se Shiftem o 10 %)'), () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) - 0.01), { cls: 'small' }),
         slider,
-        iconButton(ICONS.plus, 'Turn towards pin 3 (], Shift for 10 %)', () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) + 0.01), { cls: 'small' }),
+        iconButton(ICONS.plus, t('Turn towards pin 3 (], Shift for 10 %)', 'Otočit k vývodu 3 (], se Shiftem o 10 %)'), () => turnPot(part.id, (circuit.parts.find((p) => p.id === part.id)?.pos ?? 0.5) + 0.01), { cls: 'small' }),
       );
     }
     if (part.kind === 'ldr') {
-      const seg = h('div', { class: 'seg light-seg', role: 'group', 'aria-label': 'Light on the LDR (L)' });
+      const seg = h('div', { class: 'seg light-seg', role: 'group', 'aria-label': t('Light on the LDR (L)', 'Světlo na fotorezistoru (L)') });
       for (const lv of LIGHT_LEVELS) {
-        const b = h('button', { class: `seg-btn${(part.light ?? 'room') === lv ? ' on' : ''}`, type: 'button', 'aria-pressed': String((part.light ?? 'room') === lv), title: `${LIGHT_NAMES[lv]}: about ${formatOhms(LDR_OHMS[lv])}` }, LIGHT_LABELS[lv]);
+        const b = h('button', { class: `seg-btn${(part.light ?? 'room') === lv ? ' on' : ''}`, type: 'button', 'aria-pressed': String((part.light ?? 'room') === lv), title: t(`${LIGHT_NAMES[lv]}: about ${formatOhms(LDR_OHMS[lv])}`, `${LIGHT_NAMES[lv]}: asi ${formatOhms(LDR_OHMS[lv])}`) }, LIGHT_LABELS[lv]);
         b.addEventListener('click', () => setLight(part.id, lv));
         seg.append(b);
       }
       items.push(seg);
     }
     if (part.kind === 'reg' && def.heatsink) {
-      items.push(iconButton(ICONS.check, part.heatsink ? 'Unscrew the heatsink from the tab' : 'Screw a heatsink onto the tab: it sheds five times the heat', () => setHeatsink(part.id, !part.heatsink), { text: part.heatsink ? 'Heatsink off' : 'Heatsink on', cls: 'small' }));
+      items.push(iconButton(ICONS.check, part.heatsink ? t('Unscrew the heatsink from the tab', 'Odšroubovat chladič z chladicí plošky') : t('Screw a heatsink onto the tab: it sheds five times the heat', 'Přišroubovat chladič na chladicí plošku: odvede pětkrát víc tepla'), () => setHeatsink(part.id, !part.heatsink), { text: part.heatsink ? t('Heatsink off', 'Sundat chladič') : t('Heatsink on', 'Nasadit chladič'), cls: 'small' }));
     }
-    if (part.kind === 'spdt') items.push(iconButton(ICONS.power, 'Flip the switch (Space)', () => actions.toggleSwitch(part.id), { text: part.closed ? 'Flip to A' : 'Flip to B', cls: 'small' }));
-    items.push(iconButton(ICONS.trash, 'Remove (Delete)', deleteSelected, { text: 'Remove', cls: 'small danger' }));
+    if (part.kind === 'spdt') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Flip to A', 'Přepnout na A') : t('Flip to B', 'Přepnout na B'), cls: 'small' }));
+    items.push(iconButton(ICONS.trash, t('Remove (Delete)', 'Odstranit (Delete)'), deleteSelected, { text: t('Remove', 'Odstranit'), cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
   }
 
@@ -827,22 +832,22 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     };
     return iconButton(
       ICONS.route,
-      'Draw this circuit as a schematic in the PCB Maker, its parts waiting beside a new board',
+      t('Draw this circuit as a schematic in the PCB Maker, its parts waiting beside a new board', 'Nakreslit tento obvod jako schéma v Návrháři DPS, součástky počkají vedle nové desky'),
       () => {
         if (!circuit.parts.some((p) => p.kind !== 'wire')) {
-          toast('Put some parts on the breadboard first: the PCB Maker draws them as a schematic.');
+          toast(t('Put some parts on the breadboard first: the PCB Maker draws them as a schematic.', 'Nejdřív dej na nepájivé pole nějaké součástky: Návrhář DPS je nakreslí jako schéma.'));
           return;
         }
         if (!maker.inUse()) return go();
         modal(
-          [h('h2', {}, 'Replace the PCB Maker design?'), h('p', {}, 'The PCB Maker already holds a schematic and a board. Moving this circuit there replaces them. The breadboard stays as it is.')],
+          [h('h2', {}, t('Replace the PCB Maker design?', 'Nahradit návrh v Návrháři DPS?')), h('p', {}, t('The PCB Maker already holds a schematic and a board. Moving this circuit there replaces them. The breadboard stays as it is.', 'V Návrháři DPS už je schéma a deska. Přesunutím tohoto obvodu je nahradíš. Nepájivé pole zůstane, jak je.'))],
           [
-            { label: 'Cancel', onClick: () => undefined },
-            { label: 'Replace', primary: true, onClick: go },
+            { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
+            { label: t('Replace', 'Nahradit'), primary: true, onClick: go },
           ],
         );
       },
-      { text: 'Move to PCB Maker' },
+      { text: t('Move to PCB Maker', 'Přesunout do Návrháře DPS') },
     );
   }
 
@@ -872,19 +877,19 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
     window.setTimeout(() => {
       const body = [
-        h('div', { class: 'modal-kicker' }, justMastered ? 'Hex mastered' : 'Challenge complete'),
+        h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')),
         h('h2', {}, justMastered ? hex.title : def.title),
         h('p', {}, def.success),
       ];
-      if (justMastered) body.push(h('p', {}, 'New hexes have appeared on the map.'));
-      const buttons: ModalAction[] = [{ label: 'Keep tinkering', onClick: () => undefined }];
+      if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
+      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: () => undefined }];
       if (next && !justMastered) {
         buttons.push(
-          { label: 'Back to the map', onClick: () => nav.toMap() },
-          { label: 'Next challenge', primary: true, onClick: () => nav.toChallenge(hex.id, next) },
+          { label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() },
+          { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) },
         );
       } else {
-        buttons.push({ label: 'Back to the map', primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
+        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }
       modal(body, buttons);
     }, 900);
@@ -943,12 +948,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
           h(
             'div',
             { class: 'intro-cols' },
-            h('div', {}, h('h3', {}, 'New tools'), linkPartNumbers(h('ul', {}, ...intro.tools.map((t) => h('li', {}, t))))),
-            h('div', {}, h('h3', {}, 'New knowledge'), h('ul', {}, ...intro.knowledge.map((t) => h('li', {}, t)))),
+            h('div', {}, h('h3', {}, t('New tools', 'Nové nástroje')), linkPartNumbers(h('ul', {}, ...intro.tools.map((item) => h('li', {}, item))))),
+            h('div', {}, h('h3', {}, t('New knowledge', 'Nové znalosti')), h('ul', {}, ...intro.knowledge.map((item) => h('li', {}, item)))),
           ),
-          h('p', { class: 'muted' }, 'Desktop: drag parts, scroll to zoom, drag empty space to pan. Touch: drag parts, pinch to zoom, two fingers to pan.'),
+          h('p', { class: 'muted' }, t('Desktop: drag parts, scroll to zoom, drag empty space to pan. Touch: drag parts, pinch to zoom, two fingers to pan.', 'Počítač: součástky přetahuj myší, kolečkem přibližuj, tažením prázdného místa posouvej. Dotyk: součástky přetahuj prstem, sevřením dvou prstů přibližuj, dvěma prsty posouvej.')),
         ],
-        [{ label: 'Start', primary: true, onClick: () => store.markIntroSeen(def.id) }],
+        [{ label: t('Start', 'Začít'), primary: true, onClick: () => store.markIntroSeen(def.id) }],
         { dismissable: false },
       );
     }, 150);
@@ -972,9 +977,9 @@ function zoomControls(view: { zoom(f: number): void; fit(): void }): HTMLElement
   return h(
     'div',
     { class: 'zoom-controls' },
-    zoomBtn('+', 'Zoom in', () => view.zoom(1.3)),
-    zoomBtn('−', 'Zoom out', () => view.zoom(1 / 1.3)),
-    zoomBtn('⤢', 'Fit to view', () => view.fit()),
+    zoomBtn('+', t('Zoom in', 'Přiblížit'), () => view.zoom(1.3)),
+    zoomBtn('−', t('Zoom out', 'Oddálit'), () => view.zoom(1 / 1.3)),
+    zoomBtn('⤢', t('Fit to view', 'Zobrazit vše'), () => view.fit()),
   );
 }
 
@@ -992,7 +997,7 @@ interface ToolboxExtras {
   instruments?: HTMLElement;
 }
 
-const GROUP_NAMES: Partial<Record<ToolItem['kind'], string>> = { resistor: 'Resistors', capacitor: 'Capacitors' };
+const GROUP_NAMES: Partial<Record<ToolItem['kind'], string>> = { resistor: t('Resistors', 'Rezistory'), capacitor: t('Capacitors', 'Kondenzátory') };
 
 function buildToolbox(
   def: ChallengeDef,
@@ -1012,7 +1017,7 @@ function buildToolbox(
         // One entry for the kind; a press unrolls the values under it.
         const open = extras!.openGroups.has(item.kind);
         sub = h('div', { class: 'tool-group-items', hidden: !open });
-        const head = h('button', { class: 'tool tool-group', type: 'button', 'aria-expanded': String(open), title: `${groupName}: show the values` });
+        const head = h('button', { class: 'tool tool-group', type: 'button', 'aria-expanded': String(open), title: t(`${groupName}: show the values`, `${groupName}: ukázat hodnoty`) });
         head.append(toolIcon(item), h('span', {}, groupName, h('span', { class: 'caret', 'aria-hidden': 'true' }, open ? ' ▴' : ' ▾')));
         const subEl = sub;
         head.addEventListener('click', () => {
@@ -1030,33 +1035,33 @@ function buildToolbox(
     }
     const label =
       item.kind === 'led'
-        ? `${capitalize(item.ledColor ?? 'red')} LED`
+        ? `${capitalize(LED_COLOR_NAMES[item.ledColor ?? 'red'])} LED`
         : item.kind === 'rgb'
           ? 'RGB LED'
           : item.kind === 'relay'
-            ? '9 V relay'
+            ? t('9 V relay', 'Relé 9 V')
           : item.kind === 'npn'
-            ? 'NPN transistor'
+            ? t('NPN transistor', 'Tranzistor NPN')
           : item.kind === 'timer'
-            ? '555 timer'
+            ? t('555 timer', 'Časovač 555')
           : item.kind === 'diode'
-            ? 'Diode 1N4001'
+            ? t('Diode 1N4001', 'Dioda 1N4001')
           : item.kind === 'zener'
-            ? 'Zener 5.1 V'
+            ? t('Zener 5.1 V', 'Zenerova dioda 5.1 V')
           : item.kind === 'capacitor'
             ? `${item.uf} µF${item.ratedV ? ` ${item.ratedV} V` : ''}`
           : item.kind === 'inductor'
-            ? 'Inductor 100 mH'
+            ? t('Inductor 100 mH', 'Cívka 100 mH')
           : item.kind === 'pot'
-            ? `Pot ${formatOhms(item.ohms)}`
+            ? t(`Pot ${formatOhms(item.ohms)}`, `Potenciometr ${formatOhms(item.ohms)}`)
           : item.kind === 'ldr'
-            ? 'LDR (light sensor)'
+            ? t('LDR (light sensor)', 'Fotorezistor (LDR)')
           : item.kind === 'lamp'
-            ? 'Lamp 6 V 50 mA'
+            ? t('Lamp 6 V 50 mA', 'Žárovka 6 V 50 mA')
           : item.kind === 'reg'
-            ? `${item.model} regulator`
-          : item.kind === 'spdt' ? 'Change-over switch' : item.kind === 'switch' ? 'Slide switch' : item.kind === 'button' ? 'Push button' : item.smd ? `SMD “${item.unmarked}”` : item.unmarked ? `Resistor ${item.unmarked}` : formatOhms(item.ohms);
-    const btn = h('button', { class: 'tool', type: 'button', title: `${label}: drag onto the breadboard, or tap to drop it in a free spot` });
+            ? t(`${item.model} regulator`, `Stabilizátor ${item.model}`)
+          : item.kind === 'spdt' ? t('Change-over switch', 'Přepínač') : item.kind === 'switch' ? t('Slide switch', 'Posuvný spínač') : item.kind === 'button' ? t('Push button', 'Tlačítko') : item.smd ? t(`SMD “${item.unmarked}”`, `SMD „${item.unmarked}“`) : item.unmarked ? t(`Resistor ${item.unmarked}`, `Rezistor ${item.unmarked}`) : formatOhms(item.ohms);
+    const btn = h('button', { class: 'tool', type: 'button', title: t(`${label}: drag onto the breadboard, or tap to drop it in a free spot`, `${label}: přetáhni na nepájivé pole, nebo klepni a položí se na volné místo`) });
     btn.append(toolIcon(item), h('span', {}, label));
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
@@ -1070,17 +1075,17 @@ function buildToolbox(
     target.append(btn);
   }
   const tips: HTMLElement[] = [];
-  if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Wires:'), ' drag from one hole to another.'));
-  if (def.instrument === 'scope') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Scope:'), ' drag CH1 (red) to what you want to see, GND (black) to the − rail.'));
-  if (def.instrument === 'tracer') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Tracer:'), ' clip red and black on either side of a part: it sweeps the voltage and draws the current. HOLD keeps a curve, −I turns the current over.'));
-  else if (bench) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Knobs:'), ' − and + set volts and time per division and the trigger level; AUTO fits the signal. CURS adds two cursors: drag them on the screen.'));
-  else if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, 'Meter:'), ' click the dial, drag the probe tips into holes.'));
+  if (def.toolbox.length > 0) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, t('Wires:', 'Dráty:')), t(' drag from one hole to another.', ' táhni z jednoho otvoru do druhého.')));
+  if (def.instrument === 'scope') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, t('Scope:', 'Osciloskop:')), t(' drag CH1 (red) to what you want to see, GND (black) to the − rail.', ' CH1 (červenou) přetáhni tam, co chceš vidět, GND (černou) na lištu −.')));
+  if (def.instrument === 'tracer') tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, t('Tracer:', 'Charakterograf:')), t(' clip red and black on either side of a part: it sweeps the voltage and draws the current. HOLD keeps a curve, −I turns the current over.', ' připni červenou a černou svorku na obě strany součástky: projede napětí a vykreslí proud. HOLD podrží křivku, −I obrátí proud.')));
+  else if (bench) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, t('Knobs:', 'Knoflíky:')), t(' − and + set volts and time per division and the trigger level; AUTO fits the signal. CURS adds two cursors: drag them on the screen.', ' − a + nastavují volty a čas na dílek a úroveň spouštění; AUTO se přizpůsobí signálu. CURS přidá dva kurzory: posouvej je po obrazovce.')));
+  else if (def.meter) tips.push(h('div', { class: 'toolbox-tip' }, h('b', {}, t('Meter:', 'Multimetr:')), t(' click the dial, drag the probe tips into holes.', ' klikni na otočný přepínač, hroty přetáhni do otvorů.')));
   return h(
     'aside',
-    { class: `toolbox${def.toolbox.length === 0 ? ' empty' : ''}`, 'aria-label': 'Parts bin' },
+    { class: `toolbox${def.toolbox.length === 0 ? ' empty' : ''}`, 'aria-label': t('Parts bin', 'Zásobník součástek') },
     ...(extras?.instruments ? [extras.instruments] : []),
-    h('div', { class: 'toolbox-title' }, 'Parts bin'),
-    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, extras ? 'Finish challenges to fill the bin.' : 'No parts needed this time.'),
+    h('div', { class: 'toolbox-title' }, t('Parts bin', 'Zásobník součástek')),
+    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, extras ? t('Finish challenges to fill the bin.', 'Plň výzvy a zásobník se naplní.') : t('No parts needed this time.', 'Tentokrát žádné součástky nepotřebuješ.')),
     ...tips,
   );
 }
@@ -1115,7 +1120,10 @@ function capitalize(s: string): string {
 }
 
 /** Short names on the LDR's light buttons. */
-const LIGHT_LABELS: Record<LightLevel, string> = { dark: 'Dark', dusk: 'Dusk', room: 'Room', torch: 'Torch' };
+const LIGHT_LABELS: Record<LightLevel, string> = { dark: t('Dark', 'Tma'), dusk: t('Dusk', 'Šero'), room: t('Room', 'Pokojové světlo'), torch: t('Torch', 'Baterka') };
+
+/** LED colours as the player reads them (bin entries and the selection bar). */
+const LED_COLOR_NAMES = { red: t('red', 'červená'), yellow: t('yellow', 'žlutá'), green: t('green', 'zelená'), blue: t('blue', 'modrá') } as const;
 
 const LED_ICON_COLORS = { red: ['#E0402E', '#B8261A'], yellow: ['#F2C21B', '#B58B07'], green: ['#3FBF55', '#23873A'], blue: ['#3D7BEA', '#2353B0'] } as const;
 
@@ -1318,16 +1326,16 @@ export function knowledgeCarousel(def: Pick<ChallengeDef, 'knowledge'>): HTMLEle
     const name = decodeURIComponent(card.wiki.split('#')[0]).replace(/_/g, ' ');
     wiki.href = `https://en.wikipedia.org/wiki/${card.wiki}`;
     wiki.textContent = 'Wikipedia ↗';
-    wiki.title = `Read more about ${name} on Wikipedia (opens a new tab)`;
+    wiki.title = t(`Read more about ${name} on Wikipedia (opens a new tab)`, `Více o tématu ${name} na anglické Wikipedii (otevře se nová karta)`);
     dots.replaceChildren(...def.knowledge.map((_, k) => h('span', { class: k === index ? 'dot on' : 'dot', 'aria-hidden': 'true' })));
   };
-  const prev = iconButton(ICONS.chevronLeft, 'Previous card', () => show(index - 1), { cls: 'small' });
-  const next = iconButton(ICONS.chevronRight, 'Next card', () => show(index + 1), { cls: 'small' });
+  const prev = iconButton(ICONS.chevronLeft, t('Previous card', 'Předchozí karta'), () => show(index - 1), { cls: 'small' });
+  const next = iconButton(ICONS.chevronRight, t('Next card', 'Další karta'), () => show(index + 1), { cls: 'small' });
   show(0);
   return h(
     'div',
     { class: 'card knowledge' },
-    h('div', { class: 'card-head' }, h('div', { class: 'card-kicker' }, 'Knowledge'), h('div', { class: 'spacer' }), prev, dots, next),
+    h('div', { class: 'card-head' }, h('div', { class: 'card-kicker' }, t('Knowledge', 'Znalosti')), h('div', { class: 'spacer' }), prev, dots, next),
     h('div', { class: 'knowledge-title' }, title, wiki),
     body,
   );

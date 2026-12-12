@@ -51,6 +51,17 @@ describe('test diamonds', () => {
     expect(isRight({ kind: 'number', prompt: '', unit: 'Ω', answer: 466.67, explain: '' }, '')).toBe(false);
   });
 
+  it('takes a Czech decimal comma as well as a dot', () => {
+    expect(parseAnswer('4,7')).toBe(4.7);
+    expect(parseAnswer('0,63')).toBe(0.63);
+    expect(parseAnswer(',5')).toBe(0.5);
+    expect(Number.isNaN(parseAnswer('4,7,1'))).toBe(true);
+    const q = { kind: 'number' as const, prompt: '', unit: 'kΩ', answer: 4.7, explain: '' };
+    expect(isRight(q, '4,7')).toBe(true);
+    expect(isRight(q, '4.7')).toBe(true);
+    expect(isRight(q, '47')).toBe(false);
+  });
+
   it('appears with its parent, unlocks when the parent is mastered, never blocks progress', () => {
     const mastered = new Set<string>();
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, (h) => mastered.has(h));

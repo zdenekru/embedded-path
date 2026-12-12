@@ -11,6 +11,7 @@ import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
 import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
 import { addLine, anchorCenter, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
+import { csPlural, t } from '../i18n';
 import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
@@ -66,14 +67,14 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   const content = s('g');
   const svg = s(
     'svg',
-    { class: `map-svg${edit ? ' editing' : ''}`, role: 'group', 'aria-label': 'Progress map' },
+    { class: `map-svg${edit ? ' editing' : ''}`, role: 'group', 'aria-label': t('Progress map', 'Mapa postupu') },
     mapDefs(),
     s('rect', { class: 'map-bg', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#pcb-dots)' }),
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
   const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : [])), legend(), detail);
-  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
+  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: [t('Map', 'Mapa')], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
 
   const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
   const xs = visible.map((x) => hexCenter(x).x);
@@ -133,7 +134,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
    * the layout is written into src/map/hexes.ts and stays there.
    */
   function editButton(): HTMLButtonElement {
-    const b = iconButton(ICONS.move, edit ? 'Dev mode: fix the hexes where they are (writes src/map/hexes.ts)' : 'Dev mode: move hexes and edit their opening lines', () => {
+    const b = iconButton(ICONS.move, edit ? t('Dev mode: fix the hexes where they are (writes src/map/hexes.ts)', 'Vývojářský režim: upevnit hexy tam, kde jsou (zapíše src/map/hexes.ts)') : t('Dev mode: move hexes and edit their opening lines', 'Vývojářský režim: přesouvat hexy a upravovat jejich otevírací čáry'), () => {
       if (!edit) {
         startEditing();
         nav.refresh(undefined, selected?.id);
@@ -145,11 +146,11 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         () => nav.refresh(undefined, selected?.id),
         (e: unknown) => {
           b.disabled = false;
-          editNote = `Could not save the layout: ${e instanceof Error ? e.message : String(e)}`;
+          editNote = t(`Could not save the layout: ${e instanceof Error ? e.message : String(e)}`, `Rozložení se nepodařilo uložit: ${e instanceof Error ? e.message : String(e)}`);
           renderDetail();
         },
       );
-    }, { text: 'Dev: Edit', cls: 'dev' });
+    }, { text: t('Dev: Edit', 'Dev: Upravit'), cls: 'dev' });
     b.setAttribute('aria-pressed', String(edit));
     return b;
   }
@@ -249,10 +250,10 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   /** Dev mode only: show every hex on the map, or again only what has been unlocked. */
   function viewAllButton(): HTMLButtonElement {
-    const b = iconButton(ICONS.eye, viewAll ? 'Dev mode: hide what is not unlocked yet' : 'Dev mode: show every world and hex on the map', () => {
+    const b = iconButton(ICONS.eye, viewAll ? t('Dev mode: hide what is not unlocked yet', 'Vývojářský režim: skrýt, co ještě není odemčené') : t('Dev mode: show every world and hex on the map', 'Vývojářský režim: ukázat na mapě všechny světy a hexy'), () => {
       setDevViewAll(!viewAll);
       nav.refresh(undefined, selected?.id);
-    }, { text: 'Dev: View All', cls: 'dev' });
+    }, { text: t('Dev: View All', 'Dev: Ukázat vše'), cls: 'dev' });
     b.setAttribute('aria-pressed', String(viewAll));
     return b;
   }
@@ -334,14 +335,14 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     const st = statusOf(hex);
     const parts: Node[] = [];
     if (st === 'fog') {
-      parts.push(h('div', { class: 'card-kicker' }, 'Unexplored'), h('h2', {}, '???'), h('p', {}, 'Master the hexes next to it to find out what lies here.'));
+      parts.push(h('div', { class: 'card-kicker' }, t('Unexplored', 'Neprozkoumáno')), h('h2', {}, '???'), h('p', {}, t('Master the hexes next to it to find out what lies here.', 'Zvládni sousední hexy a zjistíš, co tu leží.')));
     } else {
       const [done, total] = progress(hex);
       const parentTitle = HEXES.find((x) => x.id === hex.parent)?.title ?? '';
-      const kicker = { mastered: 'Mastered', available: done > 0 ? `In progress · ${done} of ${total}` : 'Ready to play', locked: 'Locked', soon: hex.parent ? 'Coming soon' : `Coming in phase ${hex.phase}`, fog: '', hidden: '' }[st];
+      const kicker = { mastered: t('Mastered', 'Zvládnuto'), available: done > 0 ? t(`In progress · ${done} of ${total}`, `Rozehráno · ${done} z ${total}`) : t('Ready to play', 'Připraveno ke hraní'), locked: t('Locked', 'Zamčeno'), soon: hex.parent ? t('Coming soon', 'Již brzy') : t(`Coming in phase ${hex.phase}`, `Přijde ve fázi ${hex.phase}`), fog: '', hidden: '' }[st];
       parts.push(
-        h('div', { class: `card-kicker ${st}` }, hex.quiz ? `Test diamond · ${kicker}` : hex.parent ? `Side hex · ${kicker}` : kicker),
-        h('h2', {}, h('span', { class: 'code-chip', title: 'Hex code' }, hex.code), hex.title),
+        h('div', { class: `card-kicker ${st}` }, hex.quiz ? t(`Test diamond · ${kicker}`, `Testovací diamant · ${kicker}`) : hex.parent ? t(`Side hex · ${kicker}`, `Vedlejší hex · ${kicker}`) : kicker),
+        h('h2', {}, h('span', { class: 'code-chip', title: t('Hex code', 'Kód hexu') }, hex.code), hex.title),
         h('p', {}, hex.blurb),
       );
       if (!hex.parent && hasContent(hex)) {
@@ -352,21 +353,21 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         const sides = kids.filter((x) => !x.quiz).length;
         parts.push(
           isCrowned(hex, mastered)
-            ? h('p', { class: 'crown-note done' }, fragment(CROWN_ICON), 'Crowned: the hex, every off-shoot and the test are done.')
-            : h('p', { class: 'crown-note' }, fragment(CROWN_ICON), `Crown: ${have} of ${all.length} done (this hex, ${sides} off-shoot${sides === 1 ? '' : 's'} and the test).`),
+            ? h('p', { class: 'crown-note done' }, fragment(CROWN_ICON), t('Crowned: the hex, every off-shoot and the test are done.', 'Korunováno: hex, všechny odbočky i test jsou hotové.'))
+            : h('p', { class: 'crown-note' }, fragment(CROWN_ICON), t(`Crown: ${have} of ${all.length} done (this hex, ${sides} off-shoot${sides === 1 ? '' : 's'} and the test).`, `Koruna: hotovo ${have} z ${all.length} (tento hex, ${sides} ${csPlural(sides, 'odbočka', 'odbočky', 'odboček')} a test).`)),
         );
       }
       if (hex.parent) {
         const parent = HEXES.find((x) => x.id === hex.parent)!;
-        parts.push(h('p', { class: 'muted small' }, `Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`));
+        parts.push(h('p', { class: 'muted small' }, t(`Optional, branching off ${parent.title}: not needed to progress, but worth bonus XP.`, `Nepovinný, odbočuje z hexu ${parent.title}: k postupu ho nepotřebuješ, ale dostaneš za něj bonusové XP.`)));
       }
       if (hex.quiz && playable(hex)) {
         const bank = QUIZ_BANKS[hex.parent!];
-        const label = st === 'mastered' ? 'Take it again' : 'Start the test';
+        const label = st === 'mastered' ? t('Take it again', 'Zkusit znovu') : t('Start the test', 'Spustit test');
         parts.push(
-          h('p', { class: 'small' }, `${bank.ask} questions from a bank of ${bank.questions.length}, with fresh numbers every try. All must be right.`),
+          h('p', { class: 'small' }, t(`${bank.ask} questions from a bank of ${bank.questions.length}, with fresh numbers every try. All must be right.`, `${bank.ask} ${csPlural(bank.ask, 'otázka', 'otázky', 'otázek')} ze sady ${bank.questions.length} otázek, při každém pokusu s novými čísly. Všechny musí být správně.`)),
           iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }),
-          h('p', { class: 'muted small' }, 'Tip: tap the focused diamond again to start.'),
+          h('p', { class: 'muted small' }, t('Tip: tap the focused diamond again to start.', 'Tip: dalším klepnutím na vybraný diamant test spustíš.')),
         );
       } else if (playable(hex)) {
         const list = h('ol', { class: 'challenge-list' });
@@ -377,26 +378,26 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
           b.addEventListener('click', () => play(hex, id));
           list.append(h('li', {}, b));
         });
-        const label = st === 'mastered' ? 'Play again' : done > 0 ? 'Continue' : 'Start';
+        const label = st === 'mastered' ? t('Play again', 'Hrát znovu') : done > 0 ? t('Continue', 'Pokračovat') : t('Start', 'Začít');
         parts.push(list, iconButton(ICONS.play, label, () => play(hex), { text: label, cls: 'primary' }));
-        parts.push(h('p', { class: 'muted small' }, 'Tip: tap the focused hex again to play.'));
+        parts.push(h('p', { class: 'muted small' }, t('Tip: tap the focused hex again to play.', 'Tip: dalším klepnutím na vybraný hex začneš hrát.')));
       } else if (st === 'locked') {
-        parts.push(h('p', { class: 'muted' }, `Master ${parentTitle} first to unlock it.`));
+        parts.push(h('p', { class: 'muted' }, t(`Master ${parentTitle} first to unlock it.`, `Nejdřív zvládni hex ${parentTitle}, tím se odemkne.`)));
       } else if (st === 'soon') {
-        parts.push(h('p', { class: 'muted' }, hex.parent ? 'Its challenges are not built yet.' : 'This hex is revealed, but its challenges are not built yet.'));
+        parts.push(h('p', { class: 'muted' }, hex.parent ? t('Its challenges are not built yet.', 'Jeho výzvy ještě nejsou hotové.') : t('This hex is revealed, but its challenges are not built yet.', 'Tento hex je odkrytý, ale jeho výzvy ještě nejsou hotové.')));
       }
     }
     if (DEV_MODE && hasContent(hex) && st !== 'fog' && st !== 'mastered') {
       // Dev mode only: complete every challenge of this hex at once.
       parts.push(
-        iconButton(ICONS.check, 'Dev mode: complete all challenges of this hex', () => {
+        iconButton(ICONS.check, t('Dev mode: complete all challenges of this hex', 'Vývojářský režim: splnit všechny výzvy tohoto hexu'), () => {
           for (const id of hex.challenges) store.complete(id);
           store.master(hex.id);
           nav.refresh(hex.id, hex.id);
-        }, { text: 'Dev: master hex', cls: 'dev' }),
+        }, { text: t('Dev: master hex', 'Dev: zvládnout hex'), cls: 'dev' }),
       );
     }
-    const close = iconButton(ICONS.close, 'Close', () => {
+    const close = iconButton(ICONS.close, t('Close', 'Zavřít'), () => {
       selected = null;
       focused = null;
       render();
@@ -409,28 +410,28 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     detail.hidden = false;
     svg.classList.toggle('linking', Boolean(linking));
     const hex = selected;
-    const parts: Node[] = [h('div', { class: 'card-kicker dev-kicker' }, `Map editor${hasChanges() ? ' · unsaved changes' : ''}`)];
+    const parts: Node[] = [h('div', { class: 'card-kicker dev-kicker' }, t(`Map editor${hasChanges() ? ' · unsaved changes' : ''}`, `Editor mapy${hasChanges() ? ' · neuložené změny' : ''}`))];
     const chip = (x: HexDef): HTMLElement => h('span', { class: 'code-chip' }, x.code);
     if (!hex) {
       parts.push(
-        h('h2', {}, 'Rearrange the map'),
-        h('p', { class: 'small' }, 'Drag a hex to another place: whatever is there makes way. Its off-shoots and test come along. Drag a side hex to another gap around its parent, a test diamond to another edge.'),
-        h('p', { class: 'small' }, 'Tap a main hex to add or remove its opening lines.'),
-        h('p', { class: 'muted small' }, 'Press Dev: Edit again to fix the hexes where they are: the layout is written into src/map/hexes.ts.'),
+        h('h2', {}, t('Rearrange the map', 'Přeuspořádej mapu')),
+        h('p', { class: 'small' }, t('Drag a hex to another place: whatever is there makes way. Its off-shoots and test come along. Drag a side hex to another gap around its parent, a test diamond to another edge.', 'Přetáhni hex na jiné místo: co tam je, uhne. Jeho odbočky a test jdou s ním. Vedlejší hex přetáhni do jiné mezery kolem rodiče, testovací diamant k jiné hraně.')),
+        h('p', { class: 'small' }, t('Tap a main hex to add or remove its opening lines.', 'Klepni na hlavní hex a přidej nebo odeber jeho otevírací čáry.')),
+        h('p', { class: 'muted small' }, t('Press Dev: Edit again to fix the hexes where they are: the layout is written into src/map/hexes.ts.', 'Dalším stiskem Dev: Upravit hexy zůstanou, kde jsou: rozložení se zapíše do src/map/hexes.ts.')),
       );
     } else {
       parts.push(h('h2', {}, chip(hex), hex.title));
       if (hex.parent) {
         const parent = HEXES.find((x) => x.id === hex.parent)!;
         parts.push(
-          h('p', { class: 'small' }, `${hex.quiz ? `Test diamond on edge ${hex.edge}` : `Side hex in gap ${hex.slot}`} of ${parent.code} · ${parent.title}.`),
-          h('p', { class: 'muted small' }, `Its line to ${parent.code} stays; drag it to another ${hex.quiz ? 'edge' : 'gap'} around its parent.`),
+          h('p', { class: 'small' }, hex.quiz ? t(`Test diamond on edge ${hex.edge} of ${parent.code} · ${parent.title}.`, `Testovací diamant na hraně ${hex.edge} hexu ${parent.code} · ${parent.title}.`) : t(`Side hex in gap ${hex.slot} of ${parent.code} · ${parent.title}.`, `Vedlejší hex v mezeře ${hex.slot} hexu ${parent.code} · ${parent.title}.`)),
+          h('p', { class: 'muted small' }, t(`Its line to ${parent.code} stays; drag it to another ${hex.quiz ? 'edge' : 'gap'} around its parent.`, `Jeho čára k ${parent.code} zůstává; přetáhni ho ${hex.quiz ? 'k jiné hraně' : 'do jiné mezery'} kolem rodiče.`)),
         );
       } else {
         const world = REALMS.find((r) => r.id === (hex.realm ?? 'basic'))!;
-        parts.push(h('p', { class: 'muted small' }, `${world.title}, cell q ${hex.q}, r ${hex.r}.`));
+        parts.push(h('p', { class: 'muted small' }, t(`${world.title}, cell q ${hex.q}, r ${hex.r}.`, `${world.title}, buňka q ${hex.q}, r ${hex.r}.`)));
         const row = (from: HexDef, to: HexDef, other: HexDef): HTMLElement =>
-          h('li', { class: 'edit-line' }, chip(other), h('span', {}, other.title), iconButton(ICONS.close, `Remove the line ${from.code} → ${to.code}`, () => {
+          h('li', { class: 'edit-line' }, chip(other), h('span', {}, other.title), iconButton(ICONS.close, t(`Remove the line ${from.code} → ${to.code}`, `Odebrat čáru ${from.code} → ${to.code}`), () => {
             removeLine(from, to);
             saveDraft();
             editNote = '';
@@ -445,37 +446,37 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
             renderDetail();
           }, { text, cls: 'dev' });
         parts.push(
-          h('h3', { class: 'edit-head' }, 'Opened by'),
-          openers.length ? h('ul', { class: 'edit-lines' }, ...openers.map((o) => row(o, hex, o))) : h('p', { class: 'muted small' }, 'Nothing: open from the start.'),
-          addButton('from', 'Opened by…'),
-          h('h3', { class: 'edit-head' }, 'Opens'),
-          opened.length ? h('ul', { class: 'edit-lines' }, ...opened.map((o) => row(hex, o, o))) : h('p', { class: 'muted small' }, 'Nothing.'),
-          addButton('to', 'Opens…'),
+          h('h3', { class: 'edit-head' }, t('Opened by', 'Otevírá ho')),
+          openers.length ? h('ul', { class: 'edit-lines' }, ...openers.map((o) => row(o, hex, o))) : h('p', { class: 'muted small' }, t('Nothing: open from the start.', 'Nic: otevřený od začátku.')),
+          addButton('from', t('Opened by…', 'Otevírá ho…')),
+          h('h3', { class: 'edit-head' }, t('Opens', 'Otevírá')),
+          opened.length ? h('ul', { class: 'edit-lines' }, ...opened.map((o) => row(hex, o, o))) : h('p', { class: 'muted small' }, t('Nothing.', 'Nic.')),
+          addButton('to', t('Opens…', 'Otevírá…')),
         );
       }
     }
     if (linking) {
       parts.push(
-        h('p', { class: 'edit-note' }, linking.dir === 'from' ? `Tap the hex that opens ${linking.hex.code}.` : `Tap the hex ${linking.hex.code} opens.`),
-        iconButton(ICONS.close, 'Cancel', () => {
+        h('p', { class: 'edit-note' }, linking.dir === 'from' ? t(`Tap the hex that opens ${linking.hex.code}.`, `Klepni na hex, který otevírá ${linking.hex.code}.`) : t(`Tap the hex ${linking.hex.code} opens.`, `Klepni na hex, který ${linking.hex.code} otevírá.`)),
+        iconButton(ICONS.close, t('Cancel', 'Zrušit'), () => {
           linking = null;
           renderDetail();
-        }, { text: 'Cancel (Esc)', cls: 'small' }),
+        }, { text: t('Cancel (Esc)', 'Zrušit (Esc)'), cls: 'small' }),
       );
     }
     if (editNote) parts.push(h('p', { class: 'edit-note warn' }, editNote));
     if (hasChanges()) {
       parts.push(
-        iconButton(ICONS.undo, 'Dev mode: throw away every change since editing began', () => {
+        iconButton(ICONS.undo, t('Dev mode: throw away every change since editing began', 'Vývojářský režim: zahodit všechny změny od začátku úprav'), () => {
           discardEdits();
           startEditing();
           linking = null;
           editNote = '';
           nav.refresh(undefined, selected?.id);
-        }, { text: 'Discard changes', cls: 'dev' }),
+        }, { text: t('Discard changes', 'Zahodit změny'), cls: 'dev' }),
       );
     }
-    const close = iconButton(ICONS.close, 'Close', () => {
+    const close = iconButton(ICONS.close, t('Close', 'Zavřít'), () => {
       selected = null;
       linking = null;
       render();
@@ -490,20 +491,20 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     const built = mains.filter(hasContent);
     const gate = HEXES.find((x) => x.id === realm.gate);
     const parts: Node[] = [
-      h('div', { class: `card-kicker ${st === 'open' ? 'available' : 'locked'}` }, `World · ${st === 'open' ? 'Open' : 'Locked'}`),
-      h('h2', {}, h('span', { class: 'code-chip', title: 'World code' }, realm.code), realm.title),
+      h('div', { class: `card-kicker ${st === 'open' ? 'available' : 'locked'}` }, st === 'open' ? t('World · Open', 'Svět · Otevřený') : t('World · Locked', 'Svět · Zamčený')),
+      h('h2', {}, h('span', { class: 'code-chip', title: t('World code', 'Kód světa') }, realm.code), realm.title),
       h('p', {}, realm.blurb),
     ];
     if (st === 'locked' && gate) {
-      const via = gate.parent ? ` (off ${HEXES.find((x) => x.id === gate.parent)!.title})` : '';
-      parts.push(h('p', { class: 'muted' }, `Master ${gate.code} · ${gate.title}${via} to open it.`));
+      const via = gate.parent ? t(` (off ${HEXES.find((x) => x.id === gate.parent)!.title})`, ` (odbočka hexu ${HEXES.find((x) => x.id === gate.parent)!.title})`) : '';
+      parts.push(h('p', { class: 'muted' }, t(`Master ${gate.code} · ${gate.title}${via} to open it.`, `Zvládni ${gate.code} · ${gate.title}${via} a svět se otevře.`)));
     } else if (built.length) {
-      parts.push(h('p', { class: 'small' }, `${built.filter((x) => mastered(x.id)).length} of ${built.length} hexes mastered.`));
+      parts.push(h('p', { class: 'small' }, t(`${built.filter((x) => mastered(x.id)).length} of ${built.length} hexes mastered.`, `Zvládnuto ${built.filter((x) => mastered(x.id)).length} z ${built.length} ${built.length === 1 ? 'hexu' : 'hexů'}.`)));
     } else {
-      parts.push(h('p', { class: 'muted' }, 'Its hexes are not built yet.'));
+      parts.push(h('p', { class: 'muted' }, t('Its hexes are not built yet.', 'Jeho hexy ještě nejsou hotové.')));
     }
-    parts.push(h('p', { class: 'muted small' }, `Hexes: ${mains.map((x) => x.title).join(', ')}${realm.id === 'basic' ? '' : ' (for now)'}.`));
-    const close = iconButton(ICONS.close, 'Close', () => {
+    parts.push(h('p', { class: 'muted small' }, `${t('Hexes', 'Hexy')}: ${mains.map((x) => x.title).join(', ')}${realm.id === 'basic' ? '' : t(' (for now)', ' (zatím)')}.`));
+    const close = iconButton(ICONS.close, t('Close', 'Zavřít'), () => {
       selectedRealm = null;
       render();
     }, { cls: 'small close' });
@@ -532,7 +533,7 @@ function drawRealm(realm: RealmDef, st: RealmStatus, selected: boolean): SVGGEle
   g.append(s('polygon', { class: 'realm-tile', points: hexPoints(R) }), s('polygon', { class: 'realm-inner', points: hexPoints(R - 16) }));
   // The title sits just under the top corner; a tap on it opens the world's card.
   const y = -R + 160;
-  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': `World ${realm.code} ${realm.title}: ${st === 'open' ? 'open' : 'locked'}` });
+  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': t(`World ${realm.code} ${realm.title}: ${st === 'open' ? 'open' : 'locked'}`, `Svět ${realm.code} ${realm.title}: ${st === 'open' ? 'otevřený' : 'zamčený'}`) });
   label.append(
     s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: st === 'locked' ? 170 : 104, rx: 16 }),
     s('text', { class: 'realm-code', y: y - 28, 'text-anchor': 'middle' }, realm.code),
@@ -541,7 +542,7 @@ function drawRealm(realm: RealmDef, st: RealmStatus, selected: boolean): SVGGEle
   if (st === 'locked') {
     label.append(
       s('g', { class: 'realm-lock', transform: `translate(-18 ${y + 40}) scale(1.8)` }, fragment(ICONS.lock)),
-      s('text', { class: 'realm-sub', y: y + 100, 'text-anchor': 'middle' }, `Master ${gate?.title ?? '?'} to open`),
+      s('text', { class: 'realm-sub', y: y + 100, 'text-anchor': 'middle' }, t(`Master ${gate?.title ?? '?'} to open`, `Otevře se po zvládnutí: ${gate?.title ?? '?'}`)),
     );
   }
   g.append(label);
@@ -553,8 +554,17 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   const side = Boolean(hex.parent);
   const radius = hexRadius(hex);
   const shape = hex.quiz ? diamondPoints : hexPoints;
-  const label =
-    st === 'fog' ? 'Unexplored hex' : `${hex.quiz ? 'Test diamond ' : side ? 'Side hex ' : ''}${hex.code} ${hex.title}: ${crowned ? 'crowned, everything done' : st === 'mastered' ? 'mastered' : st === 'available' ? `${progress[0]} of ${progress[1]} challenges done` : st === 'locked' ? 'locked' : 'coming soon'}`;
+  const kind = hex.quiz ? t('Test diamond ', 'Testovací diamant ') : side ? t('Side hex ', 'Vedlejší hex ') : '';
+  const state = crowned
+    ? t('crowned, everything done', 'korunovaný, vše hotovo')
+    : st === 'mastered'
+      ? t('mastered', 'zvládnutý')
+      : st === 'available'
+        ? t(`${progress[0]} of ${progress[1]} challenges done`, `hotovo ${progress[0]} z ${progress[1]} ${progress[1] === 1 ? 'výzvy' : 'výzev'}`)
+        : st === 'locked'
+          ? t('locked', 'zamčený')
+          : t('coming soon', 'již brzy');
+  const label = st === 'fog' ? t('Unexplored hex', 'Neprozkoumaný hex') : `${kind}${hex.code} ${hex.title}: ${state}`;
   let g = s('g', {
     class: `hex ${st}${side ? ' side' : ''}${hex.quiz ? ' quiz' : ''}${selected ? ' selected' : ''}${reveal ? ` ${reveal}` : ''}`,
     transform: `translate(${c.x} ${c.y})`,
@@ -589,7 +599,7 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
     // Everything around this hex done: a small golden crown on its top corner.
     if (crowned) g.append(crown(-radius - 6));
     if (st === 'mastered') g.append(s('g', { class: 'hex-badge', transform: side ? `translate(-7 ${badgeY - 9}) scale(0.7)` : `translate(-10 ${badgeY - 10})` }, fragment(ICONS.check)));
-    if (st === 'soon' && !side) g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, 'soon'));
+    if (st === 'soon' && !side) g.append(s('text', { class: 'hex-sub', y: badgeY + 2, 'text-anchor': 'middle' }, t('soon', 'brzy')));
     if (st === 'locked') g.append(s('g', { class: 'hex-lock', transform: `translate(-6 ${badgeY - 8}) scale(0.6)` }, fragment(ICONS.lock)));
     if (st === 'available') {
       const [done, total] = progress;
@@ -632,9 +642,9 @@ function progressBadge(): HTMLElement {
   const pct = total ? Math.floor((done / total) * 100) : 0;
   return h(
     'div',
-    { class: 'map-progress', title: `${done} of ${total} challenges and tests done`, 'aria-label': `${pct} percent complete: ${done} of ${total} challenges and tests` },
+    { class: 'map-progress', title: t(`${done} of ${total} challenges and tests done`, `Hotovo ${done} z ${total} výzev a testů`), 'aria-label': t(`${pct} percent complete: ${done} of ${total} challenges and tests`, `Hotovo ${pct} procent: ${done} z ${total} výzev a testů`) },
     h('div', { class: 'map-progress-num' }, `${pct}`, h('span', {}, ' %')),
-    h('div', { class: 'map-progress-label' }, 'complete'),
+    h('div', { class: 'map-progress-label' }, t('complete', 'hotovo')),
     h('div', { class: 'map-progress-bar' }, h('div', { class: 'map-progress-fill', style: `width:${(done / Math.max(total, 1)) * 100}%` })),
   );
 }
@@ -651,13 +661,13 @@ function legend(): HTMLElement {
   const item = (cls: string, text: string): HTMLElement => h('li', {}, h('span', { class: `swatch ${cls}` }), text);
   return h(
     'ul',
-    { class: 'map-legend', 'aria-label': 'Legend' },
-    item('mastered', 'Mastered'),
-    item('available', 'Ready'),
-    item('soon', 'Coming soon'),
-    item('fog', 'Unexplored'),
-    item('quiz', 'Test'),
-    h('li', {}, fragment(CROWN_ICON), 'All done'),
+    { class: 'map-legend', 'aria-label': t('Legend', 'Legenda') },
+    item('mastered', t('Mastered', 'Zvládnuto')),
+    item('available', t('Ready', 'Připraveno')),
+    item('soon', t('Coming soon', 'Již brzy')),
+    item('fog', t('Unexplored', 'Neprozkoumáno')),
+    item('quiz', t('Test', 'Test')),
+    h('li', {}, fragment(CROWN_ICON), t('All done', 'Vše hotovo')),
   );
 }
 
@@ -665,9 +675,9 @@ function legend(): HTMLElement {
 function pcbMakerButton(open: () => void): HTMLButtonElement {
   const b = h(
     'button',
-    { class: 'map-sandbox map-pcb-maker', type: 'button', title: 'A free board editor: lay out any circuit you have met, with every PCB tool you have unlocked' },
+    { class: 'map-sandbox map-pcb-maker', type: 'button', title: t('A free board editor: lay out any circuit you have met, with every PCB tool you have unlocked', 'Volný editor desek: navrhni jakýkoli obvod, který už znáš, se všemi nástroji pro DPS, které máš odemčené') },
     fragment(ICONS.route),
-    h('span', {}, 'PCB Maker'),
+    h('span', {}, t('PCB Maker', 'Návrhář DPS')),
   );
   b.addEventListener('click', open);
   return b;
@@ -682,10 +692,10 @@ function sandboxButton(open: () => void): HTMLButtonElement {
       class: 'map-sandbox',
       type: 'button',
       disabled: !unlocked,
-      title: unlocked ? 'A free breadboard with every part and tool you have met so far' : 'Finish a challenge to open the Breadboard Sandbox',
+      title: unlocked ? t('A free breadboard with every part and tool you have met so far', 'Volné nepájivé pole se všemi součástkami a nástroji, které už znáš') : t('Finish a challenge to open the Breadboard Sandbox', 'Splň nějakou výzvu a otevře se Pískoviště s nepájivým polem'),
     },
     fragment(unlocked ? ICONS.sandbox : ICONS.lock),
-    h('span', {}, 'Breadboard Sandbox'),
+    h('span', {}, t('Breadboard Sandbox', 'Pískoviště s nepájivým polem')),
   );
   b.addEventListener('click', open);
   return b;

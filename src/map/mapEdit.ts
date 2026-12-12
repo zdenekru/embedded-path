@@ -8,6 +8,7 @@
  * the dev server (see mapLayoutPlugin in vite.config.ts).
  */
 import { DEV_MODE } from '../devMode';
+import { t } from '../i18n';
 import { HEXES, cellAt, cellCenter, hexCenter, hexRadius, invalidateLayout, realmAt, realmOf, type HexDef, type RealmDef } from './hexes';
 
 /** Where every hex sits and what opens what: all the editor can change. */
@@ -198,10 +199,10 @@ function opens(from: HexDef, to: HexDef, seen = new Set<string>()): boolean {
 
 /** Why a line from `from` to `to` cannot be added, or null when it can. */
 export function lineProblem(from: HexDef, to: HexDef): string | null {
-  if (from.parent || to.parent) return 'Only main hexes have opening lines.';
-  if (from === to) return 'A hex cannot open itself.';
-  if (to.requires.includes(from.id)) return `${from.code} already opens ${to.code}.`;
-  if (opens(to, from)) return `${to.code} already leads to ${from.code}: the line would make a loop.`;
+  if (from.parent || to.parent) return t('Only main hexes have opening lines.', 'Otevírací čáry mají jen hlavní hexy.');
+  if (from === to) return t('A hex cannot open itself.', 'Hex nemůže otevírat sám sebe.');
+  if (to.requires.includes(from.id)) return t(`${from.code} already opens ${to.code}.`, `${from.code} už otevírá ${to.code}.`);
+  if (opens(to, from)) return t(`${to.code} already leads to ${from.code}: the line would make a loop.`, `${to.code} už vede k ${from.code}: čára by vytvořila smyčku.`);
   return null;
 }
 

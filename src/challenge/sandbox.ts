@@ -5,6 +5,7 @@
 
 import type { Battery, Part } from '../circuit/types';
 import { HEXES } from '../map/hexes';
+import { t } from '../i18n';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
 
 export type SandboxInstrument = 'none' | 'meter' | 'scope' | 'single' | 'tracer';
@@ -104,11 +105,11 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
 }
 
 export const INSTRUMENT_NAMES: Record<SandboxInstrument, string> = {
-  none: 'Nothing',
-  meter: 'Multimeter',
-  scope: 'Oscilloscope',
-  single: 'Scope, single shot',
-  tracer: 'Curve tracer',
+  none: t('Nothing', 'Nic'),
+  meter: t('Multimeter', 'Multimetr'),
+  scope: t('Oscilloscope', 'Osciloskop'),
+  single: t('Scope, single shot', 'Osciloskop, jeden záznam'),
+  tracer: t('Curve tracer', 'Charakterograf'),
 };
 
 /** The sandbox's curve tracer: ±10 V across, ±50 mA up and down. */
@@ -116,19 +117,19 @@ export const SANDBOX_TRACER = { v: 10, i: 0.05 } as const;
 
 function sandboxHint(ctx: GoalCtx): Hint {
   const { sim, circuit } = ctx;
-  if (sim.short) return { level: 'bad', text: 'Short circuit: the source is wired straight across. Take that wire out.' };
-  if (circuit.parts.some((p) => p.burnt)) return { level: 'warn', text: 'Burnt parts stay burnt. Select one and press Delete, then fit a new one.' };
-  if ([...sim.led.values()].includes('hot') || sim.hotResistors.size > 0) return { level: 'warn', text: 'Something is running too hot. More resistance will save it.' };
-  if (circuit.parts.length === 0) return { level: 'info', text: 'Every part and tool you have met so far. Build anything: nothing here is graded.' };
-  return { level: 'info', text: 'Nothing here is graded. Your build is kept for your next visit.' };
+  if (sim.short) return { level: 'bad', text: t('Short circuit: the source is wired straight across. Take that wire out.', 'Zkrat: zdroj je propojený napřímo. Ten drát vyndej.') };
+  if (circuit.parts.some((p) => p.burnt)) return { level: 'warn', text: t('Burnt parts stay burnt. Select one and press Delete, then fit a new one.', 'Spálená součástka už zůstane spálená. Vyber ji, stiskni Delete a dej tam novou.') };
+  if ([...sim.led.values()].includes('hot') || sim.hotResistors.size > 0) return { level: 'warn', text: t('Something is running too hot. More resistance will save it.', 'Něco se moc hřeje. Zachrání to větší odpor.') };
+  if (circuit.parts.length === 0) return { level: 'info', text: t('Every part and tool you have met so far. Build anything: nothing here is graded.', 'Všechny součástky a nástroje, které už znáš. Postav cokoli: nic se tu nehodnotí.') };
+  return { level: 'info', text: t('Nothing here is graded. Your build is kept for your next visit.', 'Nic se tu nehodnotí. Tvoje zapojení tu zůstane na příště.') };
 }
 
 /** The sandbox as a challenge with no goals. */
 export function sandboxDef(kit: SandboxKit, instrument: SandboxInstrument): ChallengeDef {
   return {
     id: 'sandbox',
-    title: 'Breadboard Sandbox',
-    brief: 'A free bench with every part and instrument you have met so far. Try your own ideas: nothing is graded, and the board is kept for next time.',
+    title: t('Breadboard Sandbox', 'Pískoviště s nepájivým polem'),
+    brief: t('A free bench with every part and instrument you have met so far. Try your own ideas: nothing is graded, and the board is kept for next time.', 'Volný pracovní stůl se všemi součástkami a přístroji, které už znáš. Zkoušej vlastní nápady: nic se nehodnotí a deska ti zůstane na příště.'),
     success: '',
     battery: { ...BATTERY },
     meter: instrument !== 'none',
