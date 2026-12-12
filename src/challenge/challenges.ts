@@ -2763,65 +2763,65 @@ const isSwing = (t: number[] | null): boolean => Boolean(t && Math.min(...t) < -
 
 function diodeHint(ctx: GoalCtx): Hint | null {
   const { sim, circuit: c } = ctx;
-  if (sim.short) return { level: 'bad', text: 'Short circuit! Something joins + and − with nothing to limit the current. Remove the part or wire causing it.' };
+  if (sim.short) return { level: 'bad', text: t('Short circuit! Something joins + and − with nothing to limit the current. Remove the part or wire causing it.', 'Zkrat! Něco spojuje + a − a nic přitom neomezuje proud. Odstraň součástku nebo drát, který ho způsobuje.') };
   const burnt = sim.newlyBurnt.map((id) => c.parts.find((p) => p.id === id)).find((p) => p && (p.kind === 'diode' || p.kind === 'zener'));
   if (burnt) {
     return {
       level: 'bad',
       text:
         burnt.kind === 'zener'
-          ? `Pop! ${burnt.label} burned out. A zener needs a resistor in series to limit its current; straight on the battery (or forward across it) it takes amps.`
-          : `Pop! ${burnt.label} burned out: forward, a diode is almost a wire, and straight across a source it takes amps. Something must limit the current.`,
+          ? t(`Pop! ${burnt.label} burned out. A zener needs a resistor in series to limit its current; straight on the battery (or forward across it) it takes amps.`, `Puf! ${burnt.label} se spálila. Zenerova dioda potřebuje do série rezistor, který omezí její proud; přímo na baterii (nebo v propustném směru přes ni) by tekly ampéry.`)
+          : t(`Pop! ${burnt.label} burned out: forward, a diode is almost a wire, and straight across a source it takes amps. Something must limit the current.`, `Puf! ${burnt.label} se spálila: v propustném směru je dioda skoro jako drát a přímo na zdroji jí tečou ampéry. Proud musí něco omezit.`),
     };
   }
   return null;
 }
 
 const DIODE_CARD: KnowledgeCard = {
-  title: 'A one-way valve',
-  wiki: 'Diode',
-  html: '<p>A diode lets current through in one direction only: from the <b>anode</b> to the <b>cathode</b>, which is marked by the <b>band</b> on the body. Turned around, it blocks.</p><p>Ours is a 1N4001: a rectifier diode good for 1 A and 50 V the wrong way round.</p>',
+  title: t('A one-way valve', 'Jednosměrný ventil'),
+  wiki: 'Diode', // i18n-ignore
+  html: t('<p>A diode lets current through in one direction only: from the <b>anode</b> to the <b>cathode</b>, which is marked by the <b>band</b> on the body. Turned around, it blocks.</p><p>Ours is a 1N4001: a rectifier diode good for 1 A and 50 V the wrong way round.</p>', '<p>Dioda pouští proud jen jedním směrem: od <b>anody</b> ke <b>katodě</b>, kterou značí <b>proužek</b> na pouzdře. Otočená obráceně proud blokuje.</p><p>Naše je 1N4001: usměrňovací dioda, která snese 1 A a 50 V v závěrném směru.</p>'),
 };
 const DROP_CARD: KnowledgeCard = {
-  title: 'The 0.7 V toll',
+  title: t('The 0.7 V toll', 'Mýtné 0.7 V'),
   wiki: 'P–n_junction',
-  html: '<p>A silicon diode that conducts always takes about <b>0.6–0.7 V</b> for itself, whatever the current (it rises slowly, to about 0.9 V at 1 A).</p><p>So the rest of the circuit gets 0.7 V less: 9 V battery, 8.3 V left for the resistor.</p>',
+  html: t('<p>A silicon diode that conducts always takes about <b>0.6–0.7 V</b> for itself, whatever the current (it rises slowly, to about 0.9 V at 1 A).</p><p>So the rest of the circuit gets 0.7 V less: 9 V battery, 8.3 V left for the resistor.</p>', '<p>Křemíková dioda, která vede, si vždy nechá asi <b>0.6–0.7 V</b>, ať teče jakýkoli proud (s proudem roste jen pomalu, při 1 A asi na 0.9 V).</p><p>Zbytek obvodu tedy dostane o 0.7 V méně: baterie 9 V, na rezistor zbude 8.3 V.</p>'),
 };
 const SCOPE_CARD: KnowledgeCard = {
-  title: 'The oscilloscope',
-  wiki: 'Oscilloscope',
-  html: '<p>A multimeter shows one number. An <b>oscilloscope</b> draws the voltage over time: up is +, the middle line is 0 V, time runs to the right.</p><p>CH1 (red) is what you look at, GND (black) is the reference. Ours runs on batteries and floats, so GND may go anywhere. Real bench scopes have GND tied to the mains earth.</p>',
+  title: t('The oscilloscope', 'Osciloskop'),
+  wiki: 'Oscilloscope', // i18n-ignore
+  html: t('<p>A multimeter shows one number. An <b>oscilloscope</b> draws the voltage over time: up is +, the middle line is 0 V, time runs to the right.</p><p>CH1 (red) is what you look at, GND (black) is the reference. Ours runs on batteries and floats, so GND may go anywhere. Real bench scopes have GND tied to the mains earth.</p>', '<p>Multimetr ukáže jedno číslo. <b>Osciloskop</b> kreslí napětí v čase: nahoru je +, prostřední čára je 0 V, čas běží doprava.</p><p>CH1 (červená) je to, co sleduješ, GND (černá) je reference. Náš běží na baterie a „plave“, takže GND můžeš připojit kamkoli. Skutečné laboratorní osciloskopy mají GND spojenou s ochranným uzemněním sítě.</p>'),
 };
 const AC_CARD: KnowledgeCard = {
-  title: 'Alternating current',
+  title: t('Alternating current', 'Střídavý proud'),
   wiki: 'Alternating_current',
-  html: '<p>The grey box is a small transformer: <b>AC</b>, 9 V peak, 50 times a second. For half of each cycle the top rail is +, for the other half it is −.</p><p>A DC meter on AC shows the average, close to 0 V: the scope shows what is really going on.</p>',
+  html: t('<p>The grey box is a small transformer: <b>AC</b>, 9 V peak, 50 times a second. For half of each cycle the top rail is +, for the other half it is −.</p><p>A DC meter on AC shows the average, close to 0 V: the scope shows what is really going on.</p>', '<p>Šedá krabička je malý transformátor: <b>střídavé napětí</b>, špička 9 V, 50krát za sekundu. Polovinu každé periody je horní lišta +, druhou polovinu −.</p><p>Stejnosměrný voltmetr na střídavém napětí ukáže průměr, blízko 0 V: osciloskop ukáže, co se doopravdy děje.</p>'),
 };
 
 export const DI_ONEWAY: ChallengeDef = {
   id: 'di-oneway',
-  title: 'One way only',
-  brief: 'Light the LED through a 1N4001 diode in series. Then turn the diode around (select it, Flip) and watch it block.',
+  title: t('One way only', 'Jen jedním směrem'),
+  brief: t('Light the LED through a 1N4001 diode in series. Then turn the diode around (select it, Flip) and watch it block.', 'Rozsviť LED přes diodu 1N4001 zapojenou do série. Pak diodu otoč (vyber ji, Otočit) a sleduj, jak proud zablokuje.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Diodes',
-    body: 'A diode is a one-way valve for current. The LED is one too: that is the D in its name. A plain diode just does not glow, so it can do the valve’s job in any circuit, and it takes much more current and reverse voltage.',
-    tools: ['Diode 1N4001 (band = cathode)', 'Oscilloscope (later in this hex)'],
-    knowledge: ['Anode, cathode and the band', 'Forward drop', 'Steering current', 'AC and rectifying'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Diodes', 'Diody'),
+    body: t('A diode is a one-way valve for current. The LED is one too: that is the D in its name. A plain diode just does not glow, so it can do the valve’s job in any circuit, and it takes much more current and reverse voltage.', 'Dioda je pro proud jednosměrný ventil. LED je taky dioda: to je to D v jejím názvu. Obyčejná dioda jen nesvítí, takže může dělat ventil v jakémkoli obvodu, a snese mnohem větší proud i závěrné napětí.'),
+    tools: [t('Diode 1N4001 (band = cathode)', 'Dioda 1N4001 (proužek = katoda)'), t('Oscilloscope (later in this hex)', 'Osciloskop (později v tomto hexu)')],
+    knowledge: [t('Anode, cathode and the band', 'Anoda, katoda a proužek'), t('Forward drop', 'Úbytek v propustném směru'), t('Steering current', 'Směrování proudu'), t('AC and rectifying', 'Střídavý proud a usměrňování')],
   },
-  success: 'Band towards −: the diode conducts and the LED glows. Turned around, the diode blocks and the whole battery voltage sits across it, but nothing flows.',
+  success: t('Band towards −: the diode conducts and the LED glows. Turned around, the diode blocks and the whole battery voltage sits across it, but nothing flows.', 'Proužek k −: dioda vede a LED svítí. Otočená dioda blokuje, je na ní celé napětí baterie, ale neteče nic.'),
   battery: BATTERY,
   toolbox: [{ kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
     {
       id: 'through',
-      label: 'The LED glows, its current flowing through the diode',
+      label: t('The LED glows, its current flowing through the diode', 'LED svítí a její proud teče přes diodu'),
       latch: true,
       met: (ctx) => ledSafe(ctx) && diodes(ctx.circuit).some((d) => leds(ctx.circuit).some((l) => isLit(ctx, l) && Math.abs(dState(ctx, d).i - ledCurrent(ctx, l)) < 0.0005)),
     },
     {
       id: 'blocked',
-      label: 'Turn the diode around: the LED goes dark',
+      label: t('Turn the diode around: the LED goes dark', 'Otoč diodu: LED zhasne'),
       latch: true,
       met: (ctx) => Boolean(ctx.latched?.has('through')) && !ledLit(ctx) && diodes(ctx.circuit).some((d) => blocksTheLed(ctx, d)),
     },
@@ -2832,14 +2832,14 @@ export const DI_ONEWAY: ChallengeDef = {
     const d = diodeHint(ctx);
     if (d) return d;
     const ds = diodes(ctx.circuit);
-    if (ds.length === 0) return { level: 'info', text: 'Build + → resistor → LED → −, with the diode somewhere in the loop. The band on the diode is its cathode: it points towards −.' };
+    if (ds.length === 0) return { level: 'info', text: t('Build + → resistor → LED → −, with the diode somewhere in the loop. The band on the diode is its cathode: it points towards −.', 'Postav + → rezistor → LED → − a diodu dej někam do smyčky. Proužek na diodě je katoda: míří k −.') };
     if (ds.some((x) => blocksTheLed(ctx, x))) {
       return ctx.latched?.has('through')
-        ? { level: 'good', text: 'Blocked: the diode is the wrong way round, so the loop is open. That is what diodes are for.' }
-        : { level: 'info', text: 'The diode is in backwards (its band must face −), so it blocks. Select it and press Flip.' };
+        ? { level: 'good', text: t('Blocked: the diode is the wrong way round, so the loop is open. That is what diodes are for.', 'Zablokováno: dioda je otočená obráceně, takže smyčka je rozpojená. Přesně na to diody jsou.') }
+        : { level: 'info', text: t('The diode is in backwards (its band must face −), so it blocks. Select it and press Flip.', 'Dioda je zapojená obráceně (proužek musí mířit k −), takže blokuje. Vyber ji a stiskni Otočit.') };
     }
-    if (ledSafe(ctx) && ds.every((x) => Math.abs(dState(ctx, x).i) < 1e-4)) return { level: 'info', text: 'The LED glows, but not through the diode. Put the diode in series: in the same loop, one after another.' };
-    if (ledSafe(ctx)) return { level: 'good', text: `Lit through the diode, which takes ${dState(ctx, ds[0]).v.toFixed(2)} V for itself. Now Flip the diode.` };
+    if (ledSafe(ctx) && ds.every((x) => Math.abs(dState(ctx, x).i) < 1e-4)) return { level: 'info', text: t('The LED glows, but not through the diode. Put the diode in series: in the same loop, one after another.', 'LED svítí, ale ne přes diodu. Zapoj diodu do série: do stejné smyčky, jednu součástku za druhou.') };
+    if (ledSafe(ctx)) return { level: 'good', text: t(`Lit through the diode, which takes ${dState(ctx, ds[0]).v.toFixed(2)} V for itself. Now Flip the diode.`, `Svítí přes diodu, která si nechá ${dState(ctx, ds[0]).v.toFixed(2)} V. Teď diodu otoč (Otočit).`) };
     return circuitHint(ctx);
   },
 };
@@ -2862,9 +2862,9 @@ const readV = (ctx: GoalCtx): number => Math.abs(ctx.reading?.value ?? 0);
 
 export const DI_DROP: ChallengeDef = {
   id: 'di-drop',
-  title: 'The 0.7 V toll',
-  brief: 'D1 (a 1N4001) and R1 share the 9 V. Measure the voltage across the diode, then across the resistor. Then flip D1 and measure it again.',
-  success: 'Forward, the diode keeps about 0.7 V and the resistor gets the rest. Backwards, nothing flows, so the resistor drops nothing and the whole 9 V sits across the diode.',
+  title: t('The 0.7 V toll', 'Mýtné 0.7 V'),
+  brief: t('D1 (a 1N4001) and R1 share the 9 V. Measure the voltage across the diode, then across the resistor. Then flip D1 and measure it again.', 'D1 (1N4001) a R1 si dělí 9 V. Změř napětí na diodě, pak na rezistoru. Potom D1 otoč a změř ji znovu.'),
+  success: t('Forward, the diode keeps about 0.7 V and the resistor gets the rest. Backwards, nothing flows, so the resistor drops nothing and the whole 9 V sits across the diode.', 'V propustném směru si dioda nechá asi 0.7 V a zbytek dostane rezistor. V závěrném směru neteče nic, takže na rezistoru není žádný úbytek a celých 9 V je na diodě.'),
   battery: BATTERY,
   initial: DI_DROP_PARTS,
   meter: true,
@@ -2872,45 +2872,45 @@ export const DI_DROP: ChallengeDef = {
   goals: [
     {
       id: 'diode',
-      label: 'Measure across the conducting diode: about 0.7 V',
+      label: t('Measure across the conducting diode: about 0.7 V', 'Změř napětí na vodivé diodě: asi 0.7 V'),
       latch: true,
       met: (ctx) => vMode(ctx) && diodes(ctx.circuit).some((d) => dState(ctx, d).i > 1e-3 && probesAcross(ctx, d)) && readV(ctx) > 0.55 && readV(ctx) < 0.85,
     },
     {
       id: 'resistor',
-      label: 'Measure across R1: the rest of the 9 V',
+      label: t('Measure across R1: the rest of the 9 V', 'Změř napětí na R1: zbytek z 9 V'),
       latch: true,
       met: (ctx) => vMode(ctx) && resistors(ctx.circuit).some((r) => probesAcross(ctx, r)) && readV(ctx) > 7.9 && readV(ctx) < 8.7,
     },
     {
       id: 'reverse',
-      label: 'Flip D1 and measure it again: the whole battery',
+      label: t('Flip D1 and measure it again: the whole battery', 'Otoč D1 a změř ji znovu: celá baterie'),
       latch: true,
       met: (ctx) => vMode(ctx) && diodes(ctx.circuit).some((d) => Math.abs(dState(ctx, d).i) < 1e-5 && probesAcross(ctx, d)) && readV(ctx) > 8.5,
     },
   ],
   knowledge: [DROP_CARD, DIODE_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? diodeHint(ctx);
-    if (t) return t;
+    const trouble = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (trouble) return trouble;
     const l = ctx.latched ?? new Set<string>();
     const d1 = diodes(ctx.circuit)[0];
-    if (!ctx.meter || ctx.meter.mode !== 'V') return { level: 'info', text: 'Turn the dial to V, then put the probes on both sides of what you measure.' };
+    if (!ctx.meter || ctx.meter.mode !== 'V') return { level: 'info', text: t('Turn the dial to V, then put the probes on both sides of what you measure.', 'Otoč přepínač na V a pak přilož hroty na obě strany toho, co měříš.') };
     if (d1 && probesAcross(ctx, d1)) {
-      if (Math.abs(dState(ctx, d1).i) < 1e-5) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the blocking diode: nothing flows, so R1 drops nothing and the diode gets the whole battery.` };
-      return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the diode. ${l.has('resistor') ? 'Now flip D1 (select it, Flip) and measure again.' : 'Now measure across R1.'}` };
+      if (Math.abs(dState(ctx, d1).i) < 1e-5) return { level: 'good', text: t(`${readV(ctx).toFixed(2)} V across the blocking diode: nothing flows, so R1 drops nothing and the diode gets the whole battery.`, `${readV(ctx).toFixed(2)} V na blokující diodě: neteče nic, takže na R1 není žádný úbytek a dioda dostane celou baterii.`) };
+      return { level: 'good', text: `${t(`${readV(ctx).toFixed(2)} V across the diode.`, `${readV(ctx).toFixed(2)} V na diodě.`)} ${l.has('resistor') ? t('Now flip D1 (select it, Flip) and measure again.', 'Teď D1 otoč (vyber ji, Otočit) a změř znovu.') : t('Now measure across R1.', 'Teď změř napětí na R1.')}` };
     }
-    if (resistors(ctx.circuit).some((r) => probesAcross(ctx, r))) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across R1. Add it to the diode’s drop: the battery’s 9 V.` };
-    if (!l.has('diode')) return { level: 'info', text: 'Red probe on the diode’s anode side (column 5), black on its band side (column 9).' };
-    if (!l.has('resistor')) return { level: 'info', text: 'Now R1: probes on columns 9 and 14.' };
-    return { level: 'info', text: 'Select D1 and press Flip, then measure across it again.' };
+    if (resistors(ctx.circuit).some((r) => probesAcross(ctx, r))) return { level: 'good', text: t(`${readV(ctx).toFixed(2)} V across R1. Add it to the diode’s drop: the battery’s 9 V.`, `${readV(ctx).toFixed(2)} V na R1. Přičti úbytek na diodě: dostaneš 9 V baterie.`) };
+    if (!l.has('diode')) return { level: 'info', text: t('Red probe on the diode’s anode side (column 5), black on its band side (column 9).', 'Červený hrot na stranu anody (sloupec 5), černý na stranu s proužkem (sloupec 9).') };
+    if (!l.has('resistor')) return { level: 'info', text: t('Now R1: probes on columns 9 and 14.', 'Teď R1: hroty do sloupců 9 a 14.') };
+    return { level: 'info', text: t('Select D1 and press Flip, then measure across it again.', 'Vyber D1, stiskni Otočit a pak na ní změř napětí znovu.') };
   },
 };
 
 const STEER_CARD: KnowledgeCard = {
-  title: 'Steering with diodes',
+  title: t('Steering with diodes', 'Směrování diodami'),
   wiki: 'Diode_logic',
-  html: '<p>Join two buttons’ outputs with a wire and each one feeds the other’s LED too. Join them with <b>two diodes</b> instead: current can flow from each button into the shared LED, but never back out into the other button’s side.</p><p>That is an OR gate made of diodes, and how alarm panels light a common ALARM lamp.</p>',
+  html: t('<p>Join two buttons’ outputs with a wire and each one feeds the other’s LED too. Join them with <b>two diodes</b> instead: current can flow from each button into the shared LED, but never back out into the other button’s side.</p><p>That is an OR gate made of diodes, and how alarm panels light a common ALARM lamp.</p>', '<p>Spoj výstupy dvou tlačítek drátem a každé napájí i LED toho druhého. Spoj je místo toho <b>dvěma diodami</b>: proud může téct z každého tlačítka do společné LED, ale nikdy zpět na stranu druhého tlačítka.</p><p>To je hradlo OR z diod, a právě tak poplachové panely rozsvěcují společnou kontrolku ALARM.</p>'),
 };
 
 /** Lit LED colours (and whether any is too bright) with the given controls closed. */
@@ -2950,17 +2950,17 @@ function pressedShows(ctx: GoalCtx, colour: LedColor): boolean {
 
 export const DI_STEERING: ChallengeDef = {
   id: 'di-steering',
-  title: 'Alarm panel',
-  brief: 'Two buttons, DOOR and WINDOW. DOOR lights the yellow LED, WINDOW the green one, and either of them also lights the one red ALARM LED. Diodes keep the two buttons apart.',
-  success: 'Each button feeds its own LED directly and the ALARM LED through its own diode. The diodes let current into the shared LED, but never across to the other button’s LED.',
+  title: t('Alarm panel', 'Poplachový panel'),
+  brief: t('Two buttons, DOOR and WINDOW. DOOR lights the yellow LED, WINDOW the green one, and either of them also lights the one red ALARM LED. Diodes keep the two buttons apart.', 'Dvě tlačítka, DVEŘE a OKNO. DVEŘE rozsvítí žlutou LED, OKNO zelenou a kterékoli z nich navíc i jedinou červenou LED ALARM. Diody drží obě tlačítka od sebe.'),
+  success: t('Each button feeds its own LED directly and the ALARM LED through its own diode. The diodes let current into the shared LED, but never across to the other button’s LED.', 'Každé tlačítko napájí svou LED přímo a LED ALARM přes vlastní diodu. Diody pustí proud do společné LED, ale nikdy ne do LED druhého tlačítka.'),
   battery: BATTERY,
   toolbox: [{ kind: 'button' }, { kind: 'diode' }, { kind: 'led', ledColor: 'yellow' }, { kind: 'led', ledColor: 'green' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'table', label: 'DOOR: yellow + red. WINDOW: green + red. Neither: dark', met: (ctx) => steering(ctx).table },
-    { id: 'diodes', label: 'Each button reaches the red LED through its own diode', met: (ctx) => steering(ctx).viaDiodes },
+    { id: 'table', label: t('DOOR: yellow + red. WINDOW: green + red. Neither: dark', 'DVEŘE: žlutá + červená. OKNO: zelená + červená. Žádné: tma'), met: (ctx) => steering(ctx).table },
+    { id: 'diodes', label: t('Each button reaches the red LED through its own diode', 'Každé tlačítko vede k červené LED přes vlastní diodu'), met: (ctx) => steering(ctx).viaDiodes },
     // Latched: wiring it right is not enough, the player must press each button and watch.
-    { id: 'door', label: 'Press DOOR: yellow and ALARM light up', latch: true, met: (ctx) => pressedShows(ctx, 'yellow') },
-    { id: 'window', label: 'Press WINDOW: green and ALARM light up', latch: true, met: (ctx) => pressedShows(ctx, 'green') },
+    { id: 'door', label: t('Press DOOR: yellow and ALARM light up', 'Stiskni DVEŘE: rozsvítí se žlutá a ALARM'), latch: true, met: (ctx) => pressedShows(ctx, 'yellow') },
+    { id: 'window', label: t('Press WINDOW: green and ALARM light up', 'Stiskni OKNO: rozsvítí se zelená a ALARM'), latch: true, met: (ctx) => pressedShows(ctx, 'green') },
     noBurnt,
   ],
   knowledge: [STEER_CARD, DIODE_CARD, BUTTON_CARD],
@@ -2968,28 +2968,28 @@ export const DI_STEERING: ChallengeDef = {
     const d = diodeHint(ctx) ?? troubleHint(ctx);
     if (d) return d;
     const bs = controls(ctx.circuit);
-    if (bs.length < 2) return { level: 'info', text: 'Place two push buttons, DOOR and WINDOW, each fed from the + rail.' };
-    if (bs.length > 2 || bs.some((p) => p.kind !== 'button')) return { level: 'info', text: 'Use exactly two push buttons and no other switches.' };
-    if (leds(ctx.circuit).filter((p) => (p.ledColor ?? 'red') === 'red').length !== 1) return { level: 'info', text: 'One red ALARM LED, shared by both buttons.' };
+    if (bs.length < 2) return { level: 'info', text: t('Place two push buttons, DOOR and WINDOW, each fed from the + rail.', 'Umísti dvě tlačítka, DVEŘE a OKNO, každé napájené z lišty +.') };
+    if (bs.length > 2 || bs.some((p) => p.kind !== 'button')) return { level: 'info', text: t('Use exactly two push buttons and no other switches.', 'Použij přesně dvě tlačítka a žádné jiné spínače.') };
+    if (leds(ctx.circuit).filter((p) => (p.ledColor ?? 'red') === 'red').length !== 1) return { level: 'info', text: t('One red ALARM LED, shared by both buttons.', 'Jedna červená LED ALARM, společná pro obě tlačítka.') };
     const s = steering(ctx);
     if (s.viaDiodes) {
       const l = ctx.latched ?? new Set<string>();
-      const todo = !l.has('door') ? 'DOOR (the yellow one)' : !l.has('window') ? 'WINDOW (the green one)' : null;
-      return { level: 'good', text: todo ? `Wired right. Now hold ${todo} and watch the ALARM light up with it.` : 'The alarm lamp follows both buttons; yellow and green stay apart.' };
+      const todo = !l.has('door') ? t('DOOR (the yellow one)', 'DVEŘE (to se žlutou)') : !l.has('window') ? t('WINDOW (the green one)', 'OKNO (to se zelenou)') : null;
+      return { level: 'good', text: todo ? t(`Wired right. Now hold ${todo} and watch the ALARM light up with it.`, `Zapojeno správně. Teď podrž ${todo} a sleduj, jak se s ním rozsvítí ALARM.`) : t('The alarm lamp follows both buttons; yellow and green stay apart.', 'Kontrolka alarmu reaguje na obě tlačítka; žlutá a zelená zůstávají oddělené.') };
     }
-    if (s.table) return { level: 'info', text: 'It works, but not through diodes. Feed the red LED from each button through a diode, band towards the red LED.' };
+    if (s.table) return { level: 'info', text: t('It works, but not through diodes. Feed the red LED from each button through a diode, band towards the red LED.', 'Funguje to, ale ne přes diody. Napájej červenou LED z každého tlačítka přes diodu, proužkem k červené LED.') };
     const a = steerState(ctx, new Set([bs[0].id]));
     if (a.colours.has('yellow') && a.colours.has('green')) {
-      return { level: 'warn', text: 'One button lights both yellow and green: the two button outputs are joined. Replace that joining wire with a diode from each button to the red LED.' };
+      return { level: 'warn', text: t('One button lights both yellow and green: the two button outputs are joined. Replace that joining wire with a diode from each button to the red LED.', 'Jedno tlačítko rozsvítí žlutou i zelenou: výstupy obou tlačítek jsou spojené. Nahraď spojovací drát diodou z každého tlačítka k červené LED.') };
     }
-    return { level: 'info', text: 'Button → resistor → own LED → −. From each button’s output also a diode (band towards the red LED) to the red LED’s resistor.' };
+    return { level: 'info', text: t('Button → resistor → own LED → −. From each button’s output also a diode (band towards the red LED) to the red LED’s resistor.', 'Tlačítko → rezistor → vlastní LED → −. Z výstupu každého tlačítka navíc dioda (proužkem k červené LED) k rezistoru červené LED.') };
   },
 };
 
 const RECTIFIER_CARD: KnowledgeCard = {
-  title: 'Half-wave rectifier',
-  wiki: 'Rectifier',
-  html: '<p>Put one diode in series with the load and only one half of each cycle gets through: the load sees bumps, never a negative voltage. That is <b>rectifying</b>: AC in, (lumpy) DC out.</p><p>Each bump peaks about 0.7 V lower than the source: the diode’s toll.</p>',
+  title: t('Half-wave rectifier', 'Jednocestný usměrňovač'),
+  wiki: 'Rectifier', // i18n-ignore
+  html: t('<p>Put one diode in series with the load and only one half of each cycle gets through: the load sees bumps, never a negative voltage. That is <b>rectifying</b>: AC in, (lumpy) DC out.</p><p>Each bump peaks about 0.7 V lower than the source: the diode’s toll.</p>', '<p>Dej jednu diodu do série se zátěží a projde jen jedna polovina každé periody: zátěž vidí „hrbolky“, nikdy záporné napětí. To je <b>usměrňování</b>: dovnitř střídavé, ven (hrbolaté) stejnosměrné.</p><p>Každý hrbolek má vrchol asi o 0.7 V níž než zdroj: mýtné diody.</p>'),
 };
 const DI_HALF_PARTS: Part[] = [
   { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
@@ -3000,26 +3000,26 @@ const DI_HALF_PARTS: Part[] = [
 
 export const RE_HALFWAVE: ChallengeDef = {
   id: 're-halfwave',
-  title: 'Half a wave',
-  brief: 'The source is now AC from a small transformer. Put the scope’s probes across R1 and look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.',
+  title: t('Half a wave', 'Půl vlny'),
+  brief: t('The source is now AC from a small transformer. Put the scope’s probes across R1 and look at the AC, then replace jumper W2 with a diode and watch half of every wave disappear. Then turn the diode around.', 'Zdrojem je teď střídavé napětí z malého transformátoru. Připoj sondy osciloskopu na R1 a podívej se na střídavý průběh, pak nahraď propojku W2 diodou a sleduj, jak z každé vlny polovina zmizí. Potom diodu otoč.'),
   intro: {
-    kicker: 'New hex · new tool',
-    headline: 'Rectifiers',
-    body: 'Mains is AC, but electronics wants DC. Diodes do the sorting, a capacitor fills the gaps. To see any of it you need a new instrument: the oscilloscope. A meter gives you one number; a scope draws the voltage as it changes, many times a second.',
-    tools: ['Oscilloscope: CH1 (red) and GND (black)', 'AC source, 9 V peak, 50 Hz'],
-    knowledge: ['Reading the screen: V/div, time/div', 'AC: + and − in turn', 'Half-wave rectifier'],
+    kicker: t('New hex · new tool', 'Nový hex · nový nástroj'),
+    headline: t('Rectifiers', 'Usměrňovače'),
+    body: t('Mains is AC, but electronics wants DC. Diodes do the sorting, a capacitor fills the gaps. To see any of it you need a new instrument: the oscilloscope. A meter gives you one number; a scope draws the voltage as it changes, many times a second.', 'V síti je střídavé napětí, ale elektronika chce stejnosměrné. Diody proud roztřídí, kondenzátor vyplní mezery. Abys z toho cokoli viděl, potřebuješ nový přístroj: osciloskop. Multimetr ti dá jedno číslo; osciloskop kreslí napětí, jak se mění, mnohokrát za sekundu.'),
+    tools: [t('Oscilloscope: CH1 (red) and GND (black)', 'Osciloskop: CH1 (červená) a GND (černá)'), t('AC source, 9 V peak, 50 Hz', 'Střídavý zdroj, špička 9 V, 50 Hz')],
+    knowledge: [t('Reading the screen: V/div, time/div', 'Čtení obrazovky: V/dílek, čas/dílek'), t('AC: + and − in turn', 'Střídavé napětí: + a − na střídačku'), t('Half-wave rectifier', 'Jednocestný usměrňovač')],
   },
-  success: 'One diode passes only the halves that push the right way. The load gets bumps of DC, each about 0.7 V short of the peak. Turned around, it passes only the negative halves.',
+  success: t('One diode passes only the halves that push the right way. The load gets bumps of DC, each about 0.7 V short of the peak. Turned around, it passes only the negative halves.', 'Jedna dioda propustí jen ty půlvlny, které tlačí správným směrem. Zátěž dostane stejnosměrné hrbolky, každý asi o 0.7 V nižší než špička. Otočená dioda propustí jen záporné půlvlny.'),
   battery: AC_9V,
   initial: DI_HALF_PARTS,
   meter: true,
   instrument: 'scope',
   toolbox: [{ kind: 'diode' }],
   goals: [
-    { id: 'ac', label: 'See the AC across R1: up to +9 V, down to −9 V', latch: true, met: (ctx) => isSwing(traceAcrossAnyResistor(ctx)) },
+    { id: 'ac', label: t('See the AC across R1: up to +9 V, down to −9 V', 'Podívej se na střídavé napětí na R1: až +9 V, až −9 V'), latch: true, met: (ctx) => isSwing(traceAcrossAnyResistor(ctx)) },
     {
       id: 'half',
-      label: 'A diode in place of W2: only the positive halves are left',
+      label: t('A diode in place of W2: only the positive halves are left', 'Dioda místo W2: zbudou jen kladné půlvlny'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossAnyResistor(ctx);
@@ -3028,7 +3028,7 @@ export const RE_HALFWAVE: ChallengeDef = {
     },
     {
       id: 'negative',
-      label: 'Turn the diode around: only the negative halves',
+      label: t('Turn the diode around: only the negative halves', 'Otoč diodu: jen záporné půlvlny'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossAnyResistor(ctx);
@@ -3041,15 +3041,15 @@ export const RE_HALFWAVE: ChallengeDef = {
   hint(ctx) {
     const d = diodeHint(ctx);
     if (d) return d;
-    const t = traceAcrossAnyResistor(ctx);
+    const tr = traceAcrossAnyResistor(ctx);
     const l = ctx.latched ?? new Set<string>();
-    if (!t) return { level: 'info', text: 'Put the scope probes on both ends of R1: red on column 9, black on column 14.' };
-    const lo = Math.min(...t);
-    const hi = Math.max(...t);
-    if (isSwing(t)) return { level: l.has('half') ? 'info' : 'good', text: `A full sine, ${signed(hi, 1)} V to ${signed(lo, 1)} V. Now remove W2 (select it, Remove) and put a diode in its place.` };
-    if (lo > -0.3 && hi > 7) return { level: 'good', text: `Only bumps up to ${signed(hi, 1)} V: the diode blocks every negative half. ${l.has('negative') ? '' : 'Now Flip the diode.'}` };
-    if (hi < 0.3 && lo < -7) return { level: 'good', text: `Now only the negative halves, down to ${signed(lo, 1)} V.${l.has('half') ? '' : ' Flip it back to see the positive ones.'}` };
-    return { level: 'info', text: 'R1 gets nothing: is the loop closed? Source + rail → W1 → (W2 or a diode) → R1 → W3 → − rail.' };
+    if (!tr) return { level: 'info', text: t('Put the scope probes on both ends of R1: red on column 9, black on column 14.', 'Připoj sondy osciloskopu na oba konce R1: červenou do sloupce 9, černou do sloupce 14.') };
+    const lo = Math.min(...tr);
+    const hi = Math.max(...tr);
+    if (isSwing(tr)) return { level: l.has('half') ? 'info' : 'good', text: t(`A full sine, ${signed(hi, 1)} V to ${signed(lo, 1)} V. Now remove W2 (select it, Remove) and put a diode in its place.`, `Celá sinusovka, od ${signed(hi, 1)} V do ${signed(lo, 1)} V. Teď odstraň W2 (vyber ji, Odstranit) a dej na její místo diodu.`) };
+    if (lo > -0.3 && hi > 7) return { level: 'good', text: `${t(`Only bumps up to ${signed(hi, 1)} V: the diode blocks every negative half.`, `Jen hrbolky až do ${signed(hi, 1)} V: dioda blokuje každou zápornou půlvlnu.`)} ${l.has('negative') ? '' : t('Now Flip the diode.', 'Teď diodu otoč (Otočit).')}` };
+    if (hi < 0.3 && lo < -7) return { level: 'good', text: `${t(`Now only the negative halves, down to ${signed(lo, 1)} V.`, `Teď jen záporné půlvlny, až do ${signed(lo, 1)} V.`)}${l.has('half') ? '' : t(' Flip it back to see the positive ones.', ' Otoč ji zpátky a uvidíš kladné.')}` };
+    return { level: 'info', text: t('R1 gets nothing: is the loop closed? Source + rail → W1 → (W2 or a diode) → R1 → W3 → − rail.', 'Na R1 nic není: je smyčka uzavřená? Lišta + zdroje → W1 → (W2 nebo dioda) → R1 → W3 → lišta −.') };
   },
 };
 
@@ -3057,41 +3057,41 @@ export const RE_HALFWAVE: ChallengeDef = {
 
 const zeners = (c: Circuit): Part[] => diodes(c, 'zener');
 const ZENER_CARD: KnowledgeCard = {
-  title: 'Zener diode',
+  title: t('Zener diode', 'Zenerova dioda'),
   wiki: 'Zener_diode',
-  html: '<p>Forward, a zener is an ordinary diode (0.7 V). Backwards it blocks, until the voltage reaches its <b>zener voltage</b>: then it conducts, and holds that voltage almost exactly, whatever the current.</p><p>Ours is a BZX55C5V1: 5.1 V, at most 0.5 W.</p>',
+  html: t('<p>Forward, a zener is an ordinary diode (0.7 V). Backwards it blocks, until the voltage reaches its <b>zener voltage</b>: then it conducts, and holds that voltage almost exactly, whatever the current.</p><p>Ours is a BZX55C5V1: 5.1 V, at most 0.5 W.</p>', '<p>V propustném směru je Zenerova dioda obyčejná dioda (0.7 V). V závěrném směru blokuje, dokud napětí nedosáhne jejího <b>Zenerova napětí</b>: pak začne vést a drží to napětí téměř přesně, ať teče jakýkoli proud.</p><p>Naše je BZX55C5V1: 5.1 V, nejvýš 0.5 W.</p>'),
 };
 const ZENER_R_CARD: KnowledgeCard = {
-  title: 'The series resistor',
+  title: t('The series resistor', 'Sériový rezistor'),
   wiki: 'Zener_diode#Voltage_shifter',
-  html: '<p>A zener straight on a battery would try to pull the battery down to 5.1 V and burn. A <b>resistor</b> in series takes the difference: (9 − 5.1) V across it, so the current is 3.9 V ÷ R.</p><p>Band (cathode) towards +: the zener works backwards on purpose.</p>',
+  html: t('<p>A zener straight on a battery would try to pull the battery down to 5.1 V and burn. A <b>resistor</b> in series takes the difference: (9 − 5.1) V across it, so the current is 3.9 V ÷ R.</p><p>Band (cathode) towards +: the zener works backwards on purpose.</p>', '<p>Zenerova dioda přímo na baterii by se snažila stáhnout baterii na 5.1 V a spálila by se. <b>Rezistor</b> v sérii vezme rozdíl: je na něm (9 − 5.1) V, takže proud je 3.9 V ÷ R.</p><p>Proužek (katoda) k +: Zenerova dioda pracuje v závěrném směru záměrně.</p>'),
 };
 
 export const ZN_REG: ChallengeDef = {
   id: 'zn-reg',
-  title: 'Steady 5 V',
-  brief: 'Make a 5.1 V supply from the 9 V battery: a resistor and the BZX55C5V1 zener, band towards +. Measure the zener’s voltage. Then flip it, and measure again.',
+  title: t('Steady 5 V', 'Stálých 5 V'),
+  brief: t('Make a 5.1 V supply from the 9 V battery: a resistor and the BZX55C5V1 zener, band towards +. Measure the zener’s voltage. Then flip it, and measure again.', 'Udělej z 9V baterie zdroj 5.1 V: rezistor a Zenerova dioda BZX55C5V1, proužkem k +. Změř napětí na Zenerově diodě. Pak ji otoč a změř znovu.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Zener',
-    body: 'Most diodes must never break down. A zener is made to: backwards, it conducts at one precise voltage and holds it there. One zener and one resistor make a simple voltage regulator.',
-    tools: ['Zener diode BZX55C5V1 (5.1 V)', 'Multimeter'],
-    knowledge: ['Breakdown on purpose', 'The series resistor', 'Regulating under load'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Zener', 'Zenerova dioda'),
+    body: t('Most diodes must never break down. A zener is made to: backwards, it conducts at one precise voltage and holds it there. One zener and one resistor make a simple voltage regulator.', 'Většina diod se nikdy nesmí dostat do průrazu. Zenerova dioda je k tomu stavěná: v závěrném směru začne vést při jednom přesném napětí a drží ho. Jedna Zenerova dioda a jeden rezistor tvoří jednoduchý stabilizátor napětí.'),
+    tools: [t('Zener diode BZX55C5V1 (5.1 V)', 'Zenerova dioda BZX55C5V1 (5.1 V)'), t('Multimeter', 'Multimetr')],
+    knowledge: [t('Breakdown on purpose', 'Průraz záměrně'), t('The series resistor', 'Sériový rezistor'), t('Regulating under load', 'Stabilizace pod zátěží')],
   },
-  success: 'Backwards, the zener holds 5.1 V and the resistor drops the other 3.9 V. Forwards it is just a diode: 0.7 V.',
+  success: t('Backwards, the zener holds 5.1 V and the resistor drops the other 3.9 V. Forwards it is just a diode: 0.7 V.', 'V závěrném směru drží Zenerova dioda 5.1 V a na rezistoru je zbylých 3.9 V. V propustném směru je to jen dioda: 0.7 V.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'zener' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
     {
       id: 'reg',
-      label: 'The zener (band to +, through a resistor): the meter across it reads about 5.1 V',
+      label: t('The zener (band to +, through a resistor): the meter across it reads about 5.1 V', 'Zenerova dioda (proužkem k +, přes rezistor): multimetr na ní ukazuje asi 5.1 V'),
       latch: true,
       met: (ctx) => vMode(ctx) && zeners(ctx.circuit).some((z) => dState(ctx, z).i < -1e-3 && probesAcross(ctx, z)) && readV(ctx) > 4.9 && readV(ctx) < 5.3,
     },
     {
       id: 'fwd',
-      label: 'Flip the zener and measure: just 0.7 V forward',
+      label: t('Flip the zener and measure: just 0.7 V forward', 'Otoč Zenerovu diodu a změř: v propustném směru jen 0.7 V'),
       latch: true,
       met: (ctx) => vMode(ctx) && zeners(ctx.circuit).some((z) => dState(ctx, z).i > 1e-3 && probesAcross(ctx, z)) && readV(ctx) > 0.55 && readV(ctx) < 0.95,
     },
@@ -3099,22 +3099,22 @@ export const ZN_REG: ChallengeDef = {
   ],
   knowledge: [ZENER_CARD, ZENER_R_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? diodeHint(ctx);
-    if (t) return t;
+    const trouble = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (trouble) return trouble;
     const z = zeners(ctx.circuit)[0];
-    if (!z) return { level: 'info', text: 'Build + rail → resistor → zener → − rail, with the zener’s band (cathode) on the resistor’s side.' };
+    if (!z) return { level: 'info', text: t('Build + rail → resistor → zener → − rail, with the zener’s band (cathode) on the resistor’s side.', 'Postav lišta + → rezistor → Zenerova dioda → lišta −, s proužkem (katodou) diody na straně rezistoru.') };
     const s = dState(ctx, z);
     const hot = resistors(ctx.circuit).find((r) => ctx.sim.hotResistors.has(r.id));
-    if (hot) return { level: 'warn', text: `${hot.label} is getting hot: pick a bigger resistor.` };
+    if (hot) return { level: 'warn', text: t(`${hot.label} is getting hot: pick a bigger resistor.`, `${hot.label} se zahřívá: vyber větší rezistor.`) };
     if (s.i < -1e-3) {
-      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: `${readV(ctx).toFixed(2)} V across the zener, ${formatAmps(-s.i)} through it. Now Flip it and measure again.` };
-      return { level: 'info', text: `The zener holds ${(-s.v).toFixed(2)} V. Measure it: dial to V, probes on both of its legs.` };
+      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: t(`${readV(ctx).toFixed(2)} V across the zener, ${formatAmps(-s.i)} through it. Now Flip it and measure again.`, `${readV(ctx).toFixed(2)} V na Zenerově diodě, teče jí ${formatAmps(-s.i)}. Teď ji otoč (Otočit) a změř znovu.`) };
+      return { level: 'info', text: t(`The zener holds ${(-s.v).toFixed(2)} V. Measure it: dial to V, probes on both of its legs.`, `Zenerova dioda drží ${(-s.v).toFixed(2)} V. Změř to: přepínač na V, hroty na obě její nožičky.`) };
     }
     if (s.i > 1e-3) {
-      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: `${readV(ctx).toFixed(2)} V: forward, a zener is just a diode.` };
-      return { level: 'info', text: 'The zener is forward (band towards −): measure across it, then flip it.' };
+      if (probesAcross(ctx, z) && vMode(ctx)) return { level: 'good', text: t(`${readV(ctx).toFixed(2)} V: forward, a zener is just a diode.`, `${readV(ctx).toFixed(2)} V: v propustném směru je Zenerova dioda jen obyčejná dioda.`) };
+      return { level: 'info', text: t('The zener is forward (band towards −): measure across it, then flip it.', 'Zenerova dioda je v propustném směru (proužkem k −): změř napětí na ní a pak ji otoč.') };
     }
-    return { level: 'info', text: 'Nothing flows through the zener yet. + rail → resistor → zener → − rail.' };
+    return { level: 'info', text: t('Nothing flows through the zener yet. + rail → resistor → zener → − rail.', 'Zenerovou diodou zatím nic neteče. Lišta + → rezistor → Zenerova dioda → lišta −.') };
   },
 };
 
@@ -3125,9 +3125,9 @@ const ZN_LOAD_PARTS: Part[] = [
   { id: 'w2', kind: 'wire', label: 'W2', legs: ['j13', 'bn13'], color: '#1F1F1F' },
 ];
 const LOAD_CARD: KnowledgeCard = {
-  title: 'Sharing the current',
+  title: t('Sharing the current', 'Dělení proudu'),
   wiki: 'Voltage_regulator#Zener_regulator',
-  html: '<p>The series resistor lets through (9 − 5.1) V ÷ R. The <b>load</b> takes what it needs; the zener takes the rest. If the load wants more than the resistor passes, the zener gets nothing, stops regulating, and the voltage sags.</p><p>So: pick R small enough for the load, but keep the zener under its 0.5 W.</p>',
+  html: t('<p>The series resistor lets through (9 − 5.1) V ÷ R. The <b>load</b> takes what it needs; the zener takes the rest. If the load wants more than the resistor passes, the zener gets nothing, stops regulating, and the voltage sags.</p><p>So: pick R small enough for the load, but keep the zener under its 0.5 W.</p>', '<p>Sériový rezistor propustí (9 − 5.1) V ÷ R. <b>Zátěž</b> si vezme, co potřebuje; zbytek vezme Zenerova dioda. Když zátěž chce víc, než rezistor propustí, na diodu nezbude nic, přestane stabilizovat a napětí poklesne.</p><p>Takže: zvol R dost malý pro zátěž, ale drž Zenerovu diodu pod jejími 0.5 W.</p>'),
 };
 /** The zener's node is fed only through one resistor from +, and that resistor carries everything the battery gives. */
 function zenerFeeds(ctx: GoalCtx, z: Part): boolean {
@@ -3141,19 +3141,19 @@ const zenerHolds = (ctx: GoalCtx): Part | undefined =>
 
 export const ZN_LOAD: ChallengeDef = {
   id: 'zn-load',
-  title: 'Under load',
-  brief: 'R1 and the zener make 5.1 V at column 10. Power an LED (with its own resistor) from that 5.1 V, and keep the zener regulating: at least 1 mA must still go through it.',
-  success: 'The series resistor feeds both: the LED takes its share, the zener the rest, and as long as the zener gets something, the voltage stays at 5.1 V.',
+  title: t('Under load', 'Pod zátěží'),
+  brief: t('R1 and the zener make 5.1 V at column 10. Power an LED (with its own resistor) from that 5.1 V, and keep the zener regulating: at least 1 mA must still go through it.', 'R1 a Zenerova dioda dávají 5.1 V ve sloupci 10. Napájej z těch 5.1 V LED (s vlastním rezistorem) a nech Zenerovu diodu stabilizovat: pořád jí musí téct aspoň 1 mA.'),
+  success: t('The series resistor feeds both: the LED takes its share, the zener the rest, and as long as the zener gets something, the voltage stays at 5.1 V.', 'Sériový rezistor napájí obě: LED si vezme svůj díl, Zenerova dioda zbytek, a dokud dioda něco dostává, napětí zůstává na 5.1 V.'),
   battery: BATTERY,
   initial: ZN_LOAD_PARTS,
   meter: true,
   toolbox: [{ kind: 'led' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 330 }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'lit', label: 'An LED glows, fed from the zener’s 5.1 V', met: (ctx) => ledSafe(ctx) && Boolean(zeners(ctx.circuit).find((z) => zenerFeeds(ctx, z))) },
-    { id: 'reg', label: 'The zener still regulates: 1 mA or more through it', met: (ctx) => ledSafe(ctx) && Boolean(zenerHolds(ctx)) },
+    { id: 'lit', label: t('An LED glows, fed from the zener’s 5.1 V', 'LED svítí, napájená z 5.1 V Zenerovy diody'), met: (ctx) => ledSafe(ctx) && Boolean(zeners(ctx.circuit).find((z) => zenerFeeds(ctx, z))) },
+    { id: 'reg', label: t('The zener still regulates: 1 mA or more through it', 'Zenerova dioda pořád stabilizuje: teče jí 1 mA nebo víc'), met: (ctx) => ledSafe(ctx) && Boolean(zenerHolds(ctx)) },
     {
       id: 'measured',
-      label: 'With the LED on, the meter across the zener reads 5.1 V',
+      label: t('With the LED on, the meter across the zener reads 5.1 V', 'Se svítící LED ukazuje multimetr na Zenerově diodě 5.1 V'),
       latch: true,
       met: (ctx) => {
         const z = zenerHolds(ctx);
@@ -3164,30 +3164,31 @@ export const ZN_LOAD: ChallengeDef = {
   ],
   knowledge: [LOAD_CARD, ZENER_R_CARD, ZENER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? diodeHint(ctx) ?? troubleHint(ctx);
-    if (t) return t;
+    const trouble = meterTrouble(ctx) ?? diodeHint(ctx) ?? troubleHint(ctx);
+    if (trouble) return trouble;
     const z = zeners(ctx.circuit)[0];
-    if (!z) return { level: 'info', text: 'The zener is gone: put one back, band (cathode) on column 10.' };
+    if (!z) return { level: 'info', text: t('The zener is gone: put one back, band (cathode) on column 10.', 'Zenerova dioda zmizela: vrať ji zpátky, proužkem (katodou) do sloupce 10.') };
     const s = dState(ctx, z);
-    if (!ledSafe(ctx)) return { level: 'info', text: 'Hang the LED on the 5.1 V node: column 10 → resistor → LED → − rail.' };
-    if (!zenerFeeds(ctx, z)) return { level: 'info', text: 'The LED must take its current from the zener’s node (column 10), all of it coming through one resistor from +.' };
+    if (!ledSafe(ctx)) return { level: 'info', text: t('Hang the LED on the 5.1 V node: column 10 → resistor → LED → − rail.', 'Připoj LED na uzel 5.1 V: sloupec 10 → rezistor → LED → lišta −.') };
+    if (!zenerFeeds(ctx, z)) return { level: 'info', text: t('The LED must take its current from the zener’s node (column 10), all of it coming through one resistor from +.', 'LED musí brát proud z uzlu Zenerovy diody (sloupec 10) a ten celý musí přicházet jedním rezistorem z +.') };
     if (s.i > -1e-3) {
       const r1 = resistors(ctx.circuit).find((r) => r.legs.includes('h5' as HoleId));
+      const passes = r1 ? t(`${ohmsText(r1)} passes only ${formatAmps(3.9 / (r1.ohms ?? 1000))}, and`, `${ohmsText(r1)} propustí jen ${formatAmps(3.9 / (r1.ohms ?? 1000))} a`) : '';
       return {
         level: 'warn',
-        text: `The zener gets ${formatAmps(Math.max(0, -s.i))} and the node sags to ${(-s.v).toFixed(2)} V: ${r1 ? `${ohmsText(r1)} passes only ${formatAmps(3.9 / (r1.ohms ?? 1000))}, and` : ''} the LED wants more. Use a smaller series resistor.`,
+        text: t(`The zener gets ${formatAmps(Math.max(0, -s.i))} and the node sags to ${(-s.v).toFixed(2)} V: ${passes} the LED wants more. Use a smaller series resistor.`, `Zenerova dioda dostává ${formatAmps(Math.max(0, -s.i))} a napětí uzlu klesne na ${(-s.v).toFixed(2)} V: ${passes} LED chce víc. Použij menší sériový rezistor.`),
       };
     }
-    return { level: 'good', text: `5.1 V holds: the LED takes ${formatAmps(ledCurrent(ctx, leds(ctx.circuit).find((l) => isLit(ctx, l))!))}, the zener ${formatAmps(-s.i)}. Check it with the meter.` };
+    return { level: 'good', text: t(`5.1 V holds: the LED takes ${formatAmps(ledCurrent(ctx, leds(ctx.circuit).find((l) => isLit(ctx, l))!))}, the zener ${formatAmps(-s.i)}. Check it with the meter.`, `5.1 V drží: LED bere ${formatAmps(ledCurrent(ctx, leds(ctx.circuit).find((l) => isLit(ctx, l))!))}, Zenerova dioda ${formatAmps(-s.i)}. Ověř to multimetrem.`) };
   },
 };
 
 // ====================================================================== Bridge
 
 const BRIDGE_CARD: KnowledgeCard = {
-  title: 'The bridge',
+  title: t('The bridge', 'Můstek'),
   wiki: 'Diode_bridge',
-  html: '<p>Four diodes in a ring. The AC goes into the two corners where a band meets a plain end; the load hangs between the corner with two bands (+) and the one with none (−).</p><p>Whichever way the source pushes, two diodes steer the current through the load the same way. Cost: two diode drops, about 1.4 V.</p>',
+  html: t('<p>Four diodes in a ring. The AC goes into the two corners where a band meets a plain end; the load hangs between the corner with two bands (+) and the one with none (−).</p><p>Whichever way the source pushes, two diodes steer the current through the load the same way. Cost: two diode drops, about 1.4 V.</p>', '<p>Čtyři diody v kruhu. Střídavé napětí jde do dvou rohů, kde se potká proužek s koncem bez proužku; zátěž visí mezi rohem se dvěma proužky (+) a rohem bez proužku (−).</p><p>Ať zdroj tlačí kterýmkoli směrem, dvě diody pošlou proud zátěží vždy stejně. Cena: dva úbytky na diodách, asi 1.4 V.</p>'),
 };
 const fullWave = (t: number[] | null): boolean => Boolean(t && Math.min(...t) > -0.3 && Math.max(...t) > 6.5 && t.filter((v) => v > 1).length >= t.length * 0.7);
 const acrossSource = (ctx: GoalCtx): boolean => {
@@ -3198,16 +3199,16 @@ const acrossSource = (ctx: GoalCtx): boolean => {
 
 export const BR_FULL: ChallengeDef = {
   id: 'br-full',
-  title: 'Full wave',
-  brief: 'Look at the AC source on the scope. Then build a bridge of four 1N4001 diodes that feeds R1 with both halves of the wave, always the same way round.',
+  title: t('Full wave', 'Celá vlna'),
+  brief: t('Look at the AC source on the scope. Then build a bridge of four 1N4001 diodes that feeds R1 with both halves of the wave, always the same way round.', 'Podívej se osciloskopem na střídavý zdroj. Pak postav můstek ze čtyř diod 1N4001, který napájí R1 oběma půlvlnami, vždy ve stejném směru.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Bridge',
-    body: 'One diode throws half of the AC away. Four of them, in a ring called a bridge, flip the negative half over, so the load gets twice as many bumps. Every mains adapter has one.',
-    tools: ['Four 1N4001 diodes', 'Oscilloscope'],
-    knowledge: ['The diode bridge', 'Two drops: 1.4 V', 'Reversed batteries'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Bridge', 'Můstek'),
+    body: t('One diode throws half of the AC away. Four of them, in a ring called a bridge, flip the negative half over, so the load gets twice as many bumps. Every mains adapter has one.', 'Jedna dioda půlku střídavého napětí zahodí. Čtyři diody v kruhu, kterému se říká můstek, zápornou půlvlnu překlopí, takže zátěž dostane dvakrát víc hrbolků. Má ho každý síťový adaptér.'),
+    tools: [t('Four 1N4001 diodes', 'Čtyři diody 1N4001'), t('Oscilloscope', 'Osciloskop')],
+    knowledge: [t('The diode bridge', 'Diodový můstek'), t('Two drops: 1.4 V', 'Dva úbytky: 1.4 V'), t('Reversed batteries', 'Obráceně vložené baterie')],
   },
-  success: 'Two diodes conduct on each half: the load gets every bump, all positive, each about 1.4 V short of the source’s peak.',
+  success: t('Two diodes conduct on each half: the load gets every bump, all positive, each about 1.4 V short of the source’s peak.', 'V každé půlvlně vedou dvě diody: zátěž dostane každý hrbolek, všechny kladné, každý asi o 1.4 V nižší než špička zdroje.'),
   battery: AC_9V,
   initial: [{ id: 'r1', kind: 'resistor', label: 'R1', legs: ['c20', 'c25'], ohms: 1000 }],
   meter: true,
@@ -3215,8 +3216,8 @@ export const BR_FULL: ChallengeDef = {
   meterStart: { mode: 'V', red: { hole: 'bp10' }, black: { hole: 'bn10' } },
   toolbox: [{ kind: 'diode' }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'source', label: 'Look at the source: probes on the two rails', latch: true, met: (ctx) => acrossSource(ctx) && isSwing(ctx.sim.scope) },
-    { id: 'full', label: 'Across R1: every half-wave, all of them positive', latch: true, met: (ctx) => fullWave(traceAcrossAnyResistor(ctx)) },
+    { id: 'source', label: t('Look at the source: probes on the two rails', 'Podívej se na zdroj: sondy na obou lištách'), latch: true, met: (ctx) => acrossSource(ctx) && isSwing(ctx.sim.scope) },
+    { id: 'full', label: t('Across R1: every half-wave, all of them positive', 'Na R1: každá půlvlna, všechny kladné'), latch: true, met: (ctx) => fullWave(traceAcrossAnyResistor(ctx)) },
     noBurnt,
   ],
   knowledge: [BRIDGE_CARD, SCOPE_CARD, AC_CARD],
@@ -3224,16 +3225,16 @@ export const BR_FULL: ChallengeDef = {
     const d = diodeHint(ctx);
     if (d) return d;
     const l = ctx.latched ?? new Set<string>();
-    if (!l.has('source')) return { level: 'info', text: 'The probes are on the two rails: that is the AC source itself, swinging + and −.' };
-    const t = traceAcrossAnyResistor(ctx);
-    if (!t) return { level: 'info', text: 'Build the bridge, then put the probes across R1: red on its + corner side, black on the − side.' };
-    const lo = Math.min(...t);
-    const hi = Math.max(...t);
-    if (fullWave(t)) return { level: 'good', text: `Every bump, up to ${signed(hi, 1)} V: two drops (about 1.4 V) below the source’s 9 V.` };
-    if (hi < 0.3 && lo < -6.5 && t.filter((v) => v < -1).length >= t.length * 0.7) return { level: 'info', text: 'Full wave, but upside down: swap the probes, or the load’s + and − corners.' };
-    if (lo > -0.3 && hi > 6.5) return { level: 'info', text: 'Only every other bump: one half of the bridge works. Check the other pair of diodes: each AC corner needs one diode going to + and one coming from −.' };
-    if (isSwing(t)) return { level: 'info', text: 'R1 still sees raw AC: it hangs straight on the source. Between the AC and R1 there must be the bridge.' };
-    return { level: 'info', text: 'Each rail feeds a corner: one diode from it to the + corner (band towards +), one from the − corner to it (band towards the rail).' };
+    if (!l.has('source')) return { level: 'info', text: t('The probes are on the two rails: that is the AC source itself, swinging + and −.', 'Sondy jsou na obou lištách: to je samotný střídavý zdroj, kmitá mezi + a −.') };
+    const tr = traceAcrossAnyResistor(ctx);
+    if (!tr) return { level: 'info', text: t('Build the bridge, then put the probes across R1: red on its + corner side, black on the − side.', 'Postav můstek a pak připoj sondy na R1: červenou na stranu rohu +, černou na stranu −.') };
+    const lo = Math.min(...tr);
+    const hi = Math.max(...tr);
+    if (fullWave(tr)) return { level: 'good', text: t(`Every bump, up to ${signed(hi, 1)} V: two drops (about 1.4 V) below the source’s 9 V.`, `Každý hrbolek, až do ${signed(hi, 1)} V: o dva úbytky (asi 1.4 V) pod 9 V zdroje.`) };
+    if (hi < 0.3 && lo < -6.5 && tr.filter((v) => v < -1).length >= tr.length * 0.7) return { level: 'info', text: t('Full wave, but upside down: swap the probes, or the load’s + and − corners.', 'Celá vlna, ale vzhůru nohama: prohoď sondy, nebo rohy + a − u zátěže.') };
+    if (lo > -0.3 && hi > 6.5) return { level: 'info', text: t('Only every other bump: one half of the bridge works. Check the other pair of diodes: each AC corner needs one diode going to + and one coming from −.', 'Jen každý druhý hrbolek: funguje jen polovina můstku. Zkontroluj druhý pár diod: z každého střídavého rohu musí vést jedna dioda k + a jedna do něj přicházet od −.') };
+    if (isSwing(tr)) return { level: 'info', text: t('R1 still sees raw AC: it hangs straight on the source. Between the AC and R1 there must be the bridge.', 'R1 pořád vidí čisté střídavé napětí: visí přímo na zdroji. Mezi střídavým zdrojem a R1 musí být můstek.') };
+    return { level: 'info', text: t('Each rail feeds a corner: one diode from it to the + corner (band towards +), one from the − corner to it (band towards the rail).', 'Každá lišta napájí jeden roh: z něj jedna dioda k rohu + (proužkem k +) a jedna z rohu − do něj (proužkem k liště).') };
   },
 };
 
@@ -3248,25 +3249,25 @@ function litBothWays(ctx: GoalCtx): boolean {
 
 export const BR_POLARITY: ChallengeDef = {
   id: 'br-polarity',
-  title: 'Either way round',
-  brief: 'Put a diode bridge in front of the LED, so it lights whichever way round the battery is connected. Use “Swap battery” above the board to try both ways.',
-  success: 'The bridge sorts the polarity out: whatever comes in, + always reaches the LED’s anode. Many devices protect themselves from a backwards battery like this, at the cost of 1.4 V.',
+  title: t('Either way round', 'Jakkoli otočená'),
+  brief: t('Put a diode bridge in front of the LED, so it lights whichever way round the battery is connected. Use “Swap battery” above the board to try both ways.', 'Předřaď LED diodový můstek, aby svítila, ať je baterie připojená jakkoli. Tlačítkem „Prohodit baterii“ nad deskou vyzkoušej obě možnosti.'),
+  success: t('The bridge sorts the polarity out: whatever comes in, + always reaches the LED’s anode. Many devices protect themselves from a backwards battery like this, at the cost of 1.4 V.', 'Můstek polaritu srovná: ať přijde cokoli, + vždy dorazí na anodu LED. Spousta přístrojů se takhle chrání před obráceně vloženou baterií, za cenu 1.4 V.'),
   battery: BATTERY,
   reversible: true,
   toolbox: [{ kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }],
   goals: [
-    { id: 'both', label: 'The same LED glows with the battery either way round', met: litBothWays },
-    { id: 'fwd', label: 'See it glow the normal way', latch: true, met: (ctx) => litBothWays(ctx) && !isReversed(ctx) },
-    { id: 'rev', label: 'Swap the battery: still glowing', latch: true, met: (ctx) => litBothWays(ctx) && isReversed(ctx) },
+    { id: 'both', label: t('The same LED glows with the battery either way round', 'Stejná LED svítí při obou zapojeních baterie'), met: litBothWays },
+    { id: 'fwd', label: t('See it glow the normal way', 'Podívej se, jak svítí při normálním zapojení'), latch: true, met: (ctx) => litBothWays(ctx) && !isReversed(ctx) },
+    { id: 'rev', label: t('Swap the battery: still glowing', 'Prohoď baterii: pořád svítí'), latch: true, met: (ctx) => litBothWays(ctx) && isReversed(ctx) },
     noBurnt,
   ],
   knowledge: [BRIDGE_CARD, DIODE_CARD],
   hint(ctx) {
     const d = diodeHint(ctx) ?? troubleHint(ctx);
     if (d) return d;
-    if (litBothWays(ctx)) return { level: 'good', text: `Lit either way. ${isReversed(ctx) ? 'Battery reversed: the other two diodes conduct now.' : 'Press “Swap battery” and watch.'}` };
-    if (ledSafe(ctx)) return { level: 'info', text: 'It glows this way round. Press “Swap battery”: does it still? The bridge needs all four diodes.' };
-    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: 'Build a bridge of four diodes: the rails go to the two AC corners, the LED and its resistor between the + corner (two bands) and the − corner.' };
+    if (litBothWays(ctx)) return { level: 'good', text: `${t('Lit either way.', 'Svítí při obou zapojeních.')} ${isReversed(ctx) ? t('Battery reversed: the other two diodes conduct now.', 'Baterie je obráceně: teď vedou druhé dvě diody.') : t('Press “Swap battery” and watch.', 'Stiskni „Prohodit baterii“ a sleduj.')}` };
+    if (ledSafe(ctx)) return { level: 'info', text: t('It glows this way round. Press “Swap battery”: does it still? The bridge needs all four diodes.', 'Takhle svítí. Stiskni „Prohodit baterii“: svítí pořád? Můstek potřebuje všechny čtyři diody.') };
+    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: t('Build a bridge of four diodes: the rails go to the two AC corners, the LED and its resistor between the + corner (two bands) and the − corner.', 'Postav můstek ze čtyř diod: lišty vedou do dvou střídavých rohů, LED s rezistorem mezi roh + (dva proužky) a roh −.') };
     return circuitHint(ctx);
   },
 };
@@ -3274,14 +3275,14 @@ export const BR_POLARITY: ChallengeDef = {
 // ====================================================================== Flyback
 
 const FLYBACK_CARD: KnowledgeCard = {
-  title: 'The coil’s kick',
+  title: t('The coil’s kick', 'Kopanec cívky'),
   wiki: 'Inductive_kickback',
-  html: '<p>A coil stores energy in its magnetic field and fights any change of its current. Cut the current off and, for a split second, the coil keeps pushing it: through anything, at any voltage. Hundreds of volts arc across the opening contact.</p><p>That spark eats button contacts and kills transistors.</p>',
+  html: t('<p>A coil stores energy in its magnetic field and fights any change of its current. Cut the current off and, for a split second, the coil keeps pushing it: through anything, at any voltage. Hundreds of volts arc across the opening contact.</p><p>That spark eats button contacts and kills transistors.</p>', '<p>Cívka ukládá energii do svého magnetického pole a brání se jakékoli změně svého proudu. Přeruš proud a cívka ho ještě zlomek sekundy tlačí dál: čímkoli, při jakémkoli napětí. Na rozpínajícím kontaktu přeskočí jiskra o stovkách voltů.</p><p>Ta jiskra užírá kontakty tlačítek a zabíjí tranzistory.</p>'),
 };
 const FLYBACK_DIODE_CARD: KnowledgeCard = {
-  title: 'The flyback diode',
+  title: t('The flyback diode', 'Nulová (ochranná) dioda'),
   wiki: 'Flyback_diode',
-  html: '<p>A diode across the coil, <b>band towards +</b>. While the coil is powered, it is reversed and does nothing. When the supply is cut, the coil’s current simply circles through it and dies away at under a volt.</p><p>Backwards, it shorts the supply the moment you press the button.</p>',
+  html: t('<p>A diode across the coil, <b>band towards +</b>. While the coil is powered, it is reversed and does nothing. When the supply is cut, the coil’s current simply circles through it and dies away at under a volt.</p><p>Backwards, it shorts the supply the moment you press the button.</p>', '<p>Dioda paralelně k cívce, <b>proužkem k +</b>. Dokud je cívka napájená, je dioda v závěrném směru a nic nedělá. Když se napájení přeruší, proud cívky jí prostě krouží dokola a vyhasne při napětí pod jeden volt.</p><p>Obráceně zapojená zkratuje napájení ve chvíli, kdy stiskneš tlačítko.</p>'),
 };
 const FB_PARTS: Part[] = [
   { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
@@ -3305,16 +3306,16 @@ function flybackFitted(ctx: GoalCtx): boolean {
 
 export const FB_KICK: ChallengeDef = {
   id: 'fb-kick',
-  title: 'Catch the kick',
-  brief: 'The scope watches the relay coil and waits for one event. Press PB1 and let go: catch the coil’s kick. Then fit a 1N4001 across the coil, band towards +, and catch the release again. The relay must still click in.',
+  title: t('Catch the kick', 'Chyť kopanec'),
+  brief: t('The scope watches the relay coil and waits for one event. Press PB1 and let go: catch the coil’s kick. Then fit a 1N4001 across the coil, band towards +, and catch the release again. The relay must still click in.', 'Osciloskop hlídá cívku relé a čeká na jednu událost. Stiskni PB1 a pusť: zachyť kopanec cívky. Pak dej paralelně k cívce diodu 1N4001, proužkem k +, a zachyť puštění znovu. Relé musí pořád sepnout.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Flyback',
-    body: 'Coils hate sudden change. Switch a relay off and its coil kicks back with hundreds of volts for a split second. Fast enough to miss with a meter, but a scope in single-shot mode catches it.',
-    tools: ['Scope in single-shot mode', 'Diode 1N4001'],
-    knowledge: ['Why coils kick', 'The flyback diode', 'Single-shot capture'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Flyback', 'Ochranná dioda'),
+    body: t('Coils hate sudden change. Switch a relay off and its coil kicks back with hundreds of volts for a split second. Fast enough to miss with a meter, but a scope in single-shot mode catches it.', 'Cívky nesnášejí náhlé změny. Vypni relé a jeho cívka na zlomek sekundy kopne zpátky stovkami voltů. Tak rychle, že to multimetr přehlédne, ale osciloskop v režimu jednorázového záznamu to zachytí.'),
+    tools: [t('Scope in single-shot mode', 'Osciloskop v režimu jednorázového záznamu'), t('Diode 1N4001', 'Dioda 1N4001')],
+    knowledge: [t('Why coils kick', 'Proč cívky kopou'), t('The flyback diode', 'Nulová (ochranná) dioda'), t('Single-shot capture', 'Jednorázový záznam')],
   },
-  success: 'Without the diode, the coil’s current had nowhere to go and the voltage shot up until the contact arced. With it, the current circles through the diode and fades away in a fraction of a millisecond, at under a volt. Every relay driver has one.',
+  success: t('Without the diode, the coil’s current had nowhere to go and the voltage shot up until the contact arced. With it, the current circles through the diode and fades away in a fraction of a millisecond, at under a volt. Every relay driver has one.', 'Bez diody neměl proud cívky kam téct a napětí vyletělo, až na kontaktu přeskočila jiskra. S diodou proud krouží přes ni a vyhasne za zlomek milisekundy, při napětí pod jeden volt. Má ji každý budič relé.'),
   battery: BATTERY,
   initial: FB_PARTS,
   meter: true,
@@ -3323,16 +3324,16 @@ export const FB_KICK: ChallengeDef = {
   meterStart: { mode: 'V', red: { hole: 'i10' }, black: { hole: 'i11' } },
   toolbox: [{ kind: 'diode' }],
   goals: [
-    { id: 'kick', label: 'Press and release PB1: the scope catches a kick of hundreds of volts', latch: true, met: (ctx) => Math.abs(ctx.capture?.kick ?? 0) > 50 },
+    { id: 'kick', label: t('Press and release PB1: the scope catches a kick of hundreds of volts', 'Stiskni a pusť PB1: osciloskop zachytí kopanec o stovkách voltů'), latch: true, met: (ctx) => Math.abs(ctx.capture?.kick ?? 0) > 50 },
     {
       id: 'tamed',
-      label: 'With a flyback diode: the next release kicks less than 2 V',
+      label: t('With a flyback diode: the next release kicks less than 2 V', 'S ochrannou diodou: další puštění kopne méně než 2 V'),
       latch: true,
       met: (ctx) => Boolean(ctx.latched?.has('kick') && ctx.capture && Math.abs(ctx.capture.kick) < 2 && flybackFitted(ctx)),
     },
     {
       id: 'clicks',
-      label: 'With the diode fitted, the relay still pulls in',
+      label: t('With the diode fitted, the relay still pulls in', 'S osazenou diodou relé pořád sepne'),
       latch: true,
       met: (ctx) => flybackFitted(ctx) && buttonsHeld(ctx.circuit) && relaysOn(ctx.circuit).some((r) => relayClosed(ctx, r)),
     },
@@ -3342,21 +3343,21 @@ export const FB_KICK: ChallengeDef = {
     const d = diodeHint(ctx);
     if (d) {
       return ctx.sim.newlyBurnt.some((id) => ctx.circuit.parts.find((p) => p.id === id)?.kind === 'diode')
-        ? { level: 'bad', text: 'Pop! The diode was in backwards: band towards −, it shorted the coil’s supply the moment the button closed. Remove it and fit a fresh one, band to the button’s side.' }
+        ? { level: 'bad', text: t('Pop! The diode was in backwards: band towards −, it shorted the coil’s supply the moment the button closed. Remove it and fit a fresh one, band to the button’s side.', 'Puf! Dioda byla zapojená obráceně: proužkem k − zkratovala napájení cívky ve chvíli, kdy tlačítko sepnulo. Odstraň ji a dej novou, proužkem na stranu tlačítka.') }
         : d;
     }
     const burnt = ctx.circuit.parts.find((p) => p.burnt);
-    if (burnt) return { level: 'warn', text: `${burnt.label} is burnt out. Remove it (select it, Delete) and fit a fresh one.` };
+    if (burnt) return { level: 'warn', text: t(`${burnt.label} is burnt out. Remove it (select it, Delete) and fit a fresh one.`, `${burnt.label} je spálená. Odstraň ji (vyber ji, Smazat) a dej novou.`) };
     const c = ctx.capture;
     const l = ctx.latched ?? new Set<string>();
-    if (!c) return { level: 'info', text: 'Hold PB1 (the relay clicks in), then let go and look at the scope.' };
+    if (!c) return { level: 'info', text: t('Hold PB1 (the relay clicks in), then let go and look at the scope.', 'Podrž PB1 (relé cvakne), pak pusť a podívej se na osciloskop.') };
     if (Math.abs(c.kick) > 50) {
       return l.has('tamed')
-        ? { level: 'info', text: `${signed(c.kick, 0)} V again: the diode is missing.` }
-        : { level: 'good', text: `Caught: ${signed(c.kick, 0)} V, from a 9 V circuit! Now fit a diode across the coil (columns 8 to 11 work): band on the button’s side.` };
+        ? { level: 'info', text: t(`${signed(c.kick, 0)} V again: the diode is missing.`, `Zase ${signed(c.kick, 0)} V: chybí dioda.`) }
+        : { level: 'good', text: t(`Caught: ${signed(c.kick, 0)} V, from a 9 V circuit! Now fit a diode across the coil (columns 8 to 11 work): band on the button’s side.`, `Chyceno: ${signed(c.kick, 0)} V, a to z 9V obvodu! Teď dej paralelně k cívce diodu (fungují sloupce 8 až 11): proužkem na stranu tlačítka.`) };
     }
-    if (flybackFitted(ctx)) return { level: 'good', text: `Kick tamed: ${signed(c.kick, 2)} V. The coil’s current fades through the diode in about ${c.tauMs.toFixed(2)} ms.` };
-    return { level: 'info', text: 'Press and release PB1 to catch another.' };
+    if (flybackFitted(ctx)) return { level: 'good', text: t(`Kick tamed: ${signed(c.kick, 2)} V. The coil’s current fades through the diode in about ${c.tauMs.toFixed(2)} ms.`, `Kopanec zkrocen: ${signed(c.kick, 2)} V. Proud cívky vyhasne přes diodu asi za ${c.tauMs.toFixed(2)} ms.`) };
+    return { level: 'info', text: t('Press and release PB1 to catch another.', 'Stiskni a pusť PB1 a zachyť další.') };
   },
 };
 
@@ -3378,34 +3379,34 @@ function measuredStack(ctx: GoalCtx): { v: number; i: number } | null {
 }
 
 const STACK_CARD: KnowledgeCard = {
-  title: 'Drops that hardly move',
+  title: t('Drops that hardly move', 'Úbytky, které se skoro nehnou'),
   wiki: 'Diode#Voltage_reference',
-  html: '<p>A conducting diode’s drop changes only about 0.06 V for <b>ten times</b> the current. Three in series make a rough voltage reference: about 2 V, almost whatever the resistor.</p><p>A resistor would do the opposite: ten times the current, ten times the voltage.</p>',
+  html: t('<p>A conducting diode’s drop changes only about 0.06 V for <b>ten times</b> the current. Three in series make a rough voltage reference: about 2 V, almost whatever the resistor.</p><p>A resistor would do the opposite: ten times the current, ten times the voltage.</p>', '<p>Úbytek na vodivé diodě se při <b>desetkrát</b> větším proudu změní jen asi o 0.06 V. Tři diody v sérii tvoří hrubou napěťovou referenci: asi 2 V, skoro bez ohledu na rezistor.</p><p>Rezistor by se choval opačně: desetkrát větší proud, desetkrát větší napětí.</p>'),
 };
 
 export const DI_STACK: ChallengeDef = {
   id: 'di-stack',
-  title: 'Stack of drops',
-  brief: 'Build + → resistor → three 1N4001 diodes in series → −, and measure across all three diodes: about 2 V. Then change the resistor so ten times less current flows, and measure again.',
-  success: 'Ten times less current, yet the stack’s voltage dropped by only a couple of tenths of a volt. That is why diodes (and LEDs) need a resistor to set their current, and why a string of them makes a cheap voltage reference.',
+  title: t('Stack of drops', 'Sloupec úbytků'),
+  brief: t('Build + → resistor → three 1N4001 diodes in series → −, and measure across all three diodes: about 2 V. Then change the resistor so ten times less current flows, and measure again.', 'Postav + → rezistor → tři diody 1N4001 v sérii → − a změř napětí na všech třech diodách: asi 2 V. Pak vyměň rezistor, aby tekl desetkrát menší proud, a změř znovu.'),
+  success: t('Ten times less current, yet the stack’s voltage dropped by only a couple of tenths of a volt. That is why diodes (and LEDs) need a resistor to set their current, and why a string of them makes a cheap voltage reference.', 'Desetkrát menší proud, a napětí na sloupci kleslo jen o pár desetin voltu. Proto diody (i LED) potřebují rezistor, který nastaví jejich proud, a proto řada diod dělá levnou napěťovou referenci.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'diode' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 4700 }],
   goals: [
-    { id: 'big', label: 'With 470 Ω feeding it (about 15 mA): measure across the stack', latch: true, met: (ctx) => (measuredStack(ctx)?.i ?? 0) > 0.01 },
-    { id: 'small', label: 'With 4.7 kΩ (about 1.5 mA): measure it again', latch: true, met: (ctx) => { const m = measuredStack(ctx); return Boolean(m && m.i < 0.003); } },
+    { id: 'big', label: t('With 470 Ω feeding it (about 15 mA): measure across the stack', 'Při napájení přes 470 Ω (asi 15 mA): změř napětí na sloupci'), latch: true, met: (ctx) => (measuredStack(ctx)?.i ?? 0) > 0.01 },
+    { id: 'small', label: t('With 4.7 kΩ (about 1.5 mA): measure it again', 'Se 4.7 kΩ (asi 1.5 mA): změř znovu'), latch: true, met: (ctx) => { const m = measuredStack(ctx); return Boolean(m && m.i < 0.003); } },
     noBurnt,
   ],
   knowledge: [STACK_CARD, DROP_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? diodeHint(ctx);
-    if (t) return t;
+    const trouble = meterTrouble(ctx) ?? diodeHint(ctx);
+    if (trouble) return trouble;
     const m = measuredStack(ctx);
-    if (m) return { level: 'good', text: `${m.v.toFixed(2)} V across the stack at ${formatAmps(m.i)}. ${ctx.latched?.has('big') && ctx.latched?.has('small') ? '' : 'Now swap the resistor and measure again.'}` };
+    if (m) return { level: 'good', text: `${t(`${m.v.toFixed(2)} V across the stack at ${formatAmps(m.i)}.`, `${m.v.toFixed(2)} V na sloupci při ${formatAmps(m.i)}.`)} ${ctx.latched?.has('big') && ctx.latched?.has('small') ? '' : t('Now swap the resistor and measure again.', 'Teď vyměň rezistor a změř znovu.')}` };
     const on = diodes(ctx.circuit).filter((d) => dState(ctx, d).i > 5e-4);
-    if (on.length >= 3) return { level: 'info', text: 'The diodes conduct. Dial to V, red probe on the first diode’s anode, black on the last one’s band side.' };
-    if (diodes(ctx.circuit).some((d) => blocking(ctx, d))) return { level: 'info', text: 'A diode is in backwards and blocks the chain: every band must point towards −.' };
-    return { level: 'info', text: 'Chain them band to plain end: + → resistor → D → D → D → −, every band towards −.' };
+    if (on.length >= 3) return { level: 'info', text: t('The diodes conduct. Dial to V, red probe on the first diode’s anode, black on the last one’s band side.', 'Diody vedou. Přepínač na V, červený hrot na anodu první diody, černý na stranu s proužkem u poslední.') };
+    if (diodes(ctx.circuit).some((d) => blocking(ctx, d))) return { level: 'info', text: t('A diode is in backwards and blocks the chain: every band must point towards −.', 'Jedna dioda je obráceně a blokuje řetězec: každý proužek musí mířit k −.') };
+    return { level: 'info', text: t('Chain them band to plain end: + → resistor → D → D → D → −, every band towards −.', 'Řaď je proužkem ke konci bez proužku: + → rezistor → D → D → D → −, každý proužek k −.') };
   },
 };
 
@@ -3414,9 +3415,9 @@ const blocking = (ctx: GoalCtx, d: Part): boolean => Math.abs(dState(ctx, d).i) 
 // ====================================================================== Diode Logic
 
 const AND_CARD: KnowledgeCard = {
-  title: 'A diode AND gate',
+  title: t('A diode AND gate', 'Diodové hradlo AND'),
   wiki: 'Diode_logic#AND_logic_gate',
-  html: '<p>A resistor pulls the output up to +. Each input hangs on it through a diode, band towards the input. Any input at − pulls the output down to 0.7 V, through its diode. Only when <b>every</b> input is at +, the diodes block and the output stays high: AND.</p><p>The change-over switches are the inputs: COM goes to the diode, A and B to − and +.</p>',
+  html: t('<p>A resistor pulls the output up to +. Each input hangs on it through a diode, band towards the input. Any input at − pulls the output down to 0.7 V, through its diode. Only when <b>every</b> input is at +, the diodes block and the output stays high: AND.</p><p>The change-over switches are the inputs: COM goes to the diode, A and B to − and +.</p>', '<p>Rezistor vytahuje výstup nahoru k +. Každý vstup je k němu připojený přes diodu, proužkem ke vstupu. Kterýkoli vstup na − stáhne výstup přes svou diodu dolů na 0.7 V. Jen když je <b>každý</b> vstup na +, diody blokují a výstup zůstane nahoře: AND.</p><p>Vstupy jsou přepínače: COM vede k diodě, A a B k − a +.</p>'),
 };
 
 /** Two change-over switches, the LED lit in exactly one of the four positions, each other position pulled down through a diode. */
@@ -3437,22 +3438,22 @@ function diodeAnd(ctx: GoalCtx): boolean {
 
 export const DL_AND: ChallengeDef = {
   id: 'dl-and',
-  title: 'AND from diodes',
-  brief: 'Two change-over switches are the inputs, one LED the output. Make the LED light only in one combination of the two switches (both “on”), with two diodes and a pull-up resistor, not by putting the switches in series.',
+  title: t('AND from diodes', 'AND z diod'),
+  brief: t('Two change-over switches are the inputs, one LED the output. Make the LED light only in one combination of the two switches (both “on”), with two diodes and a pull-up resistor, not by putting the switches in series.', 'Dva přepínače jsou vstupy, jedna LED výstup. Zařiď, aby LED svítila jen při jedné kombinaci obou přepínačů (oba „zapnuto“), pomocí dvou diod a pull-up rezistoru, ne zapojením přepínačů do série.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Diode Logic',
-    body: 'Before transistors were cheap, computers did their logic with diodes and resistors. The alarm panel was already an OR gate; now build an AND.',
-    tools: ['Change-over switches as inputs', 'Diode 1N4001'],
-    knowledge: ['Pull-up resistor', 'Diode AND', 'Diode OR'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Diode Logic', 'Diodová logika'),
+    body: t('Before transistors were cheap, computers did their logic with diodes and resistors. The alarm panel was already an OR gate; now build an AND.', 'Dokud tranzistory nebyly levné, počítače dělaly logiku z diod a rezistorů. Poplachový panel už byl hradlo OR; teď postav AND.'),
+    tools: [t('Change-over switches as inputs', 'Přepínače jako vstupy'), t('Diode 1N4001', 'Dioda 1N4001')],
+    knowledge: [t('Pull-up resistor', 'Pull-up rezistor'), t('Diode AND', 'Diodové AND'), t('Diode OR', 'Diodové OR')],
   },
-  success: 'Any input at − pulls the output down through its diode; only with both at + do the diodes block and the pull-up lights the LED. One resistor and a diode per input: an AND gate.',
+  success: t('Any input at − pulls the output down through its diode; only with both at + do the diodes block and the pull-up lights the LED. One resistor and a diode per input: an AND gate.', 'Kterýkoli vstup na − stáhne výstup přes svou diodu dolů; jen když jsou oba na +, diody blokují a pull-up rozsvítí LED. Jeden rezistor a jedna dioda na vstup: hradlo AND.'),
   battery: BATTERY,
   toolbox: [{ kind: 'spdt' }, { kind: 'diode' }, { kind: 'led' }, { kind: 'resistor', ohms: 1000 }],
   goals: [
-    { id: 'and', label: 'The LED lights in only one of the four switch positions, the others pulled down through a diode', met: diodeAnd },
-    { id: 'on', label: 'Flip the switches: see the LED on', latch: true, met: (ctx) => diodeAnd(ctx) && ledSafe(ctx) },
-    { id: 'off', label: 'Flip one back: the LED goes off', latch: true, met: (ctx) => Boolean(ctx.latched?.has('on')) && diodeAnd(ctx) && !ledLit(ctx) },
+    { id: 'and', label: t('The LED lights in only one of the four switch positions, the others pulled down through a diode', 'LED svítí jen v jedné ze čtyř poloh přepínačů, ostatní stáhne dolů dioda'), met: diodeAnd },
+    { id: 'on', label: t('Flip the switches: see the LED on', 'Přepni přepínače: LED svítí'), latch: true, met: (ctx) => diodeAnd(ctx) && ledSafe(ctx) },
+    { id: 'off', label: t('Flip one back: the LED goes off', 'Jeden přepni zpět: LED zhasne'), latch: true, met: (ctx) => Boolean(ctx.latched?.has('on')) && diodeAnd(ctx) && !ledLit(ctx) },
     noBurnt,
   ],
   knowledge: [AND_CARD, STEER_CARD, SPDT_CARD],
@@ -3460,15 +3461,15 @@ export const DL_AND: ChallengeDef = {
     const d = diodeHint(ctx) ?? troubleHint(ctx);
     if (d) return d;
     const cs = controls(ctx.circuit);
-    if (cs.length < 2) return { level: 'info', text: 'Place two change-over switches: COM (middle) is the input’s output, A to the − rail, B to the + rail.' };
-    if (cs.length > 2 || cs.some((p) => p.kind !== 'spdt')) return { level: 'info', text: 'Exactly two change-over switches, no other switches or buttons.' };
+    if (cs.length < 2) return { level: 'info', text: t('Place two change-over switches: COM (middle) is the input’s output, A to the − rail, B to the + rail.', 'Umísti dva přepínače: COM (prostřední vývod) je výstup tohoto vstupu, A k liště −, B k liště +.') };
+    if (cs.length > 2 || cs.some((p) => p.kind !== 'spdt')) return { level: 'info', text: t('Exactly two change-over switches, no other switches or buttons.', 'Přesně dva přepínače, žádné jiné spínače ani tlačítka.') };
     if (diodeAnd(ctx)) {
       const l = ctx.latched ?? new Set<string>();
-      if (!l.has('on')) return { level: 'good', text: 'Wired as an AND. Flip both switches to their “on” side and watch the LED.' };
-      if (!l.has('off')) return { level: 'good', text: 'On! Now flip one switch back.' };
-      return { level: 'good', text: 'An AND gate from two diodes and a resistor.' };
+      if (!l.has('on')) return { level: 'good', text: t('Wired as an AND. Flip both switches to their “on” side and watch the LED.', 'Zapojeno jako AND. Přepni oba přepínače do polohy „zapnuto“ a sleduj LED.') };
+      if (!l.has('off')) return { level: 'good', text: t('On! Now flip one switch back.', 'Svítí! Teď jeden přepínač přepni zpět.') };
+      return { level: 'good', text: t('An AND gate from two diodes and a resistor.', 'Hradlo AND ze dvou diod a rezistoru.') };
     }
-    return { level: 'info', text: '+ rail → 1 kΩ → output node → LED → −. From the output node, a diode to each switch’s COM, band towards COM.' };
+    return { level: 'info', text: t('+ rail → 1 kΩ → output node → LED → −. From the output node, a diode to each switch’s COM, band towards COM.', 'Lišta + → 1 kΩ → výstupní uzel → LED → −. Z výstupního uzlu dioda ke COM každého přepínače, proužkem ke COM.') };
   },
 };
 
@@ -3477,25 +3478,25 @@ export const DL_AND: ChallengeDef = {
 const caps = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'capacitor' && !p.burnt);
 const rippleOf = (t: number[]): number => Math.max(...t) - Math.min(...t);
 const SMOOTH_CARD: KnowledgeCard = {
-  title: 'A reservoir',
+  title: t('A reservoir', 'Zásobník'),
   wiki: 'Rectifier#Rectifier_output_smoothing',
-  html: '<p>A capacitor across the load fills up at every peak and, while the diode blocks, feeds the load from what it stored. The bumps become a nearly flat DC with a small saw-tooth on top: the <b>ripple</b>.</p>',
+  html: t('<p>A capacitor across the load fills up at every peak and, while the diode blocks, feeds the load from what it stored. The bumps become a nearly flat DC with a small saw-tooth on top: the <b>ripple</b>.</p>', '<p>Kondenzátor paralelně k zátěži se při každé špičce nabije a zatímco dioda blokuje, napájí zátěž z toho, co si uložil. Z hrbolků se stane skoro rovné stejnosměrné napětí s malou pilou navrchu: <b>zvlnění</b>.</p>'),
 };
 const CAP_CARD: KnowledgeCard = {
-  title: 'Electrolytic capacitors',
+  title: t('Electrolytic capacitors', 'Elektrolytické kondenzátory'),
   wiki: 'Electrolytic_capacitor',
-  html: '<p>Big values (µF and more) in a small can, but <b>polarised</b>: the stripe marks the <b>−</b> leg. Backwards, the thin oxide layer breaks down, the can heats up and pops.</p><p>Ours are rated 25 V.</p>',
+  html: t('<p>Big values (µF and more) in a small can, but <b>polarised</b>: the stripe marks the <b>−</b> leg. Backwards, the thin oxide layer breaks down, the can heats up and pops.</p><p>Ours are rated 25 V.</p>', '<p>Velké kapacity (µF a víc) v malém pouzdře, ale <b>polarizované</b>: pruh označuje vývod <b>−</b>. Obráceně zapojenému se prorazí tenká vrstva oxidu, pouzdro se zahřeje a bouchne.</p><p>Naše jsou na 25 V.</p>'),
 };
 const RIPPLE_CARD: KnowledgeCard = {
-  title: 'How big a capacitor?',
+  title: t('How big a capacitor?', 'Jak velký kondenzátor?'),
   wiki: 'Ripple_(electrical)',
-  html: '<p>Between peaks the capacitor alone feeds the load: ripple ≈ <b>I ÷ (f × C)</b>. A half-wave rectifier on 50 Hz refills 50 times a second: 10 mA from 100 µF sags 10 mA ÷ (50 × 100 µF) = 2 V. Twice the current, twice the ripple; twice the capacitance, half.</p>',
+  html: t('<p>Between peaks the capacitor alone feeds the load: ripple ≈ <b>I ÷ (f × C)</b>. A half-wave rectifier on 50 Hz refills 50 times a second: 10 mA from 100 µF sags 10 mA ÷ (50 × 100 µF) = 2 V. Twice the current, twice the ripple; twice the capacitance, half.</p>', '<p>Mezi špičkami napájí zátěž jen kondenzátor: zvlnění ≈ <b>I ÷ (f × C)</b>. Jednocestný usměrňovač na 50 Hz dobíjí 50krát za sekundu: 10 mA ze 100 µF poklesne o 10 mA ÷ (50 × 100 µF) = 2 V. Dvojnásobný proud, dvojnásobné zvlnění; dvojnásobná kapacita, poloviční.</p>'),
 };
 const capHint = (ctx: GoalCtx): Hint | null => {
   const popped = ctx.sim.newlyBurnt.map((id) => ctx.circuit.parts.find((p) => p.id === id)).find((p) => p?.kind === 'capacitor');
-  if (popped) return { level: 'bad', text: `Bang! ${popped.label} went in backwards and popped. The stripe marks −: it goes to the − rail side, the other leg to the diode’s band side.` };
+  if (popped) return { level: 'bad', text: t(`Bang! ${popped.label} went in backwards and popped. The stripe marks −: it goes to the − rail side, the other leg to the diode’s band side.`, `Bum! ${popped.label} byl zapojený obráceně a bouchl. Pruh označuje −: patří na stranu lišty −, druhý vývod na stranu diody s proužkem.`) };
   const dead = ctx.circuit.parts.find((p) => p.kind === 'capacitor' && p.burnt);
-  if (dead) return { level: 'warn', text: `${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one, stripe to −.` };
+  if (dead) return { level: 'warn', text: t(`${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one, stripe to −.`, `${dead.label} je zničený. Odstraň ho (vyber ho, Smazat) a dej nový, pruhem k −.`) };
   return null;
 };
 const RE_HALF_PARTS: Part[] = [
@@ -3507,9 +3508,9 @@ const RE_HALF_PARTS: Part[] = [
 
 export const RE_SMOOTH: ChallengeDef = {
   id: 're-smooth',
-  title: 'Fill the gaps',
-  brief: 'A half-wave rectifier feeds R1. Look at its bumps on the scope, then add a capacitor across R1 (stripe to −) so the ripple drops under 0.5 V.',
-  success: 'The capacitor tops up at every peak and carries R1 through the gaps: nearly flat DC, just a small saw-tooth left.',
+  title: t('Fill the gaps', 'Vyplň mezery'),
+  brief: t('A half-wave rectifier feeds R1. Look at its bumps on the scope, then add a capacitor across R1 (stripe to −) so the ripple drops under 0.5 V.', 'Jednocestný usměrňovač napájí R1. Podívej se osciloskopem na jeho hrbolky, pak přidej paralelně k R1 kondenzátor (pruhem k −), aby zvlnění kleslo pod 0.5 V.'),
+  success: t('The capacitor tops up at every peak and carries R1 through the gaps: nearly flat DC, just a small saw-tooth left.', 'Kondenzátor se při každé špičce dobije a převede R1 přes mezery: skoro rovné stejnosměrné napětí, zbyde jen malá pila.'),
   battery: AC_9V,
   initial: RE_HALF_PARTS,
   meter: true,
@@ -3518,7 +3519,7 @@ export const RE_SMOOTH: ChallengeDef = {
   goals: [
     {
       id: 'bumps',
-      label: 'Look at R1 without a capacitor: bumps',
+      label: t('Look at R1 without a capacitor: bumps', 'Podívej se na R1 bez kondenzátoru: hrbolky'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossAnyResistor(ctx);
@@ -3527,7 +3528,7 @@ export const RE_SMOOTH: ChallengeDef = {
     },
     {
       id: 'smooth',
-      label: 'With a capacitor: ripple under 0.5 V',
+      label: t('With a capacitor: ripple under 0.5 V', 'S kondenzátorem: zvlnění pod 0.5 V'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossAnyResistor(ctx);
@@ -3540,20 +3541,20 @@ export const RE_SMOOTH: ChallengeDef = {
   hint(ctx) {
     const h = capHint(ctx) ?? diodeHint(ctx);
     if (h) return h;
-    const t = traceAcrossAnyResistor(ctx);
-    if (!t) return { level: 'info', text: 'Put the scope probes across R1: red on column 9, black on column 14.' };
-    const r = rippleOf(t);
-    if (caps(ctx.circuit).length === 0) return { level: 'info', text: `Bumps from 0 to ${signed(Math.max(...t), 1)} V. Add a capacitor: + leg on column 9, − leg (stripe) to the − rail.` };
-    if (r < 0.5) return { level: 'good', text: `Ripple ${r.toFixed(2)} V on ${signed(Math.max(...t), 1)} V: smooth enough.` };
-    return { level: 'info', text: `Ripple ${r.toFixed(2)} V: the capacitor empties too far between peaks. Try a bigger one.` };
+    const tr = traceAcrossAnyResistor(ctx);
+    if (!tr) return { level: 'info', text: t('Put the scope probes across R1: red on column 9, black on column 14.', 'Připoj sondy osciloskopu na R1: červenou do sloupce 9, černou do sloupce 14.') };
+    const r = rippleOf(tr);
+    if (caps(ctx.circuit).length === 0) return { level: 'info', text: t(`Bumps from 0 to ${signed(Math.max(...tr), 1)} V. Add a capacitor: + leg on column 9, − leg (stripe) to the − rail.`, `Hrbolky od 0 do ${signed(Math.max(...tr), 1)} V. Přidej kondenzátor: vývod + do sloupce 9, vývod − (pruh) na lištu −.`) };
+    if (r < 0.5) return { level: 'good', text: t(`Ripple ${r.toFixed(2)} V on ${signed(Math.max(...tr), 1)} V: smooth enough.`, `Zvlnění ${r.toFixed(2)} V při ${signed(Math.max(...tr), 1)} V: dost hladké.`) };
+    return { level: 'info', text: t(`Ripple ${r.toFixed(2)} V: the capacitor empties too far between peaks. Try a bigger one.`, `Zvlnění ${r.toFixed(2)} V: kondenzátor se mezi špičkami vybije příliš. Zkus větší.`) };
   },
 };
 
 export const RE_LOAD: ChallengeDef = {
   id: 're-load',
-  title: 'Heavy load',
-  brief: 'R1 is now 220 Ω: it takes four times the current, and the 100 µF capacitor cannot keep up. Get the ripple across R1 under 1 V, without changing R1.',
-  success: 'More current drains the capacitor faster between peaks: the ripple grows with the load. A bigger reservoir (or several in parallel) brings it back down.',
+  title: t('Heavy load', 'Velká zátěž'),
+  brief: t('R1 is now 220 Ω: it takes four times the current, and the 100 µF capacitor cannot keep up. Get the ripple across R1 under 1 V, without changing R1.', 'R1 má teď 220 Ω: bere čtyřikrát větší proud a kondenzátor 100 µF nestíhá. Sniž zvlnění na R1 pod 1 V, aniž bys R1 měnil.'),
+  success: t('More current drains the capacitor faster between peaks: the ripple grows with the load. A bigger reservoir (or several in parallel) brings it back down.', 'Větší proud vybije kondenzátor mezi špičkami rychleji: zvlnění roste se zátěží. Větší zásobník (nebo několik paralelně) ho zase srazí dolů.'),
   battery: AC_9V,
   initial: [
     ...RE_HALF_PARTS.map((p) => (p.id === 'r1' ? { ...p, ohms: 220 } : p)),
@@ -3566,7 +3567,7 @@ export const RE_LOAD: ChallengeDef = {
   goals: [
     {
       id: 'sag',
-      label: 'See the big ripple with 100 µF',
+      label: t('See the big ripple with 100 µF', 'Podívej se na velké zvlnění se 100 µF'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossLoad(ctx);
@@ -3575,7 +3576,7 @@ export const RE_LOAD: ChallengeDef = {
     },
     {
       id: 'fixed',
-      label: 'Ripple across the 220 Ω under 1 V',
+      label: t('Ripple across the 220 Ω under 1 V', 'Zvlnění na 220 Ω pod 1 V'),
       latch: true,
       met: (ctx) => {
         const t = traceAcrossLoad(ctx);
@@ -3588,12 +3589,12 @@ export const RE_LOAD: ChallengeDef = {
   hint(ctx) {
     const h = capHint(ctx) ?? diodeHint(ctx);
     if (h) return h;
-    const t = traceAcrossLoad(ctx);
-    if (!t) return { level: 'info', text: 'Put the scope probes across the 220 Ω R1: columns 9 and 14.' };
-    const r = rippleOf(t);
-    if (Math.min(...t) > 5 && r < 1) return { level: 'good', text: `Ripple ${r.toFixed(2)} V: the bigger reservoir holds up under the load.` };
+    const tr = traceAcrossLoad(ctx);
+    if (!tr) return { level: 'info', text: t('Put the scope probes across the 220 Ω R1: columns 9 and 14.', 'Připoj sondy osciloskopu na R1 220 Ω: sloupce 9 a 14.') };
+    const r = rippleOf(tr);
+    if (Math.min(...tr) > 5 && r < 1) return { level: 'good', text: t(`Ripple ${r.toFixed(2)} V: the bigger reservoir holds up under the load.`, `Zvlnění ${r.toFixed(2)} V: větší zásobník zátěž ustojí.`) };
     const total = caps(ctx.circuit).reduce((sum, c) => sum + (c.uf ?? 0), 0);
-    return { level: 'info', text: `Ripple ${r.toFixed(2)} V with ${total} µF. Ripple ≈ I ÷ (f × C): about 37 mA ÷ 50 Hz ÷ 1 V says you need around 750 µF. Capacitors in parallel add up.` };
+    return { level: 'info', text: t(`Ripple ${r.toFixed(2)} V with ${total} µF. Ripple ≈ I ÷ (f × C): about 37 mA ÷ 50 Hz ÷ 1 V says you need around 750 µF. Capacitors in parallel add up.`, `Zvlnění ${r.toFixed(2)} V při ${total} µF. Zvlnění ≈ I ÷ (f × C): asi 37 mA ÷ 50 Hz ÷ 1 V říká, že potřebuješ kolem 750 µF. Kondenzátory paralelně se sčítají.`) };
   },
 };
 /** The scope across the 220 Ω load. */
@@ -3617,29 +3618,29 @@ const steady5 = (t: number[] | null): boolean => {
 
 export const BS_FIVE: ChallengeDef = {
   id: 'bs-five',
-  title: 'Steady 5 V from AC',
-  brief: 'Build a little bench supply from the AC: a bridge of four diodes, a capacitor across its output, then a resistor and the BZX55C5V1 zener. The scope across the zener must show a flat 5.1 V: ripple under 0.15 V.',
+  title: t('Steady 5 V from AC', 'Stálých 5 V ze střídavého'),
+  brief: t('Build a little bench supply from the AC: a bridge of four diodes, a capacitor across its output, then a resistor and the BZX55C5V1 zener. The scope across the zener must show a flat 5.1 V: ripple under 0.15 V.', 'Postav ze střídavého napětí malý laboratorní zdroj: můstek ze čtyř diod, kondenzátor na jeho výstup, pak rezistor a Zenerovu diodu BZX55C5V1. Osciloskop na Zenerově diodě musí ukázat rovných 5.1 V: zvlnění pod 0.15 V.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Bench Supply',
-    body: 'Everything from the last few hexes in one circuit: the bridge rectifies, the capacitor smooths, the zener irons out what ripple is left. This is how simple power supplies were built for decades.',
-    tools: ['Diodes 1N4001', 'Electrolytic capacitors', 'Zener BZX55C5V1'],
-    knowledge: ['Rectify, smooth, regulate', 'Ripple through a zener'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Bench Supply', 'Laboratorní zdroj'),
+    body: t('Everything from the last few hexes in one circuit: the bridge rectifies, the capacitor smooths, the zener irons out what ripple is left. This is how simple power supplies were built for decades.', 'Všechno z posledních pár hexů v jednom obvodu: můstek usměrní, kondenzátor vyhladí, Zenerova dioda vyžehlí zbylé zvlnění. Takhle se po desetiletí stavěly jednoduché napájecí zdroje.'),
+    tools: [t('Diodes 1N4001', 'Diody 1N4001'), t('Electrolytic capacitors', 'Elektrolytické kondenzátory'), t('Zener BZX55C5V1', 'Zenerova dioda BZX55C5V1')],
+    knowledge: [t('Rectify, smooth, regulate', 'Usměrnit, vyhladit, stabilizovat'), t('Ripple through a zener', 'Zvlnění za Zenerovou diodou')],
   },
-  success: 'Rectified, smoothed, regulated: the capacitor turns the bumps into DC with a little ripple, and the zener holds 5.1 V while the ripple lands on the series resistor.',
+  success: t('Rectified, smoothed, regulated: the capacitor turns the bumps into DC with a little ripple, and the zener holds 5.1 V while the ripple lands on the series resistor.', 'Usměrněno, vyhlazeno, stabilizováno: kondenzátor udělá z hrbolků stejnosměrné napětí s trochou zvlnění a Zenerova dioda drží 5.1 V, zatímco zvlnění skončí na sériovém rezistoru.'),
   battery: AC_9V,
   meter: true,
   instrument: 'scope',
   toolbox: [{ kind: 'diode' }, { kind: 'capacitor', uf: 470 }, { kind: 'capacitor', uf: 1000 }, { kind: 'resistor', ohms: 220 }, { kind: 'zener' }],
   goals: [
-    { id: 'steady', label: 'A flat 5.1 V across the zener: ripple under 0.15 V', latch: true, met: (ctx) => caps(ctx.circuit).length > 0 && diodes(ctx.circuit).length >= 4 && steady5(traceAcrossZener(ctx)) },
+    { id: 'steady', label: t('A flat 5.1 V across the zener: ripple under 0.15 V', 'Rovných 5.1 V na Zenerově diodě: zvlnění pod 0.15 V'), latch: true, met: (ctx) => caps(ctx.circuit).length > 0 && diodes(ctx.circuit).length >= 4 && steady5(traceAcrossZener(ctx)) },
     noBurnt,
   ],
   knowledge: [
     {
-      title: 'Rectify, smooth, regulate',
+      title: t('Rectify, smooth, regulate', 'Usměrnit, vyhladit, stabilizovat'),
       wiki: 'Power_supply#Linear_power_supply',
-      html: '<p><b>Bridge</b>: AC in, bumps out. <b>Capacitor</b> across the bridge’s + and −: bumps to DC with ripple. <b>Resistor + zener</b> (band to +): the zener holds 5.1 V, the resistor takes the rest, ripple included.</p>',
+      html: t('<p><b>Bridge</b>: AC in, bumps out. <b>Capacitor</b> across the bridge’s + and −: bumps to DC with ripple. <b>Resistor + zener</b> (band to +): the zener holds 5.1 V, the resistor takes the rest, ripple included.</p>', '<p><b>Můstek</b>: dovnitř střídavé, ven hrbolky. <b>Kondenzátor</b> mezi + a − můstku: z hrbolků stejnosměrné se zvlněním. <b>Rezistor + Zenerova dioda</b> (proužkem k +): dioda drží 5.1 V, rezistor vezme zbytek, včetně zvlnění.</p>'),
     },
     BRIDGE_CARD,
     RIPPLE_CARD,
@@ -3648,13 +3649,13 @@ export const BS_FIVE: ChallengeDef = {
   hint(ctx) {
     const h = capHint(ctx) ?? diodeHint(ctx);
     if (h) return h;
-    const t = traceAcrossZener(ctx);
-    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: 'Start with the bridge: four diodes, the rails into the two AC corners.' };
-    if (caps(ctx.circuit).length === 0) return { level: 'info', text: 'Now the capacitor, across the bridge’s + corner (two bands) and − corner, stripe to −.' };
-    if (zeners(ctx.circuit).length === 0) return { level: 'info', text: 'Last stage: + corner → 220 Ω → zener (band towards the resistor) → − corner.' };
-    if (!t) return { level: 'info', text: 'Put the scope across the zener.' };
-    if (steady5(t)) return { level: 'good', text: `${signed(Math.min(...t.map(Math.abs)), 2)}–${signed(Math.max(...t.map(Math.abs)), 2)} V: rock steady.` };
-    return { level: 'info', text: `The zener sees ${signed(Math.min(...t), 2)} to ${signed(Math.max(...t), 2)} V. It must be backwards (band to +) and fed through the resistor from the capacitor.` };
+    const tr = traceAcrossZener(ctx);
+    if (diodes(ctx.circuit).length < 4) return { level: 'info', text: t('Start with the bridge: four diodes, the rails into the two AC corners.', 'Začni můstkem: čtyři diody, lišty do dvou střídavých rohů.') };
+    if (caps(ctx.circuit).length === 0) return { level: 'info', text: t('Now the capacitor, across the bridge’s + corner (two bands) and − corner, stripe to −.', 'Teď kondenzátor, mezi roh + můstku (dva proužky) a roh −, pruhem k −.') };
+    if (zeners(ctx.circuit).length === 0) return { level: 'info', text: t('Last stage: + corner → 220 Ω → zener (band towards the resistor) → − corner.', 'Poslední stupeň: roh + → 220 Ω → Zenerova dioda (proužkem k rezistoru) → roh −.') };
+    if (!tr) return { level: 'info', text: t('Put the scope across the zener.', 'Připoj osciloskop na Zenerovu diodu.') };
+    if (steady5(tr)) return { level: 'good', text: t(`${signed(Math.min(...tr.map(Math.abs)), 2)}–${signed(Math.max(...tr.map(Math.abs)), 2)} V: rock steady.`, `${signed(Math.min(...tr.map(Math.abs)), 2)}–${signed(Math.max(...tr.map(Math.abs)), 2)} V: pevné jako skála.`) };
+    return { level: 'info', text: t(`The zener sees ${signed(Math.min(...tr), 2)} to ${signed(Math.max(...tr), 2)} V. It must be backwards (band to +) and fed through the resistor from the capacitor.`, `Zenerova dioda vidí ${signed(Math.min(...tr), 2)} až ${signed(Math.max(...tr), 2)} V. Musí být v závěrném směru (proužkem k +) a napájená přes rezistor z kondenzátoru.`) };
   },
 };
 
@@ -3662,24 +3663,24 @@ export const BS_FIVE: ChallengeDef = {
 
 /** Capacitors that hold their charge from moment to moment: every challenge here runs on the bench clock. */
 const RLC_CAP_CARD: KnowledgeCard = {
-  title: 'A capacitor stores charge',
-  wiki: 'Capacitor',
-  html: '<p>Two plates with an insulator between: push current in and charge piles up, the voltage across it rises. Cut it off and the charge stays: a <b>capacitor holds its voltage</b> until something drains it.</p><p>How much: <b>Q = C × V</b>. 1000 µF at 9 V holds 9 mC.</p>',
+  title: t('A capacitor stores charge', 'Kondenzátor uchovává náboj'),
+  wiki: 'Capacitor', // i18n-ignore
+  html: t('<p>Two plates with an insulator between: push current in and charge piles up, the voltage across it rises. Cut it off and the charge stays: a <b>capacitor holds its voltage</b> until something drains it.</p><p>How much: <b>Q = C × V</b>. 1000 µF at 9 V holds 9 mC.</p>', '<p>Dvě desky a mezi nimi izolant: pusť do něj proud a náboj se hromadí, napětí na něm roste. Přeruš proud a náboj zůstane: <b>kondenzátor drží své napětí</b>, dokud ho něco nevybije.</p><p>Kolik: <b>Q = C × V</b>. 1000 µF při 9 V pojme 9 mC.</p>'),
 };
 const TAU_CARD: KnowledgeCard = {
-  title: 'The time constant τ = R × C',
+  title: t('The time constant τ = R × C', 'Časová konstanta τ = R × C'),
   wiki: 'RC_time_constant',
-  html: '<p>Through a resistor a capacitor fills fast at first, then slower and slower. After <b>τ = R × C</b> it has <b>63 %</b>, after 3τ 95 %, after 5τ it is as good as full.</p><p>1 kΩ × 1000 µF = 1 s. 10 kΩ × 470 µF = 4.7 s. Emptying through a resistor follows the same curve downwards.</p>',
+  html: t('<p>Through a resistor a capacitor fills fast at first, then slower and slower. After <b>τ = R × C</b> it has <b>63 %</b>, after 3τ 95 %, after 5τ it is as good as full.</p><p>1 kΩ × 1000 µF = 1 s. 10 kΩ × 470 µF = 4.7 s. Emptying through a resistor follows the same curve downwards.</p>', '<p>Přes rezistor se kondenzátor nabíjí nejdřív rychle, pak čím dál pomaleji. Po <b>τ = R × C</b> má <b>63 %</b>, po 3τ 95 %, po 5τ je prakticky plný.</p><p>1 kΩ × 1000 µF = 1 s. 10 kΩ × 470 µF = 4.7 s. Vybíjení přes rezistor jde po stejné křivce dolů.</p>'),
 };
 const INRUSH_CARD: KnowledgeCard = {
-  title: 'Inrush',
+  title: t('Inrush', 'Nárazový proud'),
   wiki: 'Inrush_current',
-  html: '<p>An empty capacitor is, for a moment, a short circuit: straight across a battery it gulps amps. A resistor in front of it keeps the charging current sane, and sets how fast it fills.</p>',
+  html: t('<p>An empty capacitor is, for a moment, a short circuit: straight across a battery it gulps amps. A resistor in front of it keeps the charging current sane, and sets how fast it fills.</p>', '<p>Prázdný kondenzátor je na okamžik zkrat: přímo na baterii zhltne ampéry. Rezistor před ním udrží nabíjecí proud v rozumných mezích a určí, jak rychle se nabije.</p>'),
 };
 const DISCHARGE_CARD: KnowledgeCard = {
-  title: 'Running on the reservoir',
+  title: t('Running on the reservoir', 'Provoz ze zásobníku'),
   wiki: 'RC_circuit',
-  html: '<p>With the battery gone, the capacitor alone feeds the LED. It sags as it empties, and the LED dims and goes out once it falls under about 2.5 V.</p><p>Longer glow: more capacitance (two in parallel add up), or more resistance (less current, slower drain, dimmer light).</p>',
+  html: t('<p>With the battery gone, the capacitor alone feeds the LED. It sags as it empties, and the LED dims and goes out once it falls under about 2.5 V.</p><p>Longer glow: more capacitance (two in parallel add up), or more resistance (less current, slower drain, dimmer light).</p>', '<p>Bez baterie napájí LED jen kondenzátor. Jak se vybíjí, jeho napětí klesá, LED slábne a zhasne, jakmile napětí spadne asi pod 2.5 V.</p><p>Delší svit: větší kapacita (dva paralelně se sčítají), nebo větší odpor (menší proud, pomalejší vybíjení, slabší světlo).</p>'),
 };
 
 const isCap = (p: Part): boolean => p.kind === 'capacitor' && !p.burnt;
@@ -3693,12 +3694,12 @@ const rlcCapHint = (ctx: GoalCtx): Hint | null => {
   if (popped) {
     const v = ctx.sim.caps.get(popped.id) ?? 0;
     return v < 0
-      ? { level: 'bad', text: `Bang! ${popped.label} was in backwards. The stripe marks −: towards the − rail.` }
-      : { level: 'bad', text: `Bang! ${popped.label} is rated ${popped.ratedV ?? 25} V and got ${v.toFixed(1)} V.` };
+      ? { level: 'bad', text: t(`Bang! ${popped.label} was in backwards. The stripe marks −: towards the − rail.`, `Bum! ${popped.label} byl zapojený obráceně. Pruh označuje −: k liště −.`) }
+      : { level: 'bad', text: t(`Bang! ${popped.label} is rated ${popped.ratedV ?? 25} V and got ${v.toFixed(1)} V.`, `Bum! ${popped.label} je na ${popped.ratedV ?? 25} V a dostal ${v.toFixed(1)} V.`) };
   }
   const dead = ctx.circuit.parts.find((p) => p.kind === 'capacitor' && p.burnt);
-  if (dead) return { level: 'warn', text: `${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one.` };
-  if (ctx.sim.short && ctx.circuit.parts.some(isCap)) return { level: 'warn', text: 'An empty capacitor straight across the battery gulps amps for a moment. Charge it through a resistor.' };
+  if (dead) return { level: 'warn', text: t(`${dead.label} is ruined. Remove it (select it, Delete) and fit a fresh one.`, `${dead.label} je zničený. Odstraň ho (vyber ho, Smazat) a dej nový.`) };
+  if (ctx.sim.short && ctx.circuit.parts.some(isCap)) return { level: 'warn', text: t('An empty capacitor straight across the battery gulps amps for a moment. Charge it through a resistor.', 'Prázdný kondenzátor přímo na baterii na okamžik zhltne ampéry. Nabíjej ho přes rezistor.') };
   return null;
 };
 
@@ -3712,7 +3713,7 @@ function seriesCapHint(ctx: GoalCtx): Hint | null {
   if (!cap) return null;
   return {
     level: 'warn',
-    text: `${cap.label} is in series: current only flows while it fills, then it blocks, and with the button released it has no way to empty. Put its stripe (−) on the − rail and its + leg on the node after the button; the resistor and LED go from that same node to −.`,
+    text: t(`${cap.label} is in series: current only flows while it fills, then it blocks, and with the button released it has no way to empty. Put its stripe (−) on the − rail and its + leg on the node after the button; the resistor and LED go from that same node to −.`, `${cap.label} je v sérii: proud teče jen, dokud se nabíjí, pak blokuje, a po puštění tlačítka se nemá kudy vybít. Dej jeho pruh (−) na lištu − a vývod + na uzel za tlačítkem; rezistor a LED vedou ze stejného uzlu k −.`),
   };
 }
 
