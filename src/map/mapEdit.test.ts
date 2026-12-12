@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HEXES, REALMS, hexCenter, hexRadius } from './hexes';
 import { applyLayoutToSource } from './layoutSource';
-import { addLine, applyLayout, lineProblem, moveMain, moveOffshoot, removeLine, snapshotLayout } from './mapEdit';
+import { addLine, applyLayout, layoutProblems, lineKey, lineProblem, moveMain, moveOffshoot, problemsIfMoved, removeLine, snapshotLayout } from './mapEdit';
+import { invalidateLayout } from './hexes';
 
 const original = snapshotLayout();
 afterEach(() => applyLayout(original));
@@ -61,6 +62,28 @@ describe('dev mode: map editor', () => {
     expect(sp.requires).toContain('switches');
     removeLine(hex('switches'), sp);
     expect(sp.requires).not.toContain('switches');
+  });
+});
+
+describe('dev mode: layout problems in the editor', () => {
+  it('finds a line over a hex and hexes on top of each other', () => {
+    const [a, b, c] = ['first-light', 'switches', 'series-parallel'].map(hex);
+    Object.assign(a, { q: 0, r: 0 });
+    Object.assign(b, { q: 2, r: 0, requires: ['first-light'] });
+    Object.assign(c, { q: 1, r: 0 });
+    invalidateLayout();
+    const p = layoutProblems();
+    expect(p.lines.has(lineKey('first-light', 'switches'))).toBe(true);
+    expect(p.hexes.has('series-parallel')).toBe(true);
+    Object.assign(c, { q: 2, r: 0 });
+    invalidateLayout();
+    expect(layoutProblems().hexes.has('switches')).toBe(true);
+  });
+
+  it('judges a drop without moving anything', () => {
+    const before = snapshotLayout();
+    problemsIfMoved(hex('first-light'), { realm: realm('basic'), q: 5, r: -3 });
+    expect(snapshotLayout()).toEqual(before);
   });
 });
 

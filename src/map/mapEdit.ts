@@ -9,7 +9,7 @@
  */
 import { DEV_MODE } from '../devMode';
 import { t } from '../i18n';
-import { HEXES, cellAt, cellCenter, hexCenter, hexRadius, invalidateLayout, realmAt, realmOf, type HexDef, type RealmDef } from './hexes';
+import { HEXES, cellAt, cellCenter, hexCenter, hexNorm, hexRadius, invalidateLayout, realmAt, realmCenter, realmOf, realmRadius, type HexDef, type RealmDef } from './hexes';
 
 /** Where every hex sits and what opens what: all the editor can change. */
 export interface MapLayout {
@@ -186,6 +186,76 @@ export function settle(pinned: Set<string> = new Set()): void {
     if (hex.quiz) hex.edge = k;
     else hex.slot = k;
   }
+}
+
+// ---- Layout problems (what the map tests in hexes.test.ts would reject) ----
+
+export interface LayoutProblems {
+  /** Hexes in trouble: on a line, on another hex, or outside their world. */
+  hexes: Set<string>;
+  /** Opening lines in trouble, as `from>to`. */
+  lines: Set<string>;
+  /** One sentence per problem, for the editor's panel. */
+  notes: string[];
+}
+
+export function lineKey(from: string, to: string): string {
+  return `${from}>${to}`;
+}
+
+/**
+ * Everything wrong with the layout as it stands: a line that runs over a hex it does not join (or
+ * over an off-shoot), two hexes on top of each other, a hex sticking out of its world.
+ */
+export function layoutProblems(): LayoutProblems {
+  const p: LayoutProblems = { hexes: new Set(), lines: new Set(), notes: [] };
+  for (const to of HEXES) {
+    if (to.parent) continue;
+    for (const req of to.requires) {
+      const from = byId(req);
+      if (!from) continue;
+      const a = hexCenter(from);
+      const b = hexCenter(to);
+      for (const o of HEXES) {
+        if (o === from || o === to) continue;
+        if (segmentDistance(hexCenter(o), a, b) > hexRadius(o) + 6) continue;
+        p.hexes.add(o.id);
+        p.lines.add(lineKey(from.id, to.id));
+        p.notes.push(t(`The line ${from.code} → ${to.code} runs over ${o.code}.`, `Čára ${from.code} → ${to.code} vede přes ${o.code}.`));
+      }
+    }
+  }
+  for (let i = 0; i < HEXES.length; i++) {
+    for (let j = i + 1; j < HEXES.length; j++) {
+      const a = HEXES[i];
+      const b = HEXES[j];
+      const ca = hexCenter(a);
+      const cb = hexCenter(b);
+      if (Math.hypot(ca.x - cb.x, ca.y - cb.y) > hexRadius(a) + hexRadius(b)) continue;
+      p.hexes.add(a.id);
+      p.hexes.add(b.id);
+      p.notes.push(t(`${a.code} and ${b.code} lie on top of each other.`, `${a.code} a ${b.code} leží přes sebe.`));
+    }
+  }
+  const R = realmRadius();
+  for (const x of HEXES) {
+    const c = realmCenter(realmOf(x));
+    const h = hexCenter(x);
+    if (hexNorm(h.x - c.x, h.y - c.y) + hexRadius(x) <= R) continue;
+    p.hexes.add(x.id);
+    p.notes.push(t(`${x.code} sticks out of its world.`, `${x.code} přečnívá ze svého světa.`));
+  }
+  return p;
+}
+
+/** How many problems the layout would have with one hex moved there (the layout itself stays as it is). */
+export function problemsIfMoved(hex: HexDef, target: { realm: RealmDef; q: number; r: number } | { k: number }): number {
+  const before = snapshotLayout();
+  if ('k' in target) moveOffshoot(hex, target.k);
+  else moveMain(hex, target.realm, target.q, target.r);
+  const n = layoutProblems().notes.length;
+  applyLayout(before);
+  return n;
 }
 
 // ---- Opening lines ----

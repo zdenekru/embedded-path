@@ -4022,3 +4022,35 @@ body.col-resizing .maker-workbench .panel {
 .menu-langs .flag {
   margin-right: 6px;
 }
+
+/* Map editor: what the map tests would reject. */
+.map-svg.editing .trace.problem {
+  stroke: #dc2626;
+  stroke-width: 6;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+.map-svg.editing .hex.problem .hex-tile {
+  stroke: #dc2626;
+  stroke-width: 5;
+}
+.map-ghost polygon.worse {
+  stroke: #dc2626;
+  fill: rgba(220, 38, 38, 0.12);
+}
+.map-ghost polygon.better {
+  stroke: #16a34a;
+  fill: rgba(22, 163, 74, 0.12);
+}
+.hex-detail .edit-head.problem {
+  color: #dc2626;
+}
+.hex-detail .edit-problems {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #dc2626;
+}
+.hex-detail .edit-ok {
+  color: #16a34a;
+}

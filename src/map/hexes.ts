@@ -83,7 +83,7 @@ const MAIN: HexDef[] = [
   { id: 'series-parallel', code: 'SP', q: 0, r: 1, title: t('Series & Parallel', 'Sériově a paralelně'), blurb: t('Several resistors and LEDs: predict how voltage and current split.', 'Víc rezistorů a LED: předpověz, jak se rozdělí napětí a proud.'), requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
   { id: 'switches', code: 'SW', q: -1, r: 1, title: t('Switches', 'Spínače'), blurb: t('Take control with switches and push buttons.', 'Převezmi řízení se spínači a tlačítky.'), requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
   { id: 'divider', code: 'VD', q: 2, r: 0, title: t('Voltage Divider', 'Dělič napětí'), blurb: t('Two resistors make any voltage you need. Then a potentiometer.', 'Dva rezistory vyrobí jakékoli napětí, které potřebuješ. Pak potenciometr.'), requires: ['measuring', 'series-parallel'], phase: 2, challenges: ['vd-half', 'vd-five', 'vd-pot'] },
-  { id: 'oscilloscope', code: 'OSC', q: 3, r: 1, title: t('Oscilloscope', 'Osciloskop'), blurb: t('See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', 'Uvidíš, jak se napětí mění v čase: časová základna, volty na dílek a spouštění, pak změříš periodu, kmitočet a špičky skutečných signálů.'), requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
+  { id: 'oscilloscope', code: 'OSC', q: 3, r: -1, title: t('Oscilloscope', 'Osciloskop'), blurb: t('See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', 'Uvidíš, jak se napětí mění v čase: časová základna, volty na dílek a spouštění, pak změříš periodu, kmitočet a špičky skutečných signálů.'), requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
   { id: 'va-curves', code: 'VA', q: 2, r: -1, title: t('V-A Curves', 'V-A charakteristiky'), blurb: t('V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', 'V-A charakteristiky: vykresli proud v závislosti na napětí charakterografem. Proč je rezistor přímka a dioda se ohýbá.'), requires: ['measuring'], phase: 3, challenges: ['va-line', 'va-knee', 'va-add'] },
   { id: 'rlc', code: 'RLC', q: 1, r: 1, title: t('RLC Passives', 'Pasivní součástky RLC'), blurb: t('Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', 'Rezistory, kondenzátory a cívky: čemu se která brání nebo co uchovává a jak náboj časem odtéká.'), requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
   { id: 'filters', code: 'FI', q: 2, r: 1, title: t('Filters', 'Filtry'), blurb: t('RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', 'Dolní a horní propusti RC a RL, mezní kmitočet, pak rezonance RLC.'), requires: ['rlc', 'divider'], phase: 3, challenges: [] },
@@ -95,7 +95,7 @@ const MAIN: HexDef[] = [
   { id: 'transistors', code: 'TR', q: -1, r: 3, title: t('Transistors', 'Tranzistory'), blurb: t('A tiny current switches a big one.', 'Malinký proud spíná velký.'), requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
   { id: 'pnp', code: 'PNP', q: -2, r: 4, title: t('PNP Transistors', 'Tranzistory PNP'), blurb: t('The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', 'Zrcadlový obraz NPN: spíná plusovou stranu zátěže a tvoří pár s NPN.'), requires: ['transistors'], phase: 4, challenges: [] },
   { id: 'fet', code: 'FET', q: -1, r: 4, title: t('Unipolar Transistors', 'Unipolární tranzistory'), blurb: t('MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', 'MOSFETy a JFETy: spíná je napětí na gate místo proudu, takže gate neodebírá skoro nic.'), requires: ['transistors'], phase: 4, challenges: [] },
-  { id: 'logic', code: 'LG', q: 0, r: 4, title: t('Logic Gates', 'Logická hradla'), blurb: t('AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', 'AND, OR, NAND a NOR z tranzistorů: vstupy, které odeberou jen kapku, a výstup, který utáhne zátěž.'), requires: ['transistors', 'switch-logic'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
+  { id: 'logic', code: 'LG', q: 0, r: 3, title: t('Logic Gates', 'Logická hradla'), blurb: t('AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', 'AND, OR, NAND a NOR z tranzistorů: vstupy, které odeberou jen kapku, a výstup, který utáhne zátěž.'), requires: ['transistors', 'switch-logic'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
   // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
   // from the gate passes clear of every hex of Basic Electronics (a test checks).
   // Automation, opened by Relays.
@@ -133,8 +133,8 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['series-parallel', 4, 'e-series', 'SP-2', t('E-Series', 'Řady E'), t('Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.', 'Proč se rezistory vyrábějí v hodnotách 10, 12, 15, 18, 22… a jak poskládat hodnoty mezi nimi.'), ['es-build', 'es-led']],
   ['switches', 1, 'changeover', 'SW-1', t('Change-over', 'Přepínač'), t('Switches with three legs: choose between two circuits, or a two-way staircase light.', 'Spínače se třemi vývody: vyber mezi dvěma obvody nebo zapoj schodišťové světlo ovládané ze dvou míst.'), ['co-choose', 'co-stairs']],
   ['switches', 2, 'relays', 'SW-2', t('Relays', 'Relé'), t('A switch flipped by an electromagnet: click, then make it hold itself.', 'Spínač přepínaný elektromagnetem: cvak, a pak ať se drží sám.'), ['rl-click', 'rl-latch']],
-  ['divider', 5, 'light-sensor', 'VD-1', t('Light Sensor', 'Senzor světla'), t('A light-dependent resistor in a divider: voltage that follows the light.', 'Fotorezistor v děliči: napětí, které sleduje světlo.'), ['ls-dark', 'ls-dusk']],
-  ['divider', 3, 'loading', 'VD-2', t('Loading', 'Zatížení'), t('Why a divider’s voltage sags when you connect something to it.', 'Proč napětí děliče klesne, když k němu něco připojíš.'), ['ld-sag', 'ld-stiff']],
+  ['divider', 0, 'light-sensor', 'VD-1', t('Light Sensor', 'Senzor světla'), t('A light-dependent resistor in a divider: voltage that follows the light.', 'Fotorezistor v děliči: napětí, které sleduje světlo.'), ['ls-dark', 'ls-dusk']],
+  ['divider', 5, 'loading', 'VD-2', t('Loading', 'Zatížení'), t('Why a divider’s voltage sags when you connect something to it.', 'Proč napětí děliče klesne, když k němu něco připojíš.'), ['ld-sag', 'ld-stiff']],
   ['va-curves', 0, 'lamp-curve', 'VA-1', t('Lamp Curve', 'Charakteristika žárovky'), t('A light bulb is not a resistor: its resistance rises as it heats up.', 'Žárovka není rezistor: její odpor roste, jak se zahřívá.'), ['lp-curve', 'lp-pair']],
   ['va-curves', 4, 'load-line', 'VA-2', t('Load Line', 'Zatěžovací přímka'), t('Find the operating point where a part’s curve meets the circuit’s line.', 'Najdi pracovní bod, kde se charakteristika součástky potká s přímkou obvodu.'), ['ll-meet', 'll-pick']],
   ['diodes', 0, 'zener', 'DI-1', t('Zener', 'Zenerova dioda'), t('A diode that breaks down on purpose: a simple voltage regulator.', 'Dioda, která se schválně prorazí: jednoduchý stabilizátor napětí.'), ['zn-reg', 'zn-load']],
@@ -171,11 +171,11 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['pnp', 1, 'current-mirror', 'PNP-3', t('Current Mirror', 'Proudové zrcadlo'), t('Two matched transistors copy a current from one branch into another.', 'Dva stejné tranzistory zkopírují proud z jedné větve do druhé.')],
   ['fet', 5, 'logic-level', 'FET-1', t('Logic-Level', 'Logická úroveň'), t('Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.', 'Které MOSFETy se plně otevřou z pinu mikrokontroléru s 3.3 V nebo 5 V.')],
   ['fet', 1, 'h-bridge', 'FET-2', t('H-Bridge', 'H-můstek'), t('Four switches spin a motor either way.', 'Čtyři spínače roztočí motor na obě strany.')],
-  ['fet', 4, 'jfet', 'FET-3', 'JFET', t('The other unipolar transistor: normally on, pinched off by its gate.', 'Ten druhý unipolární tranzistor: normálně vede a gate ho zaškrtí.')],
+  ['fet', 0, 'jfet', 'FET-3', 'JFET', t('The other unipolar transistor: normally on, pinched off by its gate.', 'Ten druhý unipolární tranzistor: normálně vede a gate ho zaškrtí.')],
   ['zones', 4, 'thermal-relief', 'ZON-1', t('Thermal Relief', 'Tepelné propojky'), t('Spokes instead of solid copper, so a pad in a pour can still be soldered.', 'Paprsky místo plné mědi, aby ploška v rozlité mědi šla pořád zapájet.'), ['thr-solid', 'thr-starved']],
   ['zones', 1, 'stitching', 'ZON-2', t('Stitching Vias', 'Sešívací prokovy'), t('Dead copper islands, and vias that sew the pours of both layers into one ground.', 'Mrtvé ostrůvky mědi a prokovy, které sešijí rozlitou měď obou vrstev do jedné země.'), ['sti-island', 'sti-both']],
   ['transformers', 0, 'turns-ratio', 'TF-1', t('Turns Ratio', 'Převod'), t('Twice the turns, twice the volts: the windings set what comes out.', 'Dvakrát víc závitů, dvakrát víc voltů: vinutí určí, co vyjde ven.')],
-  ['transformers', 1, 'isolation', 'TF-2', t('Isolation', 'Galvanické oddělení'), t('Why nothing on the low side touches the mains: safety by a gap in the copper.', 'Proč se nic na straně nízkého napětí nedotýká sítě: bezpečnost díky mezeře v mědi.')],
+  ['transformers', 2, 'isolation', 'TF-2', t('Isolation', 'Galvanické oddělení'), t('Why nothing on the low side touches the mains: safety by a gap in the copper.', 'Proč se nic na straně nízkého napětí nedotýká sítě: bezpečnost díky mezeře v mědi.')],
   ['microcontroller', 0, 'pwm', 'MCU-1', 'PWM', t('Dim an LED by switching it fast.', 'Stmívej LED rychlým spínáním.')],
   ['microcontroller', 1, 'serial', 'MCU-2', t('Serial', 'Sériová linka'), t('Talk to your computer over a serial line.', 'Komunikuj s počítačem po sériové lince.')],
 ];
@@ -185,7 +185,7 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
  * their parent that carries no trace, since the gaps are taken by side hexes.
  */
 const QUIZZES: [string, number][] = [
-  ['first-light', 4],
+  ['first-light', 3],
   ['measuring', 4],
   ['series-parallel', 1],
   ['switches', 3],
@@ -200,8 +200,8 @@ const QUIZZES: [string, number][] = [
   ['zones', 5],
   ['pcb-layout', 5],
   ['adv-zones', 0],
-  ['oscilloscope', 2],
-  ['divider', 0],
+  ['oscilloscope', 4],
+  ['divider', 3],
   ['va-curves', 5],
   ['regulators', 4],
   ['op-amps', 0],
@@ -442,7 +442,7 @@ const REALM_GAP = 48;
  * How far a point is from the centre in a pointy-top hex's own measure: it lies inside a hex of
  * circumradius R exactly when this is at most R.
  */
-function hexNorm(x: number, y: number): number {
+export function hexNorm(x: number, y: number): number {
   return Math.max((Math.abs(x) * 2) / Math.sqrt(3), Math.abs(x) / Math.sqrt(3) + Math.abs(y));
 }
 

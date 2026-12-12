@@ -10,7 +10,7 @@ import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
 import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
-import { addLine, anchorCenter, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
+import { addLine, anchorCenter, layoutProblems, lineKey, problemsIfMoved, type LayoutProblems, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
 import { csPlural, t } from '../i18n';
 import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
@@ -155,6 +155,11 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     return b;
   }
 
+  /** Map editor: the layout's problems as last drawn. */
+  let problems: LayoutProblems | null = null;
+  /** Map editor, while dragging: the snapped target last judged, and whether dropping there helps. */
+  let judged: { key: string; cls: string } | null = null;
+
   /** Map editor: the hex being dragged, and the tiles moving with it (its off-shoots too). */
   let drag: { hex: HexDef; id: number; from: { x: number; y: number }; client: { x: number; y: number }; moving: boolean; tiles: { el: Element; c: { x: number; y: number } }[] } | null = null;
   const ghost = s('g', { class: 'map-ghost' });
@@ -184,15 +189,24 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     // Where it would land.
     const hex = drag.hex;
     const at = { x: drag.tiles[0].c.x + dx, y: drag.tiles[0].c.y + dy };
-    const target = hex.parent ? anchorCenter(hex, snapOffshoot(hex, at)) : (({ realm, q, r }) => cellCenter(realm, q, r))(snapMain(hex, at));
+    const snap = hex.parent ? { k: snapOffshoot(hex, at) } : snapMain(hex, at);
+    const target = 'k' in snap ? anchorCenter(hex, snap.k) : cellCenter(snap.realm, snap.q, snap.r);
+    // Red: dropping here makes the layout worse; green: it fixes something.
+    const key = 'k' in snap ? `k${snap.k}` : `${snap.realm.id}:${snap.q},${snap.r}`;
+    if (judged?.key !== key) {
+      const now = problems?.notes.length ?? 0;
+      const then = problemsIfMoved(hex, snap);
+      judged = { key, cls: then > now ? 'worse' : then < now ? 'better' : '' };
+    }
     const shape = hex.quiz ? diamondPoints : hexPoints;
-    ghost.replaceChildren(s('polygon', { points: shape(hexRadius(hex)), transform: `translate(${target.x} ${target.y})` }));
+    ghost.replaceChildren(s('polygon', { class: judged.cls, points: shape(hexRadius(hex)), transform: `translate(${target.x} ${target.y})` }));
   }
 
   function onDragUp(e: PointerEvent): void {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
+    judged = null;
     ghost.replaceChildren();
     if (!d.moving) return; // a tap: PanZoom's onTap selects the hex
     const p = pz.toWorld(e.clientX, e.clientY);
@@ -275,6 +289,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
 
   function render(): void {
+    // Map editor: what the map tests would reject, drawn in red.
+    problems = edit ? layoutProblems() : null;
     clear(content);
     const realms = s('g', { class: 'map-realms' });
     const traces = s('g', { class: 'map-traces' });
@@ -299,7 +315,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
         const from = HEXES.find((x) => x.id === req)!;
         const a = hexCenter(from);
         const b = hexCenter(hex);
-        traces.append(s('line', { class: `trace${fresh.has(hex.id) ? ' fresh' : ''}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+        const bad = problems?.lines.has(lineKey(from.id, hex.id)) ? ' problem' : '';
+        traces.append(s('line', { class: `trace${fresh.has(hex.id) ? ' fresh' : ''}${bad}`, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
       }
     }
 
@@ -307,7 +324,9 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       const st = statusOf(hex);
       if (st === 'hidden') continue;
       const reveal = fresh.has(hex.id) ? 'fresh' : freshFog.has(hex.id) ? 'fresh-fog' : '';
-      tiles.append(drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), isCrowned(hex, mastered), () => pick(hex)));
+      const tile = drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), isCrowned(hex, mastered), () => pick(hex));
+      if (problems?.hexes.has(hex.id)) tile.classList.add('problem');
+      tiles.append(tile);
     }
     renderDetail();
   }
@@ -465,6 +484,15 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       );
     }
     if (editNote) parts.push(h('p', { class: 'edit-note warn' }, editNote));
+    if (problems?.notes.length) {
+      parts.push(
+        h('h3', { class: 'edit-head problem' }, t(`Layout problems (${problems.notes.length})`, `Problémy rozložení (${problems.notes.length})`)),
+        h('ul', { class: 'edit-problems' }, ...problems.notes.map((n) => h('li', {}, n))),
+        h('p', { class: 'muted small' }, t('Drawn in red on the map. The map tests reject these, so the game would not deploy.', 'Na mapě jsou vyznačené červeně. Testy mapy je odmítnou, takže by se hra nenasadila.')),
+      );
+    } else if (problems) {
+      parts.push(h('p', { class: 'small edit-ok' }, t('No layout problems.', 'Rozložení je bez problémů.')));
+    }
     if (hasChanges()) {
       parts.push(
         iconButton(ICONS.undo, t('Dev mode: throw away every change since editing began', 'Vývojářský režim: zahodit všechny změny od začátku úprav'), () => {
