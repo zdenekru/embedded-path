@@ -294,17 +294,17 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter));
   const resetBtn = iconButton(
     ICONS.reset,
-    prebuilt ? t('Reset this challenge', 'Restartovat tuto výzvu') : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
+    prebuilt ? t('Reset this challenge', 'Obnovit tuto výzvu') : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
     () => {
       modal(
         [
-          h('h2', {}, prebuilt ? t('Reset this challenge?', 'Restartovat tuto výzvu?') : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
+          h('h2', {}, prebuilt ? t('Reset this challenge?', 'Obnovit tuto výzvu?') : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
           h('p', {}, prebuilt ? t('The board, the meter and your progress on this attempt go back to the start.', 'Deska, multimetr i tvůj postup v tomto pokusu se vrátí na začátek.') : sandbox ? t('All parts and wires will be removed. The source and the instrument stay.', 'Všechny součástky a dráty zmizí. Zdroj a přístroj zůstanou.') : t('All parts and wires will be removed. The battery stays.', 'Všechny součástky a dráty zmizí. Baterie zůstane.')),
         ],
         [
           { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
           {
-            label: prebuilt ? t('Reset', 'Restartovat') : t('Clear', 'Vyčistit'),
+            label: prebuilt ? t('Reset', 'Obnovit') : t('Clear', 'Vyčistit'),
             primary: true,
             onClick: () => {
               restart();
@@ -315,7 +315,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         ],
       );
     },
-    { text: prebuilt ? t('Reset', 'Restartovat') : t('Clear', 'Vyčistit'), cls: 'small' },
+    { text: prebuilt ? t('Reset', 'Obnovit') : t('Clear', 'Vyčistit'), cls: 'small' },
   );
 
   // Turn the source around: its leads swap rails.
