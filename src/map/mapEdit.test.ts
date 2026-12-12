@@ -26,9 +26,10 @@ describe('dev mode: map editor', () => {
     const me = hex('measuring');
     const before = hexCenter(hex('led-colours'));
     const shift = { x: hexCenter(me).x - hexCenter(fl).x, y: hexCenter(me).y - hexCenter(fl).y };
+    const cell = [me.q, me.r];
     moveMain(fl, realm('basic'), me.q, me.r);
-    expect([fl.q, fl.r]).toEqual([1, 0]);
-    expect([me.q, me.r]).not.toEqual([1, 0]);
+    expect([fl.q, fl.r]).toEqual(cell);
+    expect([me.q, me.r]).not.toEqual(cell);
     // The side hex rode along with its parent (unless it had to make way itself).
     const after = hexCenter(hex('led-colours'));
     if (hex('led-colours').slot === 1) expect(after).toEqual({ x: before.x + shift.x, y: before.y + shift.y });
