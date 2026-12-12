@@ -1,6 +1,7 @@
 import { clearSandbox } from '../challenge/sandbox';
 import { clearMaker } from '../pcb/pcbMaker';
 import { DEV_MODE } from '../devMode';
+import { t } from '../i18n';
 import { VERSION } from '../version';
 import { store } from '../state/store';
 import { fragment, h } from './dom';
@@ -20,7 +21,7 @@ export interface TopbarOptions {
 
 /** The bar on top of the map and challenge screens. */
 export function topbar(opts: TopbarOptions): HTMLElement {
-  const home = h('button', { class: 'brand', type: 'button', title: `Main menu (version ${VERSION})` }, 'Embedded Path', h('span', { class: 'brand-version' }, `v${VERSION}`));
+  const home = h('button', { class: 'brand', type: 'button', title: t(`Main menu (version ${VERSION})`, `Hlavní nabídka (verze ${VERSION})`) }, 'Embedded Path', h('span', { class: 'brand-version' }, `v${VERSION}`));
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
   const dev = DEV_MODE ? [devRestartButton(opts.devRestart)] : [];
@@ -32,17 +33,17 @@ export function topbar(opts: TopbarOptions): HTMLElement {
  * game again from the main menu, without the menu's confirmation.
  */
 function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonElement {
-  if (scoped) return iconButton(ICONS.reset, scoped.title, scoped.run, { text: 'Dev: Restart', cls: 'dev' });
+  if (scoped) return iconButton(ICONS.reset, scoped.title, scoped.run, { text: t('Dev: Restart', 'Dev: Znovu'), cls: 'dev' });
   return iconButton(
     ICONS.reset,
-    'Dev mode: wipe all progress and the sandbox, and start again',
+    t('Dev mode: wipe all progress and the sandbox, and start again', 'Dev režim: smazat celý postup i pískoviště a začít znovu'),
     () => {
       store.reset();
       clearSandbox();
       clearMaker();
       location.reload();
     },
-    { text: 'Dev: Restart', cls: 'dev' },
+    { text: t('Dev: Restart', 'Dev: Znovu'), cls: 'dev' },
   );
 }
 
@@ -59,7 +60,7 @@ export function soundButton(): HTMLButtonElement {
   const paint = (): void => {
     const on = store.get().settings.sound;
     b.replaceChildren(fragment(on ? ICONS.soundOn : ICONS.soundOff));
-    b.title = on ? 'Mute sounds' : 'Turn sounds on';
+    b.title = on ? t('Mute sounds', 'Vypnout zvuky') : t('Turn sounds on', 'Zapnout zvuky');
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-pressed', String(on));
   };
@@ -76,7 +77,7 @@ export function nightButton(): HTMLButtonElement {
   const paint = (): void => {
     const night = store.get().settings.night;
     b.replaceChildren(fragment(night ? ICONS.sun : ICONS.moon));
-    b.title = night ? 'Day mode' : 'Night mode';
+    b.title = night ? t('Day mode', 'Denní režim') : t('Night mode', 'Noční režim');
     b.setAttribute('aria-label', b.title);
   };
   paint();
@@ -93,7 +94,7 @@ export function fullscreenButton(): HTMLButtonElement | null {
   const paint = (): void => {
     const on = fullscreen.active();
     b.replaceChildren(fragment(on ? ICONS.exitFullscreen : ICONS.fullscreen));
-    b.title = on ? 'Exit fullscreen' : 'Fullscreen';
+    b.title = on ? t('Exit fullscreen', 'Ukončit celou obrazovku') : t('Fullscreen', 'Celá obrazovka');
     b.setAttribute('aria-label', b.title);
   };
   paint();

@@ -5,6 +5,7 @@ import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
 import { VERSION } from '../version';
+import { LANGS, chooseLang, lang, t } from '../i18n';
 
 export interface MenuNav {
   play(): void;
@@ -12,22 +13,22 @@ export interface MenuNav {
 
 export function menuScreen(nav: MenuNav): Screen {
   const hasProgress = store.hasProgress();
-  const play = h('button', { class: 'btn primary big', type: 'button' }, hasProgress ? 'Continue' : 'Start');
+  const play = h('button', { class: 'btn primary big', type: 'button' }, hasProgress ? t('Continue', 'Pokračovat') : t('Start', 'Začít'));
   play.addEventListener('click', nav.play);
 
-  const reset = h('button', { class: 'btn ghost', type: 'button', hidden: !hasProgress }, 'Reset progress');
+  const reset = h('button', { class: 'btn ghost', type: 'button', hidden: !hasProgress }, t('Reset progress', 'Smazat postup'));
   reset.addEventListener('click', () => {
-    modal([h('h2', {}, 'Reset all progress?'), h('p', {}, 'Mastered hexes and the sandbox board will be forgotten. Your night mode setting stays.')], [
-      { label: 'Cancel', onClick: () => undefined },
+    modal([h('h2', {}, t('Reset all progress?', 'Smazat celý postup?')), h('p', {}, t('Mastered hexes and the sandbox board will be forgotten. Your night mode setting stays.', 'Zvládnuté hexy i deska v pískovišti budou zapomenuty. Nastavení nočního režimu zůstane.'))], [
+      { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
       {
-        label: 'Reset',
+        label: t('Reset', 'Smazat'),
         primary: true,
         onClick: () => {
           store.reset();
           clearSandbox();
           clearMaker();
           reset.hidden = true;
-          play.textContent = 'Start';
+          play.textContent = t('Start', 'Začít');
         },
       },
     ]);
@@ -39,16 +40,29 @@ export function menuScreen(nav: MenuNav): Screen {
     h(
       'div',
       { class: 'menu-card' },
+      languagePicker(),
       menuArt(),
       h('h1', {}, 'Embedded Path'),
-      h('p', { class: 'tagline' }, 'Learn electronics by building it: from your first LED to programming microcontrollers.'),
+      h('p', { class: 'tagline' }, t('Learn electronics by building it: from your first LED to programming microcontrollers.', 'Nauč se elektroniku tak, že ji postavíš: od první LED až po programování mikrokontrolérů.')),
       h('div', { class: 'menu-actions' }, play),
-      h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, 'Sound'), soundButton(), h('span', { class: 'muted' }, 'Night mode'), nightButton(), h('span', { class: 'muted' }, 'Fullscreen'), fullscreenButton()),
+      h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, t('Sound', 'Zvuk')), soundButton(), h('span', { class: 'muted' }, t('Night mode', 'Noční režim')), nightButton(), h('span', { class: 'muted' }, t('Fullscreen', 'Celá obrazovka')), fullscreenButton()),
       reset,
-      h('div', { class: 'menu-version muted' }, `Version ${VERSION}`),
+      h('div', { class: 'menu-version muted' }, t(`Version ${VERSION}`, `Verze ${VERSION}`)),
     ),
   );
   return { el, destroy: () => undefined };
+}
+
+/** The language of the whole game: choosing another reloads it in that language. */
+function languagePicker(): HTMLElement {
+  const bar = h('div', { class: 'menu-langs', role: 'group', 'aria-label': t('Language', 'Jazyk') });
+  for (const l of LANGS) {
+    const on = l.id === lang();
+    const b = h('button', { class: `btn small${on ? ' primary' : ''}`, type: 'button', lang: l.id, 'aria-pressed': String(on) }, h('span', { class: 'flag', 'aria-hidden': 'true' }, l.flag), l.name);
+    b.addEventListener('click', () => chooseLang(l.id));
+    bar.append(b);
+  }
+  return bar;
 }
 
 /** A small hex badge with a glowing LED. */

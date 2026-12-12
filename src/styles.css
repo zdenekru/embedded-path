@@ -4012,3 +4012,13 @@ body.col-resizing .maker-workbench .panel {
   color: #c2410c;
   font-weight: 600;
 }
+
+/* The language picker on the main menu. */
+.menu-langs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.menu-langs .flag {
+  margin-right: 6px;
+}

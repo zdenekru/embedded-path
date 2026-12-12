@@ -15,6 +15,9 @@ import { PCB_MAKER_GATE, loadMaker, makerKit, saveMaker } from './pcb/pcbMaker';
 import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
 import { applyTheme } from './ui/theme';
+import { lang } from './i18n';
+
+document.documentElement.lang = lang();
 
 const root = document.getElementById('app')!;
 let current: Screen | null = null;
