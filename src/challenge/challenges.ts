@@ -3748,29 +3748,29 @@ function rcTau(ctx: GoalCtx): { tau: number; cap: Part; ohms: number; uf: number
 
 export const RLC_STORE: ChallengeDef = {
   id: 'rlc-store',
-  title: 'Charge and hold',
-  brief: 'Charge the 1000 µF capacitor from the battery through the 1 kΩ resistor and a switch, with the meter across it. Then switch off: does it keep its charge?',
+  title: t('Charge and hold', 'Nabij a podrž'),
+  brief: t('Charge the 1000 µF capacitor from the battery through the 1 kΩ resistor and a switch, with the meter across it. Then switch off: does it keep its charge?', 'Nabij kondenzátor 1000 µF z baterie přes rezistor 1 kΩ a spínač, s multimetrem připojeným na něj. Pak vypni: udrží si náboj?'),
   intro: {
-    kicker: 'New hex',
-    headline: 'RLC Passives',
-    body: 'Resistors you know. Capacitors store charge and inductors fight change: things that fill up and drain away over time. On this bench the clock runs, so you can watch it happen.',
-    tools: ['Electrolytic capacitor 1000 µF (stripe = −)', 'The meter, to watch it fill'],
-    knowledge: ['Charge piles up: the voltage rises', 'A capacitor holds its voltage', 'Why a resistor in front'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('RLC Passives', 'Pasivní součástky RLC'),
+    body: t('Resistors you know. Capacitors store charge and inductors fight change: things that fill up and drain away over time. On this bench the clock runs, so you can watch it happen.', 'Rezistory už znáš. Kondenzátory uchovávají náboj a cívky se brání změnám: věci, které se v čase plní a zase vyprazdňují. Na tomhle stole běží čas, takže to můžeš sledovat.'),
+    tools: [t('Electrolytic capacitor 1000 µF (stripe = −)', 'Elektrolytický kondenzátor 1000 µF (proužek = −)'), t('The meter, to watch it fill', 'Multimetr, abys viděl, jak se plní')],
+    knowledge: [t('Charge piles up: the voltage rises', 'Náboj se hromadí: napětí roste'), t('A capacitor holds its voltage', 'Kondenzátor si drží napětí'), t('Why a resistor in front', 'Proč před ním rezistor')],
   },
-  success: 'It climbed quickly, then more and more slowly towards 9 V, and with the battery cut off it simply kept it: a capacitor holds its charge until something drains it.',
+  success: t('It climbed quickly, then more and more slowly towards 9 V, and with the battery cut off it simply kept it: a capacitor holds its charge until something drains it.', 'Napětí stoupalo nejdřív rychle, pak čím dál pomaleji k 9 V, a po odpojení baterie si ho kondenzátor prostě nechal: drží náboj, dokud ho něco nevybije.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'switch' }, { kind: 'resistor', ohms: 1000 }, { kind: 'capacitor', uf: 1000 }],
   goals: [
     {
       id: 'charged',
-      label: 'Charge it: the meter across the capacitor reads over 8.5 V',
+      label: t('Charge it: the meter across the capacitor reads over 8.5 V', 'Nabij ho: multimetr na kondenzátoru ukazuje přes 8.5 V'),
       latch: true,
       met: (ctx) => ctx.circuit.parts.some((c) => isCap(c) && probesAcross(ctx, c) && ctx.meter?.mode === 'V' && Math.abs(ctx.reading?.value ?? 0) >= 8.5),
     },
     {
       id: 'held',
-      label: 'Switch off: it still holds over 8 V, 3 s later',
+      label: t('Switch off: it still holds over 8 V, 3 s later', 'Vypni: ještě 3 s potom drží přes 8 V'),
       holdS: 3,
       latch: true,
       met: (ctx) => Boolean(ctx.latched?.has('charged')) && batteryIdle(ctx) && ctx.circuit.parts.some((c) => isCap(c) && capVolts(c) >= 8),
@@ -3783,24 +3783,24 @@ export const RLC_STORE: ChallengeDef = {
     if (h) return h;
     const cap = ctx.circuit.parts.find(isCap);
     if (cap && !ctx.latched?.has('charged') && cap.legs.every((x) => ctx.sim.netlist.netOfHole(x) !== ctx.sim.netlist.minus))
-      return { level: 'info', text: `${cap.label}’s stripe (−) goes on the − rail; its + leg gets the charge through the 1 kΩ.` };
-    if (!cap) return { level: 'info', text: '+ rail → switch → 1 kΩ → capacitor (+ leg) → stripe (−) to the − rail.' };
+      return { level: 'info', text: t(`${cap.label}’s stripe (−) goes on the − rail; its + leg gets the charge through the 1 kΩ.`, `Proužek (−) kondenzátoru ${cap.label} patří na lištu −; jeho vývod + dostává náboj přes 1 kΩ.`) };
+    if (!cap) return { level: 'info', text: t('+ rail → switch → 1 kΩ → capacitor (+ leg) → stripe (−) to the − rail.', 'Lišta + → spínač → 1 kΩ → kondenzátor (vývod +) → proužek (−) na lištu −.') };
     const v = capVolts(cap);
     if (!ctx.latched?.has('charged')) {
-      if (ctx.meter?.mode !== 'V' || !probesAcross(ctx, cap)) return { level: 'info', text: `Set the meter to V and put the probes on ${cap.label}’s legs (red on +, black on the stripe side).` };
-      if (v < 0.05) return { level: 'info', text: 'Empty. Close the switch and watch the meter climb.' };
-      return { level: 'info', text: `${v.toFixed(2)} V and rising, slower and slower: τ = 1 kΩ × 1000 µF = 1 s.` };
+      if (ctx.meter?.mode !== 'V' || !probesAcross(ctx, cap)) return { level: 'info', text: t(`Set the meter to V and put the probes on ${cap.label}’s legs (red on +, black on the stripe side).`, `Přepni multimetr na V a dej hroty na vývody ${cap.label} (červený na +, černý na stranu s proužkem).`) };
+      if (v < 0.05) return { level: 'info', text: t('Empty. Close the switch and watch the meter climb.', 'Prázdný. Sepni spínač a sleduj, jak údaj roste.') };
+      return { level: 'info', text: t(`${v.toFixed(2)} V and rising, slower and slower: τ = 1 kΩ × 1000 µF = 1 s.`, `${v.toFixed(2)} V a roste, čím dál pomaleji: τ = 1 kΩ × 1000 µF = 1 s.`) };
     }
-    if (!batteryIdle(ctx)) return { level: 'good', text: `Charged to ${v.toFixed(2)} V. Now switch off (or pull the resistor out).` };
-    return { level: 'good', text: `The battery is cut off, ${cap.label} still holds ${v.toFixed(2)} V.` };
+    if (!batteryIdle(ctx)) return { level: 'good', text: t(`Charged to ${v.toFixed(2)} V. Now switch off (or pull the resistor out).`, `Nabito na ${v.toFixed(2)} V. Teď vypni (nebo vytáhni rezistor).`) };
+    return { level: 'good', text: t(`The battery is cut off, ${cap.label} still holds ${v.toFixed(2)} V.`, `Baterie je odpojená, ${cap.label} pořád drží ${v.toFixed(2)} V.`) };
   },
 };
 
 export const RLC_FADE: ChallengeDef = {
   id: 'rlc-fade',
-  title: 'Slow goodbye',
-  brief: 'A press of the button lights the LED. Make it stay lit for at least 1.5 s after you let go, on the energy a capacitor stored.',
-  success: 'While the button is down the battery lights the LED and fills the capacitor; let go and the capacitor takes over, sagging slowly. Bigger C or more R: a longer goodbye.',
+  title: t('Slow goodbye', 'Pomalé loučení'),
+  brief: t('A press of the button lights the LED. Make it stay lit for at least 1.5 s after you let go, on the energy a capacitor stored.', 'Stisk tlačítka rozsvítí LED. Zařiď, aby svítila ještě aspoň 1.5 s po puštění, z energie uložené v kondenzátoru.'),
+  success: t('While the button is down the battery lights the LED and fills the capacitor; let go and the capacitor takes over, sagging slowly. Bigger C or more R: a longer goodbye.', 'Dokud držíš tlačítko, baterie rozsvěcuje LED a plní kondenzátor; pustíš ho a kondenzátor to převezme a pomalu slábne. Větší C nebo větší R: delší loučení.'),
   battery: BATTERY,
   toolbox: [
     { kind: 'button' },
@@ -3813,8 +3813,8 @@ export const RLC_FADE: ChallengeDef = {
     { kind: 'led' },
   ],
   goals: [
-    { id: 'on', label: 'Hold the button: the LED lights', latch: true, met: (ctx) => ledLit(ctx) && !batteryIdle(ctx) },
-    { id: 'glow', label: 'Let go: it stays lit 1.5 s on the capacitor alone', holdS: 1.5, latch: true, met: (ctx) => ledLit(ctx) && batteryIdle(ctx) },
+    { id: 'on', label: t('Hold the button: the LED lights', 'Drž tlačítko: LED svítí'), latch: true, met: (ctx) => ledLit(ctx) && !batteryIdle(ctx) },
+    { id: 'glow', label: t('Let go: it stays lit 1.5 s on the capacitor alone', 'Pusť ho: LED svítí 1.5 s jen z kondenzátoru'), holdS: 1.5, latch: true, met: (ctx) => ledLit(ctx) && batteryIdle(ctx) },
     noBurnt,
   ],
   knowledge: [DISCHARGE_CARD, TAU_CARD, INRUSH_CARD],
@@ -3822,20 +3822,20 @@ export const RLC_FADE: ChallengeDef = {
     const h = rlcCapHint(ctx) ?? troubleHint(ctx) ?? seriesCapHint(ctx);
     if (h) return h;
     const cap = ctx.circuit.parts.find(isCap);
-    if (!cap) return { level: 'info', text: 'Button from +, then 100 Ω to a node. From that node: the capacitor to − (stripe down), and a resistor + LED to −.' };
-    if (ledLit(ctx) && batteryIdle(ctx)) return { level: 'good', text: `Glowing on ${cap.label}: ${capVolts(cap).toFixed(2)} V left…` };
+    if (!cap) return { level: 'info', text: t('Button from +, then 100 Ω to a node. From that node: the capacitor to − (stripe down), and a resistor + LED to −.', 'Tlačítko z +, pak 100 Ω do uzlu. Z toho uzlu: kondenzátor na − (proužkem dolů) a rezistor + LED na −.') };
+    if (ledLit(ctx) && batteryIdle(ctx)) return { level: 'good', text: t(`Glowing on ${cap.label}: ${capVolts(cap).toFixed(2)} V left…`, `Svítí z ${cap.label}: zbývá ${capVolts(cap).toFixed(2)} V…`) };
     if (ctx.latched?.has('on') && !ledLit(ctx) && batteryIdle(ctx) && capVolts(cap) > 0.5)
-      return { level: 'info', text: `It went dark with ${capVolts(cap).toFixed(1)} V left: the LED needs about 2.5 V. More capacitance, or a bigger resistor in front of the LED, stretches the goodbye.` };
-    if (!ctx.latched?.has('on')) return { level: 'info', text: 'Press and hold the button: the LED should light and the capacitor fill.' };
-    return { level: 'info', text: 'Let go of the button and count. τ = R × C: 470 Ω × 1000 µF is about half a second.' };
+      return { level: 'info', text: t(`It went dark with ${capVolts(cap).toFixed(1)} V left: the LED needs about 2.5 V. More capacitance, or a bigger resistor in front of the LED, stretches the goodbye.`, `Zhasla, když zbývalo ${capVolts(cap).toFixed(1)} V: LED potřebuje asi 2.5 V. Větší kapacita nebo větší rezistor před LED loučení prodlouží.`) };
+    if (!ctx.latched?.has('on')) return { level: 'info', text: t('Press and hold the button: the LED should light and the capacitor fill.', 'Stiskni a drž tlačítko: LED by se měla rozsvítit a kondenzátor nabít.') };
+    return { level: 'info', text: t('Let go of the button and count. τ = R × C: 470 Ω × 1000 µF is about half a second.', 'Pusť tlačítko a počítej. τ = R × C: 470 Ω × 1000 µF je asi půl sekundy.') };
   },
 };
 
 export const RLC_TAU: ChallengeDef = {
   id: 'rlc-tau',
-  title: 'One time constant',
-  brief: 'Pick a resistor and a capacitor so the capacitor takes 4.7 s to reach 63 % (τ = R × C = 4.7 s). Watch it climb on the scope, from empty past 5.7 V.',
-  success: 'R × C = 4.7 s, and the curve proves it: 63 % at one time constant, the rest coming ever more slowly.',
+  title: t('One time constant', 'Jedna časová konstanta'),
+  brief: t('Pick a resistor and a capacitor so the capacitor takes 4.7 s to reach 63 % (τ = R × C = 4.7 s). Watch it climb on the scope, from empty past 5.7 V.', 'Vyber rezistor a kondenzátor tak, aby se kondenzátor nabil na 63 % za 4.7 s (τ = R × C = 4.7 s). Sleduj na osciloskopu, jak stoupá od nuly přes 5.7 V.'),
+  success: t('R × C = 4.7 s, and the curve proves it: 63 % at one time constant, the rest coming ever more slowly.', 'R × C = 4.7 s a křivka to potvrzuje: 63 % po jedné časové konstantě, zbytek přibývá čím dál pomaleji.'),
   battery: BATTERY,
   meter: true,
   instrument: 'scope',
@@ -3852,7 +3852,7 @@ export const RLC_TAU: ChallengeDef = {
   goals: [
     {
       id: 'tau',
-      label: 'An RC with R × C = 4.7 s (within 10 %)',
+      label: t('An RC with R × C = 4.7 s (within 10 %)', 'Článek RC s R × C = 4.7 s (s přesností 10 %)'),
       met: (ctx) => {
         const rc = rcTau(ctx);
         return Boolean(rc && rc.tau >= 4.23 && rc.tau <= 5.17);
@@ -3860,7 +3860,7 @@ export const RLC_TAU: ChallengeDef = {
     },
     {
       id: 'empty',
-      label: 'Scope across that capacitor while it is empty',
+      label: t('Scope across that capacitor while it is empty', 'Osciloskop na tom kondenzátoru, dokud je prázdný'),
       latch: true,
       met: (ctx) => {
         const rc = rcTau(ctx);
@@ -3869,7 +3869,7 @@ export const RLC_TAU: ChallengeDef = {
     },
     {
       id: 'curve',
-      label: 'Charge it: watch it pass 63 % (5.7 V)',
+      label: t('Charge it: watch it pass 63 % (5.7 V)', 'Nabij ho: sleduj, jak přejde 63 % (5.7 V)'),
       latch: true,
       met: (ctx) => {
         const rc = rcTau(ctx);
@@ -3883,37 +3883,37 @@ export const RLC_TAU: ChallengeDef = {
     const h = rlcCapHint(ctx) ?? troubleHint(ctx);
     if (h) return h;
     const rc = rcTau(ctx);
-    if (!rc) return { level: 'info', text: '+ rail → switch → resistor → capacitor (+ leg) → stripe to −. One resistor feeding it; capacitors side by side add up.' };
+    if (!rc) return { level: 'info', text: t('+ rail → switch → resistor → capacitor (+ leg) → stripe to −. One resistor feeding it; capacitors side by side add up.', 'Lišta + → spínač → rezistor → kondenzátor (vývod +) → proužek na −. Napájí ho jeden rezistor; kondenzátory vedle sebe se sčítají.') };
     const tau = `${formatOhms(rc.ohms)} × ${rc.uf} µF = ${rc.tau < 10 ? rc.tau.toFixed(2) : rc.tau.toFixed(0)} s`;
-    if (rc.tau < 4.23 || rc.tau > 5.17) return { level: 'info', text: `${tau}: ${rc.tau < 4.7 ? 'too quick' : 'too slow'}. Aim for 4.7 s.` };
-    if (!probesAcross(ctx, rc.cap)) return { level: 'info', text: `${tau}: right. Now the scope: red probe on ${rc.cap.label}’s + leg, black on the − rail.` };
-    if (!ctx.latched?.has('empty')) return { level: 'info', text: `${rc.cap.label} already holds ${capVolts(rc.cap).toFixed(1)} V. Empty it: a wire across it for a moment (then take the wire out).` };
-    if (!ctx.latched?.has('curve')) return { level: 'good', text: `${tau}. Close the switch and watch the curve: 5.7 V after about 4.7 s.` };
-    return { level: 'good', text: `${tau}, and the scope shows it.` };
+    if (rc.tau < 4.23 || rc.tau > 5.17) return { level: 'info', text: t(`${tau}: ${rc.tau < 4.7 ? 'too quick' : 'too slow'}. Aim for 4.7 s.`, `${tau}: ${rc.tau < 4.7 ? 'moc rychle' : 'moc pomalu'}. Miř na 4.7 s.`) };
+    if (!probesAcross(ctx, rc.cap)) return { level: 'info', text: t(`${tau}: right. Now the scope: red probe on ${rc.cap.label}’s + leg, black on the − rail.`, `${tau}: správně. Teď osciloskop: červenou sondu na vývod + kondenzátoru ${rc.cap.label}, černou na lištu −.`) };
+    if (!ctx.latched?.has('empty')) return { level: 'info', text: t(`${rc.cap.label} already holds ${capVolts(rc.cap).toFixed(1)} V. Empty it: a wire across it for a moment (then take the wire out).`, `${rc.cap.label} už drží ${capVolts(rc.cap).toFixed(1)} V. Vybij ho: na chvilku přes něj dej drát (a pak ho zase vytáhni).`) };
+    if (!ctx.latched?.has('curve')) return { level: 'good', text: t(`${tau}. Close the switch and watch the curve: 5.7 V after about 4.7 s.`, `${tau}. Sepni spínač a sleduj křivku: 5.7 V asi po 4.7 s.`) };
+    return { level: 'good', text: t(`${tau}, and the scope shows it.`, `${tau} a osciloskop to ukazuje.`) };
   },
 };
 
 // ---------------------------------------------------------------------- Cap Types
 
 const RATING_V_CARD: KnowledgeCard = {
-  title: 'Voltage rating',
+  title: t('Voltage rating', 'Jmenovité napětí'),
   wiki: 'Electrolytic_capacitor',
-  html: '<p>Every capacitor has a rated voltage printed on it. The oxide layer of an electrolytic is thinner for low ratings, which is how big values fit small cans, and above the rating it breaks down. Rule of thumb: pick a rating well above what it will see.</p>',
+  html: t('<p>Every capacitor has a rated voltage printed on it. The oxide layer of an electrolytic is thinner for low ratings, which is how big values fit small cans, and above the rating it breaks down. Rule of thumb: pick a rating well above what it will see.</p>', '<p>Na každém kondenzátoru je natištěné jmenovité napětí. Oxidová vrstva elektrolytu je pro nízká napětí tenčí, proto se velké kapacity vejdou do malých pouzder, a nad jmenovitým napětím se prorazí. Pravidlo: vyber jmenovité napětí s dobrou rezervou nad tím, co na něm bude.</p>'),
 };
 const ENERGY_CARD: KnowledgeCard = {
-  title: 'Energy in a capacitor',
-  wiki: 'Capacitor',
-  html: '<p><b>E = ½ × C × V²</b>. The voltage counts squared: 1000 µF at 9 V holds 40.5 mJ, at 4.5 V only a quarter of that.</p>',
+  title: t('Energy in a capacitor', 'Energie v kondenzátoru'),
+  wiki: 'Capacitor', // i18n-ignore
+  html: t('<p><b>E = ½ × C × V²</b>. The voltage counts squared: 1000 µF at 9 V holds 40.5 mJ, at 4.5 V only a quarter of that.</p>', '<p><b>E = ½ × C × V²</b>. Napětí se počítá na druhou: 1000 µF na 9 V drží 40.5 mJ, na 4.5 V jen čtvrtinu.</p>'),
 };
 const CAP_SERIES_CARD: KnowledgeCard = {
-  title: 'Capacitors in series and parallel',
+  title: t('Capacitors in series and parallel', 'Kondenzátory sériově a paralelně'),
   wiki: 'Series_and_parallel_circuits',
-  html: '<p>Side by side (parallel), capacitances <b>add</b>; the voltage on each is the same. In series it goes the other way: two equal ones give <b>half</b> the capacitance, but each sees only half the voltage, so the pair stands twice the rating.</p>',
+  html: t('<p>Side by side (parallel), capacitances <b>add</b>; the voltage on each is the same. In series it goes the other way: two equal ones give <b>half</b> the capacitance, but each sees only half the voltage, so the pair stands twice the rating.</p>', '<p>Vedle sebe (paralelně) se kapacity <b>sčítají</b>; napětí je na každém stejné. V sérii je to naopak: dva stejné dají <b>poloviční</b> kapacitu, ale na každém je jen polovina napětí, takže dvojice vydrží dvojnásobek jmenovitého napětí.</p>'),
 };
 const CAP_KINDS_CARD: KnowledgeCard = {
-  title: 'Ceramic, film, electrolytic',
+  title: t('Ceramic, film, electrolytic', 'Keramický, fóliový, elektrolytický'),
   wiki: 'Capacitor_types',
-  html: '<p><b>Ceramic</b>: tiny, pF to a few µF, no polarity, for decoupling and fast signals. <b>Film</b>: stable and precise, nF to µF, no polarity. <b>Electrolytic</b>: µF to farads in a small can, but polarised and with a modest voltage rating.</p>',
+  html: t('<p><b>Ceramic</b>: tiny, pF to a few µF, no polarity, for decoupling and fast signals. <b>Film</b>: stable and precise, nF to µF, no polarity. <b>Electrolytic</b>: µF to farads in a small can, but polarised and with a modest voltage rating.</p>', '<p><b>Keramický</b>: drobný, od pF do několika µF, bez polarity, na blokování napájení a rychlé signály. <b>Fóliový</b>: stabilní a přesný, od nF do µF, bez polarity. <b>Elektrolytický</b>: µF až farady v malém pouzdře, ale s polaritou a se skromným jmenovitým napětím.</p>'),
 };
 
 /** Energy stored in all capacitors on the board, in joules. */
@@ -3921,20 +3921,20 @@ const storedJ = (c: Circuit): number => c.parts.filter(isCap).reduce((sum, p) =>
 
 export const CT_RATING: ChallengeDef = {
   id: 'ct-rating',
-  title: 'Mind the rating',
-  brief: 'Store at least 40 mJ in capacitors charged from the 9 V battery. The big cans are only rated 6.3 V; the 470 µF ones take 16 V. Nothing may pop.',
+  title: t('Mind the rating', 'Pozor na jmenovité napětí'),
+  brief: t('Store at least 40 mJ in capacitors charged from the 9 V battery. The big cans are only rated 6.3 V; the 470 µF ones take 16 V. Nothing may pop.', 'Ulož aspoň 40 mJ do kondenzátorů nabitých z 9V baterie. Velké kusy mají jmenovité napětí jen 6.3 V; ty 470 µF snesou 16 V. Nic nesmí bouchnout.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Cap Types',
-    body: 'Capacitors come in many kinds, and every one has limits printed on it: the capacitance, and the voltage it stands. Electrolytics also care which way round they go.',
-    tools: ['Electrolytics 2200 µF and 1000 µF, rated 6.3 V', 'Electrolytic 470 µF, rated 16 V'],
-    knowledge: ['Voltage rating', 'E = ½ C V²', 'Capacitors in series and parallel'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Cap Types', 'Typy kondenzátorů'),
+    body: t('Capacitors come in many kinds, and every one has limits printed on it: the capacitance, and the voltage it stands. Electrolytics also care which way round they go.', 'Kondenzátorů je spousta druhů a na každém jsou natištěné jeho meze: kapacita a napětí, které vydrží. Elektrolytickým navíc záleží na tom, jak jsou otočené.'),
+    tools: [t('Electrolytics 2200 µF and 1000 µF, rated 6.3 V', 'Elektrolytické 2200 µF a 1000 µF, na 6.3 V'), t('Electrolytic 470 µF, rated 16 V', 'Elektrolytický 470 µF, na 16 V')],
+    knowledge: [t('Voltage rating', 'Jmenovité napětí'), t('E = ½ C V²', 'E = ½ C V²'), t('Capacitors in series and parallel', 'Kondenzátory sériově a paralelně')],
   },
-  success: 'Either several 16 V cans side by side, or two 6.3 V ones in series sharing the 9 V. The rating is a hard limit; series is how you get around it.',
+  success: t('Either several 16 V cans side by side, or two 6.3 V ones in series sharing the 9 V. The rating is a hard limit; series is how you get around it.', 'Buď několik kusů na 16 V vedle sebe, nebo dva na 6.3 V v sérii, které si 9 V rozdělí. Jmenovité napětí je tvrdá mez; sériové zapojení je způsob, jak ji obejít.'),
   battery: BATTERY,
   toolbox: [{ kind: 'capacitor', uf: 2200, ratedV: 6.3 }, { kind: 'capacitor', uf: 1000, ratedV: 6.3 }, { kind: 'capacitor', uf: 470, ratedV: 16 }, { kind: 'resistor', ohms: 100 }],
   goals: [
-    { id: 'store', label: 'At least 40 mJ stored, all capacitors together', latch: true, met: (ctx) => storedJ(ctx.circuit) >= 0.04 && !ctx.circuit.parts.some((p) => p.burnt) },
+    { id: 'store', label: t('At least 40 mJ stored, all capacitors together', 'Uloženo aspoň 40 mJ, všechny kondenzátory dohromady'), latch: true, met: (ctx) => storedJ(ctx.circuit) >= 0.04 && !ctx.circuit.parts.some((p) => p.burnt) },
     noBurnt,
   ],
   knowledge: [RATING_V_CARD, ENERGY_CARD, CAP_SERIES_CARD, CAP_KINDS_CARD],
@@ -3942,23 +3942,23 @@ export const CT_RATING: ChallengeDef = {
     const h = rlcCapHint(ctx) ?? troubleHint(ctx);
     if (h) return h;
     const mj = storedJ(ctx.circuit) * 1000;
-    if (!ctx.circuit.parts.some(isCap)) return { level: 'info', text: 'Charge capacitors from the 9 V through the 100 Ω. ½ × C × V²: 1000 µF at 9 V would be 40.5 mJ, but would it survive 9 V?' };
-    if (mj >= 40) return { level: 'good', text: `${mj.toFixed(1)} mJ stored, nothing popped.` };
-    return { level: 'info', text: `${mj.toFixed(1)} mJ stored so far. Not enough: more capacitance, or more volts on what you have.` };
+    if (!ctx.circuit.parts.some(isCap)) return { level: 'info', text: t('Charge capacitors from the 9 V through the 100 Ω. ½ × C × V²: 1000 µF at 9 V would be 40.5 mJ, but would it survive 9 V?', 'Nabíjej kondenzátory z 9 V přes 100 Ω. ½ × C × V²: 1000 µF na 9 V by bylo 40.5 mJ, ale přežije 9 V?') };
+    if (mj >= 40) return { level: 'good', text: t(`${mj.toFixed(1)} mJ stored, nothing popped.`, `Uloženo ${mj.toFixed(1)} mJ, nic nebouchlo.`) };
+    return { level: 'info', text: t(`${mj.toFixed(1)} mJ stored so far. Not enough: more capacitance, or more volts on what you have.`, `Zatím uloženo ${mj.toFixed(1)} mJ. Málo: větší kapacita, nebo víc voltů na tom, co máš.`) };
   },
 };
 
 // ---------------------------------------------------------------------- SMD Codes
 
 const SMD_CARD: KnowledgeCard = {
-  title: 'Three-digit codes',
+  title: t('Three-digit codes', 'Třímístné kódy'),
   wiki: 'Surface-mount_technology',
-  html: '<p>Surface-mount resistors are too small for colour bands: they carry a number. Three digits: two digits, then how many zeros. <b>471</b> = 47 and one zero = 470 Ω. <b>102</b> = 1000 Ω. <b>100</b> = 10 Ω, not 100!</p>',
+  html: t('<p>Surface-mount resistors are too small for colour bands: they carry a number. Three digits: two digits, then how many zeros. <b>471</b> = 47 and one zero = 470 Ω. <b>102</b> = 1000 Ω. <b>100</b> = 10 Ω, not 100!</p>', '<p>Rezistory pro povrchovou montáž jsou na barevné proužky moc malé: nesou číslo. Tři číslice: dvě číslice a pak počet nul. <b>471</b> = 47 a jedna nula = 470 Ω. <b>102</b> = 1000 Ω. <b>100</b> = 10 Ω, ne 100!</p>'),
 };
 const SMD4_CARD: KnowledgeCard = {
-  title: 'Four digits, and R',
+  title: t('Four digits, and R', 'Čtyři číslice a R'),
   wiki: 'Surface-mount_technology',
-  html: '<p>Precision (1 %) parts use four digits: three digits, then the zeros. <b>4701</b> = 4700 Ω, <b>2200</b> = 220 Ω (no zeros added). An <b>R</b> marks the decimal point: <b>4R7</b> = 4.7 Ω, <b>68R0</b> = 68.0 Ω.</p>',
+  html: t('<p>Precision (1 %) parts use four digits: three digits, then the zeros. <b>4701</b> = 4700 Ω, <b>2200</b> = 220 Ω (no zeros added). An <b>R</b> marks the decimal point: <b>4R7</b> = 4.7 Ω, <b>68R0</b> = 68.0 Ω.</p>', '<p>Přesné součástky (1 %) mají čtyři číslice: tři číslice a pak nuly. <b>4701</b> = 4700 Ω, <b>2200</b> = 220 Ω (žádná nula navíc). <b>R</b> označuje desetinnou čárku: <b>4R7</b> = 4.7 Ω, <b>68R0</b> = 68.0 Ω.</p>'),
 };
 const smdTools = (codes: [string, number][]): ToolItem[] => codes.map(([code, ohms]) => ({ kind: 'resistor', ohms, unmarked: code, smd: true }));
 /** Current of the brightest LED, in mA. */
@@ -3966,118 +3966,118 @@ const ledMa = (ctx: GoalCtx): number => Math.max(0, ...leds(ctx.circuit).filter(
 const smdHint = (ctx: GoalCtx, aim: string): Hint => {
   const h = troubleHint(ctx);
   if (h) return h;
-  if (!leds(ctx.circuit).length) return { level: 'info', text: '+ rail → SMD resistor → LED → − rail. Read the code to know what you are putting in.' };
+  if (!leds(ctx.circuit).length) return { level: 'info', text: t('+ rail → SMD resistor → LED → − rail. Read the code to know what you are putting in.', 'Lišta + → SMD rezistor → LED → lišta −. Přečti kód, ať víš, co tam dáváš.') };
   const ma = ledMa(ctx);
-  return { level: 'info', text: ma < 0.05 ? `The LED is dark. ${aim}` : `LED at ${ma.toFixed(1)} mA. ${aim}` };
+  return { level: 'info', text: ma < 0.05 ? t(`The LED is dark. ${aim}`, `LED nesvítí. ${aim}`) : t(`LED at ${ma.toFixed(1)} mA. ${aim}`, `LED na ${ma.toFixed(1)} mA. ${aim}`) };
 };
 
 export const SMD_THREE: ChallengeDef = {
   id: 'smd-three',
-  title: 'Three digits',
-  brief: 'Four surface-mount resistors, known only by their printed codes. Light the LED at 10–20 mA, then dim it to 1–2.5 mA, choosing by the code.',
+  title: t('Three digits', 'Tři číslice'),
+  brief: t('Four surface-mount resistors, known only by their printed codes. Light the LED at 10–20 mA, then dim it to 1–2.5 mA, choosing by the code.', 'Čtyři rezistory pro povrchovou montáž, poznáš je jen podle natištěného kódu. Rozsviť LED na 10–20 mA, pak ji ztlum na 1–2.5 mA, podle kódu.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'SMD Codes',
-    body: 'Most resistors in real products are surface-mount chips the size of a grain of sand. No room for colour bands: they wear a printed number instead. Ours sit on little carrier boards so they fit the breadboard.',
-    tools: ['SMD resistors marked 101, 471, 102 and 472'],
-    knowledge: ['Three-digit codes: two digits and the zeros', 'Four digits, and R for the decimal point'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('SMD Codes', 'Kódy SMD'),
+    body: t('Most resistors in real products are surface-mount chips the size of a grain of sand. No room for colour bands: they wear a printed number instead. Ours sit on little carrier boards so they fit the breadboard.', 'Většina rezistorů ve skutečných výrobcích jsou čipy pro povrchovou montáž velké jako zrnko písku. Na barevné proužky není místo: místo nich nesou natištěné číslo. Naše sedí na malých destičkách, aby šly zapojit do nepájivého pole.'),
+    tools: [t('SMD resistors marked 101, 471, 102 and 472', 'SMD rezistory s kódy 101, 471, 102 a 472')],
+    knowledge: [t('Three-digit codes: two digits and the zeros', 'Třímístné kódy: dvě číslice a nuly'), t('Four digits, and R for the decimal point', 'Čtyři číslice a R jako desetinná čárka')],
   },
-  success: '471 is 470 Ω: bright and safe. 472 is 4.7 kΩ: a dim glow. Two digits and a number of zeros, every time.',
+  success: t('471 is 470 Ω: bright and safe. 472 is 4.7 kΩ: a dim glow. Two digits and a number of zeros, every time.', '471 je 470 Ω: jasně a bezpečně. 472 je 4.7 kΩ: slabá záře. Pokaždé dvě číslice a počet nul.'),
   battery: BATTERY,
   toolbox: [...smdTools([['101', 100], ['471', 470], ['102', 1000], ['472', 4700]]), { kind: 'led' }],
   goals: [
-    { id: 'bright', label: 'LED at 10–20 mA', latch: true, met: (ctx) => ledMa(ctx) >= 10 && ledMa(ctx) <= 20 },
-    { id: 'dim', label: 'LED at 1–2.5 mA', latch: true, met: (ctx) => ledMa(ctx) >= 1 && ledMa(ctx) <= 2.5 },
+    { id: 'bright', label: t('LED at 10–20 mA', 'LED na 10–20 mA'), latch: true, met: (ctx) => ledMa(ctx) >= 10 && ledMa(ctx) <= 20 },
+    { id: 'dim', label: t('LED at 1–2.5 mA', 'LED na 1–2.5 mA'), latch: true, met: (ctx) => ledMa(ctx) >= 1 && ledMa(ctx) <= 2.5 },
     noBurnt,
   ],
   knowledge: [SMD_CARD, SMD4_CARD],
-  hint: (ctx) => smdHint(ctx, ctx.latched?.has('bright') ? 'Now 1–2.5 mA: about (9 − 2) V ÷ 1.5 mA ≈ 4.7 kΩ. Which code is that?' : 'For 10–20 mA: (9 − 2) V ÷ 15 mA ≈ 470 Ω. Which code is that?'),
+  hint: (ctx) => smdHint(ctx, ctx.latched?.has('bright') ? t('Now 1–2.5 mA: about (9 − 2) V ÷ 1.5 mA ≈ 4.7 kΩ. Which code is that?', 'Teď 1–2.5 mA: asi (9 − 2) V ÷ 1.5 mA ≈ 4.7 kΩ. Jaký je to kód?') : t('For 10–20 mA: (9 − 2) V ÷ 15 mA ≈ 470 Ω. Which code is that?', 'Pro 10–20 mA: (9 − 2) V ÷ 15 mA ≈ 470 Ω. Jaký je to kód?')),
 };
 
 export const SMD_FOUR: ChallengeDef = {
   id: 'smd-four',
-  title: 'Four digits and R',
-  brief: 'Precision resistors with four-digit codes. Set the LED to 3–4 mA, then to 12–14 mA (one resistor is not enough for that).',
-  success: '2201 = 2.2 kΩ for 3.2 mA; 4700 + 68R0 = 538 Ω for 13 mA. Three digits, then the zeros; an R is the decimal point.',
+  title: t('Four digits and R', 'Čtyři číslice a R'),
+  brief: t('Precision resistors with four-digit codes. Set the LED to 3–4 mA, then to 12–14 mA (one resistor is not enough for that).', 'Přesné rezistory se čtyřmístnými kódy. Nastav LED na 3–4 mA, pak na 12–14 mA (na to jeden rezistor nestačí).'),
+  success: t('2201 = 2.2 kΩ for 3.2 mA; 4700 + 68R0 = 538 Ω for 13 mA. Three digits, then the zeros; an R is the decimal point.', '2201 = 2.2 kΩ pro 3.2 mA; 4700 + 68R0 = 538 Ω pro 13 mA. Tři číslice, pak nuly; R je desetinná čárka.'),
   battery: BATTERY,
   toolbox: [...smdTools([['68R0', 68], ['4700', 470], ['1001', 1000], ['2201', 2200]]), { kind: 'led' }],
   goals: [
-    { id: 'three', label: 'LED at 3–4 mA', latch: true, met: (ctx) => ledMa(ctx) >= 3 && ledMa(ctx) <= 4 },
-    { id: 'thirteen', label: 'LED at 12–14 mA', latch: true, met: (ctx) => ledMa(ctx) >= 12 && ledMa(ctx) <= 14 },
+    { id: 'three', label: t('LED at 3–4 mA', 'LED na 3–4 mA'), latch: true, met: (ctx) => ledMa(ctx) >= 3 && ledMa(ctx) <= 4 },
+    { id: 'thirteen', label: t('LED at 12–14 mA', 'LED na 12–14 mA'), latch: true, met: (ctx) => ledMa(ctx) >= 12 && ledMa(ctx) <= 14 },
     noBurnt,
   ],
   knowledge: [SMD4_CARD, SMD_CARD, SERIES_CARD],
   hint: (ctx) =>
-    smdHint(ctx, ctx.latched?.has('three') ? 'Now 12–14 mA: about 7 V ÷ 13 mA ≈ 540 Ω. No single code is that; two in series add up.' : 'For 3–4 mA: 7 V ÷ 3.2 mA ≈ 2.2 kΩ. Which code is that?'),
+    smdHint(ctx, ctx.latched?.has('three') ? t('Now 12–14 mA: about 7 V ÷ 13 mA ≈ 540 Ω. No single code is that; two in series add up.', 'Teď 12–14 mA: asi 7 V ÷ 13 mA ≈ 540 Ω. Žádný kód to sám není; dva v sérii se sečtou.') : t('For 3–4 mA: 7 V ÷ 3.2 mA ≈ 2.2 kΩ. Which code is that?', 'Pro 3–4 mA: 7 V ÷ 3.2 mA ≈ 2.2 kΩ. Jaký je to kód?')),
 };
 
 // ---------------------------------------------------------------------- Coils
 
 const CELL: Battery = { volts: 1.5, rInternal: 0.3, plus: 'bp2', minus: 'bn3' };
 const INDUCTOR_CARD: KnowledgeCard = {
-  title: 'An inductor',
-  wiki: 'Inductor',
-  html: '<p>A coil of copper wire, here around a ferrite drum. On steady DC it is just its copper: our 100 mH coil has 25 Ω. But its magnetic field <b>fights any change of current</b>: it delays the current when you switch on, and keeps it flowing when you switch off.</p>',
+  title: t('An inductor', 'Cívka'),
+  wiki: 'Inductor', // i18n-ignore
+  html: t('<p>A coil of copper wire, here around a ferrite drum. On steady DC it is just its copper: our 100 mH coil has 25 Ω. But its magnetic field <b>fights any change of current</b>: it delays the current when you switch on, and keeps it flowing when you switch off.</p>', '<p>Vinutí z měděného drátu, tady na feritovém jádře. Pro ustálený stejnosměrný proud je to jen měď: naše cívka 100 mH má 25 Ω. Její magnetické pole se ale <b>brání každé změně proudu</b>: při zapnutí proud zdrží a při vypnutí ho udržuje v toku.</p>'),
 };
 const COIL_KICK_CARD: KnowledgeCard = {
-  title: 'Energy in the field',
-  wiki: 'Inductance',
-  html: '<p>A coil carrying current stores energy in its field: <b>E = ½ × L × I²</b>. Open the switch and that energy has to go somewhere: the coil drives its current on through whatever path there is, at whatever voltage it takes.</p>',
+  title: t('Energy in the field', 'Energie v poli'),
+  wiki: 'Inductance', // i18n-ignore
+  html: t('<p>A coil carrying current stores energy in its field: <b>E = ½ × L × I²</b>. Open the switch and that energy has to go somewhere: the coil drives its current on through whatever path there is, at whatever voltage it takes.</p>', '<p>Cívka, kterou teče proud, uchovává energii ve svém poli: <b>E = ½ × L × I²</b>. Rozepni spínač a ta energie musí někam jít: cívka žene svůj proud dál jakoukoli cestou, která existuje, a s takovým napětím, jaké je potřeba.</p>'),
 };
 const BOOST_CARD: KnowledgeCard = {
-  title: 'More volts than the battery',
+  title: t('More volts than the battery', 'Víc voltů, než má baterie'),
   wiki: 'Joule_thief',
-  html: '<p>A blue LED needs about 3 V; one cell gives 1.5. But a coil’s kick is not limited by the cell: it rises until the current finds a way, here through the LED. Do it thousands of times a second and the LED looks lit: that is how a <b>boost converter</b> (or a “joule thief”) works.</p>',
+  html: t('<p>A blue LED needs about 3 V; one cell gives 1.5. But a coil’s kick is not limited by the cell: it rises until the current finds a way, here through the LED. Do it thousands of times a second and the LED looks lit: that is how a <b>boost converter</b> (or a “joule thief”) works.</p>', '<p>Modrá LED potřebuje asi 3 V; jeden článek dá 1.5. Napěťový ráz cívky ale článek neomezuje: roste, dokud si proud nenajde cestu, tady přes LED. Udělej to tisíckrát za sekundu a LED vypadá, že svítí: tak funguje <b>zvyšující měnič</b> (nebo „joule thief“).</p>'),
 };
 
 export const CL_DC: ChallengeDef = {
   id: 'cl-dc',
-  title: 'Just a wire?',
-  brief: 'Measure the inductor with the Ω range, then light the LED through the coil and the 470 Ω resistor. On steady DC, what is a coil?',
+  title: t('Just a wire?', 'Jen drát?'),
+  brief: t('Measure the inductor with the Ω range, then light the LED through the coil and the 470 Ω resistor. On steady DC, what is a coil?', 'Změř cívku na rozsahu Ω, pak rozsviť LED přes cívku a rezistor 470 Ω. Co je cívka pro ustálený stejnosměrný proud?'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Coils',
-    body: 'An inductor is wire wound into a coil. Its magnetic field fights every change of current, but once the current is steady, it is only copper.',
-    tools: ['Inductor 100 mH (25 Ω of copper)'],
-    knowledge: ['On DC, a coil is its copper', 'It fights changes of current', 'E = ½ L I²'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Coils', 'Cívky'),
+    body: t('An inductor is wire wound into a coil. Its magnetic field fights every change of current, but once the current is steady, it is only copper.', 'Cívka je drát navinutý do závitů. Její magnetické pole se brání každé změně proudu, ale jakmile se proud ustálí, je to jen měď.'),
+    tools: [t('Inductor 100 mH (25 Ω of copper)', 'Cívka 100 mH (25 Ω mědi)')],
+    knowledge: [t('On DC, a coil is its copper', 'Pro stejnosměrný proud je cívka jen měď'), t('It fights changes of current', 'Brání se změnám proudu'), t('E = ½ L I²', 'E = ½ L I²')],
   },
-  success: 'About 25 Ω: just the copper. Steady DC goes straight through. What makes a coil special only shows when the current changes.',
+  success: t('About 25 Ω: just the copper. Steady DC goes straight through. What makes a coil special only shows when the current changes.', 'Asi 25 Ω: jen měď. Ustálený stejnosměrný proud projde rovnou. Co dělá cívku zvláštní, se ukáže, až když se proud mění.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'inductor' }, { kind: 'resistor', ohms: 470 }, { kind: 'led' }],
   goals: [
     {
       id: 'ohms',
-      label: 'Measure the inductor alone with Ω',
+      label: t('Measure the inductor alone with Ω', 'Změř samotnou cívku na Ω'),
       latch: true,
       met: (ctx) => ctx.meter?.mode === 'ohm' && ctx.reading?.status === 'ok' && inductors(ctx.circuit).some((l) => probesAcross(ctx, l)) && (ctx.reading.value ?? 99) < 30,
     },
-    { id: 'dc', label: 'Light the LED with the coil in its path', latch: true, met: (ctx) => ledLit(ctx) && inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 1e-3) },
+    { id: 'dc', label: t('Light the LED with the coil in its path', 'Rozsviť LED s cívkou v cestě proudu'), latch: true, met: (ctx) => ledLit(ctx) && inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 1e-3) },
     noBurnt,
   ],
   knowledge: [INDUCTOR_CARD, COIL_KICK_CARD, MULTIMETER_CARD],
   hint(ctx) {
     const h = meterTrouble(ctx) ?? troubleHint(ctx);
     if (h) return h;
-    if (!inductors(ctx.circuit).length) return { level: 'info', text: 'Put the inductor on the board, away from the rails, and measure it with the Ω range.' };
+    if (!inductors(ctx.circuit).length) return { level: 'info', text: t('Put the inductor on the board, away from the rails, and measure it with the Ω range.', 'Dej cívku na desku, mimo lišty, a změř ji na rozsahu Ω.') };
     if (!ctx.latched?.has('ohms')) {
-      if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: 'Turn the dial to Ω, probes on the inductor’s two legs.' };
-      return { level: 'info', text: 'Probes on the inductor’s two legs, and nothing else joining them.' };
+      if (ctx.meter?.mode !== 'ohm') return { level: 'info', text: t('Turn the dial to Ω, probes on the inductor’s two legs.', 'Otoč přepínač na Ω, hroty na oba vývody cívky.') };
+      return { level: 'info', text: t('Probes on the inductor’s two legs, and nothing else joining them.', 'Hroty na oba vývody cívky a nic dalšího je nesmí spojovat.') };
     }
-    return { level: 'info', text: '+ rail → inductor → 470 Ω → LED → − rail.' };
+    return { level: 'info', text: t('+ rail → inductor → 470 Ω → LED → − rail.', 'Lišta + → cívka → 470 Ω → LED → lišta −.') };
   },
 };
 
 export const CL_BOOST: ChallengeDef = {
   id: 'cl-boost',
-  title: 'More than the battery',
-  brief: 'A single 1.5 V cell cannot light a blue LED (it needs about 3 V). Run the cell’s current through the coil with a button, and put the LED where the coil’s kick can push through it when you let go.',
-  success: 'Let go and the coil keeps its current flowing, through the LED, at whatever voltage that takes: a flash from a cell too weak to light it. Repeat it fast and you have a boost converter.',
+  title: t('More than the battery', 'Víc než baterie'),
+  brief: t('A single 1.5 V cell cannot light a blue LED (it needs about 3 V). Run the cell’s current through the coil with a button, and put the LED where the coil’s kick can push through it when you let go.', 'Jeden článek 1.5 V modrou LED nerozsvítí (potřebuje asi 3 V). Pusť proud z článku tlačítkem přes cívku a dej LED tam, kudy ji napěťový ráz cívky protlačí, až tlačítko pustíš.'),
+  success: t('Let go and the coil keeps its current flowing, through the LED, at whatever voltage that takes: a flash from a cell too weak to light it. Repeat it fast and you have a boost converter.', 'Pustíš tlačítko a cívka udrží svůj proud dál, přes LED, s takovým napětím, jaké je potřeba: záblesk z článku, který by ji sám nerozsvítil. Opakuj to rychle a máš zvyšující měnič.'),
   battery: CELL,
   toolbox: [{ kind: 'button' }, { kind: 'inductor' }, { kind: 'led', ledColor: 'blue' }],
   goals: [
-    { id: 'charge', label: 'Hold the button: current builds up in the coil', latch: true, met: (ctx) => inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) },
-    { id: 'flash', label: 'Let go: the coil’s kick flashes the blue LED', latch: true, met: (ctx) => [...ctx.sim.kicks.values()].some((k) => k.flash.length > 0) },
+    { id: 'charge', label: t('Hold the button: current builds up in the coil', 'Drž tlačítko: v cívce narůstá proud'), latch: true, met: (ctx) => inductors(ctx.circuit).some((l) => Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) },
+    { id: 'flash', label: t('Let go: the coil’s kick flashes the blue LED', 'Pusť ho: ráz cívky bleskne modrou LED'), latch: true, met: (ctx) => [...ctx.sim.kicks.values()].some((k) => k.flash.length > 0) },
     noBurnt,
   ],
   knowledge: [BOOST_CARD, COIL_KICK_CARD, INDUCTOR_CARD],
@@ -4085,12 +4085,12 @@ export const CL_BOOST: ChallengeDef = {
     const h = troubleHint(ctx);
     if (h) return h;
     const l = inductors(ctx.circuit)[0];
-    if (!l) return { level: 'info', text: '+ rail → button → inductor → − rail. Then the LED across the inductor.' };
+    if (!l) return { level: 'info', text: t('+ rail → button → inductor → − rail. Then the LED across the inductor.', 'Lišta + → tlačítko → cívka → lišta −. Pak LED paralelně k cívce.') };
     const kick = [...ctx.sim.kicks.values()][0];
-    if (kick && !kick.flash.length) return { level: 'warn', text: `Kick of ${Math.abs(kick.volts).toFixed(0)} V, but no path through the LED. When the button opens, the coil pushes its current out of its − end: the LED’s + leg goes there.` };
-    if (ctx.latched?.has('flash')) return { level: 'good', text: 'A flash from 1.5 V.' };
-    if (Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) return { level: 'info', text: `${(Math.abs(ctx.sim.current.get(l.id) ?? 0) * 1000).toFixed(0)} mA through the coil. Now let go.` };
-    return { level: 'info', text: 'Press the button to push current through the coil.' };
+    if (kick && !kick.flash.length) return { level: 'warn', text: t(`Kick of ${Math.abs(kick.volts).toFixed(0)} V, but no path through the LED. When the button opens, the coil pushes its current out of its − end: the LED’s + leg goes there.`, `Ráz ${Math.abs(kick.volts).toFixed(0)} V, ale žádná cesta přes LED. Když se tlačítko rozepne, cívka tlačí proud ven svým koncem −: tam patří vývod + LED.`) };
+    if (ctx.latched?.has('flash')) return { level: 'good', text: t('A flash from 1.5 V.', 'Záblesk z 1.5 V.') };
+    if (Math.abs(ctx.sim.current.get(l.id) ?? 0) >= 0.02) return { level: 'info', text: t(`${(Math.abs(ctx.sim.current.get(l.id) ?? 0) * 1000).toFixed(0)} mA through the coil. Now let go.`, `Cívkou teče ${(Math.abs(ctx.sim.current.get(l.id) ?? 0) * 1000).toFixed(0)} mA. Teď pusť.`) };
+    return { level: 'info', text: t('Press the button to push current through the coil.', 'Stiskni tlačítko, ať cívkou poteče proud.') };
   },
 };
 
@@ -4122,44 +4122,44 @@ const peakToPeak = (ctx: GoalCtx): number => {
 };
 
 const SCREEN_CARD: KnowledgeCard = {
-  title: 'Reading the screen',
-  wiki: 'Oscilloscope',
-  html: '<p>The screen is a grid of <b>divisions</b>. Up and down is voltage: the label says how many volts one division is worth (<b>V/div</b>). Left to right is time: <b>time/div</b>.</p><p>Count divisions and multiply: 3 divisions at 2 V/div is 6 V. The little scope picks its own V/div, so always read the label before the picture.</p>',
+  title: t('Reading the screen', 'Čtení obrazovky'),
+  wiki: 'Oscilloscope', // i18n-ignore
+  html: t('<p>The screen is a grid of <b>divisions</b>. Up and down is voltage: the label says how many volts one division is worth (<b>V/div</b>). Left to right is time: <b>time/div</b>.</p><p>Count divisions and multiply: 3 divisions at 2 V/div is 6 V. The little scope picks its own V/div, so always read the label before the picture.</p>', '<p>Obrazovka je mřížka <b>dílků</b>. Nahoru a dolů je napětí: popisek říká, kolik voltů má jeden dílek (<b>V/div</b>). Zleva doprava je čas: <b>time/div</b>.</p><p>Spočítej dílky a vynásob: 3 dílky při 2 V/div jsou 6 V. Malý osciloskop si V/div volí sám, takže vždycky nejdřív přečti popisek, pak obrázek.</p>'),
 };
 const INVERT_CARD: KnowledgeCard = {
-  title: 'Red minus black',
-  wiki: 'Voltage',
-  html: '<p>A scope draws the voltage of the red probe <b>measured from</b> the black one. Swap them and every value changes sign: the picture turns upside down.</p><p>On a bench scope the black clip is usually tied to earth, so it goes on the circuit’s 0 V and stays there.</p>',
+  title: t('Red minus black', 'Červená minus černá'),
+  wiki: 'Voltage', // i18n-ignore
+  html: t('<p>A scope draws the voltage of the red probe <b>measured from</b> the black one. Swap them and every value changes sign: the picture turns upside down.</p><p>On a bench scope the black clip is usually tied to earth, so it goes on the circuit’s 0 V and stays there.</p>', '<p>Osciloskop kreslí napětí červené sondy <b>měřené vůči</b> černé. Prohoď je a každá hodnota změní znaménko: obrázek se otočí vzhůru nohama.</p><p>U stolního osciloskopu bývá černá krokosvorka spojená s ochranným zemněním, takže patří na 0 V obvodu a zůstává tam.</p>'),
 };
 const VDIV_CARD: KnowledgeCard = {
-  title: 'Volts per division',
-  wiki: 'Oscilloscope',
-  html: '<p>Too few volts per division and the wave runs off the top and bottom: the scope shows <b>CLIP</b> and you cannot see the peaks. Too many and the wave is a flat wiggle you cannot read.</p><p>Aim for a wave that fills most of the 8 divisions: a 6 V peak at 2 V/div reaches 3 divisions above the middle line.</p>',
+  title: t('Volts per division', 'Volty na dílek'),
+  wiki: 'Oscilloscope', // i18n-ignore
+  html: t('<p>Too few volts per division and the wave runs off the top and bottom: the scope shows <b>CLIP</b> and you cannot see the peaks. Too many and the wave is a flat wiggle you cannot read.</p><p>Aim for a wave that fills most of the 8 divisions: a 6 V peak at 2 V/div reaches 3 divisions above the middle line.</p>', '<p>Při příliš málo voltech na dílek vlna uteče nahoře i dole z obrazovky: osciloskop ukáže <b>CLIP</b> a vrcholy nevidíš. Při příliš mnoha je z vlny plochá vlnovka, která se nedá přečíst.</p><p>Snaž se, aby vlna vyplnila většinu z 8 dílků: vrchol 6 V při 2 V/div sahá 3 dílky nad střední čáru.</p>'),
 };
 const TIMEBASE_CARD: KnowledgeCard = {
-  title: 'Time per division',
+  title: t('Time per division', 'Čas na dílek'),
   wiki: 'Time_base_generator',
-  html: '<p>The <b>timebase</b> sets how fast the dot sweeps across the 10 divisions. Mains is 50 Hz: one period lasts 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>That is exactly one period on screen; 5 ms/div shows two and a half. At 0.5 ms/div you see only a sliver of one wave.</p>',
+  html: t('<p>The <b>timebase</b> sets how fast the dot sweeps across the 10 divisions. Mains is 50 Hz: one period lasts 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>That is exactly one period on screen; 5 ms/div shows two and a half. At 0.5 ms/div you see only a sliver of one wave.</p>', '<p><b>Časová základna</b> určuje, jak rychle bod přejede přes 10 dílků. Síť má 50 Hz: jedna perioda trvá 20 ms.</p><p class="formula">10 div × 2 ms/div = 20 ms</p><p>To je na obrazovce přesně jedna perioda; 5 ms/div ukáže dvě a půl. Při 0.5 ms/div vidíš jen kousek jedné vlny.</p>'),
 };
 const TRIGGER_CARD: KnowledgeCard = {
-  title: 'The trigger',
-  wiki: 'Oscilloscope',
-  html: '<p>The scope draws the wave again and again, many times a second. The <b>trigger</b> makes every sweep start at the same point of the wave: where it crosses the trigger level going up. Then each picture lands on the last one and it stands still.</p><p>With the level above or below the whole wave, nothing ever crosses it: each sweep starts anywhere and the picture runs.</p>',
+  title: t('The trigger', 'Spouštění'),
+  wiki: 'Oscilloscope', // i18n-ignore
+  html: t('<p>The scope draws the wave again and again, many times a second. The <b>trigger</b> makes every sweep start at the same point of the wave: where it crosses the trigger level going up. Then each picture lands on the last one and it stands still.</p><p>With the level above or below the whole wave, nothing ever crosses it: each sweep starts anywhere and the picture runs.</p>', '<p>Osciloskop kreslí vlnu znovu a znovu, mnohokrát za sekundu. <b>Spouštění</b> (trigger) zařídí, že každý průběh začne ve stejném bodě vlny: tam, kde vlna stoupá přes úroveň spouštění. Pak každý obrázek padne přesně na předchozí a stojí.</p><p>Když je úroveň nad celou vlnou nebo pod ní, nic ji nikdy nepřekročí: každý průběh začne kdekoli a obrázek ujíždí.</p>'),
 };
 const PERIOD_CARD: KnowledgeCard = {
-  title: 'Period and frequency',
-  wiki: 'Frequency',
-  html: '<p>The <b>period</b> T is the time one whole wave takes, from one rising crossing to the next. The <b>frequency</b> is how many periods fit in a second:</p><p class="formula">f = 1 / T</p><p>20 ms gives 50 Hz; 2 ms gives 500 Hz. Two <b>time cursors</b> one period apart give T, and the scope works out 1/T for you.</p>',
+  title: t('Period and frequency', 'Perioda a kmitočet'),
+  wiki: 'Frequency', // i18n-ignore
+  html: t('<p>The <b>period</b> T is the time one whole wave takes, from one rising crossing to the next. The <b>frequency</b> is how many periods fit in a second:</p><p class="formula">f = 1 / T</p><p>20 ms gives 50 Hz; 2 ms gives 500 Hz. Two <b>time cursors</b> one period apart give T, and the scope works out 1/T for you.</p>', '<p><b>Perioda</b> T je doba jedné celé vlny, od jednoho průchodu nahoru k dalšímu. <b>Kmitočet</b> říká, kolik period se vejde do sekundy:</p><p class="formula">f = 1 / T</p><p>20 ms dává 50 Hz; 2 ms dává 500 Hz. Dva <b>časové kurzory</b> jednu periodu od sebe dají T a osciloskop ti spočítá 1/T.</p>'),
 };
 const PEAK_CARD: KnowledgeCard = {
-  title: 'Peak, peak to peak, RMS',
+  title: t('Peak, peak to peak, RMS', 'Vrchol, špička-špička, efektivní hodnota'),
   wiki: 'Root_mean_square',
-  html: '<p><b>Peak</b>: from 0 V to the top. <b>Peak to peak</b>: from the bottom to the top, twice the peak for a sine.</p><p>Mains is quoted as <b>RMS</b>, the DC voltage that would heat a resistor just as much: for a sine, peak ÷ √2. The 230 V in a socket peaks at about 325 V.</p>',
+  html: t('<p><b>Peak</b>: from 0 V to the top. <b>Peak to peak</b>: from the bottom to the top, twice the peak for a sine.</p><p>Mains is quoted as <b>RMS</b>, the DC voltage that would heat a resistor just as much: for a sine, peak ÷ √2. The 230 V in a socket peaks at about 325 V.</p>', '<p><b>Vrchol</b> (amplituda): od 0 V nahoru na špičku. <b>Špička-špička</b>: ode dna po vrchol, u sinusovky dvojnásobek vrcholu.</p><p>Síťové napětí se udává jako <b>efektivní hodnota</b> (RMS), tedy stejnosměrné napětí, které by rezistor ohřálo stejně: u sinusovky vrchol ÷ √2. 230 V v zásuvce má vrchol asi 325 V.</p>'),
 };
 const BENCH_CARD: KnowledgeCard = {
-  title: 'The bench scope',
-  wiki: 'Oscilloscope',
-  html: '<p>Knobs on the right: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> and the <b>TRIGGER</b> level, each with − and +. <b>AUTO</b> sets all three to fit the signal; turning any knob takes over by hand again.</p><p><b>CURS</b> switches the cursors: time (t), voltage (V), off. Drag them on the screen; the readout shows the difference.</p>',
+  title: t('The bench scope', 'Stolní osciloskop'),
+  wiki: 'Oscilloscope', // i18n-ignore
+  html: t('<p>Knobs on the right: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> and the <b>TRIGGER</b> level, each with − and +. <b>AUTO</b> sets all three to fit the signal; turning any knob takes over by hand again.</p><p><b>CURS</b> switches the cursors: time (t), voltage (V), off. Drag them on the screen; the readout shows the difference.</p>', '<p>Ovladače vpravo: <b>VOLTS/DIV</b>, <b>TIME/DIV</b> a úroveň <b>TRIGGER</b>, každý s − a +. <b>AUTO</b> nastaví všechny tři podle signálu; otočením kteréhokoli ovladače převezmeš řízení zase ručně.</p><p><b>CURS</b> přepíná kurzory: čas (t), napětí (V), vypnuto. Táhni je po obrazovce; údaj ukazuje rozdíl.</p>'),
 };
 
 /** R1 and R2, 1 kΩ each, in series across the source: R2 gets half. */
@@ -4178,26 +4178,26 @@ const OSC_LOAD_PARTS: Part[] = [
 
 export const OSC_FIRST: ChallengeDef = {
   id: 'osc-first',
-  title: 'A picture of AC',
-  brief: 'The source is AC from a small transformer, feeding R1 and R2 in series. Look at the whole source on the scope, then at R2 alone. Then swap the probes.',
+  title: t('A picture of AC', 'Obrázek střídavého proudu'),
+  brief: t('The source is AC from a small transformer, feeding R1 and R2 in series. Look at the whole source on the scope, then at R2 alone. Then swap the probes.', 'Zdroj je střídavý z malého transformátoru a napájí R1 a R2 v sérii. Podívej se osciloskopem na celý zdroj, pak na samotný R2. Pak prohoď sondy.'),
   intro: {
-    kicker: 'New hex · new tool',
-    headline: 'Oscilloscope',
-    body: 'A multimeter gives you one number. An oscilloscope draws the voltage as it changes, many times a second: up is +, the middle line is 0 V, time runs to the right. You start with a simple one that sets itself; a proper bench scope with knobs comes next.',
-    tools: ['Oscilloscope: CH1 (red) and GND (black)', 'AC source, 9 V peak, 50 Hz'],
-    knowledge: ['Reading the screen: V/div, time/div', 'AC: + and − in turn', 'Red minus black'],
+    kicker: t('New hex · new tool', 'Nový hex · nový nástroj'),
+    headline: t('Oscilloscope', 'Osciloskop'),
+    body: t('A multimeter gives you one number. An oscilloscope draws the voltage as it changes, many times a second: up is +, the middle line is 0 V, time runs to the right. You start with a simple one that sets itself; a proper bench scope with knobs comes next.', 'Multimetr ti dá jedno číslo. Osciloskop kreslí napětí, jak se mění, mnohokrát za sekundu: nahoře je +, prostřední čára je 0 V, čas běží doprava. Začneš s jednoduchým, který se nastavuje sám; pořádný stolní osciloskop s ovladači přijde potom.'),
+    tools: [t('Oscilloscope: CH1 (red) and GND (black)', 'Osciloskop: CH1 (červená) a GND (černá)'), t('AC source, 9 V peak, 50 Hz', 'Střídavý zdroj, vrchol 9 V, 50 Hz')],
+    knowledge: [t('Reading the screen: V/div, time/div', 'Čtení obrazovky: V/div, time/div'), t('AC: + and − in turn', 'Střídavé: střídavě + a −'), t('Red minus black', 'Červená minus černá')],
   },
-  success: 'AC swings to +9 V and down to −9 V, 50 times a second. R2 gets half of it, and the little scope quietly changed its V/div to show it big. Swapping the probes turns the picture upside down: the scope draws red measured from black.',
+  success: t('AC swings to +9 V and down to −9 V, 50 times a second. R2 gets half of it, and the little scope quietly changed its V/div to show it big. Swapping the probes turns the picture upside down: the scope draws red measured from black.', 'Střídavé napětí kmitá na +9 V a dolů na −9 V, 50krát za sekundu. R2 dostane polovinu a malý osciloskop potichu změnil V/div, aby ji ukázal velkou. Prohození sond otočí obrázek vzhůru nohama: osciloskop kreslí červenou měřenou vůči černé.'),
   battery: AC_9V,
   initial: OSC_SERIES_PARTS,
   meter: true,
   instrument: 'scope',
   toolbox: [],
   goals: [
-    { id: 'whole', label: 'Probes across the whole source: the wave swings from +9 V to −9 V', latch: true, met: (ctx) => probesOnSource(ctx) && isSwing(ctx.sim.scope) },
+    { id: 'whole', label: t('Probes across the whole source: the wave swings from +9 V to −9 V', 'Sondy na celém zdroji: vlna kmitá od +9 V do −9 V'), latch: true, met: (ctx) => probesOnSource(ctx) && isSwing(ctx.sim.scope) },
     {
       id: 'half',
-      label: 'Across R2 alone: the same wave, half as tall',
+      label: t('Across R2 alone: the same wave, half as tall', 'Na samotném R2: stejná vlna, poloviční výšky'),
       latch: true,
       met: (ctx) => {
         const t = traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2'));
@@ -4206,7 +4206,7 @@ export const OSC_FIRST: ChallengeDef = {
     },
     {
       id: 'flip',
-      label: 'Swap red and black: the wave turns upside down',
+      label: t('Swap red and black: the wave turns upside down', 'Prohoď červenou a černou: vlna se otočí vzhůru nohama'),
       latch: true,
       met: (ctx) => {
         const t = ctx.sim.scope;
@@ -4216,34 +4216,34 @@ export const OSC_FIRST: ChallengeDef = {
   ],
   knowledge: [SCOPE_CARD, SCREEN_CARD, AC_CARD, INVERT_CARD],
   hint(ctx) {
-    const t = ctx.sim.scope;
+    const tr = ctx.sim.scope;
     const l = ctx.latched ?? new Set<string>();
-    if (!t || !probesIn(ctx)) return { level: 'info', text: 'Drag both probe tips into holes: red on the + side of what you look at, black on its − side.' };
-    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line at 0 V: both probes touch the same strip. Put them on two different points of the circuit.' };
-    const hi = Math.max(...t);
-    const lo = Math.min(...t);
-    const flipped = t[AC_SAMPLES / 8] < -1;
-    const what = probesOnSource(ctx) ? 'the whole source' : traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2')) ? 'R2' : 'that';
-    const shape = `${signed(hi, 1)} V to ${signed(lo, 1)} V across ${what}`;
-    if (!l.has('whole')) return { level: 'info', text: `${shape}. Now the whole source: red on column 5 (or the + rail), black on the − rail.` };
-    if (!l.has('half')) return { level: 'info', text: `${shape}. Now R2 alone: its legs are in columns 10 and 15. Watch the V/div label.` };
-    if (!l.has('flip')) return { level: flipped ? 'good' : 'info', text: flipped ? `${shape}, upside down.` : `${shape}. Now swap them: red where black is, black where red is.` };
-    return { level: 'good', text: `${shape}${flipped ? ', upside down' : ''}.` };
+    if (!tr || !probesIn(ctx)) return { level: 'info', text: t('Drag both probe tips into holes: red on the + side of what you look at, black on its − side.', 'Zapíchni hroty obou sond do otvorů: červenou na stranu + toho, co sleduješ, černou na jeho stranu −.') };
+    if (!seesWave(ctx)) return { level: 'info', text: t('A flat line at 0 V: both probes touch the same strip. Put them on two different points of the circuit.', 'Rovná čára na 0 V: obě sondy jsou na stejném pruhu. Dej je na dva různé body obvodu.') };
+    const hi = Math.max(...tr);
+    const lo = Math.min(...tr);
+    const flipped = tr[AC_SAMPLES / 8] < -1;
+    const what = probesOnSource(ctx) ? t('the whole source', 'celém zdroji') : traceAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r2')) ? 'R2' : t('that', 'tom');
+    const shape = t(`${signed(hi, 1)} V to ${signed(lo, 1)} V across ${what}`, `${signed(hi, 1)} V až ${signed(lo, 1)} V na ${what}`);
+    if (!l.has('whole')) return { level: 'info', text: t(`${shape}. Now the whole source: red on column 5 (or the + rail), black on the − rail.`, `${shape}. Teď celý zdroj: červenou na sloupec 5 (nebo lištu +), černou na lištu −.`) };
+    if (!l.has('half')) return { level: 'info', text: t(`${shape}. Now R2 alone: its legs are in columns 10 and 15. Watch the V/div label.`, `${shape}. Teď samotný R2: jeho vývody jsou ve sloupcích 10 a 15. Sleduj popisek V/div.`) };
+    if (!l.has('flip')) return { level: flipped ? 'good' : 'info', text: flipped ? t(`${shape}, upside down.`, `${shape}, vzhůru nohama.`) : t(`${shape}. Now swap them: red where black is, black where red is.`, `${shape}. Teď je prohoď: červenou tam, kde je černá, černou tam, kde je červená.`) };
+    return { level: 'good', text: t(`${shape}${flipped ? ', upside down' : ''}.`, `${shape}${flipped ? ', vzhůru nohama' : ''}.`) };
   },
 };
 
 export const OSC_KNOBS: ChallengeDef = {
   id: 'osc-knobs',
-  title: 'Turn the knobs',
-  brief: 'The bench scope is already on R1, but set all wrong: the wave is clipped, a sliver of it fills the screen and it will not stand still. Set it up by hand: volts per division, time per division, then the trigger.',
+  title: t('Turn the knobs', 'Otáčej ovladači'),
+  brief: t('The bench scope is already on R1, but set all wrong: the wave is clipped, a sliver of it fills the screen and it will not stand still. Set it up by hand: volts per division, time per division, then the trigger.', 'Stolní osciloskop už je na R1, ale nastavený úplně špatně: vlna je oříznutá, obrazovku vyplňuje jen její kousek a nechce stát. Nastav ho ručně: volty na dílek, čas na dílek a pak spouštění.'),
   intro: {
-    kicker: 'New tool',
-    headline: 'The bench scope',
-    body: 'A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.',
-    tools: ['Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'AC source, 6 V peak, 50 Hz'],
-    knowledge: ['Volts per division and clipping', 'Timebase: periods on screen', 'The trigger'],
+    kicker: t('New tool', 'Nový nástroj'),
+    headline: t('The bench scope', 'Stolní osciloskop'),
+    body: t('A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.', 'Skutečný stolní osciloskop nehádá: měřítko mu nastavíš ovladači. Nauč se ty tři důležité a ukáže ti cokoli. Dokonči tuhle výzvu a zůstane ti na stole: každá výzva s osciloskopem i pískoviště dostanou místo malého právě tenhle.'),
+    tools: [t('Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'Stolní osciloskop: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, kurzory'), t('AC source, 6 V peak, 50 Hz', 'Střídavý zdroj, vrchol 6 V, 50 Hz')],
+    knowledge: [t('Volts per division and clipping', 'Volty na dílek a ořezání'), t('Timebase: periods on screen', 'Časová základna: periody na obrazovce'), t('The trigger', 'Spouštění')],
   },
-  success: '2 V/div puts the 6 V peak three divisions up. At 2 or 5 ms/div one or two and a half periods fit, and with the trigger level inside the wave every sweep starts at the same place. From now on the bench scope is yours, on every bench.',
+  success: t('2 V/div puts the 6 V peak three divisions up. At 2 or 5 ms/div one or two and a half periods fit, and with the trigger level inside the wave every sweep starts at the same place. From now on the bench scope is yours, on every bench.', 'Při 2 V/div je vrchol 6 V tři dílky nahoře. Při 2 nebo 5 ms/div se vejde jedna nebo dvě a půl periody, a s úrovní spouštění uvnitř vlny začíná každý průběh na stejném místě. Od teď je stolní osciloskop tvůj, na každém stole.'),
   battery: { ...BATTERY, volts: 6, ac: { hz: 50 } },
   initial: OSC_LOAD_PARTS,
   meter: true,
@@ -4255,7 +4255,7 @@ export const OSC_KNOBS: ChallengeDef = {
   goals: [
     {
       id: 'vdiv',
-      label: 'Volts/div: the wave fills at least half the height, and nothing is clipped',
+      label: t('Volts/div: the wave fills at least half the height, and nothing is clipped', 'Volty/dílek: vlna vyplní aspoň půlku výšky a nic není oříznuté'),
       met: (ctx) => {
         const v = benchView(ctx);
         return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && !v.clipped && Math.max(v.hi, -v.lo) / ctx.scope.vdiv >= 2);
@@ -4263,7 +4263,7 @@ export const OSC_KNOBS: ChallengeDef = {
     },
     {
       id: 'tdiv',
-      label: 'Time/div: one to three whole periods across the screen',
+      label: t('Time/div: one to three whole periods across the screen', 'Čas/dílek: jedna až tři celé periody přes obrazovku'),
       met: (ctx) => {
         const v = benchView(ctx);
         return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && v.periods >= 0.999 && v.periods <= 3.001);
@@ -4271,7 +4271,7 @@ export const OSC_KNOBS: ChallengeDef = {
     },
     {
       id: 'trig',
-      label: 'Trigger: the picture stands still',
+      label: t('Trigger: the picture stands still', 'Spouštění: obrázek stojí'),
       met: (ctx) => {
         const v = benchView(ctx);
         return Boolean(ctx.scope && !ctx.scope.auto && v?.kind === 'wave' && seesWave(ctx) && v.triggered);
@@ -4282,24 +4282,24 @@ export const OSC_KNOBS: ChallengeDef = {
   hint(ctx) {
     const v = benchView(ctx);
     const st = ctx.scope;
-    if (!st || !v || v.kind === 'none' || !probesIn(ctx)) return { level: 'info', text: 'Put the probes back across R1: red on column 5, black on column 12.' };
-    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line: both probes on the same strip. Red on column 5, black on column 12.' };
-    if (st.auto) return { level: 'info', text: 'AUTO set it all for you. Nice, but this time do it by hand: turn any knob to take over.' };
+    if (!st || !v || v.kind === 'none' || !probesIn(ctx)) return { level: 'info', text: t('Put the probes back across R1: red on column 5, black on column 12.', 'Vrať sondy na R1: červenou na sloupec 5, černou na sloupec 12.') };
+    if (!seesWave(ctx)) return { level: 'info', text: t('A flat line: both probes on the same strip. Red on column 5, black on column 12.', 'Rovná čára: obě sondy na stejném pruhu. Červenou na sloupec 5, černou na sloupec 12.') };
+    if (st.auto) return { level: 'info', text: t('AUTO set it all for you. Nice, but this time do it by hand: turn any knob to take over.', 'AUTO všechno nastavilo za tebe. Pěkné, ale tentokrát to udělej ručně: otoč kterýmkoli ovladačem a převezmi řízení.') };
     const peakDivs = Math.max(v.hi, -v.lo) / st.vdiv;
-    if (v.clipped) return { level: 'info', text: `The wave runs off the screen (CLIP): at ${voltText(st.vdiv)}/div the 6 V peak would need ${peakDivs.toFixed(0)} divisions, and there are only 4 above the middle. Press + under VOLTS/DIV.` };
-    if (peakDivs < 2) return { level: 'info', text: `A small wiggle: the peak reaches only ${peakDivs.toFixed(1)} divisions. Press − under VOLTS/DIV to make it taller.` };
-    if (v.periods < 0.999) return { level: 'info', text: `Only ${(v.periods * 100).toFixed(0)} % of one period fits: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, a period is 20 ms. Press + under TIME/DIV.` };
-    if (v.periods > 3.001) return { level: 'info', text: `${v.periods.toFixed(1)} periods squeezed in. Press − under TIME/DIV until one to three fit.` };
-    if (!v.triggered) return { level: 'info', text: `The picture runs: the trigger level (${voltText(st.trig)}, the arrow on the right) is ${st.trig >= v.hi ? 'above' : 'below'} the whole wave, so nothing triggers a sweep. Move it into the wave with ${st.trig >= v.hi ? '−' : '+'} under TRIGGER.` };
-    return { level: 'good', text: `Clear and steady: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, triggered at ${voltText(st.trig)} going up.` };
+    if (v.clipped) return { level: 'info', text: t(`The wave runs off the screen (CLIP): at ${voltText(st.vdiv)}/div the 6 V peak would need ${peakDivs.toFixed(0)} divisions, and there are only 4 above the middle. Press + under VOLTS/DIV.`, `Vlna utíká z obrazovky (CLIP): při ${voltText(st.vdiv)}/div by vrchol 6 V potřeboval ${peakDivs.toFixed(0)} dílků a nad středem jsou jen 4. Stiskni + pod VOLTS/DIV.`) };
+    if (peakDivs < 2) return { level: 'info', text: t(`A small wiggle: the peak reaches only ${peakDivs.toFixed(1)} divisions. Press − under VOLTS/DIV to make it taller.`, `Malá vlnovka: vrchol sahá jen do ${peakDivs.toFixed(1)} dílku. Stiskni − pod VOLTS/DIV, ať je vyšší.`) };
+    if (v.periods < 0.999) return { level: 'info', text: t(`Only ${(v.periods * 100).toFixed(0)} % of one period fits: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, a period is 20 ms. Press + under TIME/DIV.`, `Vejde se jen ${(v.periods * 100).toFixed(0)} % jedné periody: ${timeText(st.tdiv)}/div × 10 = ${timeText(st.tdiv * 10)}, perioda je 20 ms. Stiskni + pod TIME/DIV.`) };
+    if (v.periods > 3.001) return { level: 'info', text: t(`${v.periods.toFixed(1)} periods squeezed in. Press − under TIME/DIV until one to three fit.`, `Natlačeno ${v.periods.toFixed(1)} period. Mačkej − pod TIME/DIV, dokud se nevejde jedna až tři.`) };
+    if (!v.triggered) return { level: 'info', text: t(`The picture runs: the trigger level (${voltText(st.trig)}, the arrow on the right) is ${st.trig >= v.hi ? 'above' : 'below'} the whole wave, so nothing triggers a sweep. Move it into the wave with ${st.trig >= v.hi ? '−' : '+'} under TRIGGER.`, `Obrázek ujíždí: úroveň spouštění (${voltText(st.trig)}, šipka vpravo) je ${st.trig >= v.hi ? 'nad' : 'pod'} celou vlnou, takže průběh nic nespustí. Posuň ji do vlny tlačítkem ${st.trig >= v.hi ? '−' : '+'} pod TRIGGER.`) };
+    return { level: 'good', text: t(`Clear and steady: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, triggered at ${voltText(st.trig)} going up.`, `Čisté a stabilní: ${voltText(st.vdiv)}/div, ${timeText(st.tdiv)}/div, spouštění na ${voltText(st.trig)} při stoupání.`) };
   },
 };
 
 export const OSC_MEASURE: ChallengeDef = {
   id: 'osc-measure',
-  title: 'Mystery signal',
-  brief: 'The label on this source is worn off. Find out what it gives: probes across R1, then the time cursors on one whole period (the scope works out the frequency), and the voltage cursors from the bottom of the wave to the top.',
-  success: 'One period is 4 ms, so f = 1 / 4 ms = 250 Hz. The wave runs from −4 V to +4 V: 8 V peak to peak, 4 V peak, about 2.8 V RMS. A scope and two pairs of cursors tell you what a label can.',
+  title: t('Mystery signal', 'Záhadný signál'),
+  brief: t('The label on this source is worn off. Find out what it gives: probes across R1, then the time cursors on one whole period (the scope works out the frequency), and the voltage cursors from the bottom of the wave to the top.', 'Štítek na tomhle zdroji je setřený. Zjisti, co dává: sondy na R1, pak časové kurzory na jednu celou periodu (osciloskop spočítá kmitočet) a napěťové kurzory ode dna vlny po vrchol.'),
+  success: t('One period is 4 ms, so f = 1 / 4 ms = 250 Hz. The wave runs from −4 V to +4 V: 8 V peak to peak, 4 V peak, about 2.8 V RMS. A scope and two pairs of cursors tell you what a label can.', 'Jedna perioda je 4 ms, takže f = 1 / 4 ms = 250 Hz. Vlna jde od −4 V do +4 V: 8 V špička-špička, vrchol 4 V, efektivně asi 2.8 V. Osciloskop a dva páry kurzorů ti řeknou totéž co štítek.'),
   battery: { ...BATTERY, volts: 4, ac: { hz: 250 }, mystery: true },
   initial: OSC_LOAD_PARTS,
   meter: true,
@@ -4307,10 +4307,10 @@ export const OSC_MEASURE: ChallengeDef = {
   benchScope: true,
   toolbox: [],
   goals: [
-    { id: 'look', label: 'Probes across R1: the mystery wave on screen', latch: true, met: (ctx) => Boolean(ctx.scope) && seesWave(ctx) },
+    { id: 'look', label: t('Probes across R1: the mystery wave on screen', 'Sondy na R1: záhadná vlna na obrazovce'), latch: true, met: (ctx) => Boolean(ctx.scope) && seesWave(ctx) },
     {
       id: 'period',
-      label: 'Time cursors exactly one period apart: read the frequency',
+      label: t('Time cursors exactly one period apart: read the frequency', 'Časové kurzory přesně jednu periodu od sebe: odečti kmitočet'),
       latch: true,
       met: (ctx) => {
         const hz = sourceHz(ctx);
@@ -4319,7 +4319,7 @@ export const OSC_MEASURE: ChallengeDef = {
     },
     {
       id: 'pp',
-      label: 'Voltage cursors on the bottom and the top of the wave: peak to peak',
+      label: t('Voltage cursors on the bottom and the top of the wave: peak to peak', 'Napěťové kurzory na dno a vrchol vlny: špička-špička'),
       latch: true,
       met: (ctx) => {
         const pp = peakToPeak(ctx);
@@ -4331,22 +4331,22 @@ export const OSC_MEASURE: ChallengeDef = {
   hint(ctx) {
     const st = ctx.scope;
     const l = ctx.latched ?? new Set<string>();
-    if (!st || !ctx.sim.scope || !probesIn(ctx)) return { level: 'info', text: 'Put the probes across R1: red on column 5, black on column 12.' };
-    if (!seesWave(ctx)) return { level: 'info', text: 'A flat line: both probes on the same strip. Red on column 5, black on column 12.' };
+    if (!st || !ctx.sim.scope || !probesIn(ctx)) return { level: 'info', text: t('Put the probes across R1: red on column 5, black on column 12.', 'Dej sondy na R1: červenou na sloupec 5, černou na sloupec 12.') };
+    if (!seesWave(ctx)) return { level: 'info', text: t('A flat line: both probes on the same strip. Red on column 5, black on column 12.', 'Rovná čára: obě sondy na stejném pruhu. Červenou na sloupec 5, černou na sloupec 12.') };
     const r = cursorReadout(st);
     const hz = sourceHz(ctx);
     const T = 1 / hz;
     if (!l.has('period')) {
-      if (st.cursors !== 'time') return { level: 'info', text: 'Press CURS until it says CURS t: two upright cursor lines appear. Drag them onto the screen.' };
+      if (st.cursors !== 'time') return { level: 'info', text: t('Press CURS until it says CURS t: two upright cursor lines appear. Drag them onto the screen.', 'Mačkej CURS, dokud neukáže CURS t: objeví se dvě svislé čáry kurzorů. Přetáhni je na obrazovku.') };
       const ratio = r.dt / T;
-      if (Math.abs(ratio - Math.round(ratio)) <= 0.03 && Math.round(ratio) > 1) return { level: 'info', text: `Δt ${timeText(r.dt)}: that is ${Math.round(ratio)} periods. Bring the cursors closer: from one rising crossing of the middle line to the very next.` };
-      return { level: 'info', text: `Δt ${timeText(r.dt)}. Put cursor 1 where the wave crosses the middle line going up, cursor 2 where it next does the same. A slower time/div gives more room; the middle of the screen is the trigger point.` };
+      if (Math.abs(ratio - Math.round(ratio)) <= 0.03 && Math.round(ratio) > 1) return { level: 'info', text: t(`Δt ${timeText(r.dt)}: that is ${Math.round(ratio)} periods. Bring the cursors closer: from one rising crossing of the middle line to the very next.`, `Δt ${timeText(r.dt)}: celkem ${Math.round(ratio)} ${csPlural(Math.round(ratio), 'perioda', 'periody', 'period')}. Přibliž kurzory k sobě: od jednoho průchodu střední čárou nahoru k hned následujícímu.`) };
+      return { level: 'info', text: t(`Δt ${timeText(r.dt)}. Put cursor 1 where the wave crosses the middle line going up, cursor 2 where it next does the same. A slower time/div gives more room; the middle of the screen is the trigger point.`, `Δt ${timeText(r.dt)}. Dej kurzor 1 tam, kde vlna stoupá přes střední čáru, kurzor 2 tam, kde to udělá příště. Pomalejší time/div dá víc místa; střed obrazovky je bod spouštění.`) };
     }
     if (!l.has('pp')) {
-      if (st.cursors !== 'volts') return { level: 'info', text: `Period found: ${timeText(T)}, so ${hzText(hz)}. Now press CURS again for CURS V: two level cursors.` };
-      return { level: 'info', text: `ΔV ${voltText(r.dv)}. Put one cursor on the lowest point of the wave and the other on the highest.${st.auto ? '' : ' If the tops are clipped, turn VOLTS/DIV up first.'}` };
+      if (st.cursors !== 'volts') return { level: 'info', text: t(`Period found: ${timeText(T)}, so ${hzText(hz)}. Now press CURS again for CURS V: two level cursors.`, `Perioda nalezena: ${timeText(T)}, tedy ${hzText(hz)}. Teď stiskni znovu CURS pro CURS V: dva vodorovné kurzory.`) };
+      return { level: 'info', text: t(`ΔV ${voltText(r.dv)}. Put one cursor on the lowest point of the wave and the other on the highest.`, `ΔV ${voltText(r.dv)}. Dej jeden kurzor na nejnižší bod vlny a druhý na nejvyšší.`) + (st.auto ? '' : t(' If the tops are clipped, turn VOLTS/DIV up first.', ' Jestli jsou vrcholy oříznuté, nejdřív zvyš VOLTS/DIV.')) };
     }
-    return { level: 'good', text: `${hzText(hz)}, ${voltText(peakToPeak(ctx))} peak to peak.` };
+    return { level: 'good', text: t(`${hzText(hz)}, ${voltText(peakToPeak(ctx))} peak to peak.`, `${hzText(hz)}, ${voltText(peakToPeak(ctx))} špička-špička.`) };
   },
 };
 
@@ -4397,31 +4397,31 @@ function readingOn(ctx: GoalCtx, nets: readonly string[]): number | null {
 /** Where the probes are, in words, when they are not where the job wants them. */
 function probeAdvice(ctx: GoalCtx, what: string): string {
   const r = ctx.reading;
-  if (ctx.meter?.mode !== 'V') return `Set the dial to V⎓, then measure ${what}: red probe there, black on the − rail.`;
-  if (!r?.redNet || !r?.blackNet) return `Put the probes in: red on ${what}, black on the − rail.`;
-  if (r.blackNet !== ctx.sim.netlist.minus) return 'Measure against −: the black probe goes on the − rail.';
-  return `The red probe is not on ${what} yet.`;
+  if (ctx.meter?.mode !== 'V') return t(`Set the dial to V⎓, then measure ${what}: red probe there, black on the − rail.`, `Otoč přepínač na V⎓ a změř ${what}: červený hrot tam, černý na lištu −.`);
+  if (!r?.redNet || !r?.blackNet) return t(`Put the probes in: red on ${what}, black on the − rail.`, `Zapoj hroty: červený na ${what}, černý na lištu −.`);
+  if (r.blackNet !== ctx.sim.netlist.minus) return t('Measure against −: the black probe goes on the − rail.', 'Měř proti −: černý hrot patří na lištu −.');
+  return t(`The red probe is not on ${what} yet.`, `Červený hrot ještě nemíří na ${what}.`);
 }
 
 const DIVIDER_CARD: KnowledgeCard = {
-  title: 'The voltage divider',
+  title: t('The voltage divider', 'Dělič napětí'),
   wiki: 'Voltage_divider',
-  html: '<p>Two resistors in series share the voltage in proportion to their resistance. Tap the strip between them:</p><p class="formula">V<sub>out</sub> = V<sub>in</sub> · R<sub>2</sub> / (R<sub>1</sub> + R<sub>2</sub>)</p><p>R<sub>1</sub> goes to +, R<sub>2</sub> to −. Equal resistors give half; a bigger R<sub>2</sub> gives more.</p>',
+  html: t('<p>Two resistors in series share the voltage in proportion to their resistance. Tap the strip between them:</p><p class="formula">V<sub>out</sub> = V<sub>in</sub> · R<sub>2</sub> / (R<sub>1</sub> + R<sub>2</sub>)</p><p>R<sub>1</sub> goes to +, R<sub>2</sub> to −. Equal resistors give half; a bigger R<sub>2</sub> gives more.</p>', '<p>Dva rezistory v sérii si napětí rozdělí v poměru svých odporů. Odeber ho z pruhu mezi nimi:</p><p class="formula">V<sub>out</sub> = V<sub>in</sub> · R<sub>2</sub> / (R<sub>1</sub> + R<sub>2</sub>)</p><p>R<sub>1</sub> vede na +, R<sub>2</sub> na −. Stejné rezistory dají polovinu; větší R<sub>2</sub> dá víc.</p>'),
 };
 const RATIO_CARD: KnowledgeCard = {
-  title: 'Only the ratio counts',
-  wiki: 'Ratio',
-  html: '<p>1 kΩ and 1 kΩ give half, and so do 10 kΩ and 10 kΩ: the divider cares about R<sub>2</sub> : R<sub>1</sub>, not the size.</p><p>The size decides the current: 9 V across 2 kΩ is 4.5 mA, across 20 kΩ only 0.45 mA. Bigger values waste less.</p>',
+  title: t('Only the ratio counts', 'Záleží jen na poměru'),
+  wiki: 'Ratio', // i18n-ignore
+  html: t('<p>1 kΩ and 1 kΩ give half, and so do 10 kΩ and 10 kΩ: the divider cares about R<sub>2</sub> : R<sub>1</sub>, not the size.</p><p>The size decides the current: 9 V across 2 kΩ is 4.5 mA, across 20 kΩ only 0.45 mA. Bigger values waste less.</p>', '<p>1 kΩ a 1 kΩ dají polovinu a stejně tak 10 kΩ a 10 kΩ: děliči záleží na R<sub>2</sub> : R<sub>1</sub>, ne na velikosti.</p><p>Velikost rozhoduje o proudu: 9 V na 2 kΩ je 4.5 mA, na 20 kΩ jen 0.45 mA. Větší hodnoty plýtvají méně.</p>'),
 };
 const POT_CARD: KnowledgeCard = {
-  title: 'Potentiometer',
-  wiki: 'Potentiometer',
-  html: '<p>A pot is a divider you can turn: a resistive track between pins 1 and 3, and a <b>wiper</b> (the middle pin) that slides along it. Ends on + and −, and the wiper gives anything from 0 V to the full supply.</p><p>Select the pot and use its slider, or <b>[</b> and <b>]</b> (Shift for big steps).</p>',
+  title: t('Potentiometer', 'Potenciometr'),
+  wiki: 'Potentiometer', // i18n-ignore
+  html: t('<p>A pot is a divider you can turn: a resistive track between pins 1 and 3, and a <b>wiper</b> (the middle pin) that slides along it. Ends on + and −, and the wiper gives anything from 0 V to the full supply.</p><p>Select the pot and use its slider, or <b>[</b> and <b>]</b> (Shift for big steps).</p>', '<p>Potenciometr je dělič, kterým můžeš otáčet: odporová dráha mezi vývody 1 a 3 a <b>jezdec</b> (prostřední vývod), který po ní klouže. Konce na + a −, a jezdec dá cokoli od 0 V po plné napájení.</p><p>Vyber potenciometr a použij jeho posuvník, nebo <b>[</b> a <b>]</b> (se Shiftem po velkých krocích).</p>'),
 };
 const RHEOSTAT_CARD: KnowledgeCard = {
-  title: 'A pot as a variable resistor',
+  title: t('A pot as a variable resistor', 'Potenciometr jako proměnný rezistor'),
   wiki: 'Potentiometer#Rheostat',
-  html: '<p>Use just one end and the wiper, and a pot is a resistor you can set: anything from 0 to its full value. Old-fashioned name: a <b>rheostat</b>.</p>',
+  html: t('<p>Use just one end and the wiper, and a pot is a resistor you can set: anything from 0 to its full value. Old-fashioned name: a <b>rheostat</b>.</p>', '<p>Použij jen jeden konec a jezdec a z potenciometru je rezistor, který můžeš nastavit: cokoli od 0 po jeho plnou hodnotu. Staromódně se mu říká <b>reostat</b>.</p>'),
 };
 
 /** The two resistors of the simplest divider on the board, if there is one, for hints. */
@@ -4435,12 +4435,12 @@ function dividerPair(ctx: GoalCtx, tap: string): [Part, Part] | null {
 
 /** Hint for the fixed-resistor dividers: build it, then measure the tap. */
 function dividerHint(ctx: GoalCtx, lo: number, hi: number, target: string): Hint {
-  const t = meterTrouble(ctx) ?? troubleHint(ctx);
-  if (t) return t;
+  const tr = meterTrouble(ctx) ?? troubleHint(ctx);
+  if (tr) return tr;
   const taps = dividerTaps(ctx, ['resistor']);
   if (taps.length === 0) {
-    if (resistors(ctx.circuit).length < 2) return { level: 'info', text: 'Two resistors in series from the + rail to the − rail, sharing a middle strip: + → R1 → middle → R2 → −.' };
-    return { level: 'info', text: 'Not a divider yet: one resistor from the + rail to a middle strip, the other from that same strip to the − rail.' };
+    if (resistors(ctx.circuit).length < 2) return { level: 'info', text: t('Two resistors in series from the + rail to the − rail, sharing a middle strip: + → R1 → middle → R2 → −.', 'Dva rezistory v sérii z lišty + na lištu −, se společným prostředním pruhem: + → R1 → střed → R2 → −.') };
+    return { level: 'info', text: t('Not a divider yet: one resistor from the + rail to a middle strip, the other from that same strip to the − rail.', 'Ještě to není dělič: jeden rezistor z lišty + na prostřední pruh, druhý z téhož pruhu na lištu −.') };
   }
   const good = taps.find((n) => inside(netV(ctx, n), lo, hi));
   if (!good) {
@@ -4448,34 +4448,35 @@ function dividerHint(ctx: GoalCtx, lo: number, hi: number, target: string): Hint
     const pair = dividerPair(ctx, n);
     const v = netV(ctx, n);
     const formula = pair ? ` = 9 V × ${formatOhms(pair[1].ohms ?? 0)} / (${formatOhms(pair[0].ohms ?? 0)} + ${formatOhms(pair[1].ohms ?? 0)})` : '';
-    return { level: 'info', text: `The middle sits at ${v.toFixed(2)} V${formula}. ${v > hi ? 'Too high: make the lower resistor smaller, or the upper one bigger.' : 'Too low: make the lower resistor bigger, or the upper one smaller.'}` };
+    const fix = v > hi ? t('Too high: make the lower resistor smaller, or the upper one bigger.', 'Moc vysoko: zmenši dolní rezistor, nebo zvětši horní.') : t('Too low: make the lower resistor bigger, or the upper one smaller.', 'Moc nízko: zvětši dolní rezistor, nebo zmenši horní.');
+    return { level: 'info', text: t(`The middle sits at ${v.toFixed(2)} V${formula}. ${fix}`, `Střed je na ${v.toFixed(2)} V${formula}. ${fix}`) };
   }
   const m = readingOn(ctx, [good]);
-  if (m === null) return { level: 'info', text: `The middle should be at ${target}. Check it: ${probeAdvice(ctx, 'the middle strip')}` };
-  return { level: 'good', text: `${m.toFixed(2)} V in the middle, measured.` };
+  if (m === null) return { level: 'info', text: t(`The middle should be at ${target}. Check it: `, `Střed by měl být na ${target}. Ověř to: `) + probeAdvice(ctx, t('the middle strip', 'prostřední pruh')) };
+  return { level: 'good', text: t(`${m.toFixed(2)} V in the middle, measured.`, `${m.toFixed(2)} V uprostřed, změřeno.`) };
 }
 
 export const VD_HALF: ChallengeDef = {
   id: 'vd-half',
-  title: 'Halfway',
-  brief: 'A part needs 4.5 V, but you only have a 9 V battery. Put two resistors in series from + to −: the strip between them sits somewhere in between. Make it 4.5 V (±0.1 V) and measure it.',
+  title: t('Halfway', 'Napůl'),
+  brief: t('A part needs 4.5 V, but you only have a 9 V battery. Put two resistors in series from + to −: the strip between them sits somewhere in between. Make it 4.5 V (±0.1 V) and measure it.', 'Součástka potřebuje 4.5 V, ale máš jen 9V baterii. Dej dva rezistory do série z + na −: pruh mezi nimi bude někde mezi. Udělej z něj 4.5 V (±0.1 V) a změř to.'),
   intro: {
-    kicker: 'New hex',
-    headline: 'Voltage Divider',
-    body: 'Two resistors in series share the battery’s voltage, and the strip between them carries a voltage of its own. Pick the pair and you can make any voltage below the supply. Then the same trick with a knob: the potentiometer.',
-    tools: ['Resistors 1 kΩ to 10 kΩ', 'A 10 kΩ potentiometer', 'Pocket multimeter'],
-    knowledge: ['The divider formula', 'Only the ratio counts', 'Potentiometers'],
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Voltage Divider', 'Dělič napětí'),
+    body: t('Two resistors in series share the battery’s voltage, and the strip between them carries a voltage of its own. Pick the pair and you can make any voltage below the supply. Then the same trick with a knob: the potentiometer.', 'Dva rezistory v sérii si rozdělí napětí baterie a pruh mezi nimi má své vlastní napětí. Vyber dvojici a uděláš jakékoli napětí nižší než napájení. Pak stejný trik s knoflíkem: potenciometr.'),
+    tools: [t('Resistors 1 kΩ to 10 kΩ', 'Rezistory 1 kΩ až 10 kΩ'), t('A 10 kΩ potentiometer', 'Potenciometr 10 kΩ'), t('Pocket multimeter', 'Kapesní multimetr')],
+    knowledge: [t('The divider formula', 'Vzorec děliče'), t('Only the ratio counts', 'Záleží jen na poměru'), t('Potentiometers', 'Potenciometry')],
   },
-  success: 'Equal resistors share equally: the middle sits at half the supply, whatever their value. That is a voltage divider.',
+  success: t('Equal resistors share equally: the middle sits at half the supply, whatever their value. That is a voltage divider.', 'Stejné rezistory se dělí rovným dílem: střed je na polovině napájení, ať mají jakoukoli hodnotu. To je dělič napětí.'),
   battery: BATTERY,
   meter: true,
   toolbox: [1000, 2200, 4700, 10000].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
   goals: [
-    { id: 'divider', label: '+ → resistor → middle strip → resistor → −', met: (ctx) => dividerTaps(ctx, ['resistor']).length > 0 },
-    { id: 'half', label: 'The middle sits at 4.4–4.6 V', met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.4, 4.6)) },
+    { id: 'divider', label: t('+ → resistor → middle strip → resistor → −', '+ → rezistor → prostřední pruh → rezistor → −'), met: (ctx) => dividerTaps(ctx, ['resistor']).length > 0 },
+    { id: 'half', label: t('The middle sits at 4.4–4.6 V', 'Střed je na 4.4–4.6 V'), met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.4, 4.6)) },
     {
       id: 'measured',
-      label: 'Measured: red on the middle, black on −',
+      label: t('Measured: red on the middle, black on −', 'Změřeno: červený na středu, černý na −'),
       latch: true,
       met: (ctx) => inside(readingOn(ctx, dividerTaps(ctx, ['resistor']).filter((n) => inside(netV(ctx, n), 4.4, 4.6))) ?? -1, 4.4, 4.6),
     },
@@ -4487,17 +4488,17 @@ export const VD_HALF: ChallengeDef = {
 
 export const VD_FIVE: ChallengeDef = {
   id: 'vd-five',
-  title: 'Five from nine',
-  brief: 'A sensor wants 5 V (±0.15 V) from the 9 V battery. Equal resistors will not do: work out a pair from the drawer with the divider formula, build it and measure the middle.',
-  success: 'R2 / (R1 + R2) = 5 / 9 ≈ 0.56, so R2 a little bigger than R1: 1.2 kΩ over 1.5 kΩ gives exactly 5.0 V, 1 kΩ over 1.2 kΩ 4.9 V.',
+  title: t('Five from nine', 'Pět z devíti'),
+  brief: t('A sensor wants 5 V (±0.15 V) from the 9 V battery. Equal resistors will not do: work out a pair from the drawer with the divider formula, build it and measure the middle.', 'Senzor chce 5 V (±0.15 V) z 9V baterie. Stejné rezistory nestačí: vzorcem děliče vyber dvojici ze šuplíku, postav ji a změř střed.'),
+  success: t('R2 / (R1 + R2) = 5 / 9 ≈ 0.56, so R2 a little bigger than R1: 1.2 kΩ over 1.5 kΩ gives exactly 5.0 V, 1 kΩ over 1.2 kΩ 4.9 V.', 'R2 / (R1 + R2) = 5 / 9 ≈ 0.56, takže R2 o trochu větší než R1: 1.2 kΩ nad 1.5 kΩ dá přesně 5.0 V, 1 kΩ nad 1.2 kΩ 4.9 V.'),
   battery: BATTERY,
   meter: true,
   toolbox: [1000, 1200, 1500, 2200, 3300, 4700].map((ohms): ToolItem => ({ kind: 'resistor', ohms })),
   goals: [
-    { id: 'five', label: 'A divider’s middle at 4.85–5.15 V', met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.85, 5.15)) },
+    { id: 'five', label: t('A divider’s middle at 4.85–5.15 V', 'Střed děliče na 4.85–5.15 V'), met: (ctx) => dividerTaps(ctx, ['resistor']).some((n) => inside(netV(ctx, n), 4.85, 5.15)) },
     {
       id: 'measured',
-      label: 'Measured with the meter',
+      label: t('Measured with the meter', 'Změřeno multimetrem'),
       latch: true,
       met: (ctx) => inside(readingOn(ctx, dividerTaps(ctx, ['resistor']).filter((n) => inside(netV(ctx, n), 4.85, 5.15))) ?? -1, 4.85, 5.15),
     },
@@ -4526,49 +4527,50 @@ const wiperReads = (ctx: GoalCtx, lo: number, hi: number): boolean => {
 
 export const VD_POT: ChallengeDef = {
   id: 'vd-pot',
-  title: 'Turn the knob',
-  brief: 'A potentiometer is a divider with a knob. Put its two outer pins on + and −, then turn the wiper (the middle pin) to 1.5 V and measure it, then to 7.5 V and measure again (±0.1 V each).',
-  success: 'One part, any voltage from 0 to 9 V. Pots set the volume, the brightness, the speed: anything a knob adjusts.',
+  title: t('Turn the knob', 'Otoč knoflíkem'),
+  brief: t('A potentiometer is a divider with a knob. Put its two outer pins on + and −, then turn the wiper (the middle pin) to 1.5 V and measure it, then to 7.5 V and measure again (±0.1 V each).', 'Potenciometr je dělič s knoflíkem. Dej jeho dva krajní vývody na + a −, pak otoč jezdec (prostřední vývod) na 1.5 V a změř to, pak na 7.5 V a změř znovu (pokaždé ±0.1 V).'),
+  success: t('One part, any voltage from 0 to 9 V. Pots set the volume, the brightness, the speed: anything a knob adjusts.', 'Jedna součástka, jakékoli napětí od 0 do 9 V. Potenciometry nastavují hlasitost, jas, rychlost: cokoli, co se řídí knoflíkem.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'pot', ohms: 10000 }],
   goals: [
-    { id: 'ends', label: 'Pins 1 and 3 on + and −, the wiper on a strip of its own', met: (ctx) => Boolean(potAcross(ctx)) },
-    { id: 'low', label: 'Wiper measured at 1.4–1.6 V', latch: true, met: (ctx) => wiperReads(ctx, 1.4, 1.6) },
-    { id: 'high', label: 'Wiper measured at 7.4–7.6 V', latch: true, met: (ctx) => wiperReads(ctx, 7.4, 7.6) },
+    { id: 'ends', label: t('Pins 1 and 3 on + and −, the wiper on a strip of its own', 'Vývody 1 a 3 na + a −, jezdec na vlastním pruhu'), met: (ctx) => Boolean(potAcross(ctx)) },
+    { id: 'low', label: t('Wiper measured at 1.4–1.6 V', 'Jezdec změřen na 1.4–1.6 V'), latch: true, met: (ctx) => wiperReads(ctx, 1.4, 1.6) },
+    { id: 'high', label: t('Wiper measured at 7.4–7.6 V', 'Jezdec změřen na 7.4–7.6 V'), latch: true, met: (ctx) => wiperReads(ctx, 7.4, 7.6) },
     noBurnt,
   ],
   knowledge: [POT_CARD, DIVIDER_CARD, MULTIMETER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? troubleHint(ctx);
-    if (t) return t;
+    const tr = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (tr) return tr;
     const pot = ctx.circuit.parts.find((p) => p.kind === 'pot');
-    if (!pot) return { level: 'info', text: 'Drag the pot onto the board: its three pins go in three neighbouring holes of one row.' };
-    if (pot.burnt) return { level: 'warn', text: `${pot.label} burned out. Remove it and place a fresh one.` };
+    if (!pot) return { level: 'info', text: t('Drag the pot onto the board: its three pins go in three neighbouring holes of one row.', 'Přetáhni potenciometr na desku: jeho tři vývody patří do tří sousedních otvorů jedné řady.') };
+    if (pot.burnt) return { level: 'warn', text: t(`${pot.label} burned out. Remove it and place a fresh one.`, `${pot.label} se spálil. Odstraň ho a dej nový.`) };
     const at = potAcross(ctx);
-    if (!at) return { level: 'info', text: `Wire ${pot.label}’s outer pins to the + and − rails, and keep the middle pin (the wiper) on a strip of its own.` };
+    if (!at) return { level: 'info', text: t(`Wire ${pot.label}’s outer pins to the + and − rails, and keep the middle pin (the wiper) on a strip of its own.`, `Zapoj krajní vývody ${pot.label} na lišty + a − a prostřední vývod (jezdec) nech na vlastním pruhu.`) };
     const v = netV(ctx, at.wiper);
     const m = readingOn(ctx, [at.wiper]);
     const done = ctx.latched ?? new Set<string>();
-    if (done.has('low') && done.has('high')) return { level: 'good', text: `Both measured: the wiper gives anything from 0 to 9 V. Now ${v.toFixed(2)} V.` };
+    if (done.has('low') && done.has('high')) return { level: 'good', text: t(`Both measured: the wiper gives anything from 0 to 9 V. Now ${v.toFixed(2)} V.`, `Obojí změřeno: jezdec dá cokoli od 0 do 9 V. Teď ${v.toFixed(2)} V.`) };
     const goal = done.has('low') ? 7.5 : done.has('high') ? 1.5 : Math.abs(v - 7.5) < Math.abs(v - 1.5) ? 7.5 : 1.5;
-    if (m === null) return { level: 'info', text: `The wiper is at ${v.toFixed(2)} V. ${probeAdvice(ctx, 'the wiper’s strip')}` };
-    if (Math.abs(m - goal) <= 0.1) return { level: 'good', text: `${m.toFixed(2)} V on the wiper. Now turn it ${goal === 1.5 ? 'up to 7.5 V' : 'down to 1.5 V'}.` };
-    return { level: 'info', text: `${m.toFixed(2)} V on the wiper. Select ${pot.label} and turn it ${m < goal ? 'towards the pin on +' : 'towards the pin on −'} for ${goal} V.` };
+    if (m === null) return { level: 'info', text: t(`The wiper is at ${v.toFixed(2)} V. `, `Jezdec je na ${v.toFixed(2)} V. `) + probeAdvice(ctx, t('the wiper’s strip', 'pruh jezdce')) };
+    if (Math.abs(m - goal) <= 0.1) return { level: 'good', text: t(`${m.toFixed(2)} V on the wiper. Now turn it ${goal === 1.5 ? 'up to 7.5 V' : 'down to 1.5 V'}.`, `${m.toFixed(2)} V na jezdci. Teď ho otoč ${goal === 1.5 ? 'nahoru na 7.5 V' : 'dolů na 1.5 V'}.`) };
+    const dir = m < goal ? t('towards the pin on +', 'k vývodu na +') : t('towards the pin on −', 'k vývodu na −');
+    return { level: 'info', text: t(`${m.toFixed(2)} V on the wiper. Select ${pot.label} and turn it ${dir} for ${goal} V.`, `${m.toFixed(2)} V na jezdci. Vyber ${pot.label} a otoč ho ${dir}, ať máš ${goal} V.`) };
   },
 };
 
 // ====================================================================== Side hex: Light Sensor
 
 const LDR_CARD: KnowledgeCard = {
-  title: 'Light-dependent resistor',
-  wiki: 'Photoresistor',
-  html: `<p>A photocell’s resistance falls as light falls on it: about ${formatOhms(LDR_OHMS.dark)} in the dark, ${formatOhms(LDR_OHMS.dusk)} at dusk, ${formatOhms(LDR_OHMS.room)} in a lit room, ${formatOhms(LDR_OHMS.torch)} under a torch.</p><p>Select it and pick the light (or press <b>L</b>).</p>`,
+  title: t('Light-dependent resistor', 'Fotorezistor'),
+  wiki: 'Photoresistor', // i18n-ignore
+  html: t(`<p>A photocell’s resistance falls as light falls on it: about ${formatOhms(LDR_OHMS.dark)} in the dark, ${formatOhms(LDR_OHMS.dusk)} at dusk, ${formatOhms(LDR_OHMS.room)} in a lit room, ${formatOhms(LDR_OHMS.torch)} under a torch.</p><p>Select it and pick the light (or press <b>L</b>).</p>`, `<p>Odpor fotorezistoru klesá, když na něj dopadá světlo: asi ${formatOhms(LDR_OHMS.dark)} ve tmě, ${formatOhms(LDR_OHMS.dusk)} za šera, ${formatOhms(LDR_OHMS.room)} v osvětlené místnosti, ${formatOhms(LDR_OHMS.torch)} pod baterkou.</p><p>Vyber ho a zvol světlo (nebo stiskni <b>L</b>).</p>`),
 };
 const SENSOR_DIVIDER_CARD: KnowledgeCard = {
-  title: 'Resistance into voltage',
+  title: t('Resistance into voltage', 'Z odporu napětí'),
   wiki: 'Voltage_divider#Resistive_divider',
-  html: '<p>Most circuits read voltages, not resistances. Put the sensor in a divider with a fixed resistor and the middle voltage follows the light.</p><p>Sensor at the <b>bottom</b>: more resistance, higher voltage (high in the dark). At the <b>top</b>: the other way round. The fixed resistor works best near the sensor’s resistance in the middle of its range.</p>',
+  html: t('<p>Most circuits read voltages, not resistances. Put the sensor in a divider with a fixed resistor and the middle voltage follows the light.</p><p>Sensor at the <b>bottom</b>: more resistance, higher voltage (high in the dark). At the <b>top</b>: the other way round. The fixed resistor works best near the sensor’s resistance in the middle of its range.</p>', '<p>Většina obvodů čte napětí, ne odpor. Dej senzor do děliče s pevným rezistorem a napětí uprostřed bude sledovat světlo.</p><p>Senzor <b>dole</b>: větší odpor, vyšší napětí (ve tmě vysoko). <b>Nahoře</b>: naopak. Pevný rezistor funguje nejlépe, když se blíží odporu senzoru uprostřed jeho rozsahu.</p>'),
 };
 
 /** The LDR, if its one leg is on a rail and the other on a strip of its own: that strip. */
@@ -4601,25 +4603,25 @@ const lightNow = (ctx: GoalCtx): LightLevel => ldrTap(ctx)?.ldr.light ?? 'room';
 
 export const LS_DARK: ChallengeDef = {
   id: 'ls-dark',
-  title: 'Dark means high',
-  brief: 'A night light needs a signal that is high in the dark: above 6 V with the LDR covered, below 3 V under a torch. Build a divider from the LDR and one resistor, then cover the LDR and measure.',
+  title: t('Dark means high', 'Tma znamená vysoko'),
+  brief: t('A night light needs a signal that is high in the dark: above 6 V with the LDR covered, below 3 V under a torch. Build a divider from the LDR and one resistor, then cover the LDR and measure.', 'Noční světýlko potřebuje signál, který je ve tmě vysoko: nad 6 V se zakrytým fotorezistorem, pod 3 V pod baterkou. Postav dělič z fotorezistoru a jednoho rezistoru, pak fotorezistor zakryj a změř.'),
   intro: {
-    kicker: 'Side hex',
-    headline: 'Light Sensor',
-    body: 'A light-dependent resistor (LDR) changes its resistance with the light. Put it in a divider and the light becomes a voltage: the first sensor of many.',
-    tools: ['LDR, with the light you choose', 'Resistors', 'A 100 kΩ potentiometer', 'Pocket multimeter'],
-    knowledge: ['Photoresistors', 'A sensor in a divider', 'Setting the threshold'],
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Light Sensor', 'Senzor světla'),
+    body: t('A light-dependent resistor (LDR) changes its resistance with the light. Put it in a divider and the light becomes a voltage: the first sensor of many.', 'Fotorezistor (LDR) mění odpor podle světla. Dej ho do děliče a ze světla je napětí: první z mnoha senzorů.'),
+    tools: [t('LDR, with the light you choose', 'Fotorezistor se světlem, jaké si zvolíš'), t('Resistors', 'Rezistory'), t('A 100 kΩ potentiometer', 'Potenciometr 100 kΩ'), t('Pocket multimeter', 'Kapesní multimetr')],
+    knowledge: [t('Photoresistors', 'Fotorezistory'), t('A sensor in a divider', 'Senzor v děliči'), t('Setting the threshold', 'Nastavení prahu')],
   },
-  success: 'LDR at the bottom, 10 kΩ on top: the dark pushes the middle up to almost 9 V, a torch drags it below 0.5 V. 100 Ω is far too small and 1 MΩ far too big for the LDR’s range.',
+  success: t('LDR at the bottom, 10 kΩ on top: the dark pushes the middle up to almost 9 V, a torch drags it below 0.5 V. 100 Ω is far too small and 1 MΩ far too big for the LDR’s range.', 'Fotorezistor dole, 10 kΩ nahoře: tma vytlačí střed skoro na 9 V, baterka ho stáhne pod 0.5 V. 100 Ω je pro rozsah fotorezistoru moc málo a 1 MΩ moc.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'ldr' }, ...[100, 10000, 1000000].map((ohms): ToolItem => ({ kind: 'resistor', ohms }))],
   goals: [
-    { id: 'dark', label: 'Covered (dark): the middle above 6 V', met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 },
-    { id: 'torch', label: 'Under a torch: the middle below 3 V', met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 && (tapIn(ctx, 'torch') ?? 9) < 3 },
+    { id: 'dark', label: t('Covered (dark): the middle above 6 V', 'Zakrytý (tma): střed nad 6 V'), met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 },
+    { id: 'torch', label: t('Under a torch: the middle below 3 V', 'Pod baterkou: střed pod 3 V'), met: (ctx) => (tapIn(ctx, 'dark') ?? 0) > 6 && (tapIn(ctx, 'torch') ?? 9) < 3 },
     {
       id: 'measured',
-      label: 'The LDR covered, measured above 6 V',
+      label: t('The LDR covered, measured above 6 V', 'Fotorezistor zakrytý, změřeno nad 6 V'),
       latch: true,
       met: (ctx) => {
         const at = ldrTap(ctx);
@@ -4630,22 +4632,25 @@ export const LS_DARK: ChallengeDef = {
   ],
   knowledge: [LDR_CARD, SENSOR_DIVIDER_CARD, DIVIDER_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? troubleHint(ctx);
-    if (t) return t;
+    const tr = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (tr) return tr;
     const ldr = ctx.circuit.parts.find((p) => p.kind === 'ldr');
-    if (!ldr) return { level: 'info', text: 'Put the LDR on the board, from a middle strip to one of the rails.' };
+    if (!ldr) return { level: 'info', text: t('Put the LDR on the board, from a middle strip to one of the rails.', 'Dej fotorezistor na desku, z prostředního pruhu na jednu z lišt.') };
     const at = ldrTap(ctx);
-    if (!at) return { level: 'info', text: `${ldr.label} needs one leg on a rail and the other on a strip of its own: that strip is the divider’s middle.` };
+    if (!at) return { level: 'info', text: t(`${ldr.label} needs one leg on a rail and the other on a strip of its own: that strip is the divider’s middle.`, `${ldr.label} potřebuje jeden vývod na liště a druhý na vlastním pruhu: ten pruh je střed děliče.`) };
     const dark = tapIn(ctx, 'dark') ?? 0;
     const torch = tapIn(ctx, 'torch') ?? 0;
-    const both = `In the dark the middle would be at ${dark.toFixed(2)} V, under a torch at ${torch.toFixed(2)} V.`;
-    if (dark < torch) return { level: 'info', text: `${both} Backwards: the LDR is on top. Move it to the bottom (to the − rail), the resistor on top.` };
-    if (Math.abs(dark - torch) < 0.5) return { level: 'info', text: `${both} The middle hardly moves: ${resistors(ctx.circuit).length ? 'the fixed resistor is far from the LDR’s values, or missing from the divider' : 'add a fixed resistor from the other rail to the LDR’s strip'}.` };
-    if (dark <= 6 || torch >= 3) return { level: 'info', text: `${both} Not enough swing: pick a resistor nearer the LDR’s room-light value.` };
-    if (lightNow(ctx) !== 'dark') return { level: 'info', text: `${both} Now cover the LDR: select it and pick Dark (or press L).` };
+    const both = t(`In the dark the middle would be at ${dark.toFixed(2)} V, under a torch at ${torch.toFixed(2)} V.`, `Ve tmě by střed byl na ${dark.toFixed(2)} V, pod baterkou na ${torch.toFixed(2)} V.`);
+    if (dark < torch) return { level: 'info', text: t(`${both} Backwards: the LDR is on top. Move it to the bottom (to the − rail), the resistor on top.`, `${both} Obráceně: fotorezistor je nahoře. Přesuň ho dolů (na lištu −), rezistor nahoru.`) };
+    if (Math.abs(dark - torch) < 0.5) {
+      const why = resistors(ctx.circuit).length ? t('the fixed resistor is far from the LDR’s values, or missing from the divider', 'pevný rezistor je daleko od hodnot fotorezistoru, nebo v děliči chybí') : t('add a fixed resistor from the other rail to the LDR’s strip', 'přidej pevný rezistor z druhé lišty na pruh fotorezistoru');
+      return { level: 'info', text: t(`${both} The middle hardly moves: ${why}.`, `${both} Střed se skoro nehne: ${why}.`) };
+    }
+    if (dark <= 6 || torch >= 3) return { level: 'info', text: t(`${both} Not enough swing: pick a resistor nearer the LDR’s room-light value.`, `${both} Málo velký rozkmit: vyber rezistor blíž hodnotě fotorezistoru při pokojovém světle.`) };
+    if (lightNow(ctx) !== 'dark') return { level: 'info', text: t(`${both} Now cover the LDR: select it and pick Dark (or press L).`, `${both} Teď fotorezistor zakryj: vyber ho a zvol Tma (nebo stiskni L).`) };
     const m = readingOn(ctx, [at.tap]);
-    if (m === null) return { level: 'info', text: `Covered. ${probeAdvice(ctx, 'the LDR’s middle strip')}` };
-    return { level: 'good', text: `${m.toFixed(2)} V in the dark: the night light would switch on.` };
+    if (m === null) return { level: 'info', text: t('Covered. ', 'Zakryto. ') + probeAdvice(ctx, t('the LDR’s middle strip', 'prostřední pruh fotorezistoru')) };
+    return { level: 'good', text: t(`${m.toFixed(2)} V in the dark: the night light would switch on.`, `${m.toFixed(2)} V ve tmě: noční světýlko by se rozsvítilo.`) };
   },
 };
 
@@ -4660,19 +4665,19 @@ function potInDivider(ctx: GoalCtx): boolean {
 
 export const LS_DUSK: ChallengeDef = {
   id: 'ls-dusk',
-  title: 'Pick the moment',
-  brief: 'A street lamp should come on at dusk, when its controller sees 6 V (±0.3 V) from the sensor. Build the divider with the LDR at the bottom and the 100 kΩ pot on top as a variable resistor, set the light to Dusk, and turn the pot until the middle reads 6 V. In room light it must stay below 3 V.',
-  success: 'About 25 kΩ on top: 9 V × 50 kΩ / 75 kΩ = 6 V at dusk, 2.6 V in a lit room. The pot sets the moment, the way the little screw on a real dusk sensor does.',
+  title: t('Pick the moment', 'Vyber okamžik'),
+  brief: t('A street lamp should come on at dusk, when its controller sees 6 V (±0.3 V) from the sensor. Build the divider with the LDR at the bottom and the 100 kΩ pot on top as a variable resistor, set the light to Dusk, and turn the pot until the middle reads 6 V. In room light it must stay below 3 V.', 'Pouliční lampa se má rozsvítit za šera, když její řídicí obvod vidí ze senzoru 6 V (±0.3 V). Postav dělič s fotorezistorem dole a potenciometrem 100 kΩ nahoře jako proměnným rezistorem, nastav světlo na Šero a otáčej potenciometrem, dokud střed neukáže 6 V. Při pokojovém světle musí zůstat pod 3 V.'),
+  success: t('About 25 kΩ on top: 9 V × 50 kΩ / 75 kΩ = 6 V at dusk, 2.6 V in a lit room. The pot sets the moment, the way the little screw on a real dusk sensor does.', 'Asi 25 kΩ nahoře: 9 V × 50 kΩ / 75 kΩ = 6 V za šera, 2.6 V v osvětlené místnosti. Potenciometr nastaví okamžik, stejně jako šroubek na skutečném soumrakovém spínači.'),
   battery: BATTERY,
   meter: true,
   toolbox: [{ kind: 'ldr' }, { kind: 'pot', ohms: 100000 }],
   goals: [
-    { id: 'pot', label: 'The pot on top, the LDR at the bottom', met: (ctx) => potInDivider(ctx) && ldrOnMinus(ctx) },
-    { id: 'dusk', label: 'At dusk the middle is at 5.7–6.3 V', met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) },
-    { id: 'room', label: 'In room light it is below 3 V', met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) && (tapIn(ctx, 'room') ?? 9) < 3 },
+    { id: 'pot', label: t('The pot on top, the LDR at the bottom', 'Potenciometr nahoře, fotorezistor dole'), met: (ctx) => potInDivider(ctx) && ldrOnMinus(ctx) },
+    { id: 'dusk', label: t('At dusk the middle is at 5.7–6.3 V', 'Za šera je střed na 5.7–6.3 V'), met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) },
+    { id: 'room', label: t('In room light it is below 3 V', 'Při pokojovém světle je pod 3 V'), met: (ctx) => potInDivider(ctx) && inside(tapIn(ctx, 'dusk') ?? 0, 5.7, 6.3) && (tapIn(ctx, 'room') ?? 9) < 3 },
     {
       id: 'measured',
-      label: 'Measured at dusk: 5.7–6.3 V',
+      label: t('Measured at dusk: 5.7–6.3 V', 'Změřeno za šera: 5.7–6.3 V'),
       latch: true,
       met: (ctx) => {
         const at = ldrTap(ctx);
@@ -4683,24 +4688,27 @@ export const LS_DUSK: ChallengeDef = {
   ],
   knowledge: [RHEOSTAT_CARD, SENSOR_DIVIDER_CARD, LDR_CARD, POT_CARD],
   hint(ctx) {
-    const t = meterTrouble(ctx) ?? troubleHint(ctx);
-    if (t) return t;
+    const tr = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (tr) return tr;
     const ldr = ctx.circuit.parts.find((p) => p.kind === 'ldr');
     const pot = ctx.circuit.parts.find((p) => p.kind === 'pot');
-    if (!ldr || !pot) return { level: 'info', text: 'You need both: the LDR from a middle strip to the − rail, the pot from the + rail to that same strip.' };
+    if (!ldr || !pot) return { level: 'info', text: t('You need both: the LDR from a middle strip to the − rail, the pot from the + rail to that same strip.', 'Potřebuješ obojí: fotorezistor z prostředního pruhu na lištu −, potenciometr z lišty + na tentýž pruh.') };
     const at = ldrTap(ctx);
-    if (!at) return { level: 'info', text: `${ldr.label}: one leg on the − rail, the other on a middle strip.` };
-    if (!potInDivider(ctx)) return { level: 'info', text: `${pot.label} must feed the LDR’s strip from +: one end pin on the + rail, the wiper on the LDR’s strip (the third pin may stay free).` };
+    if (!at) return { level: 'info', text: t(`${ldr.label}: one leg on the − rail, the other on a middle strip.`, `${ldr.label}: jeden vývod na lištu −, druhý na prostřední pruh.`) };
+    if (!potInDivider(ctx)) return { level: 'info', text: t(`${pot.label} must feed the LDR’s strip from +: one end pin on the + rail, the wiper on the LDR’s strip (the third pin may stay free).`, `${pot.label} musí napájet pruh fotorezistoru z +: jeden krajní vývod na lištu +, jezdec na pruh fotorezistoru (třetí vývod může zůstat volný).`) };
     const dark = tapIn(ctx, 'dark') ?? 0;
     const torch = tapIn(ctx, 'torch') ?? 0;
-    if (!ldrOnMinus(ctx) || dark < torch) return { level: 'info', text: 'Backwards: the LDR must be at the bottom (to −), the pot on top.' };
+    if (!ldrOnMinus(ctx) || dark < torch) return { level: 'info', text: t('Backwards: the LDR must be at the bottom (to −), the pot on top.', 'Obráceně: fotorezistor musí být dole (na −), potenciometr nahoře.') };
     const dusk = tapIn(ctx, 'dusk') ?? 0;
-    if (!inside(dusk, 5.7, 6.3)) return { level: 'info', text: `At dusk the middle would be at ${dusk.toFixed(2)} V. ${dusk < 6 ? 'Too low: less resistance on top' : 'Too high: more resistance on top'}. Turn ${pot.label} (select it, then the slider or [ and ]).` };
-    if ((tapIn(ctx, 'room') ?? 9) >= 3) return { level: 'info', text: 'At dusk it is right, but in room light it stays too high. Check that nothing else feeds the middle strip.' };
-    if (lightNow(ctx) !== 'dusk') return { level: 'info', text: `Set: ${dusk.toFixed(2)} V at dusk. Now make it dusk: select ${ldr.label} and pick Dusk, then measure.` };
+    if (!inside(dusk, 5.7, 6.3)) {
+      const fix = dusk < 6 ? t('Too low: less resistance on top', 'Moc nízko: méně odporu nahoře') : t('Too high: more resistance on top', 'Moc vysoko: víc odporu nahoře');
+      return { level: 'info', text: t(`At dusk the middle would be at ${dusk.toFixed(2)} V. ${fix}. Turn ${pot.label} (select it, then the slider or [ and ]).`, `Za šera by střed byl na ${dusk.toFixed(2)} V. ${fix}. Otoč ${pot.label} (vyber ho, pak posuvník nebo [ a ]).`) };
+    }
+    if ((tapIn(ctx, 'room') ?? 9) >= 3) return { level: 'info', text: t('At dusk it is right, but in room light it stays too high. Check that nothing else feeds the middle strip.', 'Za šera to sedí, ale při pokojovém světle zůstává moc vysoko. Zkontroluj, že prostřední pruh nenapájí nic dalšího.') };
+    if (lightNow(ctx) !== 'dusk') return { level: 'info', text: t(`Set: ${dusk.toFixed(2)} V at dusk. Now make it dusk: select ${ldr.label} and pick Dusk, then measure.`, `Nastaveno: ${dusk.toFixed(2)} V za šera. Teď udělej šero: vyber ${ldr.label}, zvol Šero a změř.`) };
     const m = readingOn(ctx, [at.tap]);
-    if (m === null) return { level: 'info', text: `Dusk. ${probeAdvice(ctx, 'the LDR’s middle strip')}` };
-    return { level: 'good', text: `${m.toFixed(2)} V at dusk: the lamp comes on right now.` };
+    if (m === null) return { level: 'info', text: t('Dusk. ', 'Šero. ') + probeAdvice(ctx, t('the LDR’s middle strip', 'prostřední pruh fotorezistoru')) };
+    return { level: 'good', text: t(`${m.toFixed(2)} V at dusk: the lamp comes on right now.`, `${m.toFixed(2)} V za šera: lampa se rozsvítí právě teď.`) };
   },
 };
 
