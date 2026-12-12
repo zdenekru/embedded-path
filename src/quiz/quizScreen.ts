@@ -11,6 +11,7 @@ import { fragment, h } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { QUIZ_BANKS } from './banks';
 import { drawQuiz, isRight, nice, type Question } from './quiz';
+import { csPlural, t } from '../i18n';
 
 export interface QuizNav {
   toMenu(): void;
@@ -27,8 +28,8 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
 
   const list = h('ol', { class: 'quiz-list' });
   const status = h('div', { class: 'quiz-status', role: 'status', 'aria-live': 'polite' });
-  const checkBtn = h('button', { class: 'btn primary', type: 'button' }, 'Check answers');
-  const retryBtn = h('button', { class: 'btn', type: 'button', hidden: true }, 'New questions');
+  const checkBtn = h('button', { class: 'btn primary', type: 'button' }, t('Check answers', 'Zkontrolovat odpovědi'));
+  const retryBtn = h('button', { class: 'btn', type: 'button', hidden: true }, t('New questions', 'Nové otázky'));
 
   let questions: { id: string; q: Question }[] = [];
   let answers: (number | string | null)[] = [];
@@ -50,15 +51,19 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
     checkBtn.disabled = answered < questions.length;
     if (!checked) {
       status.className = 'quiz-status';
-      status.textContent = `${answered} of ${questions.length} answered. Every answer must be right to win the diamond.`;
+      status.textContent = answeredText(answered);
     }
+  }
+
+  function answeredText(answered: number): string {
+    return t(`${answered} of ${questions.length} answered. Every answer must be right to win the diamond.`, `Zodpovězeno ${answered} z ${questions.length}. Aby byl diamant tvůj, musí být správně všechny odpovědi.`);
   }
 
   function questionCard(q: Question, i: number): HTMLElement {
     const right = checked && isRight(q, answers[i]);
     const card = h('li', { class: `card quiz-q${checked ? (right ? ' right' : ' wrong') : ''}` });
     card.append(
-      h('div', { class: 'card-kicker' }, `Question ${i + 1} of ${questions.length}${q.kind === 'number' ? ' · calculate' : ''}`),
+      h('div', { class: 'card-kicker' }, `${t(`Question ${i + 1} of ${questions.length}`, `Otázka ${i + 1} z ${questions.length}`)}${q.kind === 'number' ? t(' · calculate', ' · výpočet') : ''}`),
       linkPartNumbers(h('p', { class: 'quiz-prompt' }, q.prompt)),
     );
     if (q.kind === 'choice') {
@@ -80,7 +85,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
         type: 'text',
         inputmode: 'decimal',
         autocomplete: 'off',
-        'aria-label': `Answer in ${q.unit}`,
+        'aria-label': t(`Answer in ${q.unit}`, `Odpověď v ${q.unit}`),
         value: (answers[i] as string | null) ?? '',
         disabled: checked,
       });
@@ -88,7 +93,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
         answers[i] = input.value;
         const answered = answers.filter((a) => a !== null && a !== '').length;
         checkBtn.disabled = answered < questions.length;
-        status.textContent = `${answered} of ${questions.length} answered. Every answer must be right to win the diamond.`;
+        status.textContent = answeredText(answered);
       });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !checkBtn.disabled && !checked) check();
@@ -102,7 +107,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
           'div',
           { class: `quiz-feedback ${right ? 'good' : 'bad'}` },
           fragment(right ? ICONS.check : ICONS.close),
-          h('span', {}, right ? q.explain : `The answer: ${answerText}. ${q.explain}`),
+          h('span', {}, right ? q.explain : t(`The answer: ${answerText}. ${q.explain}`, `Správná odpověď: ${answerText}. ${q.explain}`)),
         ),
       );
     }
@@ -115,7 +120,9 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
     render();
     const all = score === questions.length;
     status.className = `quiz-status ${all ? 'good' : 'bad'}`;
-    status.textContent = all ? `${score} of ${score}: all right!` : `${score} of ${questions.length} right. You need all of them: look at the explanations, then try new questions.`;
+    status.textContent = all
+      ? t(`${score} of ${score}: all right!`, `${score} z ${score}: všechno správně!`)
+      : t(`${score} of ${questions.length} right. You need all of them: look at the explanations, then try new questions.`, `Správně ${score} z ${questions.length}. Potřebuješ všechny: projdi si vysvětlení a pak zkus nové otázky.`);
     track(`quiz-${all ? 'pass' : 'fail'}/${hex.id}`);
     if (all) win();
   }
@@ -126,10 +133,10 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
     playChime();
     window.setTimeout(() => {
       modal(
-        [h('div', { class: 'modal-kicker' }, first ? 'Diamond won' : 'Test passed'), h('h2', {}, `${parent.title}: ${hex.code}`), h('p', {}, `Every answer right. You know your way around ${parent.title}.`)],
+        [h('div', { class: 'modal-kicker' }, first ? t('Diamond won', 'Diamant získán') : t('Test passed', 'Test splněn')), h('h2', {}, `${parent.title}: ${hex.code}`), h('p', {}, t(`Every answer right. You know your way around ${parent.title}.`, `Všechny odpovědi správně. V hexu ${parent.title} se vyznáš.`))],
         [
-          { label: 'Keep looking', onClick: () => undefined },
-          { label: 'Back to the map', primary: true, onClick: () => nav.toMap() },
+          { label: t('Keep looking', 'Ještě se podívat'), onClick: () => undefined },
+          { label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap() },
         ],
       );
     }, 600);
@@ -143,7 +150,7 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
 
   /** Dev mode: take this test again as if never passed; the rest of the game stays. */
   const devRestart = {
-    title: 'Dev mode: take this test again as if never passed (the rest of the game stays)',
+    title: t('Dev mode: take this test again as if never passed (the rest of the game stays)', 'Vývojářský režim: absolvovat test znovu, jako by nikdy nebyl splněn (zbytek hry zůstane)'),
     run: (): void => {
       store.forget(hex.id);
       status.className = 'quiz-status';
@@ -151,24 +158,27 @@ export function quizScreen(hex: HexDef, nav: QuizNav): Screen {
       newTry();
     },
   };
-  const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
+  const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const extra = [mapBtn, calculatorButton()];
   // Dev mode only: pass the test without answering.
-  if (DEV_MODE) extra.unshift(iconButton(ICONS.check, 'Dev mode: pass this test', () => win(), { text: 'Dev: finish', cls: 'dev' }));
+  if (DEV_MODE) extra.unshift(iconButton(ICONS.check, t('Dev mode: pass this test', 'Vývojářský režim: splnit tento test'), () => win(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
 
   const el = h(
     'div',
     { class: 'screen quiz-screen' },
-    topbar({ crumbs: [`${parent.code} · ${parent.title}`, `${hex.code} · Test`], onHome: nav.toMenu, extra, devRestart }),
+    topbar({ crumbs: [`${parent.code} · ${parent.title}`, t(`${hex.code} · Test`, `${hex.code} · Test`)], onHome: nav.toMenu, extra, devRestart }),
     h(
       'main',
       { class: 'quiz-body' },
       h(
         'div',
         { class: 'quiz-head' },
-        h('div', { class: 'card-kicker' }, `Test diamond · ${hex.code}`),
-        h('h1', {}, `${parent.title}: the test`),
-        h('p', { class: 'muted' }, `${bank.ask} questions, drawn from ${bank.questions.length}; the numbers change every try. Use the calculator (top bar) if you like. Numbers: a dot or a comma for decimals; rounding to 3 digits is fine.`),
+        h('div', { class: 'card-kicker' }, t(`Test diamond · ${hex.code}`, `Testovací diamant · ${hex.code}`)),
+        h('h1', {}, t(`${parent.title}: the test`, `${parent.title}: test`)),
+        h('p', { class: 'muted' }, t(
+            `${bank.ask} questions, drawn from ${bank.questions.length}; the numbers change every try. Use the calculator (top bar) if you like. Numbers: a dot or a comma for decimals; rounding to 3 digits is fine.`,
+            `${bank.ask} ${csPlural(bank.ask, 'otázka', 'otázky', 'otázek')} ze sady ${bank.questions.length}; čísla se při každém pokusu mění. Klidně použij kalkulačku (horní lišta). Čísla: desetinná čárka i tečka platí; zaokrouhlení na 3 platné číslice stačí.`,
+          )),
       ),
       list,
       h('div', { class: 'quiz-actions' }, status, checkBtn, retryBtn),
