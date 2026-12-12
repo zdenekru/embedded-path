@@ -12,6 +12,7 @@ import { playChime } from '../ui/sound';
 import type { Board } from './model';
 import { pcbCtx, startBoard, type PcbChallengeDef } from './pcbChallenges';
 import { PcbView } from './pcbView';
+import { t } from '../i18n';
 
 /** A PCB challenge: the board editor, with the brief, knowledge and goals underneath. */
 export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
@@ -31,18 +32,18 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
   const view = new PcbView(fresh(), { tools: def.tools, netlist: def.netlist, currents: def.currents, onChange: () => update(), toast });
   view.stage.append(toastEl, hintEl);
 
-  const restartBtn = iconButton(ICONS.reset, 'Start the board again (every track goes)', () => {
+  const restartBtn = iconButton(ICONS.reset, t('Start the board again (every track goes)', 'Začít desku znovu (všechny spoje zmizí)'), () => {
     view.setBoard(fresh());
     requestAnimationFrame(() => view.fit());
-  }, { text: 'Clear', cls: 'small' });
+  }, { text: t('Clear', 'Vymazat'), cls: 'small' });
   const panel = h(
     'section',
-    { class: 'panel pcb-panel', 'aria-label': 'PCB editor' },
+    { class: 'panel pcb-panel', 'aria-label': t('PCB editor', 'Editor DPS') },
     h(
       'div',
       { class: 'panel-head' },
-      h('span', { class: 'panel-title' }, 'PCB'),
-      h('span', { class: 'panel-sub' }, `${def.board.w} × ${def.board.h} mm, ${def.tools.layers.length === 2 ? 'two layers' : 'top copper'}`),
+      h('span', { class: 'panel-title' }, t('PCB', 'DPS')),
+      h('span', { class: 'panel-sub' }, `${def.board.w} × ${def.board.h} mm, ${def.tools.layers.length === 2 ? t('two layers', 'dvě vrstvy') : t('top copper', 'měď nahoře')}`),
       h('div', { class: 'spacer' }),
       restartBtn,
     ),
@@ -58,17 +59,17 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     h(
       'div',
       { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, `${total > 1 ? `Challenge ${index + 1} of ${total}` : 'Challenge'} · ${challengeCode(hex, def.id)}`),
+      h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}`),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     ),
     knowledgeCarousel(def),
-    h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, 'Goals'), goalsList),
+    h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList),
   );
 
-  const mapBtn = iconButton(ICONS.map, 'Back to the map', () => nav.toMap(), { text: 'Map' });
+  const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const topExtra = [mapBtn, calculatorButton()];
-  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, 'Dev mode: mark this challenge complete', () => finish(), { text: 'Dev: finish', cls: 'dev' }));
+  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen pcb-screen' },
@@ -77,7 +78,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
       onHome: nav.toMenu,
       extra: topExtra,
       devRestart: {
-        title: 'Dev mode: start this challenge again as if never played (the rest of the game stays)',
+        title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
         run: () => {
           store.forget(def.id);
           nav.toChallenge(hex.id, def.id);
@@ -110,13 +111,13 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     const next = hex.challenges[index + 1] ?? (hexDone ? null : nextChallenge(hex, store.isCompleted));
     const justMastered = hexDone && !wasMastered;
     window.setTimeout(() => {
-      const body = [h('div', { class: 'modal-kicker' }, justMastered ? 'Hex mastered' : 'Challenge complete'), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
-      if (justMastered) body.push(h('p', {}, 'New hexes have appeared on the map.'));
-      const buttons: ModalAction[] = [{ label: 'Keep tinkering', onClick: () => undefined }];
+      const body = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
+      if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
+      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: () => undefined }];
       if (next && !justMastered) {
-        buttons.push({ label: 'Back to the map', onClick: () => nav.toMap() }, { label: 'Next challenge', primary: true, onClick: () => nav.toChallenge(hex.id, next) });
+        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
       } else {
-        buttons.push({ label: 'Back to the map', primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
+        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }
       modal(body, buttons);
     }, 700);
@@ -124,8 +125,8 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
 
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('dialog[open]')) return;
-    const t = e.target as HTMLElement;
-    if (t.closest('input, textarea, .calculator')) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('input, textarea, .calculator')) return;
     if (view.key(e)) e.preventDefault();
   };
   document.addEventListener('keydown', onKey);
@@ -145,12 +146,12 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
           h(
             'div',
             { class: 'intro-cols' },
-            h('div', {}, h('h3', {}, 'New tools'), h('ul', {}, ...intro.tools.map((x) => h('li', {}, x)))),
-            h('div', {}, h('h3', {}, 'New knowledge'), h('ul', {}, ...intro.knowledge.map((x) => h('li', {}, x)))),
+            h('div', {}, h('h3', {}, t('New tools', 'Nové nástroje')), h('ul', {}, ...intro.tools.map((x) => h('li', {}, x)))),
+            h('div', {}, h('h3', {}, t('New knowledge', 'Nové znalosti')), h('ul', {}, ...intro.knowledge.map((x) => h('li', {}, x)))),
           ),
-          h('p', { class: 'muted' }, 'Route (X): tap a pad, tap where the track turns, finish on the other pad. Scroll or pinch to zoom, drag empty space to pan.'),
+          h('p', { class: 'muted' }, t('Route (X): tap a pad, tap where the track turns, finish on the other pad. Scroll or pinch to zoom, drag empty space to pan.', 'Spoj (X): ťukni na plošku, ťukni tam, kde spoj zatáčí, a skonči na druhé plošce. Kolečkem nebo sevřením prstů přibližuješ, tažením prázdného místa posouváš.')),
         ],
-        [{ label: 'Start', primary: true, onClick: () => store.markIntroSeen(def.id) }],
+        [{ label: t('Start', 'Začít'), primary: true, onClick: () => store.markIntroSeen(def.id) }],
         { dismissable: false },
       );
     }, 150);

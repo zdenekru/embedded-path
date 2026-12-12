@@ -1,3 +1,4 @@
+import { csPlural, t } from '../i18n';
 import { modal } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
@@ -12,6 +13,7 @@ import {
   followParts,
   fpDef,
   LAYER_NAMES,
+  notOnBoard,
   netOfPad,
   netsOfItem,
   posture,
@@ -114,7 +116,7 @@ export class PcbView {
   ) {
     this.board = board;
     this.report = drc(board, opts.netlist);
-    this.svg = s('svg', { class: 'pcb-svg', role: 'img', 'aria-label': 'Printed circuit board editor' });
+    this.svg = s('svg', { class: 'pcb-svg', role: 'img', 'aria-label': t('Printed circuit board editor', 'Editor desky plošných spojů') });
     this.svg.append(
       s(
         'defs',
@@ -137,7 +139,7 @@ export class PcbView {
       minWidth: 4,
       maxWidth: 200,
     });
-    this.toolbar = h('div', { class: 'pcb-tools', role: 'toolbar', 'aria-label': 'Board tools', 'aria-orientation': 'vertical' });
+    this.toolbar = h('div', { class: 'pcb-tools', role: 'toolbar', 'aria-label': t('Board tools', 'Nástroje desky'), 'aria-orientation': 'vertical' });
     this.status = h('div', { class: 'pcb-status' });
     this.stage = h('div', { class: 'stage pcb-stage' }, this.svg, this.zoomControls());
     this.el = h('div', { class: 'pcb-body' }, this.toolbar, h('div', { class: 'pcb-main' }, this.stage, this.status));
@@ -256,14 +258,14 @@ export class PcbView {
 
   // ---------------------------------------------------------------- actions
 
-  private setTool(t: Tool): void {
-    if (t === this.tool) return;
+  private setTool(tool: Tool): void {
+    if (tool === this.tool) return;
     this.endRoute();
     this.zoneDraft = null;
-    this.tool = t;
-    if (t !== 'select') this.selection = null;
-    if (t === 'zone') this.opts.toast(`Zone: tap the corners of the outline, then tap the first corner again (or Enter) to close it.${this.board.fill ? ' Then B fills it.' : ''}`);
-    if (t === 'via') this.opts.toast('Via: tap where it goes. A via in a zone with no track of its own joins the zone’s net (a stitching via).');
+    this.tool = tool;
+    if (tool !== 'select') this.selection = null;
+    if (tool === 'zone') this.opts.toast(t('Zone: tap the corners of the outline, then tap the first corner again (or Enter) to close it.', 'Zóna: ťukej na rohy obrysu, pak znovu ťukni na první roh (nebo Enter) a obrys se uzavře.') + (this.board.fill ? t(' Then B fills it.', ' Potom ji B vyplní.') : ''));
+    if (tool === 'via') this.opts.toast(t('Via: tap where it goes. A via in a zone with no track of its own joins the zone’s net (a stitching via).', 'Prokov: ťukni, kam patří. Prokov v zóně bez vlastního spoje se připojí k síti zóny (sešívací prokov).'));
     this.render();
   }
 
@@ -275,7 +277,7 @@ export class PcbView {
 
   private switchLayer(): void {
     if (!this.opts.tools.layers.includes(this.other(this.layer))) {
-      this.opts.toast('Only the top copper (F.Cu) so far: the bottom layer opens later.');
+      this.opts.toast(t('Only the top copper (F.Cu) so far: the bottom layer opens later.', 'Zatím jen horní měď (F.Cu): spodní vrstva se otevře později.'));
       return;
     }
     if (this.routing) {
@@ -294,7 +296,7 @@ export class PcbView {
   /** While routing: lay the track to the cursor, put a via there and carry on on the other layer. */
   private placeVia(): void {
     if (!this.opts.tools.vias) {
-      this.opts.toast('Vias come later, with the bottom layer.');
+      this.opts.toast(t('Vias come later, with the bottom layer.', 'Prokovy přijdou později, se spodní vrstvou.'));
       return;
     }
     const r = this.routing;
@@ -318,7 +320,7 @@ export class PcbView {
    */
   private stepWidth(dir: 1 | -1, wrap = false): void {
     if (!this.opts.tools.widths) {
-      this.opts.toast(`Tracks are ${RULES.trackWidth} mm here: other widths come with PCB Layout.`);
+      this.opts.toast(t(`Tracks are ${RULES.trackWidth} mm here: other widths come with PCB Layout.`, `Spoje tu mají ${RULES.trackWidth} mm: jiné šířky přijdou s hexem Návrh DPS.`));
       return;
     }
     const W = TRACK_WIDTHS;
@@ -342,12 +344,12 @@ export class PcbView {
       this.snapshot();
       for (const t of run) t.width = w;
       this.width = w;
-      this.opts.toast(`Track ${w} mm wide (${run.length} segment${run.length === 1 ? '' : 's'})`);
+      this.opts.toast(t(`Track ${w} mm wide (${run.length} segment${run.length === 1 ? '' : 's'})`, `Spoj široký ${w} mm (${run.length} ${csPlural(run.length, 'úsek', 'úseky', 'úseků')})`));
       this.changed();
       return;
     }
     this.width = w;
-    this.opts.toast(`New tracks: ${this.width} mm wide`);
+    this.opts.toast(t(`New tracks: ${this.width} mm wide`, `Nové spoje: šířka ${this.width} mm`));
     this.render();
   }
 
@@ -358,7 +360,7 @@ export class PcbView {
   /** N: a finer grid, Shift+N a coarser one (the button goes round from the finest to the coarsest). */
   private stepGrid(dir: 1 | -1, wrap = false): void {
     if (!this.opts.tools.grids) {
-      this.opts.toast(`The grid is ${RULES.grid} mm here: finer grids come with PCB Layout.`);
+      this.opts.toast(t(`The grid is ${RULES.grid} mm here: finer grids come with PCB Layout.`, `Mřížka je tu ${RULES.grid} mm: jemnější mřížky přijdou s hexem Návrh DPS.`));
       return;
     }
     // The next grid in the list (a custom grid steps to its neighbours there).
@@ -372,7 +374,7 @@ export class PcbView {
     this.gridPattern.setAttribute('width', String(this.grid));
     this.gridPattern.setAttribute('height', String(this.grid));
     this.gridPattern.firstElementChild?.setAttribute('r', String(Math.min(0.07, this.grid * 0.06)));
-    this.opts.toast(`Grid ${this.grid} mm${this.grid < 1 ? `: parts and tracks now move in ${this.grid} mm steps` : ''}`);
+    this.opts.toast(t(`Grid ${this.grid} mm`, `Mřížka ${this.grid} mm`) + (this.grid < 1 ? t(`: parts and tracks now move in ${this.grid} mm steps`, `: součástky a spoje se teď posouvají po ${this.grid} mm`) : ''));
     this.render();
   }
 
@@ -405,12 +407,12 @@ export class PcbView {
       list.append(b);
     }
     const preset = o.options.some(([v]) => Math.abs(v - o.current) < 1e-9);
-    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: o.min, max: o.max, placeholder: `${o.min}–${o.max}`, 'aria-label': `Custom ${o.title.toLowerCase()} in mm`, value: preset ? '' : String(o.current) }) as HTMLInputElement;
+    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: o.min, max: o.max, placeholder: `${o.min}–${o.max}`, 'aria-label': t(`Custom ${o.title.toLowerCase()} in mm`, `Vlastní ${o.title.toLowerCase()} v mm`), value: preset ? '' : String(o.current) }) as HTMLInputElement;
     const err = h('div', { class: 'pcb-pop-err', role: 'alert' });
     const setCustom = (): void => {
       const v = Number(input.value.replace(',', '.'));
       if (!input.value.trim() || !Number.isFinite(v) || v < o.min - 1e-9 || v > o.max + 1e-9) {
-        err.textContent = `Between ${o.min} and ${o.max} mm`;
+        err.textContent = t(`Between ${o.min} and ${o.max} mm`, `Mezi ${o.min} a ${o.max} mm`);
         input.focus();
         return;
       }
@@ -422,12 +424,12 @@ export class PcbView {
       if (e.key === 'Enter') setCustom();
       else if (e.key === 'Escape') close();
     });
-    const set = h('button', { class: 'btn small primary', type: 'button' }, 'Set');
+    const set = h('button', { class: 'btn small primary', type: 'button' }, t('Set', 'Nastavit'));
     set.addEventListener('click', setCustom);
     pop.append(
       h('div', { class: 'pcb-pop-title' }, o.title),
       list,
-      h('label', { class: 'pcb-pop-custom' }, h('span', { class: !preset ? 'pcb-pop-on' : '' }, `${!preset ? '✓ ' : ''}Custom`), input, h('span', { class: 'pcb-pop-unit' }, 'mm'), set),
+      h('label', { class: 'pcb-pop-custom' }, h('span', { class: !preset ? 'pcb-pop-on' : '' }, `${!preset ? '✓ ' : ''}${t('Custom', 'Vlastní')}`), input, h('span', { class: 'pcb-pop-unit' }, 'mm'), set),
       err,
     );
     this.el.append(pop);
@@ -451,7 +453,7 @@ export class PcbView {
     const sel = this.selection;
     const run = sel?.kind === 'track' && !this.routing ? trackRun(this.board, sel.id) : [];
     this.openPicker(anchor, {
-      title: run.length ? 'Width of the selected track' : 'Track width',
+      title: run.length ? t('Width of the selected track', 'Šířka vybraného spoje') : t('Track width', 'Šířka spoje'),
       options: TRACK_WIDTHS.map((w): [number, string] => [w, `${w} mm`]),
       current: run[0]?.width ?? this.width,
       min: 0.1,
@@ -463,7 +465,7 @@ export class PcbView {
   private pickGrid(anchor: HTMLElement): void {
     if (!this.opts.tools.grids) return;
     this.openPicker(anchor, {
-      title: 'Grid',
+      title: t('Grid', 'Mřížka'),
       options: GRIDS.map((g): [number, string] => [g, `${g} mm (${Math.round(g / 0.0254)} mil)`]),
       current: this.grid,
       min: 0.01,
@@ -475,16 +477,16 @@ export class PcbView {
   /** B: pour every zone again round the copper as it is now (only where zones are refilled by hand). */
   private refill(): void {
     if (!this.board.fill) {
-      if (this.opts.tools.zones) this.opts.toast('Zones refill by themselves here.');
+      if (this.opts.tools.zones) this.opts.toast(t('Zones refill by themselves here.', 'Zóny se tu přelévají samy.'));
       return;
     }
     if (!zonesStale(this.board)) {
-      this.opts.toast('The zones are up to date.');
+      this.opts.toast(t('The zones are up to date.', 'Zóny jsou aktuální.'));
       return;
     }
     this.snapshot();
     this.board.fill = fillSnapshot(this.board);
-    this.opts.toast('Zones refilled');
+    this.opts.toast(t('Zones refilled', 'Zóny přelité'));
     this.changed();
   }
 
@@ -497,8 +499,8 @@ export class PcbView {
       [0.5, '0.5 mm'],
       [1, '1 mm'],
     ];
-    const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Copper to board edge' });
-    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: 0, max: 5, 'aria-label': 'Custom copper to edge clearance in mm' }) as HTMLInputElement;
+    const row = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('Copper to board edge', 'Měď k okraji desky') });
+    const input = h('input', { class: 'pcb-pop-input', type: 'number', inputmode: 'decimal', step: 'any', min: 0, max: 5, 'aria-label': t('Custom copper to edge clearance in mm', 'Vlastní odstup mědi od okraje v mm') }) as HTMLInputElement;
     const paint = (): void => {
       for (const b of row.children) b.setAttribute('aria-checked', String(Math.abs(Number(b.getAttribute('data-value')) - v) < 1e-9));
       if (!presets.some(([p]) => Math.abs(p - v) < 1e-9)) input.value = String(v);
@@ -522,13 +524,13 @@ export class PcbView {
     paint();
     modal(
       [
-        h('div', { class: 'modal-kicker' }, 'Board Setup'),
-        h('h2', {}, 'Constraints'),
-        h('div', { class: 'zone-field' }, h('div', { class: 'zone-label' }, 'Copper to board edge'), row, h('label', { class: 'pcb-pop-custom' }, h('span', {}, 'Custom'), input, h('span', { class: 'pcb-pop-unit' }, 'mm'))),
-        h('p', { class: 'muted small' }, `Tracks, vias and zone fills keep at least this far from the board outline (Edge.Cuts). KiCad’s default is 0.5 mm; this game started you on ${RULES.edgeClearance} mm.${this.board.fill ? ' Refill the zones (B) after changing it.' : ''}`),
+        h('div', { class: 'modal-kicker' }, t('Board Setup', 'Nastavení desky')),
+        h('h2', {}, t('Constraints', 'Omezení')),
+        h('div', { class: 'zone-field' }, h('div', { class: 'zone-label' }, t('Copper to board edge', 'Měď k okraji desky')), row, h('label', { class: 'pcb-pop-custom' }, h('span', {}, t('Custom', 'Vlastní')), input, h('span', { class: 'pcb-pop-unit' }, 'mm'))),
+        h('p', { class: 'muted small' }, t(`Tracks, vias and zone fills keep at least this far from the board outline (Edge.Cuts). KiCad’s default is 0.5 mm; this game started you on ${RULES.edgeClearance} mm.`, `Spoje, prokovy a výplně zón drží aspoň takový odstup od obrysu desky (Edge.Cuts). KiCad má výchozí 0.5 mm; tahle hra tě nechala začít na ${RULES.edgeClearance} mm.`) + (this.board.fill ? t(' Refill the zones (B) after changing it.', ' Po změně zóny přelij (B).') : '')),
       ],
       [
-        { label: 'Cancel', onClick: () => this.render() },
+        { label: t('Cancel', 'Zrušit'), onClick: () => this.render() },
         {
           label: 'OK',
           primary: true,
@@ -547,7 +549,7 @@ export class PcbView {
     const f = this.selectedFp();
     if (!f) return;
     if (!this.opts.tools.move) {
-      this.opts.toast('The parts are placed for you in this one.');
+      this.opts.toast(t('The parts are placed for you in this one.', 'Tady jsou součástky rozmístěné za tebe.'));
       return;
     }
     this.snapshot();
@@ -559,7 +561,7 @@ export class PcbView {
     const sel = this.selection;
     if (!sel) return;
     if (sel.kind === 'fp') {
-      this.opts.toast('Parts come from the schematic and stay: move them instead (delete the symbol to remove one).');
+      this.opts.toast(t('Parts come from the schematic and stay: move them instead (delete the symbol to remove one).', 'Součástky přicházejí ze schématu a zůstávají: místo mazání je přesuň (součástku odstraníš smazáním její značky).'));
       return;
     }
     this.snapshot();
@@ -613,26 +615,26 @@ export class PcbView {
   private routeTap(p: Pt): void {
     const r = this.routing;
     if (!r) {
-      const t = this.target(p, this.layer);
-      if (!t.copper) {
-        this.opts.toast(`Start a track on a pad or on the end of a track (${LAYER_NAMES[this.layer]}).`);
+      const tg = this.target(p, this.layer);
+      if (!tg.copper) {
+        this.opts.toast(t(`Start a track on a pad or on the end of a track (${LAYER_NAMES[this.layer]}).`, `Spoj začni na plošce nebo na konci jiného spoje (${LAYER_NAMES[this.layer]}).`));
         return;
       }
-      if (t.copper.kind === 'pad' && !allPads(this.board).find((q) => q.id === t.copper!.id)?.layers.includes(this.layer)) return;
-      this.routing = { layer: this.layer, last: t.at, net: this.netAt(t.copper), laid: [] };
-      this.cursor = t.at;
+      if (tg.copper.kind === 'pad' && !allPads(this.board).find((q) => q.id === tg.copper!.id)?.layers.includes(this.layer)) return;
+      this.routing = { layer: this.layer, last: tg.at, net: this.netAt(tg.copper), laid: [] };
+      this.cursor = tg.at;
       this.render();
       return;
     }
-    const t = this.target(p, r.layer);
+    const tg = this.target(p, r.layer);
     // A second tap on the same spot ends the track there.
-    if (dist(t.at, r.last) < 1e-6) {
+    if (dist(tg.at, r.last) < 1e-6) {
       this.endRoute();
       return;
     }
     this.snapshot();
-    this.layTo(t.at);
-    const finished = t.copper && r.laid.length > 0;
+    this.layTo(tg.at);
+    const finished = tg.copper && r.laid.length > 0;
     if (finished) this.routing = null;
     this.changed();
   }
@@ -800,13 +802,13 @@ export class PcbView {
   private finishZone(): void {
     const d = this.zoneDraft;
     if (!d || d.length < 3) {
-      this.opts.toast('A zone needs at least three corners.');
+      this.opts.toast(t('A zone needs at least three corners.', 'Zóna potřebuje aspoň tři rohy.'));
       return;
     }
     const nets = Object.keys(this.opts.netlist);
     const start: Zone = { id: `z${this.nextId++}`, layer: this.layer, net: nets.includes('GND') ? 'GND' : nets[0], outline: d.map((q) => ({ ...q })), connect: 'thermal' };
     this.zoneDraft = null;
-    this.zoneDialog(start, 'Add copper zone', (z) => {
+    this.zoneDialog(start, t('Add copper zone', 'Přidat měděnou zónu'), (z) => {
       this.snapshot();
       (this.board.zones ??= []).push(z);
       this.tool = 'select';
@@ -820,7 +822,7 @@ export class PcbView {
     const sel = this.selection;
     const z = sel?.kind === 'zone' ? this.board.zones?.find((q) => q.id === sel.id) : undefined;
     if (!z) return;
-    this.zoneDialog(z, 'Copper zone properties', (next) => {
+    this.zoneDialog(z, t('Copper zone properties', 'Vlastnosti měděné zóny'), (next) => {
       this.snapshot();
       Object.assign(this.board.zones!.find((q) => q.id === z.id)!, next);
       this.changed();
@@ -846,21 +848,21 @@ export class PcbView {
       paint();
       return h('div', { class: 'zone-field' }, h('div', { class: 'zone-label' }, name), row);
     };
-    const t = this.opts.tools;
+    const tools = this.opts.tools;
     const fields = [
-      group('Net', Object.keys(this.opts.netlist).map((n): [string, string] => [n, n]), () => draft.net, (v) => (draft.net = v)),
-      group('Layer', t.layers.map((l): [Layer, string] => [l, LAYER_NAMES[l]]), () => draft.layer, (v) => (draft.layer = v)),
+      group(t('Net', 'Síť'), Object.keys(this.opts.netlist).map((n): [string, string] => [n, n]), () => draft.net, (v) => (draft.net = v)),
+      group(t('Layer', 'Vrstva'), tools.layers.map((l): [Layer, string] => [l, LAYER_NAMES[l]]), () => draft.layer, (v) => (draft.layer = v)),
     ];
-    if (t.thermal) fields.push(group('Pad connections', [['thermal', 'Thermal reliefs'], ['solid', 'Solid']], () => draft.connect, (v) => (draft.connect = v)));
+    if (tools.thermal) fields.push(group(t('Pad connections', 'Připojení plošek'), [['thermal', t('Thermal reliefs', 'Tepelné propojky')], ['solid', t('Solid', 'Plné')]], () => draft.connect, (v) => (draft.connect = v)));
     modal(
       [
-        h('div', { class: 'modal-kicker' }, 'Zone'),
+        h('div', { class: 'modal-kicker' }, t('Zone', 'Zóna')),
         h('h2', {}, title),
         ...fields,
-        h('p', { class: 'muted small' }, 'Clearance 0.5 mm, thermal relief gap 0.5 mm, spokes 0.5 mm wide (KiCad’s defaults). Islands joined to nothing are removed.'),
+        h('p', { class: 'muted small' }, t('Clearance 0.5 mm, thermal relief gap 0.5 mm, spokes 0.5 mm wide (KiCad’s defaults). Islands joined to nothing are removed.', 'Izolační vzdálenost 0.5 mm, mezera tepelné propojky 0.5 mm, můstky široké 0.5 mm (výchozí hodnoty KiCadu). Ostrůvky, které nejsou k ničemu připojené, se odstraní.')),
       ],
       [
-        { label: 'Cancel', onClick: () => this.render() },
+        { label: t('Cancel', 'Zrušit'), onClick: () => this.render() },
         { label: 'OK', primary: true, onClick: () => ok(draft) },
       ],
     );
@@ -1088,7 +1090,7 @@ export class PcbView {
 
   /** A part not yet placed is waiting beside the board: not a DRC marker, just not done. */
   private isWaiting(text: string): boolean {
-    return / is not on the board$/.test(text);
+    return text.endsWith(notOnBoard(''));
   }
 
   /** The track that would be laid by tapping where the pointer is. */
@@ -1128,10 +1130,10 @@ export class PcbView {
     const stale = zonesStale(this.board);
     const parts = [
       `X ${cursor.x.toFixed(2)}  Y ${cursor.y.toFixed(2)} mm`,
-      `grid ${this.grid}`,
-      `track ${this.width} mm`,
-      this.routing ? `routing ${this.routing.net ?? ''}${this.currentOf(this.routing.net)} on ${LAYER_NAMES[layer]}` : this.tool === 'zone' ? `zone on ${LAYER_NAMES[layer]}` : LAYER_NAMES[layer],
-      `unrouted ${report.unrouted.length}`,
+      t(`grid ${this.grid}`, `mřížka ${this.grid}`),
+      t(`track ${this.width} mm`, `spoj ${this.width} mm`),
+      this.routing ? t(`routing ${this.routing.net ?? ''}${this.currentOf(this.routing.net)} on ${LAYER_NAMES[layer]}`, `vedu ${this.routing.net ?? ''}${this.currentOf(this.routing.net)} na ${LAYER_NAMES[layer]}`) : this.tool === 'zone' ? t(`zone on ${LAYER_NAMES[layer]}`, `zóna na ${LAYER_NAMES[layer]}`) : LAYER_NAMES[layer],
+      t(`unrouted ${report.unrouted.length}`, `nepropojeno ${report.unrouted.length}`),
       `DRC ${errs}`,
     ];
     const sel = this.selectedFp();
@@ -1139,16 +1141,17 @@ export class PcbView {
     const st = this.selection?.kind === 'track' ? this.board.tracks.find((t) => this.selection?.kind === 'track' && t.id === this.selection.id) : undefined;
     if (st) {
       const net = netsOfItem(report, 'track', st.id)[0] ?? null;
-      parts.push(`selected: ${st.width} mm track${net ? `, ${net}${this.currentOf(net)}` : ''}`);
+      parts.push(t(`selected: ${st.width} mm track${net ? `, ${net}${this.currentOf(net)}` : ''}`, `vybráno: spoj ${st.width} mm${net ? `, ${net}${this.currentOf(net)}` : ''}`));
     }
-    if (stale) parts.push('zones out of date (B)');
-    const t = this.opts.tools;
+    const staleText = t('zones out of date (B)', 'zóny zastaralé (B)');
+    if (stale) parts.push(staleText);
+    const tools = this.opts.tools;
     this.status.replaceChildren(
       ...parts.map((text, i) => {
         // Grid and track width open their drop-downs from here too.
-        const pick = i === 1 && t.grids ? (a: HTMLElement) => this.pickGrid(a) : i === 2 && t.widths ? (a: HTMLElement) => this.pickWidth(a) : null;
-        if (!pick) return h('span', { class: (i === 5 && errs) || text.startsWith('zones out') ? 'bad' : '' }, text);
-        const b = h('button', { class: 'pcb-status-pick', type: 'button', title: i === 1 ? 'Choose the grid' : 'Choose the track width', 'aria-haspopup': 'dialog' }, `${text} ▾`);
+        const pick = i === 1 && tools.grids ? (a: HTMLElement) => this.pickGrid(a) : i === 2 && tools.widths ? (a: HTMLElement) => this.pickWidth(a) : null;
+        if (!pick) return h('span', { class: (i === 5 && errs) || text === staleText ? 'bad' : '' }, text);
+        const b = h('button', { class: 'pcb-status-pick', type: 'button', title: i === 1 ? t('Choose the grid', 'Vybrat mřížku') : t('Choose the track width', 'Vybrat šířku spoje'), 'aria-haspopup': 'dialog' }, `${text} ▾`);
         b.addEventListener('click', () => pick(b));
         return b;
       }),
@@ -1162,28 +1165,28 @@ export class PcbView {
   }
 
   private renderTools(): void {
-    const t = this.opts.tools;
+    const tools = this.opts.tools;
     const items: HTMLElement[] = [
-      this.toolBtn(ICONS.pointer, 'Select and move (Esc)', 'Select', this.tool === 'select', () => this.setTool('select'), 'pcb-ico-select'),
-      this.toolBtn(ICONS.route, 'Route tracks (X)', 'Route', this.tool === 'route', () => this.setTool('route'), 'pcb-ico-route'),
+      this.toolBtn(ICONS.pointer, t('Select and move (Esc)', 'Vybrat a přesunout (Esc)'), t('Select', 'Výběr'), this.tool === 'select', () => this.setTool('select'), 'pcb-ico-select'),
+      this.toolBtn(ICONS.route, t('Route tracks (X)', 'Vést spoje (X)'), t('Route', 'Spoj'), this.tool === 'route', () => this.setTool('route'), 'pcb-ico-route'),
     ];
     // The layer switch, red or blue like the copper.
     const layer = this.routing?.layer ?? this.layer;
-    const lb = h('button', { class: `pcb-tool pcb-layer pcb-layer-${layer}`, type: 'button', title: t.layers.length > 1 ? 'Switch the copper layer (PgUp / PgDn)' : 'Top copper only, for now' }, h('span', { class: 'pcb-swatch' }), h('span', {}, LAYER_NAMES[layer]));
-    lb.disabled = t.layers.length < 2;
+    const lb = h('button', { class: `pcb-tool pcb-layer pcb-layer-${layer}`, type: 'button', title: tools.layers.length > 1 ? t('Switch the copper layer (PgUp / PgDn)', 'Přepnout měděnou vrstvu (PgUp / PgDn)') : t('Top copper only, for now', 'Zatím jen horní měď') }, h('span', { class: 'pcb-swatch' }), h('span', {}, LAYER_NAMES[layer]));
+    lb.disabled = tools.layers.length < 2;
     lb.addEventListener('click', () => this.switchLayer());
     items.push(lb);
-    if (t.grids) {
-      const b = this.toolBtn(ICONS.grid, 'Grid: choose one, or a custom grid (N finer, Shift+N coarser)', `grid ${this.grid}`, false, () => this.pickGrid(b), 'pcb-ico-grid');
+    if (tools.grids) {
+      const b = this.toolBtn(ICONS.grid, t('Grid: choose one, or a custom grid (N finer, Shift+N coarser)', 'Mřížka: vyber jednu, nebo vlastní (N jemnější, Shift+N hrubší)'), t(`grid ${this.grid}`, `mřížka ${this.grid}`), false, () => this.pickGrid(b), 'pcb-ico-grid');
       b.setAttribute('aria-haspopup', 'dialog');
       items.push(b);
     }
-    if (t.widths) {
+    if (tools.widths) {
       const sel = this.selection;
       const selTrack = sel?.kind === 'track' && !this.routing ? this.board.tracks.find((x) => x.id === sel.id) : undefined;
       const b = this.toolBtn(
         ICONS.width,
-        selTrack ? 'Width of the selected track: choose one, or a custom width (W wider, Shift+W narrower)' : 'Track width for new tracks: choose one, or a custom width (W, Shift+W)',
+        selTrack ? t('Width of the selected track: choose one, or a custom width (W wider, Shift+W narrower)', 'Šířka vybraného spoje: vyber jednu, nebo vlastní (W širší, Shift+W užší)') : t('Track width for new tracks: choose one, or a custom width (W, Shift+W)', 'Šířka nových spojů: vyber jednu, nebo vlastní (W, Shift+W)'),
         `${selTrack?.width ?? this.width} mm`,
         false,
         () => this.pickWidth(b),
@@ -1192,31 +1195,31 @@ export class PcbView {
       b.setAttribute('aria-haspopup', 'dialog');
       items.push(b);
     }
-    if (t.vias) items.push(this.toolBtn(ICONS.via, this.routing ? 'Drop through to the other layer here (V)' : 'Place vias (V)', 'Via', this.tool === 'via', () => this.placeVia(), 'pcb-ico-via'));
-    if (t.zones) items.push(this.toolBtn(ICONS.zone, 'Add a filled copper zone (Z)', 'Zone', this.tool === 'zone', () => this.setTool(this.tool === 'zone' ? 'select' : 'zone'), 'pcb-ico-zone'));
+    if (tools.vias) items.push(this.toolBtn(ICONS.via, this.routing ? t('Drop through to the other layer here (V)', 'Projít tady na druhou vrstvu (V)') : t('Place vias (V)', 'Umístit prokovy (V)'), t('Via', 'Prokov'), this.tool === 'via', () => this.placeVia(), 'pcb-ico-via'));
+    if (tools.zones) items.push(this.toolBtn(ICONS.zone, t('Add a filled copper zone (Z)', 'Přidat vyplněnou měděnou zónu (Z)'), t('Zone', 'Zóna'), this.tool === 'zone', () => this.setTool(this.tool === 'zone' ? 'select' : 'zone'), 'pcb-ico-zone'));
     if (this.board.fill) {
-      const b = this.toolBtn(ICONS.reset, 'Refill all zones round the copper as it is now (B)', 'Refill', false, () => this.refill(), 'pcb-ico-refill');
+      const b = this.toolBtn(ICONS.reset, t('Refill all zones round the copper as it is now (B)', 'Přelít všechny zóny kolem mědi, jak je teď (B)'), t('Refill', 'Přelít'), false, () => this.refill(), 'pcb-ico-refill');
       if (zonesStale(this.board)) b.classList.add('pcb-tool-due');
       items.push(b);
     }
-    if (t.boardSetup) items.push(this.toolBtn(ICONS.menu, `Board Setup: copper to board edge, now ${edgeOf(this.board)} mm`, 'Setup', false, () => this.boardSetup(), 'pcb-ico-setup'));
+    if (tools.boardSetup) items.push(this.toolBtn(ICONS.menu, t(`Board Setup: copper to board edge, now ${edgeOf(this.board)} mm`, `Nastavení desky: měď k okraji desky, teď ${edgeOf(this.board)} mm`), t('Setup', 'Nastavení'), false, () => this.boardSetup(), 'pcb-ico-setup'));
     if (this.zoneDraft) {
-      items.push(this.toolBtn(ICONS.back, 'Take back the last corner (Backspace)', 'Back', false, () => this.key(new KeyboardEvent('keydown', { key: 'Backspace' })), 'pcb-ico-back'));
-      items.push(this.toolBtn(ICONS.check, 'Close the outline (Enter)', 'Close', false, () => this.finishZone(), 'pcb-ico-done', this.zoneDraft.length < 3));
+      items.push(this.toolBtn(ICONS.back, t('Take back the last corner (Backspace)', 'Vrátit poslední roh (Backspace)'), t('Back', 'Zpět'), false, () => this.key(new KeyboardEvent('keydown', { key: 'Backspace' })), 'pcb-ico-back'));
+      items.push(this.toolBtn(ICONS.check, t('Close the outline (Enter)', 'Uzavřít obrys (Enter)'), t('Close', 'Uzavřít'), false, () => this.finishZone(), 'pcb-ico-done', this.zoneDraft.length < 3));
     }
     if (this.routing) {
-      items.push(this.toolBtn(ICONS.back, 'Take back the last piece (Backspace)', 'Back', false, () => this.backOne(), 'pcb-ico-back'));
-      items.push(this.toolBtn(ICONS.check, 'Stop routing here (Esc, or tap the same spot twice)', 'Done', false, () => this.endRoute(), 'pcb-ico-done'));
-      items.push(this.toolBtn(ICONS.posture, 'Straight first or diagonal first (/)', this.diagonalFirst ? '45° first' : 'Straight 1st', false, () => {
+      items.push(this.toolBtn(ICONS.back, t('Take back the last piece (Backspace)', 'Vrátit poslední úsek (Backspace)'), t('Back', 'Zpět'), false, () => this.backOne(), 'pcb-ico-back'));
+      items.push(this.toolBtn(ICONS.check, t('Stop routing here (Esc, or tap the same spot twice)', 'Ukončit spoj tady (Esc, nebo ťukni dvakrát na stejné místo)'), t('Done', 'Hotovo'), false, () => this.endRoute(), 'pcb-ico-done'));
+      items.push(this.toolBtn(ICONS.posture, t('Straight first or diagonal first (/)', 'Nejdřív rovně, nebo nejdřív šikmo (/)'), this.diagonalFirst ? t('45° first', 'Nejdřív 45°') : t('Straight 1st', 'Nejdřív rovně'), false, () => {
         this.diagonalFirst = !this.diagonalFirst;
         this.render();
       }, 'pcb-ico-posture'));
     }
     const sel = this.selection;
-    if (t.move && sel?.kind === 'fp') items.push(this.toolBtn(ICONS.rotate, 'Turn the part 90° (R)', 'Rotate', false, () => this.rotateSelected(), 'pcb-ico-rotate'));
-    if (sel?.kind === 'zone') items.push(this.toolBtn(ICONS.menu, 'Zone properties: net, layer, pad connections (E)', 'Properties', false, () => this.editZone(), 'pcb-ico-props'));
-    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, 'Delete the selection (Delete)', 'Delete', false, () => this.deleteSelected(), 'pcb-ico-delete'));
-    items.push(this.toolBtn(ICONS.undo, 'Undo (Ctrl+Z)', 'Undo', false, () => this.undo(), 'pcb-ico-undo', this.undoStack.length === 0));
+    if (tools.move && sel?.kind === 'fp') items.push(this.toolBtn(ICONS.rotate, t('Turn the part 90° (R)', 'Otočit součástku o 90° (R)'), t('Rotate', 'Otočit'), false, () => this.rotateSelected(), 'pcb-ico-rotate'));
+    if (sel?.kind === 'zone') items.push(this.toolBtn(ICONS.menu, t('Zone properties: net, layer, pad connections (E)', 'Vlastnosti zóny: síť, vrstva, připojení plošek (E)'), t('Properties', 'Vlastnosti'), false, () => this.editZone(), 'pcb-ico-props'));
+    if (sel && sel.kind !== 'fp') items.push(this.toolBtn(ICONS.trash, t('Delete the selection (Delete)', 'Smazat výběr (Delete)'), t('Delete', 'Smazat'), false, () => this.deleteSelected(), 'pcb-ico-delete'));
+    items.push(this.toolBtn(ICONS.undo, t('Undo (Ctrl+Z)', 'Vrátit (Ctrl+Z)'), t('Undo', 'Vrátit'), false, () => this.undo(), 'pcb-ico-undo', this.undoStack.length === 0));
     this.toolbar.replaceChildren(...items);
   }
 
@@ -1233,7 +1236,7 @@ export class PcbView {
       b.addEventListener('click', run);
       return b;
     };
-    return h('div', { class: 'zoom-controls' }, btn('+', 'Zoom in', () => this.zoom(1.3)), btn('−', 'Zoom out', () => this.zoom(1 / 1.3)), btn('⤢', 'Fit to view', () => this.fit()));
+    return h('div', { class: 'zoom-controls' }, btn('+', t('Zoom in', 'Přiblížit'), () => this.zoom(1.3)), btn('−', t('Zoom out', 'Oddálit'), () => this.zoom(1 / 1.3)), btn('⤢', t('Fit to view', 'Přizpůsobit zobrazení'), () => this.fit()));
   }
 }
 
