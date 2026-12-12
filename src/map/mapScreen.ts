@@ -10,7 +10,8 @@ import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
 import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
-import { HEXES, HEX_SIZE, REALMS, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { addLine, anchorCenter, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
+import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -31,7 +32,13 @@ export interface MapNav {
  */
 export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string): Screen {
   const mastered = (id: string): boolean => store.isMastered(id);
-  const viewAll = devViewAll();
+  // Dev mode's map editor: drag hexes around, add and remove opening lines. It shows everything.
+  const edit = DEV_MODE && editing();
+  if (edit) {
+    restoreDraft();
+    justMastered = undefined;
+  }
+  const viewAll = devViewAll() || edit;
   const statusOf = (hex: HexDef): HexStatus => hexStatus(hex, mastered, viewAll);
   const realmStatusOf = (realm: RealmDef): RealmStatus => realmStatus(realm, mastered, viewAll);
   // Hexes that were not visible before the last mastery get a reveal animation.
@@ -45,25 +52,28 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   let selected: HexDef | null =
     HEXES.find((x) => x.id === focusHex && statusOf(x) !== 'hidden') ??
-    HEXES.find((x) => statusOf(x) === 'available') ??
-    HEXES[0];
+    (edit ? null : (HEXES.find((x) => statusOf(x) === 'available') ?? HEXES[0]));
 
   // The hex the player last tapped: tapping it again plays. The panel's default selection does not count.
   let focused: string | null = focusHex ?? null;
   /** A world's title tapped: the panel describes the world instead of a hex. */
   let selectedRealm: RealmDef | null = null;
+  /** Map editor: the next tapped hex becomes an opener of `hex` (from) or is opened by it (to). */
+  let linking: { hex: HexDef; dir: 'from' | 'to' } | null = null;
+  /** Map editor: why the last action could not be done. */
+  let editNote = '';
 
   const content = s('g');
   const svg = s(
     'svg',
-    { class: 'map-svg', role: 'group', 'aria-label': 'Progress map' },
+    { class: `map-svg${edit ? ' editing' : ''}`, role: 'group', 'aria-label': 'Progress map' },
     mapDefs(),
     s('rect', { class: 'map-bg', x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#pcb-dots)' }),
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
   const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : [])), legend(), detail);
-  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu, extra: DEV_MODE ? [viewAllButton()] : [] }), stage);
+  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
 
   const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
   const xs = visible.map((x) => hexCenter(x).x);
@@ -71,12 +81,20 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   const pad = HEX_SIZE * 1.6;
   const bounds = { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 };
   const pz = new PanZoom(svg, bounds, {
-    canStartPan: () => true,
+    // In the map editor a hex pressed is dragged, not the map.
+    canStartPan: (e) => !(edit && (e.target as Element).closest('[data-hex]')),
+    onPinchStart: () => cancelDrag(),
     onTap: (target) => {
       const id = target.closest('[data-hex]')?.getAttribute('data-hex');
       const hex = HEXES.find((x) => x.id === id);
       if (hex) {
-        pick(hex);
+        if (edit && linking) link(hex);
+        else pick(hex);
+        return;
+      }
+      if (edit && linking) {
+        linking = null;
+        render();
         return;
       }
       const realm = REALMS.find((r) => r.id === target.closest('[data-realm]')?.getAttribute('data-realm'));
@@ -90,6 +108,14 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   /** First tap focuses; a tap on the focused hex plays it. */
   function pick(hex: HexDef): void {
+    if (edit) {
+      // The editor only selects; the map stays where it is.
+      selected = hex;
+      selectedRealm = null;
+      editNote = '';
+      render();
+      return;
+    }
     if (focused === hex.id && playable(hex)) {
       play(hex);
       return;
@@ -101,6 +127,125 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     pz.centerOn(c.x, c.y);
     render();
   }
+
+  /**
+   * Dev mode only: the map editor. On: hexes can be dragged and opening lines edited. Off again:
+   * the layout is written into src/map/hexes.ts and stays there.
+   */
+  function editButton(): HTMLButtonElement {
+    const b = iconButton(ICONS.move, edit ? 'Dev mode: fix the hexes where they are (writes src/map/hexes.ts)' : 'Dev mode: move hexes and edit their opening lines', () => {
+      if (!edit) {
+        startEditing();
+        nav.refresh(undefined, selected?.id);
+        return;
+      }
+      b.disabled = true;
+      finishEditing().then(
+        // When hexes.ts changed, the dev server reloads the page by itself.
+        () => nav.refresh(undefined, selected?.id),
+        (e: unknown) => {
+          b.disabled = false;
+          editNote = `Could not save the layout: ${e instanceof Error ? e.message : String(e)}`;
+          renderDetail();
+        },
+      );
+    }, { text: 'Dev: Edit', cls: 'dev' });
+    b.setAttribute('aria-pressed', String(edit));
+    return b;
+  }
+
+  /** Map editor: the hex being dragged, and the tiles moving with it (its off-shoots too). */
+  let drag: { hex: HexDef; id: number; from: { x: number; y: number }; client: { x: number; y: number }; moving: boolean; tiles: { el: Element; c: { x: number; y: number } }[] } | null = null;
+  const ghost = s('g', { class: 'map-ghost' });
+
+  function onDragDown(e: PointerEvent): void {
+    if (!edit || drag || e.button !== 0) return;
+    const id = (e.target as Element).closest('[data-hex]')?.getAttribute('data-hex');
+    const hex = HEXES.find((x) => x.id === id);
+    if (!hex) return;
+    const family = hex.parent ? [hex] : HEXES.filter((x) => x === hex || x.parent === hex.id);
+    const tiles = family.map((x) => ({ el: content.querySelector(`[data-hex="${x.id}"]`)!, c: hexCenter(x) })).filter((t) => t.el);
+    drag = { hex, id: e.pointerId, from: pz.toWorld(e.clientX, e.clientY), client: { x: e.clientX, y: e.clientY }, moving: false, tiles };
+    svg.setPointerCapture(e.pointerId);
+  }
+
+  function onDragMove(e: PointerEvent): void {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moving && Math.hypot(e.clientX - drag.client.x, e.clientY - drag.client.y) <= 6) return;
+    drag.moving = true;
+    const p = pz.toWorld(e.clientX, e.clientY);
+    const dx = p.x - drag.from.x;
+    const dy = p.y - drag.from.y;
+    for (const t of drag.tiles) {
+      t.el.setAttribute('transform', `translate(${t.c.x + dx} ${t.c.y + dy})`);
+      t.el.classList.add('dragging');
+    }
+    // Where it would land.
+    const hex = drag.hex;
+    const at = { x: drag.tiles[0].c.x + dx, y: drag.tiles[0].c.y + dy };
+    const target = hex.parent ? anchorCenter(hex, snapOffshoot(hex, at)) : (({ realm, q, r }) => cellCenter(realm, q, r))(snapMain(hex, at));
+    const shape = hex.quiz ? diamondPoints : hexPoints;
+    ghost.replaceChildren(s('polygon', { points: shape(hexRadius(hex)), transform: `translate(${target.x} ${target.y})` }));
+  }
+
+  function onDragUp(e: PointerEvent): void {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    ghost.replaceChildren();
+    if (!d.moving) return; // a tap: PanZoom's onTap selects the hex
+    const p = pz.toWorld(e.clientX, e.clientY);
+    const at = { x: d.tiles[0].c.x + p.x - d.from.x, y: d.tiles[0].c.y + p.y - d.from.y };
+    if (d.hex.parent) moveOffshoot(d.hex, snapOffshoot(d.hex, at));
+    else {
+      const { realm, q, r } = snapMain(d.hex, at);
+      moveMain(d.hex, realm, q, r);
+    }
+    saveDraft();
+    selected = d.hex;
+    selectedRealm = null;
+    editNote = '';
+    render();
+  }
+
+  function cancelDrag(): void {
+    if (!drag) return;
+    drag = null;
+    ghost.replaceChildren();
+    render();
+  }
+
+  if (edit) {
+    svg.addEventListener('pointerdown', onDragDown);
+    svg.addEventListener('pointermove', onDragMove);
+    svg.addEventListener('pointerup', onDragUp);
+    svg.addEventListener('pointercancel', cancelDrag);
+  }
+
+  /** Map editor: the hex tapped while choosing the other end of a new opening line. */
+  function link(other: HexDef): void {
+    const { hex, dir } = linking!;
+    const [from, to] = dir === 'from' ? [other, hex] : [hex, other];
+    const problem = lineProblem(from, to);
+    if (problem) {
+      editNote = problem;
+      renderDetail();
+      return;
+    }
+    addLine(from, to);
+    saveDraft();
+    linking = null;
+    editNote = '';
+    render();
+  }
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && linking) {
+      linking = null;
+      render();
+    }
+  };
+  if (edit) document.addEventListener('keydown', onKey);
 
   /** Dev mode only: show every hex on the map, or again only what has been unlocked. */
   function viewAllButton(): HTMLButtonElement {
@@ -133,7 +278,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     const realms = s('g', { class: 'map-realms' });
     const traces = s('g', { class: 'map-traces' });
     const tiles = s('g');
-    content.append(realms, traces, tiles);
+    content.append(realms, traces, tiles, ghost);
 
     for (const realm of REALMS) {
       const st = realmStatusOf(realm);
@@ -172,6 +317,10 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
 
   function renderDetail(): void {
+    if (edit) {
+      renderEditDetail();
+      return;
+    }
     if (selectedRealm) {
       renderRealmDetail(selectedRealm);
       return;
@@ -255,6 +404,85 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     detail.replaceChildren(close, ...parts);
   }
 
+  /** Map editor: what the selected hex is joined to, and how to change it. */
+  function renderEditDetail(): void {
+    detail.hidden = false;
+    svg.classList.toggle('linking', Boolean(linking));
+    const hex = selected;
+    const parts: Node[] = [h('div', { class: 'card-kicker dev-kicker' }, `Map editor${hasChanges() ? ' · unsaved changes' : ''}`)];
+    const chip = (x: HexDef): HTMLElement => h('span', { class: 'code-chip' }, x.code);
+    if (!hex) {
+      parts.push(
+        h('h2', {}, 'Rearrange the map'),
+        h('p', { class: 'small' }, 'Drag a hex to another place: whatever is there makes way. Its off-shoots and test come along. Drag a side hex to another gap around its parent, a test diamond to another edge.'),
+        h('p', { class: 'small' }, 'Tap a main hex to add or remove its opening lines.'),
+        h('p', { class: 'muted small' }, 'Press Dev: Edit again to fix the hexes where they are: the layout is written into src/map/hexes.ts.'),
+      );
+    } else {
+      parts.push(h('h2', {}, chip(hex), hex.title));
+      if (hex.parent) {
+        const parent = HEXES.find((x) => x.id === hex.parent)!;
+        parts.push(
+          h('p', { class: 'small' }, `${hex.quiz ? `Test diamond on edge ${hex.edge}` : `Side hex in gap ${hex.slot}`} of ${parent.code} · ${parent.title}.`),
+          h('p', { class: 'muted small' }, `Its line to ${parent.code} stays; drag it to another ${hex.quiz ? 'edge' : 'gap'} around its parent.`),
+        );
+      } else {
+        const world = REALMS.find((r) => r.id === (hex.realm ?? 'basic'))!;
+        parts.push(h('p', { class: 'muted small' }, `${world.title}, cell q ${hex.q}, r ${hex.r}.`));
+        const row = (from: HexDef, to: HexDef, other: HexDef): HTMLElement =>
+          h('li', { class: 'edit-line' }, chip(other), h('span', {}, other.title), iconButton(ICONS.close, `Remove the line ${from.code} → ${to.code}`, () => {
+            removeLine(from, to);
+            saveDraft();
+            editNote = '';
+            render();
+          }, { cls: 'small' }));
+        const openers = hex.requires.map((id) => HEXES.find((x) => x.id === id)!);
+        const opened = HEXES.filter((x) => x.requires.includes(hex.id));
+        const addButton = (dir: 'from' | 'to', text: string): HTMLButtonElement =>
+          iconButton(ICONS.plus, text, () => {
+            linking = { hex, dir };
+            editNote = '';
+            renderDetail();
+          }, { text, cls: 'dev' });
+        parts.push(
+          h('h3', { class: 'edit-head' }, 'Opened by'),
+          openers.length ? h('ul', { class: 'edit-lines' }, ...openers.map((o) => row(o, hex, o))) : h('p', { class: 'muted small' }, 'Nothing: open from the start.'),
+          addButton('from', 'Opened by…'),
+          h('h3', { class: 'edit-head' }, 'Opens'),
+          opened.length ? h('ul', { class: 'edit-lines' }, ...opened.map((o) => row(hex, o, o))) : h('p', { class: 'muted small' }, 'Nothing.'),
+          addButton('to', 'Opens…'),
+        );
+      }
+    }
+    if (linking) {
+      parts.push(
+        h('p', { class: 'edit-note' }, linking.dir === 'from' ? `Tap the hex that opens ${linking.hex.code}.` : `Tap the hex ${linking.hex.code} opens.`),
+        iconButton(ICONS.close, 'Cancel', () => {
+          linking = null;
+          renderDetail();
+        }, { text: 'Cancel (Esc)', cls: 'small' }),
+      );
+    }
+    if (editNote) parts.push(h('p', { class: 'edit-note warn' }, editNote));
+    if (hasChanges()) {
+      parts.push(
+        iconButton(ICONS.undo, 'Dev mode: throw away every change since editing began', () => {
+          discardEdits();
+          startEditing();
+          linking = null;
+          editNote = '';
+          nav.refresh(undefined, selected?.id);
+        }, { text: 'Discard changes', cls: 'dev' }),
+      );
+    }
+    const close = iconButton(ICONS.close, 'Close', () => {
+      selected = null;
+      linking = null;
+      render();
+    }, { cls: 'small close' });
+    detail.replaceChildren(close, ...parts);
+  }
+
   function renderRealmDetail(realm: RealmDef): void {
     detail.hidden = false;
     const st = realmStatusOf(realm);
@@ -292,7 +520,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     }
   });
 
-  return { el, destroy: () => undefined };
+  return { el, destroy: () => document.removeEventListener('keydown', onKey) };
 }
 
 /** A world's big hex, under its hexes, with its title on its top edge. */

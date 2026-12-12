@@ -3960,3 +3960,55 @@ body.col-resizing .maker-workbench .panel {
   fill: var(--sch-line);
   pointer-events: none;
 }
+
+/* Dev mode's map editor. */
+.map-svg.editing .hex {
+  cursor: grab;
+}
+.map-svg.editing .hex.dragging {
+  cursor: grabbing;
+  opacity: 0.75;
+  pointer-events: none;
+}
+.map-svg.linking .hex {
+  cursor: crosshair;
+}
+.map-ghost polygon {
+  fill: none;
+  stroke: #c2410c;
+  stroke-width: 3;
+  stroke-dasharray: 8 6;
+  pointer-events: none;
+}
+.card-kicker.dev-kicker {
+  color: #c2410c;
+}
+.hex-detail .edit-head {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.hex-detail .edit-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+}
+.hex-detail .edit-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.hex-detail .edit-line > span:nth-child(2) {
+  flex: 1;
+}
+.hex-detail .edit-note {
+  color: #c2410c;
+  font-weight: 600;
+}

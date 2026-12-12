@@ -1,0 +1,284 @@
+/**
+ * Dev mode's map editor: move hexes and their off-shoots around the map and add or remove the
+ * opening lines (`requires`) between main hexes. Everything stays on the grid: a main hex snaps to
+ * a cell of a world, a side hex to one of the six gaps around its parent, a test diamond to one of
+ * its parent's six edges. Nothing may lie on top of anything else: what is in the way moves aside.
+ *
+ * The edits change HEXES in memory; leaving the editor writes them into src/map/hexes.ts through
+ * the dev server (see mapLayoutPlugin in vite.config.ts).
+ */
+import { DEV_MODE } from '../devMode';
+import { HEXES, cellAt, cellCenter, hexCenter, hexRadius, invalidateLayout, realmAt, realmOf, type HexDef, type RealmDef } from './hexes';
+
+/** Where every hex sits and what opens what: all the editor can change. */
+export interface MapLayout {
+  main: { id: string; q: number; r: number; realm: string; requires: string[] }[];
+  /** Side hexes: their gap; test diamonds: their edge. */
+  offshoots: { id: string; slot?: number; edge?: number }[];
+}
+
+export function snapshotLayout(): MapLayout {
+  return {
+    main: HEXES.filter((x) => !x.parent).map((x) => ({ id: x.id, q: x.q, r: x.r, realm: x.realm ?? 'basic', requires: [...x.requires] })),
+    offshoots: HEXES.filter((x) => x.parent).map((x) => (x.quiz ? { id: x.id, edge: x.edge } : { id: x.id, slot: x.slot })),
+  };
+}
+
+export function applyLayout(layout: MapLayout): void {
+  for (const m of layout.main) {
+    const hex = byId(m.id);
+    if (!hex || hex.parent) continue;
+    hex.q = m.q;
+    hex.r = m.r;
+    hex.realm = m.realm === 'basic' ? undefined : m.realm;
+    hex.requires = m.requires.filter((id) => byId(id));
+  }
+  for (const o of layout.offshoots) {
+    const hex = byId(o.id);
+    if (!hex?.parent) continue;
+    if (hex.quiz) hex.edge = o.edge;
+    else hex.slot = o.slot;
+  }
+  invalidateLayout();
+}
+
+export function sameLayout(a: MapLayout, b: MapLayout): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function byId(id: string): HexDef | undefined {
+  return HEXES.find((x) => x.id === id);
+}
+
+// ---- Moving ----
+
+/** The cell (and world) a main hex dragged to a point would snap to. */
+export function snapMain(hex: HexDef, p: { x: number; y: number }): { realm: RealmDef; q: number; r: number } {
+  const realm = realmAt(p) ?? realmOf(hex);
+  return { realm, ...cellAt(realm, p) };
+}
+
+/** Where an off-shoot would sit in a given gap (side hex) or on a given edge (test). */
+export function anchorCenter(hex: HexDef, k: number): { x: number; y: number } {
+  return hexCenter({ ...hex, slot: hex.quiz ? undefined : k, edge: hex.quiz ? k : undefined });
+}
+
+/** The gap or edge of its parent nearest to a point. */
+export function snapOffshoot(hex: HexDef, p: { x: number; y: number }): number {
+  let best = 0;
+  let bestD = Infinity;
+  for (let k = 0; k < 6; k++) {
+    const c = anchorCenter(hex, k);
+    const d = Math.hypot(c.x - p.x, c.y - p.y);
+    if (d < bestD) {
+      bestD = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
+/**
+ * Put a main hex on a cell. A main hex already there moves to the nearest free cell of its own
+ * world; then every off-shoot that now lies on something finds a free place around its parent.
+ */
+export function moveMain(hex: HexDef, realm: RealmDef, q: number, r: number): void {
+  const realmId = realm.id === 'basic' ? undefined : realm.id;
+  const occupant = HEXES.find((x) => x !== hex && !x.parent && (x.realm ?? 'basic') === realm.id && x.q === q && x.r === r);
+  hex.q = q;
+  hex.r = r;
+  hex.realm = realmId;
+  if (occupant) {
+    const cell = nearestFreeCell(occupant, realmOf(occupant), cellCenter(realm, q, r));
+    occupant.q = cell.q;
+    occupant.r = cell.r;
+  }
+  invalidateLayout();
+  settle(new Set([hex.id, ...HEXES.filter((x) => x.parent === hex.id).map((x) => x.id)]));
+}
+
+/** Put an off-shoot in another gap (or on another edge) of its parent; what lies there moves aside. */
+export function moveOffshoot(hex: HexDef, k: number): void {
+  if (hex.quiz) hex.edge = k;
+  else hex.slot = k;
+  settle(new Set([hex.id]));
+}
+
+function nearestFreeCell(hex: HexDef, realm: RealmDef, near: { x: number; y: number }): { q: number; r: number } {
+  const taken = new Set(HEXES.filter((x) => x !== hex && !x.parent && (x.realm ?? 'basic') === realm.id).map((x) => `${x.q},${x.r}`));
+  const start = cellAt(realm, near);
+  let best = { ...start };
+  let bestD = Infinity;
+  for (let ring = 1; ring <= 12 && bestD === Infinity; ring++) {
+    for (let dq = -ring; dq <= ring; dq++) {
+      for (let dr = -ring; dr <= ring; dr++) {
+        const q = start.q + dq;
+        const r = start.r + dr;
+        if (taken.has(`${q},${r}`)) continue;
+        const c = cellCenter(realm, q, r);
+        const d = Math.hypot(c.x - near.x, c.y - near.y);
+        if (d < bestD) {
+          bestD = d;
+          best = { q, r };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/** Two hexes lie (partly) on top of each other. */
+function overlaps(a: HexDef, b: HexDef): boolean {
+  const ca = hexCenter(a);
+  const cb = hexCenter(b);
+  return Math.hypot(ca.x - cb.x, ca.y - cb.y) < (hexRadius(a) + hexRadius(b)) * 0.97;
+}
+
+function segmentDistance(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+/** An off-shoot sitting on an opening line between two main hexes. */
+function onTrace(hex: HexDef): boolean {
+  const c = hexCenter(hex);
+  for (const m of HEXES) {
+    if (m.parent) continue;
+    for (const req of m.requires) {
+      const from = byId(req);
+      if (from && segmentDistance(c, hexCenter(m), hexCenter(from)) <= hexRadius(hex) + 6) return true;
+    }
+  }
+  return false;
+}
+
+function blocked(hex: HexDef): boolean {
+  return HEXES.some((o) => o !== hex && overlaps(hex, o));
+}
+
+/**
+ * Off-shoots that lie on another hex move to the free gap (or edge) of their parent nearest to
+ * where they were, preferring one off every opening line; those not pinned also leave a line they
+ * sit on. Pinned ones (just placed by the dev) move only when they lie on something.
+ */
+export function settle(pinned: Set<string> = new Set()): void {
+  const offshoots = HEXES.filter((x) => x.parent);
+  // The ones not just placed make way first.
+  const order = [...offshoots.filter((x) => !pinned.has(x.id)), ...offshoots.filter((x) => pinned.has(x.id))];
+  for (const hex of order) {
+    const free = pinned.has(hex.id) ? !blocked(hex) : !blocked(hex) && !onTrace(hex);
+    if (free) continue;
+    const here = hexCenter(hex);
+    const was = hex.quiz ? hex.edge : hex.slot;
+    let best: { k: number; cost: number } | null = null;
+    for (let k = 0; k < 6; k++) {
+      if (hex.quiz) hex.edge = k;
+      else hex.slot = k;
+      if (blocked(hex)) continue;
+      const c = hexCenter(hex);
+      const cost = Math.hypot(c.x - here.x, c.y - here.y) + (onTrace(hex) ? 10000 : 0);
+      if (!best || cost < best.cost) best = { k, cost };
+    }
+    const k = best ? best.k : was;
+    if (hex.quiz) hex.edge = k;
+    else hex.slot = k;
+  }
+}
+
+// ---- Opening lines ----
+
+/** Whether `from` opens `to`, directly or through other hexes. */
+function opens(from: HexDef, to: HexDef, seen = new Set<string>()): boolean {
+  if (seen.has(to.id)) return false;
+  seen.add(to.id);
+  return to.requires.some((id) => id === from.id || opens(from, byId(id)!, seen));
+}
+
+/** Why a line from `from` to `to` cannot be added, or null when it can. */
+export function lineProblem(from: HexDef, to: HexDef): string | null {
+  if (from.parent || to.parent) return 'Only main hexes have opening lines.';
+  if (from === to) return 'A hex cannot open itself.';
+  if (to.requires.includes(from.id)) return `${from.code} already opens ${to.code}.`;
+  if (opens(to, from)) return `${to.code} already leads to ${from.code}: the line would make a loop.`;
+  return null;
+}
+
+/** `from` opens `to`: `to` is revealed once `from` (and its other openers) are mastered. */
+export function addLine(from: HexDef, to: HexDef): void {
+  if (lineProblem(from, to)) return;
+  to.requires = [...to.requires, from.id];
+  settle();
+}
+
+export function removeLine(from: HexDef, to: HexDef): void {
+  to.requires = to.requires.filter((id) => id !== from.id);
+}
+
+// ---- The editing session ----
+
+const EDIT_KEY = 'embedded-path/dev-map-edit';
+
+/** Dev mode: the map editor is on; its draft layout survives reloads of the browser tab. */
+export function editing(): boolean {
+  return DEV_MODE && sessionStorage.getItem(EDIT_KEY) !== null;
+}
+
+interface Session {
+  /** The layout in hexes.ts when editing began. */
+  start: MapLayout;
+  draft: MapLayout;
+}
+
+function session(): Session | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(EDIT_KEY) ?? 'null') as Session | null;
+  } catch {
+    return null;
+  }
+}
+
+export function startEditing(): void {
+  const now = snapshotLayout();
+  sessionStorage.setItem(EDIT_KEY, JSON.stringify({ start: now, draft: now } satisfies Session));
+}
+
+/** Keep the current layout as the draft. */
+export function saveDraft(): void {
+  const s = session();
+  if (s) sessionStorage.setItem(EDIT_KEY, JSON.stringify({ ...s, draft: snapshotLayout() }));
+}
+
+/** After a reload: put the draft back on the map. */
+export function restoreDraft(): void {
+  const s = session();
+  if (s) applyLayout(s.draft);
+}
+
+export function hasChanges(): boolean {
+  const s = session();
+  return Boolean(s && !sameLayout(s.start, snapshotLayout()));
+}
+
+/** Throw the edits away: the map as it was when editing began. */
+export function discardEdits(): void {
+  const s = session();
+  if (s) applyLayout(s.start);
+  sessionStorage.removeItem(EDIT_KEY);
+}
+
+/**
+ * Leave the editor: write the layout into src/map/hexes.ts through the dev server. The dev server
+ * reloads the page once the file has changed. Throws when the write failed (editing stays on).
+ */
+export async function finishEditing(): Promise<{ changed: boolean }> {
+  if (!hasChanges()) {
+    sessionStorage.removeItem(EDIT_KEY);
+    return { changed: false };
+  }
+  const res = await fetch('/__dev/map-layout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(snapshotLayout()) });
+  if (!res.ok) throw new Error(await res.text());
+  sessionStorage.removeItem(EDIT_KEY);
+  return { changed: true };
+}

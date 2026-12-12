@@ -360,8 +360,9 @@ export function hexRadius(hex: HexDef): number {
 }
 
 export function hexCenter(hex: HexDef): { x: number; y: number } {
-  const o = realmOrigin(realmOf(hex));
-  const c = { x: o.x + HEX_SIZE * SPREAD * Math.sqrt(3) * (hex.q + hex.r / 2), y: o.y + HEX_SIZE * SPREAD * 1.5 * hex.r };
+  // An off-shoot sits around its parent, wherever the parent is now (dev mode's map editor moves it).
+  const base = hex.parent ? HEXES.find((x) => x.id === hex.parent)! : hex;
+  const c = cellCenter(realmOf(hex), base.q, base.r);
   if (hex.edge !== undefined) {
     // Halfway to where the neighbouring main hex in that direction would be.
     const a = (Math.PI / 180) * 60 * hex.edge;
@@ -373,6 +374,47 @@ export function hexCenter(hex: HexDef): { x: number; y: number } {
   const a = (Math.PI / 180) * (30 + 60 * hex.slot);
   const d = HEX_SIZE * SPREAD;
   return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
+}
+
+/** Distance between the centres of two neighbouring main hexes. */
+export const GRID_STEP = HEX_SIZE * SPREAD * Math.sqrt(3);
+
+/** Where the main hex at (q, r) of a world sits. */
+export function cellCenter(realm: RealmDef, q: number, r: number): { x: number; y: number } {
+  const o = realmOrigin(realm);
+  return { x: o.x + HEX_SIZE * SPREAD * Math.sqrt(3) * (q + r / 2), y: o.y + HEX_SIZE * SPREAD * 1.5 * r };
+}
+
+/** The grid cell (q, r) of a world nearest to a point. */
+export function cellAt(realm: RealmDef, p: { x: number; y: number }): { q: number; r: number } {
+  const o = realmOrigin(realm);
+  const fr = (p.y - o.y) / (HEX_SIZE * SPREAD * 1.5);
+  const fq = (p.x - o.x) / (HEX_SIZE * SPREAD * Math.sqrt(3)) - fr / 2;
+  // Cube rounding.
+  const fs = -fq - fr;
+  let q = Math.round(fq);
+  let r = Math.round(fr);
+  const s = Math.round(fs);
+  const dq = Math.abs(q - fq);
+  const dr = Math.abs(r - fr);
+  const ds = Math.abs(s - fs);
+  if (dq > dr && dq > ds) q = -r - s;
+  else if (dr > ds) r = -q - s;
+  return { q: q + 0, r: r + 0 };
+}
+
+/** The world whose big hex holds a point, if any. */
+export function realmAt(p: { x: number; y: number }): RealmDef | undefined {
+  const R = realmRadius();
+  return REALMS.find((realm) => {
+    const c = realmCenter(realm);
+    return hexNorm(p.x - c.x, p.y - c.y) <= R;
+  });
+}
+
+/** Forget the cached size of the big hexes, after hexes moved (dev mode's map editor). */
+export function invalidateLayout(): void {
+  basicFrame = null;
 }
 
 /** A diamond: corners up, right, down, left. */
