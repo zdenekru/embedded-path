@@ -39,6 +39,7 @@ export const ICONS = {
   chevronRight: icon('<path d="M9 5l7 7-7 7"/>'),
   info: icon('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
   warning: icon('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>'),
+  eye: icon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   // A shovel in a pile of sand.
   sandbox: icon('<path d="M3 20h18M5 20c1.5-4 4-6 7-6s5.5 2 7 6"/><path d="M15 15 19 4M17.5 3.5l3 1"/>'),

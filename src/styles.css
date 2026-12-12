@@ -2588,6 +2588,11 @@ p.small {
   border: 1px dashed #c2410c;
   color: #c2410c;
 }
+.btn.dev[aria-pressed='true'] {
+  border-style: solid;
+  background: #c2410c;
+  color: #fff;
+}
 
 .challenge-code {
   flex: none;

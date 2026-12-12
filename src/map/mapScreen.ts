@@ -2,7 +2,7 @@ import type { Screen } from '../challenge/challengeScreen';
 import { PCB_CHALLENGES } from '../pcb/pcbChallenges';
 import { CHALLENGES } from '../challenge/challenges';
 import { QUIZ_BANKS } from '../quiz/banks';
-import { DEV_MODE } from '../devMode';
+import { DEV_MODE, devViewAll, setDevViewAll } from '../devMode';
 import { store } from '../state/store';
 import { iconButton, topbar } from '../ui/chrome';
 import { clear, fragment, h, s } from '../ui/dom';
@@ -31,18 +31,21 @@ export interface MapNav {
  */
 export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string): Screen {
   const mastered = (id: string): boolean => store.isMastered(id);
+  const viewAll = devViewAll();
+  const statusOf = (hex: HexDef): HexStatus => hexStatus(hex, mastered, viewAll);
+  const realmStatusOf = (realm: RealmDef): RealmStatus => realmStatus(realm, mastered, viewAll);
   // Hexes that were not visible before the last mastery get a reveal animation.
   const before = (id: string): boolean => id !== justMastered && store.isMastered(id);
   const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon' || st === 'locked';
-  const fresh = new Set(justMastered ? HEXES.filter((x) => shown(hexStatus(x, mastered)) && !shown(hexStatus(x, before))).map((x) => x.id) : []);
+  const fresh = new Set(justMastered ? HEXES.filter((x) => shown(statusOf(x)) && !shown(hexStatus(x, before, viewAll))).map((x) => x.id) : []);
   // Newly found "?" hexes pop up only after the named ones have appeared.
   const freshFog = new Set(
-    justMastered ? HEXES.filter((x) => hexStatus(x, mastered) === 'fog' && hexStatus(x, before) === 'hidden').map((x) => x.id) : [],
+    justMastered ? HEXES.filter((x) => statusOf(x) === 'fog' && hexStatus(x, before, viewAll) === 'hidden').map((x) => x.id) : [],
   );
 
   let selected: HexDef | null =
-    HEXES.find((x) => x.id === focusHex && hexStatus(x, mastered) !== 'hidden') ??
-    HEXES.find((x) => hexStatus(x, mastered) === 'available') ??
+    HEXES.find((x) => x.id === focusHex && statusOf(x) !== 'hidden') ??
+    HEXES.find((x) => statusOf(x) === 'available') ??
     HEXES[0];
 
   // The hex the player last tapped: tapping it again plays. The panel's default selection does not count.
@@ -60,9 +63,9 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
   const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : [])), legend(), detail);
-  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu }), stage);
+  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: ['Map'], onHome: nav.toMenu, extra: DEV_MODE ? [viewAllButton()] : [] }), stage);
 
-  const visible = HEXES.filter((x) => hexStatus(x, mastered) !== 'hidden');
+  const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
   const xs = visible.map((x) => hexCenter(x).x);
   const ys = visible.map((x) => hexCenter(x).y);
   const pad = HEX_SIZE * 1.6;
@@ -83,7 +86,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     maxWidth: 9000,
   });
 
-  const playable = (hex: HexDef): boolean => hasContent(hex) && ['available', 'mastered'].includes(hexStatus(hex, mastered));
+  const playable = (hex: HexDef): boolean => hasContent(hex) && ['available', 'mastered'].includes(statusOf(hex));
 
   /** First tap focuses; a tap on the focused hex plays it. */
   function pick(hex: HexDef): void {
@@ -97,6 +100,16 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     const c = hexCenter(hex);
     pz.centerOn(c.x, c.y);
     render();
+  }
+
+  /** Dev mode only: show every hex on the map, or again only what has been unlocked. */
+  function viewAllButton(): HTMLButtonElement {
+    const b = iconButton(ICONS.eye, viewAll ? 'Dev mode: hide what is not unlocked yet' : 'Dev mode: show every world and hex on the map', () => {
+      setDevViewAll(!viewAll);
+      nav.refresh(undefined, selected?.id);
+    }, { text: 'Dev: View All', cls: 'dev' });
+    b.setAttribute('aria-pressed', String(viewAll));
+    return b;
   }
 
   function pickRealm(realm: RealmDef): void {
@@ -123,12 +136,12 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content.append(realms, traces, tiles);
 
     for (const realm of REALMS) {
-      const st = realmStatus(realm, mastered);
+      const st = realmStatusOf(realm);
       if (st !== 'hidden') realms.append(drawRealm(realm, st, selectedRealm === realm));
     }
 
     for (const hex of HEXES) {
-      const st = hexStatus(hex, mastered);
+      const st = statusOf(hex);
       if (st === 'hidden' || st === 'fog') continue;
       if (hex.parent) {
         // A thin trace ties a side hex to its parent.
@@ -145,7 +158,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     }
 
     for (const hex of HEXES) {
-      const st = hexStatus(hex, mastered);
+      const st = statusOf(hex);
       if (st === 'hidden') continue;
       const reveal = fresh.has(hex.id) ? 'fresh' : freshFog.has(hex.id) ? 'fresh-fog' : '';
       tiles.append(drawHex(hex, st, selected?.id === hex.id, reveal, progress(hex), isCrowned(hex, mastered), () => pick(hex)));
@@ -169,7 +182,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       return;
     }
     detail.hidden = false;
-    const st = hexStatus(hex, mastered);
+    const st = statusOf(hex);
     const parts: Node[] = [];
     if (st === 'fog') {
       parts.push(h('div', { class: 'card-kicker' }, 'Unexplored'), h('h2', {}, '???'), h('p', {}, 'Master the hexes next to it to find out what lies here.'));
@@ -244,7 +257,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   function renderRealmDetail(realm: RealmDef): void {
     detail.hidden = false;
-    const st = realmStatus(realm, mastered);
+    const st = realmStatusOf(realm);
     const mains = HEXES.filter((x) => !x.parent && realmOf(x) === realm);
     const built = mains.filter(hasContent);
     const gate = HEXES.find((x) => x.id === realm.gate);

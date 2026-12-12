@@ -109,6 +109,21 @@ describe('hex map layout', () => {
   });
 });
 
+describe('dev mode: View All', () => {
+  it('shows every world and hex: playable ones as they are, the rest locked or soon', () => {
+    const none = (): boolean => false;
+    for (const r of REALMS) expect(realmStatus(r, none, true), r.id).toBe('open');
+    for (const x of HEXES) expect(hexStatus(x, none, true), x.id).not.toMatch(/hidden|fog/);
+    const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, none, true);
+    expect(st('first-light')).toBe('available');
+    expect(st('regulators')).toBe('locked');
+    expect(st('led-colours')).toBe('locked');
+    expect(st('op-amps')).toBe('soon');
+    expect(st('op-amps-test')).toBe('soon');
+    expect(hexStatus(HEXES.find((x) => x.id === 'regulators')!, none)).toBe('hidden');
+  });
+});
+
 describe('worlds (big hexes)', () => {
   const realm = (id: string) => REALMS.find((r) => r.id === id)!;
 

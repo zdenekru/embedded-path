@@ -100,7 +100,12 @@ const MAIN: HexDef[] = [
   { id: 'relay-logic', code: 'RLY', realm: 'automation', q: 3, r: -1, title: 'Relay Logic', blurb: 'Relay logic control: contacts and coils wired into interlocks, self-holding circuits and sequences, the way machines were run before chips.', requires: ['relays'], phase: 7, challenges: [] },
   { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: 'Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', requires: ['relay-logic'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
-  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 2, r: -4, title: 'Op-Amps', blurb: 'The operational amplifier: comparator, inverting and non-inverting amplifier, voltage follower.', requires: ['transistors'], phase: 7, challenges: [] },
+  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 1, r: -3, title: 'Op-Amps', blurb: 'The operational amplifier: two inputs, one output, a huge gain. Supplies, the output that cannot pass the rails, and the two golden rules.', requires: ['transistors'], phase: 7, challenges: [] },
+  { id: 'comparators', code: 'CMP', realm: 'analog', q: 1, r: -2, title: 'Comparators', blurb: 'An op-amp with no feedback: its output slams to one rail or the other as one input passes the other. Thresholds, light and temperature switches.', requires: ['op-amps'], phase: 7, challenges: [] },
+  { id: 'amplifiers', code: 'AMP', realm: 'analog', q: 0, r: -2, title: 'Amplifiers', blurb: 'Negative feedback tames the gain: inverting and non-inverting amplifiers, the gain set by two resistors.', requires: ['op-amps'], phase: 7, challenges: [] },
+  { id: 'op-amp-maths', code: 'MTH', realm: 'analog', q: -1, r: -1, title: 'Op-Amp Maths', blurb: 'Circuits that calculate: add voltages, subtract them, and integrate over time.', requires: ['amplifiers'], phase: 7, challenges: [] },
+  { id: 'active-filters', code: 'AF', realm: 'analog', q: 0, r: -1, title: 'Active Filters', blurb: 'Filters with gain and a sharp edge: an op-amp with resistors and capacitors, no coils needed.', requires: ['amplifiers'], phase: 7, challenges: [] },
+  { id: 'oscillators', code: 'WAV', realm: 'analog', q: 1, r: -1, title: 'Oscillators', blurb: 'Feedback that never settles: square, triangle and sine waves from an op-amp, two resistors and a capacitor.', requires: ['comparators'], phase: 7, challenges: [] },
   // PCB, opened by Measuring: the circuit leaves the breadboard.
   { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: 'First Lines', blurb: 'Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
   { id: 'zones', code: 'ZON', realm: 'pcb', q: -3, r: 2, title: 'Zones', blurb: 'Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
@@ -135,6 +140,18 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['rectifiers', 1, 'bridge', 'RE-1', 'Bridge', 'Four diodes turn both halves of AC into DC, and any battery the right way round.', ['br-full', 'br-polarity']],
   ['rectifiers', 2, 'bench-supply', 'RE-2', 'Bench Supply', 'Bridge, capacitor and zener: a steady 5.1 V from AC.', ['bs-five']],
   ['rectifiers', 3, 'doubler', 'RE-3', 'Voltage Doubler', 'Two diodes and two capacitors stack up twice the peak.'],
+  ['op-amps', 0, 'rail-to-rail', 'OPA-1', 'Rail to Rail', 'How close the output gets to the supply rails, and why single-supply op-amps care.'],
+  ['op-amps', 1, 'opamp-specs', 'OPA-2', 'Datasheet Specs', 'Offset voltage, bias current, slew rate: what the numbers in an op-amp datasheet mean.'],
+  ['comparators', 0, 'hysteresis', 'CMP-1', 'Hysteresis', 'The Schmitt trigger: two thresholds, so a slow or noisy input switches cleanly once.'],
+  ['comparators', 1, 'window-comparator', 'CMP-2', 'Window Comparator', 'Two comparators: is the voltage inside the window, too low or too high?'],
+  ['amplifiers', 0, 'follower', 'AMP-1', 'Voltage Follower', 'Gain of one, yet so useful: a buffer that copies a voltage without loading it.'],
+  ['amplifiers', 1, 'gain-bandwidth', 'AMP-2', 'Gain-Bandwidth', 'More gain, less bandwidth: why an amplifier runs out of speed.'],
+  ['op-amp-maths', 0, 'integrator', 'MTH-1', 'Integrator', 'A capacitor in the feedback: the output ramps for as long as the input stays.'],
+  ['op-amp-maths', 1, 'difference-amp', 'MTH-2', 'Difference Amplifier', 'Subtract one voltage from another, and reject what both have in common.'],
+  ['active-filters', 0, 'sallen-key', 'AF-1', 'Sallen-Key', 'The classic two-pole active low-pass and high-pass filter.'],
+  ['active-filters', 1, 'band-pass', 'AF-2', 'Band-Pass', 'Let one band of frequencies through: a tone picker.'],
+  ['oscillators', 0, 'relaxation', 'WAV-1', 'Square & Triangle', 'A Schmitt trigger and an integrator in a loop: a function generator.'],
+  ['oscillators', 1, 'wien-bridge', 'WAV-2', 'Wien Bridge', 'A sine wave from feedback that is just strong enough, and how to keep it that way.'],
   ['regulators', 0, 'adjustable', 'REG-1', 'LM317', 'The adjustable regulator: two resistors set any voltage from 1.25 V up.', ['adj-set', 'adj-knob']],
   ['regulators', 2, 'reg-heat', 'REG-2', 'Heat', 'Where the extra volts go: watts, heatsinks, thermal shutdown and efficiency.', ['heat-sink', 'heat-watts']],
   ['diodes', 2, 'flyback', 'DI-3', 'Flyback', 'Catch a relay coil’s kick on the scope, then tame it with one diode.', ['fb-kick']],
@@ -185,6 +202,12 @@ const QUIZZES: [string, number][] = [
   ['divider', 0],
   ['va-curves', 5],
   ['regulators', 4],
+  ['op-amps', 0],
+  ['comparators', 0],
+  ['amplifiers', 0],
+  ['op-amp-maths', 0],
+  ['active-filters', 0],
+  ['oscillators', 0],
 ];
 
 export const HEXES: HexDef[] = [
@@ -224,17 +247,23 @@ export function realmOf(hex: HexDef): RealmDef {
  */
 export type RealmStatus = 'open' | 'locked' | 'hidden';
 
-export function realmStatus(realm: RealmDef, mastered: (id: string) => boolean): RealmStatus {
-  if (!realm.gate || mastered(realm.gate)) return 'open';
+export function realmStatus(realm: RealmDef, mastered: (id: string) => boolean, revealAll = false): RealmStatus {
+  if (revealAll || !realm.gate || mastered(realm.gate)) return 'open';
   const st = hexStatus(HEXES.find((x) => x.id === realm.gate)!, mastered);
   return st === 'hidden' || st === 'fog' ? 'hidden' : 'locked';
 }
 
-/** `locked`: a side hex with challenges, waiting for its parent to be mastered. */
+/** `locked`: a side hex with challenges, waiting for its parent to be mastered (or, in dev mode's View All, any hex not open yet). */
 export type HexStatus = 'mastered' | 'available' | 'locked' | 'soon' | 'fog' | 'hidden';
 
-export function hexStatus(hex: HexDef, mastered: (id: string) => boolean): HexStatus {
+export function hexStatus(hex: HexDef, mastered: (id: string) => boolean, revealAll = false): HexStatus {
   if (mastered(hex.id)) return 'mastered';
+  if (revealAll) {
+    // Dev mode's View All: everything in sight; what cannot be played yet shows locked.
+    if (!hasContent(hex)) return 'soon';
+    const ready = hex.parent ? mastered(hex.parent) : isRevealed(hex, mastered);
+    return ready ? 'available' : 'locked';
+  }
   if (hex.parent) {
     // A side hex shows up with its parent and is never fogged.
     const parent = HEXES.find((x) => x.id === hex.parent)!;
