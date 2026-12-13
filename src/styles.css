@@ -1596,12 +1596,16 @@ p {
 
 .menu-screen {
   align-items: center;
-  justify-content: center;
+  /* The card is centred with auto margins, so on a short window it scrolls instead of losing its top and bottom. */
+  justify-content: flex-start;
+  overflow-y: auto;
   padding: 16px;
   background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--desk) 80%, #fff 20%), var(--desk) 75%);
 }
 
 .menu-card {
+  margin: auto 0;
+  flex: none;
   width: min(460px, 100%);
   padding: 36px 40px 28px;
   background: var(--surface);
@@ -4053,4 +4057,19 @@ body.col-resizing .maker-workbench .panel {
 }
 .hex-detail .edit-ok {
   color: #16a34a;
+}
+
+/* Short windows (a laptop with browser toolbars): a more compact main menu. */
+@media (max-height: 760px) {
+  .menu-card {
+    padding: 22px 32px 18px;
+    gap: 10px;
+  }
+  .menu-art {
+    width: 84px;
+    height: 84px;
+  }
+  .menu-card h1 {
+    font-size: 32px;
+  }
 }
