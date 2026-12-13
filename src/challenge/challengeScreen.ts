@@ -506,7 +506,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   function devRestartHere(): { title: string; run(): void } {
     if (sandbox || !hex) {
       return {
-        title: t('Dev mode: empty the sandbox board (the rest of the game stays)', 'Vývojářský režim: vyprázdnit desku pískoviště (zbytek hry zůstane)'),
+        title: t('Dev mode: empty the sandbox board (the rest of the game stays)', 'Vývojářský režim: vyprázdnit desku sandboxu (zbytek hry zůstane)'),
         run: () => {
           restart();
           sch.resetLayout();
@@ -531,7 +531,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Pískoviště s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
+    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Sandbox s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -777,6 +777,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       items.push(iconButton(ICONS.check, part.heatsink ? t('Unscrew the heatsink from the tab', 'Odšroubovat chladič z chladicí plošky') : t('Screw a heatsink onto the tab: it sheds five times the heat', 'Přišroubovat chladič na chladicí plošku: odvede pětkrát víc tepla'), () => setHeatsink(part.id, !part.heatsink), { text: part.heatsink ? t('Heatsink off', 'Sundat chladič') : t('Heatsink on', 'Nasadit chladič'), cls: 'small' }));
     }
     if (part.kind === 'spdt') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Flip to A', 'Přepnout na A') : t('Flip to B', 'Přepnout na B'), cls: 'small' }));
+    if (part.kind !== 'wire') items.push(iconButton(ICONS.rotate, t('Turn it 90° on the breadboard (or press R while dragging it)', 'Otočit ji na nepájivém poli o 90° (nebo při tažení stiskni R)'), turnSelectedOnBoard, { text: t('Rotate', 'Otočit'), cls: 'small' }));
     items.push(iconButton(ICONS.trash, t('Remove (Delete)', 'Odstranit (Delete)'), deleteSelected, { text: t('Remove', 'Odstranit'), cls: 'small danger' }));
     selectionBar.replaceChildren(...items);
   }
@@ -814,6 +815,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     selectedId = null;
     hoverId = null;
     update();
+  }
+
+  /** Turn the selected part on the breadboard: the touch way to do what R does while dragging. */
+  function turnSelectedOnBoard(): void {
+    if (!selectedId) return;
+    const legs = bb.turnedLegs(selectedId);
+    if (legs) actions.moveLegs(selectedId, legs);
+    else actions.notify(t('No room to turn it here: move it somewhere freer first.', 'Tady se nemá kam otočit: nejdřív ji přesuň tam, kde je víc místa.'));
   }
 
   function flipSelected(): void {

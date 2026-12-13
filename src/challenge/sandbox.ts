@@ -128,7 +128,7 @@ function sandboxHint(ctx: GoalCtx): Hint {
 export function sandboxDef(kit: SandboxKit, instrument: SandboxInstrument): ChallengeDef {
   return {
     id: 'sandbox',
-    title: t('Breadboard Sandbox', 'Pískoviště s nepájivým polem'),
+    title: t('Breadboard Sandbox', 'Sandbox s nepájivým polem'),
     brief: t('A free bench with every part and instrument you have met so far. Try your own ideas: nothing is graded, and the board is kept for next time.', 'Volný pracovní stůl se všemi součástkami a přístroji, které už znáš. Zkoušej vlastní nápady: nic se nehodnotí a deska ti zůstane na příště.'),
     success: '',
     battery: { ...BATTERY },

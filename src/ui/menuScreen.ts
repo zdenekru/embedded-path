@@ -18,7 +18,7 @@ export function menuScreen(nav: MenuNav): Screen {
 
   const reset = h('button', { class: 'btn ghost', type: 'button', hidden: !hasProgress }, t('Reset progress', 'Smazat postup'));
   reset.addEventListener('click', () => {
-    modal([h('h2', {}, t('Reset all progress?', 'Smazat celý postup?')), h('p', {}, t('Mastered hexes and the sandbox board will be forgotten. Your night mode setting stays.', 'Zvládnuté hexy i deska v pískovišti budou zapomenuty. Nastavení nočního režimu zůstane.'))], [
+    modal([h('h2', {}, t('Reset all progress?', 'Smazat celý postup?')), h('p', {}, t('Mastered hexes and the sandbox board will be forgotten. Your night mode setting stays.', 'Zvládnuté hexy i deska v sandboxu budou zapomenuty. Nastavení nočního režimu zůstane.'))], [
       { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
       {
         label: t('Reset', 'Smazat'),

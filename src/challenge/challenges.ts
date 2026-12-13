@@ -4246,7 +4246,7 @@ export const OSC_KNOBS: ChallengeDef = {
   intro: {
     kicker: t('New tool', 'Nový nástroj'),
     headline: t('The bench scope', 'Stolní osciloskop'),
-    body: t('A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.', 'Skutečný stolní osciloskop nehádá: měřítko mu nastavíš ovladači. Nauč se ty tři důležité a ukáže ti cokoli. Dokonči tuhle výzvu a zůstane ti na stole: každá výzva s osciloskopem i pískoviště dostanou místo malého právě tenhle.'),
+    body: t('A real bench scope does not guess: you set its scale with knobs. Learn the three that matter and it shows you anything. Finish this challenge and it stays on your bench: every challenge with a scope, and the sandbox, gets it instead of the little one.', 'Skutečný stolní osciloskop nehádá: měřítko mu nastavíš ovladači. Nauč se ty tři důležité a ukáže ti cokoli. Dokonči tuhle výzvu a zůstane ti na stole: každá výzva s osciloskopem i sandbox dostanou místo malého právě tenhle.'),
     tools: [t('Bench scope: VOLTS/DIV, TIME/DIV, TRIGGER, AUTO, cursors', 'Stolní osciloskop: V/DÍLEK, ČAS/DÍLEK, SPOUŠTĚNÍ, AUTO, kurzory'), t('AC source, 6 V peak, 50 Hz', 'Střídavý zdroj, vrchol 6 V, 50 Hz')],
     knowledge: [t('Volts per division and clipping', 'Volty na dílek a ořezání'), t('Timebase: periods on screen', 'Časová základna: periody na obrazovce'), t('The trigger', 'Spouštění')],
   },

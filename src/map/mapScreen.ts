@@ -720,10 +720,10 @@ function sandboxButton(open: () => void): HTMLButtonElement {
       class: 'map-sandbox',
       type: 'button',
       disabled: !unlocked,
-      title: unlocked ? t('A free breadboard with every part and tool you have met so far', 'Volné nepájivé pole se všemi součástkami a nástroji, které už znáš') : t('Finish a challenge to open the Breadboard Sandbox', 'Splň nějakou výzvu a otevře se Pískoviště s nepájivým polem'),
+      title: unlocked ? t('A free breadboard with every part and tool you have met so far', 'Volné nepájivé pole se všemi součástkami a nástroji, které už znáš') : t('Finish a challenge to open the Breadboard Sandbox', 'Splň nějakou výzvu a otevře se Sandbox s nepájivým polem'),
     },
     fragment(unlocked ? ICONS.sandbox : ICONS.lock),
-    h('span', {}, t('Breadboard Sandbox', 'Pískoviště s nepájivým polem')),
+    h('span', {}, t('Breadboard Sandbox', 'Sandbox s nepájivým polem')),
   );
   b.addEventListener('click', open);
   return b;

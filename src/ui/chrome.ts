@@ -36,7 +36,7 @@ function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonEleme
   if (scoped) return iconButton(ICONS.reset, scoped.title, scoped.run, { text: t('Dev: Restart', 'Dev: Znovu'), cls: 'dev' });
   return iconButton(
     ICONS.reset,
-    t('Dev mode: wipe all progress and the sandbox, and start again', 'Dev režim: smazat celý postup i pískoviště a začít znovu'),
+    t('Dev mode: wipe all progress and the sandbox, and start again', 'Dev režim: smazat celý postup i sandbox a začít znovu'),
     () => {
       store.reset();
       clearSandbox();

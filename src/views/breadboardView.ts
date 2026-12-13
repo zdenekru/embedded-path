@@ -186,6 +186,28 @@ export class BreadboardView {
   }
 
   /** Start dragging a new part out of the parts bin. */
+  /**
+   * Legs for a placed part turned about its middle: the next quarter turn clockwise that lands in
+   * free holes (a 555 only turns round, 180°). Null when no turn fits, and for wires.
+   */
+  turnedLegs(partId: string): [HoleId, HoleId] | null {
+    const state = this.state;
+    const part = state?.circuit.parts.find((x) => x.id === partId);
+    if (!state || !part || part.kind === 'wire') return null;
+    const m = partCentre(part);
+    if (part.kind === 'timer') {
+      const legs = snapTimer(m, !part.legs[0].startsWith('e'), this.boards());
+      return legs && legsValid(state.circuit, part.kind, legs, part.id) ? legs : null;
+    }
+    const a0 = holePos(part.legs[0]);
+    const b0 = holePos(part.legs[1]);
+    for (let rot = 1; rot < 4; rot++) {
+      const legs = snapLegs(m, rotate({ x: b0.x - a0.x, y: b0.y - a0.y }, rot), 14, this.boards());
+      if (legs && legsValid(state.circuit, part.kind, legs, part.id)) return legs;
+    }
+    return null;
+  }
+
   beginNewPart(spec: PartSpec, e: PointerEvent, source: HTMLElement): void {
     if (!this.state) return;
     const { kind } = spec;
