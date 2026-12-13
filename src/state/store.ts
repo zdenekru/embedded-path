@@ -13,7 +13,7 @@ export interface SaveData {
 const KEY = 'embedded-path/save';
 
 function defaults(): SaveData {
-  return { v: 1, mastered: [], completed: [], seenIntro: [], settings: { night: false, sound: true } };
+  return { v: 1, mastered: [], completed: [], seenIntro: [], settings: { night: true, sound: true } };
 }
 
 function load(): SaveData {
