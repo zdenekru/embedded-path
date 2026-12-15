@@ -145,6 +145,21 @@ export class BreadboardView {
     document.removeEventListener('keydown', this.onKey, true);
   }
 
+  /** Where a point of the board is on the screen (client pixels); null while the board is not shown. */
+  clientPoint(p: Point): Point | null {
+    const ctm = this.svg.getScreenCTM();
+    if (!ctm || this.svg.getBoundingClientRect().width === 0) return null;
+    const q = new DOMPoint(p.x, p.y).matrixTransform(ctm);
+    return { x: q.x, y: q.y };
+  }
+
+  /** A box of the board (world units) on the screen. */
+  clientRect(r: { x: number; y: number; w: number; h: number }): DOMRect | null {
+    const a = this.clientPoint({ x: r.x, y: r.y });
+    const b = this.clientPoint({ x: r.x + r.w, y: r.y + r.h });
+    return a && b ? new DOMRect(a.x, a.y, b.x - a.x, b.y - a.y) : null;
+  }
+
   zoom(factor: number): void {
     this.pz.zoomBy(factor);
   }

@@ -4085,3 +4085,149 @@ body.col-resizing .maker-workbench .panel {
   font: 700 16px var(--mono);
   fill: var(--sch-text);
 }
+
+/* Guided tour: the screen dims around the lit part; clicks pass through to the real screen. */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.tour-spot {
+  position: fixed;
+  border-radius: 10px;
+  box-shadow: 0 0 0 200vmax rgba(10, 8, 6, 0.58);
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  transition: left 0.3s ease, top 0.3s ease, width 0.3s ease, height 0.3s ease;
+}
+
+.tour-spot.none {
+  outline: none;
+}
+
+.tour-bubble {
+  position: fixed;
+  pointer-events: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+  padding: 14px 16px 12px;
+  transition: left 0.3s ease, top 0.3s ease;
+}
+
+.tour-bubble.action {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tour-count {
+  font: 600 12px var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tour-end {
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: 500 13px var(--font);
+  cursor: pointer;
+  padding: 4px 0 4px 8px;
+}
+
+.tour-end:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.tour-title {
+  margin: 6px 0 6px;
+  font-size: 18px;
+}
+
+.tour-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.tour-waiting {
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text);
+  font: 600 13px var(--font);
+}
+
+.tour-bubble.done .tour-waiting {
+  background: color-mix(in srgb, var(--good) 20%, transparent);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.tour-actions .spacer {
+  flex: 1;
+}
+
+.tour-hand {
+  position: fixed;
+  left: 0;
+  top: 0;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+  transition: transform 0.06s linear;
+}
+
+.tour-press {
+  position: fixed;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  box-sizing: border-box;
+}
+
+.tour-trail-svg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tour-trail {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-dasharray: 8 7;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot,
+  .tour-bubble {
+    transition: none;
+  }
+}

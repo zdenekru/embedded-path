@@ -101,6 +101,8 @@ export interface ChallengeDef {
   scopeStart?: Partial<ScopeSettings>;
   /** A heatsink is at hand: a selected regulator gets a button to screw it on or off. */
   heatsink?: boolean;
+  /** A guided tour of the bench screen: starts after the intro the first time, and a top-bar button replays it. */
+  tour?: 'basics';
   /** The player may swap the source's leads (a button in the top bar of the board). */
   reversible?: boolean;
   toolbox: ToolItem[];
@@ -221,6 +223,7 @@ export const FIRST_LIGHT: ChallengeDef = {
   },
   success: t('Your LED glows safely: the resistor limits the current, exactly as Ohm’s law predicts.', 'Tvoje LED bezpečně svítí: rezistor omezuje proud přesně tak, jak předpovídá Ohmův zákon.'),
   battery: BATTERY,
+  tour: 'basics',
   toolbox: [
     { kind: 'led' },
     { kind: 'resistor', ohms: 100 },

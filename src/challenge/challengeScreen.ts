@@ -22,6 +22,8 @@ import { BreadboardView } from '../views/breadboardView';
 import type { ScopeCapture } from '../views/meterDraw';
 import { DSO_PARK } from '../views/dsoDraw';
 import { SchematicView } from '../views/schematicView';
+import { basicsTour } from './basicsTour';
+import { startTour, type Tour } from './tour';
 import type { BenchActions, BenchState } from './bench';
 import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
 import { csPlural, t } from '../i18n';
@@ -69,6 +71,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let burntCount = 0;
   const latched = new Set<string>();
   let completedShown = false;
+  /** The guided tour, while it runs. */
+  let tour: Tour | null = null;
   let beeping = false;
   let capture: ScopeCapture | null = null;
   let scopeSet: ScopeSettings = { ...newScope(), ...def.scopeStart };
@@ -274,7 +278,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
   const toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
 
-  const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, zoomControls({ zoom: (f) => bb.zoom(f), fit: () => bb.fit() }), toastEl, hintEl);
+  const bbZoom = zoomControls({ zoom: (f) => bb.zoom(f), fit: () => bb.fit() });
+  const bbStage = h('div', { class: 'stage bb-stage' }, bb.el, bbZoom, toastEl, hintEl);
   // Sandbox: which value lists in the parts bin are unrolled (kept when the bin is rebuilt).
   const openGroups = new Set<string>();
   const makeToolbox = (): HTMLElement =>
@@ -378,6 +383,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const index = hex ? hex.challenges.indexOf(def.id) : 0;
   const total = hex ? hex.challenges.length : 0;
   const goalsList = h('ul', { class: 'goals' });
+  const briefCard = h('div', { class: 'card brief' });
+  const knowledgeCard = knowledgeCarousel(def);
+  const goalsCard = h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList);
   const footer = sandbox
     ? h(
         'footer',
@@ -398,16 +406,18 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     : h(
         'footer',
         { class: 'challenge-info' },
-        h(
-          'div',
-          { class: 'card brief' },
-          h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
-          h('h2', {}, def.title),
-          linkPartNumbers(h('p', {}, def.brief)),
-        ),
-        knowledgeCarousel(def),
-        h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList),
+        fillBrief(),
+        knowledgeCard,
+        goalsCard,
       );
+  function fillBrief(): HTMLElement {
+    briefCard.append(
+      h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
+      h('h2', {}, def.title),
+      linkPartNumbers(h('p', {}, def.brief)),
+    );
+    return briefCard;
+  }
 
   /** Sandbox: which instrument is on the desk and what powers the board. */
   function deskCard(): HTMLElement {
@@ -525,13 +535,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const topExtra = [mapBtn, calculatorButton()];
+  // The guided tour of the screen (First Light): replay it any time.
+  if (def.tour && !sandbox) topExtra.unshift(iconButton(ICONS.info, t('Show me around this screen again', 'Provést mě znovu touto obrazovkou'), () => openTour(), { text: t('Tour', 'Prohlídka') }));
   if (sandbox?.pcbMaker) topExtra.unshift(moveToMakerButton(sandbox.pcbMaker));
   // Dev mode only (npm run dev): finish the challenge without building anything.
   if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
+  const topbarEl = topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Sandbox s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() });
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
-    topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Sandbox s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() }),
+    topbarEl,
     h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
     workbench,
     footer,
@@ -664,6 +677,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     goalsList.replaceChildren(
       ...def.goals.map((g, i) => h('li', { class: met[i] ? 'met' : '' }, fragment(met[i] ? ICONS.check : ICONS.circle), h('span', {}, g.label))),
     );
+    tour?.check();
     const hint = def.hint(goalCtx());
     hintEl.className = `hint ${hint.level}`;
     hintEl.replaceChildren(fragment(hint.level === 'good' ? ICONS.check : hint.level === 'info' ? ICONS.info : ICONS.warning), h('span', {}, hint.text));
@@ -946,6 +960,37 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   capsChanging = circuit.parts.some((p) => p.kind === 'capacitor');
   schedule();
 
+  function openTour(): void {
+    tour?.destroy();
+    track(`tour-start/${def.id}`);
+    tour = startTour(
+      basicsTour({
+        circuit: () => circuit,
+        bb: () => bb,
+        topbar: topbarEl,
+        brief: briefCard,
+        knowledge: knowledgeCard,
+        goals: goalsCard,
+        toolbox: () => toolbox,
+        toolButton: (kind, ohms) => {
+          const i = def.toolbox.findIndex((item) => item.kind === kind && (ohms === undefined || ('ohms' in item && item.ohms === ohms)));
+          return i < 0 ? null : (toolbox.querySelectorAll<HTMLElement>('.tool')[i] ?? null);
+        },
+        stage: bbStage,
+        selectionBar,
+        zoom: bbZoom,
+        hint: hintEl,
+        schPanel,
+        reset: resetBtn,
+        showView,
+        select: (id) => actions.select(id),
+      }),
+      () => {
+        tour = null;
+        track(`tour-end/${def.id}`);
+      },
+    );
+  }
   const intro = def.intro;
   if (intro && !store.get().seenIntro.includes(def.id)) {
     window.setTimeout(() => {
@@ -962,7 +1007,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
           ),
           h('p', { class: 'muted' }, t('Desktop: drag parts, scroll to zoom, drag empty space to pan. Touch: drag parts, pinch to zoom, two fingers to pan.', 'Počítač: součástky přetahuj myší, kolečkem přibližuj, tažením prázdného místa posouvej. Dotyk: součástky přetahuj prstem, sevřením dvou prstů přibližuj, dvěma prsty posouvej.')),
         ],
-        [{ label: t('Start', 'Začít'), primary: true, onClick: () => store.markIntroSeen(def.id) }],
+        [
+          {
+            label: def.tour ? t('Show me around', 'Provést mě') : t('Start', 'Začít'),
+            primary: true,
+            onClick: () => {
+              store.markIntroSeen(def.id);
+              if (def.tour) window.setTimeout(openTour, 200);
+            },
+          },
+        ],
         { dismissable: false },
       );
     }, 150);
@@ -975,6 +1029,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       document.removeEventListener('keyup', onKeyUp);
       window.clearTimeout(toastTimer);
       cancelAnimationFrame(frame);
+      tour?.destroy();
       bb.destroy();
     },
   };
