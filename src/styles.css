@@ -4259,3 +4259,14 @@ body.col-resizing .maker-workbench .panel {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
+
+.menu-disclaimer {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.menu-disclaimer a {
+  color: inherit;
+  text-decoration: underline;
+}

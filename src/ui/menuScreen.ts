@@ -49,6 +49,12 @@ export function menuScreen(nav: MenuNav): Screen {
       h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, t('Sound', 'Zvuk')), soundButton(), h('span', { class: 'muted' }, t('Night mode', 'Noční režim')), nightButton(), h('span', { class: 'muted' }, t('Fullscreen', 'Celá obrazovka')), fullscreenButton()),
       reset,
       coffeeButton(),
+      h(
+        'p',
+        { class: 'menu-disclaimer muted' },
+        t('For entertainment and education only: real circuits behave differently and can be dangerous. You build anything real at your own risk. ', 'Jen pro zábavu a vzdělávání: skutečné obvody se chovají jinak a mohou být nebezpečné. Cokoli skutečného stavíš na vlastní riziko. '),
+        h('a', { href: 'https://github.com/zdenekru/embedded-path/blob/main/DISCLAIMER.md', target: '_blank', rel: 'noopener' }, t('Disclaimer', 'Prohlášení')),
+      ),
       h('div', { class: 'menu-version muted' }, t(`Version ${VERSION}`, `Verze ${VERSION}`)),
     ),
   );

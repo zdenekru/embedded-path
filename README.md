@@ -4,6 +4,9 @@
 
 A browser game that teaches embedded electronics, from a battery, a resistor and an LED on a breadboard up to microcontrollers.
 
+> [!WARNING]
+> **For entertainment and general education only.** The simulator is simplified: a circuit that is safe in the game can be dangerous in reality. The creator accepts no liability for any damage that results from using this game or its code; you alone are responsible. Before you build anything real, check what is legal where you are and whether you need a licence, never work on mains voltage unless you are qualified, and read the manuals and datasheets of every part first. Read the full [disclaimer](DISCLAIMER.md).
+
 ## Develop
 
 ```sh
@@ -24,6 +27,10 @@ npm run build      # typecheck + production build into dist/
 | `src/map/` | Hex progress map |
 | `src/ui/` | Menu, top bar, dialogs, theme |
 | `src/analytics.ts` | Anonymous play statistics (GoatCounter, live site only) |
+
+## Disclaimer
+
+See [DISCLAIMER.md](DISCLAIMER.md) (English and Czech). In short: entertainment and education only, no liability of any kind, and you alone are responsible for whatever you build.
 
 ## License
 
