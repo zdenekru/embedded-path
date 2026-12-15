@@ -387,7 +387,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const total = hex ? hex.challenges.length : 0;
   const goalsList = h('ul', { class: 'goals' });
   const briefCard = h('div', { class: 'card brief' });
-  const knowledgeCard = knowledgeCarousel(def);
+  // The sandbox has no lessons (the carousel needs at least one card).
+  const knowledgeCard = sandbox || def.knowledge.length === 0 ? h('div', { class: 'card', hidden: true }) : knowledgeCarousel(def);
   const goalsCard = h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList);
   const footer = sandbox
     ? h(
