@@ -27,7 +27,8 @@ import { startTour, type Tour } from './tour';
 import type { BenchActions, BenchState } from './bench';
 import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
 import { csPlural, t } from '../i18n';
-import { INSTRUMENT_NAMES, sandboxDef, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
+import { projectButtons } from '../ui/projectButtons';
+import { INSTRUMENT_NAMES, readSandboxProject, sandboxDef, sandboxProject, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
   toMenu(): void;
@@ -51,6 +52,8 @@ const WIRE_COLORS = ['#2856C4', '#E3B81E', '#2E8B3A', '#E8761C', '#7A3FA8', '#E9
 export interface SandboxSetup {
   kit: SandboxKit;
   saved: SandboxSave | null;
+  /** Open this build instead (from a project file): it replaces the saved one. */
+  load(save: SandboxSave): void;
   /** Once the PCB Maker is open: send this circuit there as a schematic. */
   pcbMaker?: {
     /** The maker already holds a design, which the move replaces. */
@@ -538,6 +541,21 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   // The guided tour of the screen (First Light): replay it any time.
   if (def.tour && !sandbox) topExtra.unshift(iconButton(ICONS.info, t('Show me around this screen again', 'Provést mě znovu touto obrazovkou'), () => openTour(), { text: t('Tour', 'Prohlídka') }));
   if (sandbox?.pcbMaker) topExtra.unshift(moveToMakerButton(sandbox.pcbMaker));
+  // Sandbox: save the build to a file, open one.
+  if (sandbox) {
+    topExtra.unshift(
+      ...projectButtons({
+        kind: 'sandbox',
+        data: () => sandboxProject({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 }),
+        isEmpty: () => circuit.parts.length === 0,
+        read: (data) => {
+          const r = readSandboxProject(data, sandbox.kit);
+          return { skipped: r.skipped, apply: () => sandbox.load(r.save) };
+        },
+        toast,
+      }),
+    );
+  }
   // Dev mode only (npm run dev): finish the challenge without building anything.
   if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const topbarEl = topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Sandbox s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() });

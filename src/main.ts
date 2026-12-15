@@ -1,6 +1,6 @@
 import './analytics';
 import { CHALLENGES } from './challenge/challenges';
-import { encounteredChallenges, loadSandbox, sandboxKit } from './challenge/sandbox';
+import { encounteredChallenges, loadSandbox, sandboxKit, saveSandbox } from './challenge/sandbox';
 import type { Circuit } from './circuit/types';
 import { store } from './state/store';
 import { challengeScreen, type Screen } from './challenge/challengeScreen';
@@ -62,7 +62,15 @@ function toSandbox(): void {
         },
       }
     : undefined;
-  show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, { kit, saved: loadSandbox(), pcbMaker }));
+  show(challengeScreen(CHALLENGES['first-light-led'], null, { toMenu, toMap: () => toMap(), toChallenge }, {
+        kit,
+        saved: loadSandbox(),
+        pcbMaker,
+        load: (save) => {
+          saveSandbox(save);
+          toSandbox();
+        },
+      }));
 }
 
 /** The free board editor: every circuit and PCB tool met so far. */

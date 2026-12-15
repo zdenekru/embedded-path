@@ -8,7 +8,8 @@ import { ICONS } from '../ui/icons';
 import { FOOTPRINTS } from './footprints';
 import { drc, LAYER_NAMES, notOnBoard, type Board } from './model';
 import { pcbHint } from './pcbChallenges';
-import { clearMaker, emptyMaker, MAKER_SIZE, saveMaker, type LibraryPart, type MakerKit, type MakerSave } from './pcbMaker';
+import { projectButtons } from '../ui/projectButtons';
+import { clearMaker, emptyMaker, MAKER_SIZE, makerProject, readMakerProject, saveMaker, type LibraryPart, type MakerKit, type MakerSave } from './pcbMaker';
 import { PcbView } from './pcbView';
 import { readNets, type Schematic } from './schematic';
 import { SchEditor } from './schEditor';
@@ -361,7 +362,27 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     topbar({
       crumbs: [t('Map', 'Mapa'), t('PCB Maker', 'Návrhář DPS')],
       onHome: nav.toMenu,
-      extra: [iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') }), calculatorButton()],
+      extra: [
+        // Save the design to a file, open one.
+        ...projectButtons({
+          kind: 'pcb-maker',
+          data: () => makerProject({ sch: sch.sch, board: view.board }),
+          isEmpty: () => sch.sch.symbols.length === 0 && sch.sch.wires.length === 0 && sch.sch.power.length === 0,
+          read: (data) => {
+            const r = readMakerProject(data);
+            return {
+              skipped: r.skipped,
+              apply: () => {
+                saveMaker(r.save);
+                nav.reopen();
+              },
+            };
+          },
+          toast,
+        }),
+        iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') }),
+        calculatorButton(),
+      ],
       devRestart: {
         title: t('Dev mode: empty the PCB Maker (the rest of the game stays)', 'Vývojářský režim: vyprázdnit Návrhář DPS (zbytek hry zůstane)'),
         run: () => {

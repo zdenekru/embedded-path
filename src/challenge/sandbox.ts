@@ -3,8 +3,11 @@
  * Nothing is graded; the build is kept between visits.
  */
 
-import type { Battery, Part } from '../circuit/types';
+import { MAX_BOARDS, COLS, isHole, parseHole } from '../circuit/breadboard';
+import type { Battery, LedColor, Part, PartKind } from '../circuit/types';
 import { HEXES } from '../map/hexes';
+import { LIGHT_LEVELS, REG_MODELS } from '../sim/analyze';
+import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { t } from '../i18n';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
 
@@ -172,4 +175,115 @@ export function clearSandbox(): void {
   } catch {
     // Nothing to clear.
   }
+}
+
+// ---------------------------------------------------------------- project files
+
+/** Every part kind there is: adding a kind to PartKind fails to compile until it is listed here. */
+const PART_KINDS: Record<PartKind, true> = {
+  resistor: true,
+  led: true,
+  rgb: true,
+  relay: true,
+  npn: true,
+  wire: true,
+  switch: true,
+  spdt: true,
+  button: true,
+  diode: true,
+  zener: true,
+  capacitor: true,
+  inductor: true,
+  timer: true,
+  pot: true,
+  ldr: true,
+  lamp: true,
+  reg: true,
+};
+const LED_COLORS: readonly LedColor[] = ['red', 'yellow', 'green', 'blue'];
+const INSTRUMENTS: readonly SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
+
+/** The build as it goes into a project file: the circuit only, without what the simulation remembers. */
+export function sandboxProject(save: SandboxSave): SandboxSave {
+  return {
+    battery: { ...save.battery },
+    parts: save.parts.map((p) => {
+      const { vC: _vC, coilA: _coilA, timer: _timer, flips: _flips, flipAt: _flipAt, lastHighS: _h, lastLowS: _l, ...rest } = p;
+      return rest;
+    }),
+    instrument: save.instrument,
+    boards: save.boards ?? 1,
+  };
+}
+
+/**
+ * A sandbox build from a project file's data, every value checked. What this version does not know
+ * (a part kind from a later version, say) is left out and counted in `skipped`. An instrument or an
+ * AC source the player has not met yet is left on the shelf.
+ */
+export function readSandboxProject(data: unknown, kit: SandboxKit): { save: SandboxSave; skipped: Skipped } {
+  const skipped = new Skipped();
+  const d = isObj(data) ? data : {};
+  const b = isObj(d.battery) ? d.battery : {};
+  const hole = (v: unknown, fallback: string): string => (typeof v === 'string' && isHole(v) ? v : fallback);
+  const battery: Battery = {
+    volts: num(b.volts) !== undefined && num(b.volts)! > 0 ? num(b.volts)! : BATTERY.volts,
+    rInternal: num(b.rInternal) !== undefined && num(b.rInternal)! >= 0 ? num(b.rInternal)! : BATTERY.rInternal,
+    plus: hole(b.plus, BATTERY.plus),
+    minus: hole(b.minus, BATTERY.minus),
+  };
+  if (battery.plus === battery.minus) {
+    battery.plus = BATTERY.plus;
+    battery.minus = BATTERY.minus;
+  }
+  const ac = isObj(b.ac) ? num(b.ac.hz) : undefined;
+  if (ac && ac > 0) {
+    if (kit.ac) battery.ac = { hz: ac };
+    else skipped.add('ac');
+  }
+
+  const parts: Part[] = [];
+  let maxCol = 0;
+  for (const raw of list(d.parts)) {
+    if (!isObj(raw)) continue;
+    const kind = raw.kind;
+    if (typeof kind !== 'string' || !Object.hasOwn(PART_KINDS, kind)) {
+      skipped.add('kind', typeof kind === 'string' ? kind : undefined);
+      continue;
+    }
+    const legs = list(raw.legs);
+    if (legs.length !== 2 || !legs.every((l) => typeof l === 'string' && isHole(l)) || legs[0] === legs[1]) {
+      skipped.add('part', str(raw.label));
+      continue;
+    }
+    const part: Part = { id: `p${parts.length + 1}`, kind: kind as PartKind, label: str(raw.label) ?? '?', legs: [legs[0] as string, legs[1] as string] };
+    const setting = (key: string, value: unknown): void => {
+      if (raw[key] === undefined) return;
+      if (value === undefined) skipped.add('setting', `${part.label}.${key}`);
+      else (part as unknown as Record<string, unknown>)[key] = value;
+    };
+    const positive = (v: unknown): number | undefined => (num(v) !== undefined && num(v)! > 0 ? num(v) : undefined);
+    setting('ohms', positive(raw.ohms));
+    setting('uf', positive(raw.uf));
+    setting('ratedV', positive(raw.ratedV));
+    setting('pos', num(raw.pos) !== undefined ? Math.min(1, Math.max(0, num(raw.pos)!)) : undefined);
+    setting('model', oneOf(raw.model, Object.keys(REG_MODELS) as (keyof typeof REG_MODELS)[]));
+    setting('light', oneOf(raw.light, LIGHT_LEVELS));
+    setting('ledColor', oneOf(raw.ledColor, LED_COLORS));
+    setting('unmarked', str(raw.unmarked));
+    setting('color', str(raw.color));
+    for (const flag of ['heatsink', 'smd', 'burnt', 'broken', 'closed'] as const) setting(flag, typeof raw[flag] === 'boolean' ? raw[flag] : undefined);
+    // A part that needs a value and has none would not work: leave it out.
+    if ((part.kind === 'resistor' && part.ohms === undefined && !part.unmarked) || (part.kind === 'capacitor' && part.uf === undefined)) {
+      skipped.add('part', part.label);
+      continue;
+    }
+    parts.push(part);
+    for (const l of part.legs) maxCol = Math.max(maxCol, parseHole(l)!.col);
+  }
+  const boards = Math.min(MAX_BOARDS, Math.max(1, Math.round(num(d.boards) ?? 1), Math.ceil(maxCol / COLS)));
+  const wanted = oneOf(d.instrument, INSTRUMENTS) ?? 'none';
+  const instrument = kit.instruments.includes(wanted) ? wanted : 'none';
+  if (wanted !== instrument) skipped.add('instrument', wanted);
+  return { save: { battery, parts, instrument, boards }, skipped };
 }
