@@ -4073,3 +4073,15 @@ body.col-resizing .maker-workbench .panel {
     font-size: 32px;
   }
 }
+
+/* The multimeter in the schematic: a circle with V, A or Ω. */
+.sch-meter {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2.5;
+}
+
+.sch-meter-letter {
+  font: 700 16px var(--mono);
+  fill: var(--sch-text);
+}

@@ -37,7 +37,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -70,6 +70,15 @@ const TIMER_SIDE: [number, string][] = [
   [5, 'CV'],
 ];
 const TIMER_PIN_GAP = 18;
+
+/** The multimeter's id in the schematic (it is not a part on the board). */
+const METER_ID = 'meter';
+/** What the multimeter is called in the schematic, by dial position, and the letter in its circle. */
+const METER_SYMBOL: Record<'V' | 'ohm' | 'mA', { name: string; letter: string }> = {
+  V: { name: t('voltmeter', 'voltmetr'), letter: 'V' },
+  ohm: { name: t('ohmmeter', 'ohmmetr'), letter: 'Ω' },
+  mA: { name: t('ammeter', 'ampérmetr'), letter: 'A' },
+};
 const TIMER_LEAD_DX = 20;
 
 export class SchematicView {
@@ -129,7 +138,7 @@ export class SchematicView {
       onPinchStart: () => this.endDrag(),
       onTap: (target) => {
         const id = target.closest('[data-part-id]')?.getAttribute('data-part-id') ?? null;
-        this.actions.select(id === BATTERY_ID ? null : id);
+        this.actions.select(id === BATTERY_ID || id === METER_ID ? null : id);
       },
       minWidth: 150,
       maxWidth: 3000,
@@ -426,6 +435,22 @@ export class SchematicView {
         });
       });
 
+    // The multimeter, switched on with both probes in holes: drawn as a meter between the probes' nets
+    // (in series when it measures current, across when it measures voltage or resistance).
+    const reading = sim.meter;
+    const m = state.meter;
+    if (m && reading && m.mode !== 'off' && reading.redNet && reading.blackNet && !state.scope && !state.tracer) {
+      items.push({
+        id: METER_ID,
+        simId: METER_ID,
+        kind: 'meter',
+        label: METER_SYMBOL[m.mode].name,
+        value: `${reading.text}${reading.unit ? ` ${reading.unit}` : ''}`,
+        nets: [reading.redNet, reading.blackNet],
+        x: X0 + COL_GAP * ++col,
+      });
+    }
+
     // Parts the player moved keep their column; forget those that left the board.
     const keys = new Set(items.map(itemKey));
     for (const k of [...this.placed.keys()]) if (!keys.has(k)) this.placed.delete(k);
@@ -473,7 +498,7 @@ export class SchematicView {
       const [n0, n1] = it.nets;
       const y0 = levelY.get(n0)!;
       const y1 = levelY.get(n1)!;
-      const highlighted = state.selectedId === it.id || state.hoverId === it.id;
+      const highlighted = it.id !== METER_ID && (state.selectedId === it.id || state.hoverId === it.id);
       const key = itemKey(it);
       const g = s('g', { class: `sch-item${highlighted ? ' highlighted' : ''}`, 'data-part-id': it.id, 'data-item': key });
       const f = this.placed.get(key)?.f ?? 0.5;
@@ -737,6 +762,16 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('path', { class: 'sch-line', d: `M${x - 9.9} ${ym - 9.9} L${x + 9.9} ${ym + 9.9} M${x + 9.9} ${ym - 9.9} L${x - 9.9} ${ym + 9.9}` }),
     );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'meter') {
+    // A circle with the measured quantity's letter; + marks the red probe's end.
+    const dir = firstOnTop ? 1 : -1;
+    g.append(
+      line(yTop, ym - 16),
+      line(ym + 16, yBottom),
+      s('circle', { class: 'sch-meter', cx: x, cy: ym, r: 16 }),
+      s('text', { class: 'sch-meter-letter', x, y: ym + 6, 'text-anchor': 'middle' }, METER_SYMBOL[state.meter?.mode === 'ohm' ? 'ohm' : state.meter?.mode === 'mA' ? 'mA' : 'V'].letter),
+      s('text', { class: 'sch-pol', x: x - 22, y: ym - 18 * dir + (dir > 0 ? 0 : 10) }, '+'),
+    );
   } else if (it.kind === 'ldr') {
     // A resistor with two arrows of light falling on it.
     g.append(
