@@ -1,3 +1,4 @@
+import { track } from '../analytics';
 import type { Screen } from '../challenge/challengeScreen';
 import { clearSandbox } from '../challenge/sandbox';
 import { clearMaker } from '../pcb/pcbMaker';
@@ -47,10 +48,33 @@ export function menuScreen(nav: MenuNav): Screen {
       h('div', { class: 'menu-actions' }, play),
       h('div', { class: 'menu-settings' }, h('span', { class: 'muted' }, t('Sound', 'Zvuk')), soundButton(), h('span', { class: 'muted' }, t('Night mode', 'Noční režim')), nightButton(), h('span', { class: 'muted' }, t('Fullscreen', 'Celá obrazovka')), fullscreenButton()),
       reset,
+      coffeeButton(),
       h('div', { class: 'menu-version muted' }, t(`Version ${VERSION}`, `Verze ${VERSION}`)),
     ),
   );
   return { el, destroy: () => undefined };
+}
+
+/**
+ * Support the author: Buy Me a Coffee's button, drawn here as a plain link (their script writes it
+ * with document.write, which would wipe this page, and it would load their code on every visit).
+ */
+function coffeeButton(): HTMLAnchorElement {
+  const a = h(
+    'a',
+    { class: 'bmc-button', href: 'https://www.buymeacoffee.com/zdenekru', target: '_blank', rel: 'noopener', title: t('Enjoying the game? Support its author', 'Baví tě hra? Podpoř jejího autora') },
+    s(
+      'svg',
+      { class: 'bmc-cup', width: 22, height: 30, viewBox: '0 0 22 30', 'aria-hidden': 'true' },
+      s('path', { d: 'M2 6h18l-1 3H3z', fill: '#fff', stroke: '#000', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }),
+      s('path', { d: 'M3.5 9h15l-2.4 18.5a2 2 0 0 1-2 1.5H7.9a2 2 0 0 1-2-1.5z', fill: '#fff', stroke: '#000', 'stroke-width': 1.2, 'stroke-linejoin': 'round' }),
+      s('path', { d: 'M5.2 14h11.6l-.9 7H6.1z', fill: '#FFDD00', stroke: '#000', 'stroke-width': 1 }),
+      s('path', { d: 'M4 3.5h14', stroke: '#000', 'stroke-width': 1.2, 'stroke-linecap': 'round' }),
+    ),
+    h('span', {}, t('Buy me a coffee', 'Kup mi kafe')),
+  ) as HTMLAnchorElement;
+  a.addEventListener('click', () => track('support/buymeacoffee'));
+  return a;
 }
 
 /** The language of the whole game: choosing another reloads it in that language. */

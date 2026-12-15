@@ -4231,3 +4231,31 @@ body.col-resizing .maker-workbench .panel {
     transition: none;
   }
 }
+
+/* Buy Me a Coffee: their button's look (yellow, black outline, Cookie script), as a plain link. */
+.bmc-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px 0 16px;
+  border: 1px solid #000;
+  border-radius: 6px;
+  background: #ffdd00;
+  color: #000;
+  font: 400 26px 'Cookie', cursive;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.bmc-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.bmc-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
