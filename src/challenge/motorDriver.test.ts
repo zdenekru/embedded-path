@@ -63,6 +63,26 @@ describe('Motor Driver', () => {
     expect(r.runs).toBe(false);
   });
 
+  it('the motor on the emitter (+ side) never saturates, and the hint says why', () => {
+    const def = CHALLENGES['md-drive'];
+    const parts: Part[] = [
+      wire('bp5', 'j5'),
+      { id: 'pb', kind: 'button', label: 'PB1', legs: ['g5', 'g8'], closed: true },
+      res(1000, 'h8', 'h12'),
+      { id: 'q', kind: 'npn', label: 'Q1', legs: ['f11', 'f13'] },
+      // Collector to +, the motor from the emitter to −.
+      wire('j13', 'bp13'),
+      { id: 'm', kind: 'motor', label: 'M1', legs: ['h11', 'h16'] },
+      wire('j16', 'bn16'),
+    ];
+    const circuit: Circuit = { battery: def.battery, parts };
+    const sim = simulate(circuit);
+    expect(sim.transistors.get('q')!.region).toBe('active');
+    expect(goals(def, clone(parts)).full).toBe(false);
+    const hint = def.hint({ sim, circuit, meter: null, reading: null, burntCount: 0 });
+    expect(hint.text).toMatch(/emitter/);
+  });
+
   it('100 Ω burns the base out', () => {
     const parts = driver(100, true);
     const r = goals(CHALLENGES['md-drive'], parts);

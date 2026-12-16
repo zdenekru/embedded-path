@@ -3431,6 +3431,12 @@ function motorHint(ctx: GoalCtx): Hint | null {
   const q = transistors(ctx.circuit)[0];
   if (!q) return { level: 'info', text: t('Put the transistor on the board. With the flat face towards you its pins are E, B, C.', 'Polož tranzistor na desku. Plochou stranou k tobě má vývody E, B, C.') };
   if (tState(ctx, q)?.region === 'reversed') return { level: 'warn', text: t(`${q.label} is in backwards: emitter and collector are swapped. Select it and press Flip.`, `${q.label} je zapojený obráceně: emitor a kolektor jsou prohozené. Vyber ho a stiskni Otočit.`) };
+  // The motor between the emitter and −: an emitter follower, which can never switch fully on.
+  const pins = npnPins(q.legs);
+  const nl = ctx.sim.netlist;
+  if (pins && nl.netOfHole(pins[0]) !== nl.minus && motors(ctx.circuit).some((m) => m.legs.some((h) => nl.netOfHole(h) === nl.netOfHole(pins[0])))) {
+    return { level: 'warn', text: t(`The motor hangs on ${q.label}’s emitter, on the + side. That way the emitter always stays 0.7 V below the base, so the transistor can never switch fully on. An NPN goes on the − side: + → motor → collector (C), emitter (E) straight to −.`, `Motor visí na emitoru ${q.label}, na straně +. Takhle zůstane emitor vždy o 0.7 V pod bází, takže tranzistor nikdy úplně nesepne. NPN patří na stranu −: + → motor → kolektor (C), emitor (E) rovnou na −.`) };
+  }
   return null;
 }
 
