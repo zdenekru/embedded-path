@@ -25,14 +25,16 @@ const X0 = 110;
 const Y0 = 70;
 /** How far left of a transistor its base lead runs before turning to the base net. */
 const NPN_BASE_DX = 52;
-/** A dragged symbol keeps this far from the nets at the ends of its leads. */
+/** Half a standing symbol's length, from its middle to where its lead leaves it. */
 const LEAD_MIN = 34;
+/** How far beside a symbol a lead runs when the symbol is dragged past its own net. */
+const JOG_DX = 30;
 const SNAP = 10;
 
-/** Where the player put an item: its column, and how far down its span the symbol sits (0–1). */
+/** Where the player put an item: its column, and how far its symbol sits below the middle of its span. */
 interface Placement {
   x: number;
-  f: number;
+  dy: number;
 }
 
 interface Item {
@@ -108,7 +110,7 @@ export class SchematicView {
   private keysOf = new Map<string, Item[]>();
   private netOrderKey = '';
   /** Where each item was drawn in the last render: its column and the span of its leads. */
-  private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
+  private geom = new Map<string, { x: number; dy: number }>();
   /** Current flow: dots moving along the wires, + → −, faster for more current. */
   private flowOn = true;
   /** The dotted paths drawn in the last render, each with its speed (world units per second). */
@@ -196,7 +198,7 @@ export class SchematicView {
     const key = el?.getAttribute('data-item');
     const g = key ? this.geom.get(key) : undefined;
     if (!key || !g) return;
-    this.drag = { what: 'item', pointerId: e.pointerId, key, start, from: { x: g.x, f: g.f }, moved: false };
+    this.drag = { what: 'item', pointerId: e.pointerId, key, start, from: { x: g.x, dy: g.dy }, moved: false };
     this.svg.setPointerCapture(e.pointerId);
   };
 
@@ -214,10 +216,8 @@ export class SchematicView {
       this.render(this.state);
       return;
     }
-    const g = this.geom.get(d.key);
-    const span = g ? g.bottom - g.top : 0;
-    const f = span > 2 * LEAD_MIN ? Math.min(1, Math.max(0, d.from.f + dy / (span - 2 * LEAD_MIN))) : 0.5;
-    this.placed.set(d.key, { x: Math.round((d.from.x + dx) / SNAP) * SNAP, f });
+    // Anywhere: up, down, past its own nets and over other parts. Its leads follow.
+    this.placed.set(d.key, { x: Math.round((d.from.x + dx) / SNAP) * SNAP, dy: Math.round((d.from.dy + dy) / SNAP) * SNAP });
     this.svg.classList.add('dragging');
     this.render(this.state);
   };
@@ -516,7 +516,7 @@ export class SchematicView {
     this.keysOf = new Map();
     for (const it of items) this.keysOf.set(it.id, [...(this.keysOf.get(it.id) ?? []), it]);
     for (const it of items) it.x = this.placed.get(itemKey(it))?.x ?? it.x;
-    const geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
+    const geom = new Map<string, { x: number; dy: number }>();
 
     // Order nets: battery + first, battery − last, everything else by voltage (when the nets change).
     let nets = [...new Set(items.flatMap((it) => [...it.nets, ...(it.baseNet ? [it.baseNet] : []), ...(it.pins ?? []).map((p) => p.net)]))];
@@ -557,7 +557,7 @@ export class SchematicView {
     const showFlow = this.flowOn && !state.hideCurrents && !state.circuit.battery.ac;
 
     let maxY = Math.max(Y0, ...levelY.values());
-    const minY = Math.min(Y0, ...levelY.values());
+    let minY = Math.min(Y0, ...levelY.values());
     for (const it of items) {
       const [n0, n1] = it.nets;
       const y0 = levelY.get(n0)!;
@@ -565,7 +565,8 @@ export class SchematicView {
       const highlighted = it.id !== METER_ID && (state.selectedId === it.id || state.hoverId === it.id);
       const key = itemKey(it);
       const g = s('g', { class: `sch-item${highlighted ? ' highlighted' : ''}`, 'data-part-id': it.id, 'data-item': key });
-      const f = this.placed.get(key)?.f ?? 0.5;
+      const dyPlaced = n0 === n1 ? 0 : (this.placed.get(key)?.dy ?? 0);
+      const ym = n0 === n1 ? y0 + 50 : (y0 + y1) / 2 + dyPlaced;
       if (n0 === n1) {
         // Both legs on the same net: draw the part in a loop hanging from the line.
         const top = y0;
@@ -576,7 +577,7 @@ export class SchematicView {
         addTerminal(n0, it.x + 40);
         flowTerms.push({ net: n0, x: it.x, i: 0 }, { net: n0, x: it.x + 40, i: 0 });
         maxY = Math.max(maxY, bottom + 40);
-        geom.set(key, { x: it.x, top, bottom, f: 0.5 });
+        geom.set(key, { x: it.x, dy: 0 });
       } else {
         const firstOnTop = y0 < y1;
         const top = Math.min(y0, y1);
@@ -584,7 +585,6 @@ export class SchematicView {
         const turn = rotatable(it) ? this.turned.get(key) : undefined;
         if (turn) {
           // Lying: the symbol across, each end with its own lead up or down to its net.
-          const ym = symbolY(top, bottom, f);
           drawTurned(g, it, firstOnTop, state, ym, turn);
           const upperX = it.x + (turn === 1 ? -TURNED_HALF : TURNED_HALF);
           const lowerX = it.x + (turn === 1 ? TURNED_HALF : -TURNED_HALF);
@@ -598,20 +598,42 @@ export class SchematicView {
             flowPaths.push({ pts: [[x0, y0], [x0, ym], [x1, ym], [x1, y1]], i: fl.i0 });
           } else flowTerms.push({ net: n0, x: firstOnTop ? upperX : lowerX, i: null }, { net: n1, x: firstOnTop ? lowerX : upperX, i: null });
         } else {
-          const ym = symbolY(top, bottom, f);
-          drawSymbol(g, it, top, bottom, firstOnTop, state, ym);
-          addTerminal(n0, it.x);
-          addTerminal(n1, it.x);
+          // Standing. Dragged past one of its nets, the lead to that net leaves the far end of the
+          // symbol, steps aside and comes back to the net beside it.
+          const x = it.x;
+          const half = symbolHalf(it);
+          const jx = x + (it.kind === 'battery' ? JOG_DX : -(it.baseNet ? NPN_BASE_DX + JOG_DX : JOG_DX));
+          let symTop = top;
+          let symBottom = bottom;
+          // Each lead from its net to the middle of the symbol, for the current dots.
+          let upper: [number, number][] = [[x, top], [x, ym]];
+          let lower: [number, number][] = [[x, bottom], [x, ym]];
+          if (ym < top) {
+            symTop = ym - half;
+            const yj = symTop - 12;
+            g.append(s('path', { class: 'sch-line', d: `M${x} ${symTop} V${yj} H${jx} V${top}` }));
+            upper = [[jx, top], [jx, yj], [x, yj], [x, ym]];
+          } else if (ym > bottom) {
+            symBottom = ym + half;
+            const yj = symBottom + 12;
+            g.append(s('path', { class: 'sch-line', d: `M${x} ${symBottom} V${yj} H${jx} V${bottom}` }));
+            lower = [[jx, bottom], [jx, yj], [x, yj], [x, ym]];
+          }
+          drawSymbol(g, it, symTop, symBottom, firstOnTop, state, ym);
+          const [lead0, lead1] = firstOnTop ? [upper, lower] : [lower, upper];
+          addTerminal(n0, lead0[0][0]);
+          addTerminal(n1, lead1[0][0]);
           const fl = itemFlow(it, state);
-          flowTerms.push({ net: n0, x: it.x, i: fl?.i0 ?? null }, { net: n1, x: it.x, i: fl?.i1 ?? null });
-          if (fl && fl.ib === undefined) flowPaths.push({ pts: [[it.x, y0], [it.x, y1]], i: fl.i0 });
-          else if (fl) flowPaths.push({ pts: [[it.x, y0], [it.x, ym]], i: fl.i0 }, { pts: [[it.x, y1], [it.x, ym]], i: fl.i1 });
+          flowTerms.push({ net: n0, x: lead0[0][0], i: fl?.i0 ?? null }, { net: n1, x: lead1[0][0], i: fl?.i1 ?? null });
+          if (fl && fl.ib === undefined) flowPaths.push({ pts: [...lead0, ...[...lead1].reverse().slice(1)], i: fl.i0 });
+          else if (fl) flowPaths.push({ pts: lead0, i: fl.i0 }, { pts: lead1, i: fl.i1 });
         }
-        geom.set(key, { x: it.x, top, bottom, f });
+        maxY = Math.max(maxY, ym + 60);
+        minY = Math.min(minY, ym - 60);
+        geom.set(key, { x: it.x, dy: dyPlaced });
       }
       if (it.baseNet) {
         // Base (or wiper) lead: left from the symbol, then up or down to its net.
-        const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
         const yb = levelY.get(it.baseNet)!;
         const bx = it.x - NPN_BASE_DX;
         const from = it.kind === 'pot' ? it.x - 22 : it.kind === 'reg' ? it.x - 20 : it.x - 14;
@@ -623,7 +645,6 @@ export class SchematicView {
       }
       if (it.pins) {
         // Side pins: right out of the box, each a little further, then up or down to its net.
-        const ym = n0 === n1 ? y0 + 50 : symbolY(Math.min(y0, y1), Math.max(y0, y1), f);
         it.pins.forEach((pin, k) => {
           const y = timerPinY(ym, k);
           const px = it.x + TIMER_BOX_HALF + TIMER_LEAD_DX * (k + 1);
@@ -634,6 +655,9 @@ export class SchematicView {
       }
       symbols.append(g);
     }
+    // The part being dragged passes over the others.
+    const dragging = this.drag?.what === 'item' ? this.drag.key : null;
+    if (dragging) for (const el of symbols.querySelectorAll('[data-item]')) if (el.getAttribute('data-item') === dragging) symbols.append(el);
 
     this.geom = geom;
     let maxX = X0;
@@ -761,7 +785,6 @@ function itemKey(it: Item): string {
   return `${it.id}|${it.kind}|${it.label}`;
 }
 
-/** Where along its span a symbol sits: `f` of the way down, but never closer than LEAD_MIN to either net. */
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
   return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
@@ -811,9 +834,9 @@ function timerPinY(ym: number, k: number): number {
   return ym + (k - (TIMER_SIDE.length - 1) / 2) * TIMER_PIN_GAP;
 }
 
-function symbolY(top: number, bottom: number, f: number): number {
-  if (bottom - top <= 2 * LEAD_MIN) return (top + bottom) / 2;
-  return top + LEAD_MIN + (bottom - top - 2 * LEAD_MIN) * f;
+/** Half a standing symbol's length: the 555's box is taller than the rest. */
+function symbolHalf(it: Item): number {
+  return it.kind === 'timer' ? Math.max(LEAD_MIN, timerPinY(0, TIMER_SIDE.length - 1) + 24) : LEAD_MIN;
 }
 
 function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, firstOnTop: boolean, state: BenchState, ym: number): void {
