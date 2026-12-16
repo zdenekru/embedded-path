@@ -545,7 +545,7 @@ export class BreadboardView {
       else if (legOnly && kind === 'resistor') this.actions.notify(t('Resistor legs reach 3–8 holes apart, into free holes.', 'Nožičky rezistoru dosáhnou 3–8 otvorů od sebe, do volných otvorů.'));
       else if (kind === 'rgb') this.actions.notify(t('All four RGB LED pins need free holes in one straight row.', 'Všechny čtyři vývody RGB LED potřebují volné otvory v jedné rovné řadě.'));
       else if (kind === 'relay') this.actions.notify(t('All four relay pins need free holes in one straight row.', 'Všechny čtyři vývody relé potřebují volné otvory v jedné rovné řadě.'));
-      else if (kind === 'npn') this.actions.notify(t('All three transistor pins need free holes side by side in one row.', 'Všechny tři vývody tranzistoru potřebují volné otvory vedle sebe v jedné řadě.'));
+      else if (kind === 'npn' || kind === 'pnp') this.actions.notify(t('All three transistor pins need free holes side by side in one row.', 'Všechny tři vývody tranzistoru potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (kind === 'spdt') this.actions.notify(t('All three switch pins need free holes side by side in one row.', 'Všechny tři vývody přepínače potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (kind === 'pot') this.actions.notify(t('All three pot pins need free holes side by side in one row.', 'Všechny tři vývody potenciometru potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify(t('Its pins are stiff: keep them 1–3 holes apart, in free holes.', 'Vývody jsou tuhé: dej je 1–3 otvory od sebe, do volných otvorů.'));
@@ -648,7 +648,7 @@ export class BreadboardView {
         const shown = cur.map((i, k) => (i >= LED_MODEL.dimA ? `${'RGB'[k]} ${(i * 1000).toFixed(1)}` : '')).filter(Boolean);
         if (shown.length && !state.hideCurrents) this.labelsLayer.append(tag(c.x, c.y - 32, `${shown.join(' · ')} mA`, cur.some((i) => i > LED_MODEL.maxA) ? 'warn' : ''));
       }
-      if (part.kind === 'npn' && !isDragged) {
+      if ((part.kind === 'npn' || part.kind === 'pnp') && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
         const tr = sim.transistors.get(part.id);
         if (tr && Math.abs(tr.ic) >= 1e-5 && !state.hideCurrents) {
@@ -1149,8 +1149,9 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
-  } else if (part.kind === 'npn') {
+  } else if (part.kind === 'npn' || part.kind === 'pnp') {
     // TO-92 package seen from above: flat face towards the viewer, pins E, B, C left to right.
+    // A PNP has its type printed on the flat face, in amber.
     const pins = pinsOf(part).map(holePos);
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
     if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -29, y: -18, width: 58, height: 32, rx: 8 }));
@@ -1164,6 +1165,7 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       const x = (i - 1) * 18;
       body.append(s('text', { class: 'npn-pin', x, y: -6, 'text-anchor': 'middle', transform: flip ? `rotate(180 ${x} -8.5)` : null }, t));
     });
+    if (part.kind === 'pnp') body.append(s('text', { class: 'pnp-mark', x: 0, y: 6.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 4.5)' : null }, 'PNP'));
     if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-12 -8 L-6 -2 L-9 5 M6 -9 L10 -3 L7 5' }));
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));

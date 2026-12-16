@@ -67,6 +67,8 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
     // Emitter, base, collector.
     case 'npn':
       return { fp: 'TO92', value: PART_NUMBERS.npn ?? 'NPN', pads: ['1', '2', '3'] };
+    case 'pnp':
+      return { fp: 'TO92_PNP', value: PART_NUMBERS.pnp ?? 'PNP', pads: ['1', '2', '3'] };
     // R, common cathode, G, B.
     case 'rgb':
       return { fp: 'LED_RGB', value: 'RGB', pads: ['1', '2', '3', '4'] };

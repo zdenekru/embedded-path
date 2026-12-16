@@ -156,7 +156,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', pnp: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'reg') part.model = spec.model ?? 'LM7805';
@@ -727,6 +727,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · ${part.closed ? t('9 V relay, contact closed', 'relé 9 V, kontakt sepnutý') : t('9 V relay, contact open', 'relé 9 V, kontakt rozepnutý')}${burnt}`
             : part.kind === 'npn'
               ? `${part.label} · ${t('NPN transistor (E B C)', 'tranzistor NPN (E B C)')}${burnt}`
+            : part.kind === 'pnp'
+              ? `${part.label} · ${t('PNP transistor (E B C)', 'tranzistor PNP (E B C)')}${burnt}`
             : part.kind === 'timer'
               ? `${part.label} · ${part.timer === 'high' ? t('NE555 timer, output high', 'časovač NE555, výstup ve vysoké úrovni') : part.timer === 'low' ? t('NE555 timer, output low', 'časovač NE555, výstup v nízké úrovni') : t('NE555 timer, output off (no supply)', 'časovač NE555, výstup vypnutý (bez napájení)')}${burnt}`
             : part.kind === 'diode'
@@ -791,7 +793,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (partNumber) items.push(datasheetLink(partNumber, t(`${partNumber} datasheet`, `Katalogový list ${partNumber}`)));
     if (part.kind === 'capacitor') items.push(iconButton(ICONS.flip, t('Turn it around: swap + and − (F)', 'Otočit: prohodit + a − (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, t('Turn it around: swap anode and cathode (F)', 'Otočit: prohodit anodu a katodu (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
-    if (part.kind === 'npn') items.push(iconButton(ICONS.flip, t('Turn it around: swap emitter and collector (F)', 'Otočit: prohodit emitor a kolektor (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'npn' || part.kind === 'pnp') items.push(iconButton(ICONS.flip, t('Turn it around: swap emitter and collector (F)', 'Otočit: prohodit emitor a kolektor (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Turn off', 'Vypnout') : t('Turn on', 'Zapnout'), cls: 'small' }));
     if (part.kind === 'pot') {
       const pct = Math.round((part.pos ?? 0.5) * 100);
@@ -866,7 +868,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   function flipSelected(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
-    if (!part || !['led', 'npn', 'diode', 'zener', 'capacitor'].includes(part.kind)) return;
+    if (!part || !['led', 'npn', 'pnp', 'diode', 'zener', 'capacitor'].includes(part.kind)) return;
     part.legs = [part.legs[1], part.legs[0]];
     update();
   }
@@ -1131,6 +1133,8 @@ function buildToolbox(
             ? t('9 V relay', 'Relé 9 V')
           : item.kind === 'npn'
             ? t('NPN transistor', 'Tranzistor NPN')
+          : item.kind === 'pnp'
+            ? t('PNP transistor', 'Tranzistor PNP')
           : item.kind === 'timer'
             ? t('555 timer', 'Časovač 555')
           : item.kind === 'diode'
@@ -1264,13 +1268,14 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('text', { x: 27, y: 15.5, 'text-anchor': 'middle', 'font-size': 6.5, 'font-weight': 700, fill: '#CFCFCF', 'font-family': 'monospace' }, 'NE555'),
       );
     case 'npn':
+    case 'pnp':
       // TO-92 package from the front: flat face, three legs.
       return s(
         'svg',
         { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
         ...[18, 26, 34].map((x) => s('line', { x1: x, y1: 14, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
         s('path', { d: 'M15 15 V7 A11 7 0 0 1 37 7 V15 Z', fill: '#262626' }),
-        s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: '#BDBDBD' }, 'NPN'),
+        s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: item.kind === 'pnp' ? '#E9B872' : '#BDBDBD' }, item.kind === 'pnp' ? 'PNP' : 'NPN'),
       );
     case 'spdt':
       // Three-pin slide switch: the knob joins the middle pin to one side.

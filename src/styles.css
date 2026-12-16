@@ -2527,6 +2527,12 @@ p.small {
   pointer-events: none;
 }
 
+.pnp-mark {
+  font: 700 6.5px var(--mono);
+  fill: #e9b872;
+  pointer-events: none;
+}
+
 .sch-npn-ring {
   fill: none;
   stroke: var(--sch-line);

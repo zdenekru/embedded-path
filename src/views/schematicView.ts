@@ -49,6 +49,8 @@ interface Item {
   color?: LedColor;
   /** Overrides the part's own `closed` (each half of a change-over switch). */
   closed?: boolean;
+  /** Transistors: a PNP (the arrow points in). */
+  pnp?: boolean;
   /** Transistors: the base's net (nets holds collector, emitter). Pots: the wiper's (nets holds pin 1, pin 3). */
   baseNet?: string;
   /** A 555: its side pins and their nets (nets holds pin 8 and pin 1). */
@@ -408,7 +410,7 @@ export class SchematicView {
           });
           return;
         }
-        if (p.kind === 'npn') {
+        if (p.kind === 'npn' || p.kind === 'pnp') {
           // Drawn between collector and emitter; the base reaches across to its own net.
           const pins = npnPins(p.legs);
           if (!pins) return;
@@ -417,8 +419,9 @@ export class SchematicView {
             id: p.id,
             simId: p.id,
             kind: 'npn',
+            pnp: p.kind === 'pnp',
             label: p.label,
-            value: p.burnt ? BURNT : 'NPN',
+            value: p.burnt ? BURNT : p.kind === 'pnp' ? 'PNP' : 'NPN',
             nets: [nl.netOfHole(pins[2]), nl.netOfHole(pins[0])],
             baseNet: nl.netOfHole(pins[1]),
             x: X0 + COL_GAP * ++col,
@@ -828,11 +831,14 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     const on = Boolean(t && (t.region === 'active' || t.region === 'saturated'));
     const ax = x;
     const ay = ym + 22 * dir;
-    // Arrow on the emitter, near where it leaves the ring, pointing away from the base.
-    const ux = 14 / Math.hypot(14, 10 * dir);
-    const uy = (10 * dir) / Math.hypot(14, 10 * dir);
-    const tipX = x - 14 + 14 * 0.85;
-    const tipY = ye + 10 * dir * 0.85;
+    // Arrow on the emitter: an NPN's near where it leaves the ring, pointing away from the base;
+    // a PNP's near the base, pointing in.
+    const inward = it.pnp ? -1 : 1;
+    const ux = (inward * 14) / Math.hypot(14, 10 * dir);
+    const uy = (inward * 10 * dir) / Math.hypot(14, 10 * dir);
+    const k = it.pnp ? 0.15 : 0.85;
+    const tipX = x - 14 + 14 * k;
+    const tipY = ye + 10 * dir * k;
     g.append(
       s('circle', { class: `sch-npn-ring${on ? ' on' : ''}`, cx: x - 6, cy: ym, r: 24 }),
       line(yTop, ym - 22),

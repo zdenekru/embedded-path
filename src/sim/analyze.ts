@@ -249,9 +249,18 @@ export type CapState = Map<string, { g: number; v: number }>;
  */
 export const NPN = { is: 1e-14, bf: 150, br: 4, nvt: 0.02585, maxIc: 0.2, burnIb: 0.05, burnIc: 0.5, maxW: 0.625, burnW: 1.5 } as const;
 
-/** Operating point of a transistor. */
+/** Its complementary PNP, like the 2N3906: the same numbers, every polarity the other way round. */
+export const PNP = NPN;
+
+/** NPN or PNP: the bipolar transistors. Both have pins E, B, C in a row. */
+export const isBjt = (p: Pick<Part, 'kind'>): boolean => p.kind === 'npn' || p.kind === 'pnp';
+
+/**
+ * Operating point of a transistor. For a PNP every number is mirrored, so the same tests work for
+ * both: currents out of its collector and base, volts emitter–collector and emitter–base.
+ */
 export interface TransistorState {
-  /** Into the collector, the base; volts collector–emitter and base–emitter. */
+  /** Into the collector, the base; volts collector–emitter and base–emitter (PNP: mirrored, see above). */
   ic: number;
   ib: number;
   vce: number;
@@ -695,12 +704,12 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'pnp' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg');
   const regParts = circuit.parts.filter((p) => p.kind === 'reg');
   const potParts = circuit.parts.filter((p) => p.kind === 'pot');
   const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
-  const npnParts = circuit.parts.filter((p) => p.kind === 'npn');
+  const npnParts = circuit.parts.filter(isBjt);
   const spdtParts = circuit.parts.filter((p) => p.kind === 'spdt');
   const channels = ledChannels(circuit);
 
@@ -830,7 +839,7 @@ function solveOnce(
   for (const p of npnParts) {
     const n = npnNodes.get(p.id);
     if (!n || burnt.has(p.id)) continue;
-    elems.push({ kind: 'Q', e: n[0], b: n[1], c: n[2], is: NPN.is, bf: NPN.bf, br: NPN.br, nvt: NPN.nvt });
+    elems.push({ kind: 'Q', e: n[0], b: n[1], c: n[2], is: NPN.is, bf: NPN.bf, br: NPN.br, nvt: NPN.nvt, pnp: p.kind === 'pnp' });
   }
 
   for (const p of timerParts) {
@@ -964,13 +973,15 @@ function solveOnce(
   for (const p of npnParts) {
     const n = npnNodes.get(p.id);
     if (!n) continue;
+    // A PNP's voltages are mirrored (emitter–base, emitter–collector) so it reads like an NPN.
+    const s = p.kind === 'pnp' ? -1 : 1;
     const [ve, vb, vc] = n.map(volts);
-    const vbe = vb - ve;
-    const vce = vc - ve;
+    const vbe = s * (vb - ve);
+    const vce = s * (vc - ve);
     if (burnt.has(p.id)) {
       transistors.set(p.id, { ic: 0, ib: 0, vce, vbe, power: 0, region: 'burnt' });
     } else {
-      const { ic, ib } = bjtCurrents(vbe, vb - vc, NPN);
+      const { ic, ib } = bjtCurrents(vbe, s * (vb - vc), NPN);
       const region = ib < 1e-6 ? 'off' : ic < 0 || vce < -0.05 ? 'reversed' : vce < 0.3 ? 'saturated' : 'active';
       transistors.set(p.id, { ic, ib, vce, vbe, power: Math.abs(ic * vce + ib * vbe), region });
     }

@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp';
 
 /** A 555 timer's output stage: unpowered, low (discharge on) or high. */
 export type TimerState = 'off' | 'low' | 'high';
@@ -24,7 +24,7 @@ export interface Part {
   /**
    * Holes the two legs sit in. For an LED, a diode or a zener, legs[0] is the anode (+), legs[1] the cathode (−).
    * An RGB LED has four pins in a straight row, R, − (common cathode), G, B: legs are the outer two (R and B).
-   * A relay likewise: coil, coil, COM, NO. An NPN transistor has three: emitter, base, collector;
+   * A relay likewise: coil, coil, COM, NO. An NPN or PNP transistor has three: emitter, base, collector;
    * a change-over switch (spdt) too: A, COM, B. An electrolytic capacitor: legs[0] is +, legs[1] − (the stripe).
    * A potentiometer (pot): pin 1, wiper, pin 3, in a row; legs are pins 1 and 3.
    * A regulator (reg), TO-220 pins in a row: LM7805 IN, GND, OUT; LM317 ADJ, OUT, IN.

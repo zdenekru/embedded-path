@@ -222,6 +222,12 @@ const NPN: SymbolDef = {
   valueAt: [4.4, 1.6],
 };
 
+/** PNP: like the NPN, but the emitter's arrow points in, towards the base. */
+const PNP: SymbolDef = {
+  ...NPN,
+  gfx: [...NPN.gfx.filter((g) => g.k !== 'poly'), { k: 'poly', pts: [[-0.23, 0.84], [0.54, 1.62], [0.86, 0.78]], fill: true }],
+};
+
 /** RGB LED, common cathode: three anodes on the left, the cathode on the right. */
 const RGB: SymbolDef = {
   pins: [
@@ -370,6 +376,7 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   SW_PUSH: switchSym(true),
   SW_SPDT: SPDT,
   TO92: NPN,
+  TO92_PNP: PNP,
   LED_RGB: RGB,
   RELAY_4P: RELAY,
   R_POT: POT,

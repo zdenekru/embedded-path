@@ -1686,6 +1686,86 @@ const REG: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ PNP Transistors
+
+const PNP: QuestionGen[] = [
+  {
+    id: 'pnp-on',
+    make: (rng) =>
+      choice(rng, t('When does a PNP transistor switch on?', 'Kdy tranzistor PNP sepne?'), t('When its base is pulled about 0.7 V below its emitter', 'Když mu bázi stáhneš asi o 0.7 V pod emitor'), [t('When its base is raised about 0.7 V above its emitter', 'Když mu bázi zvedneš asi o 0.7 V nad emitor'), t('When its base is about 0.7 V above −', 'Když je báze asi 0.7 V nad −'), t('When its collector is on +', 'Když je kolektor na +')], t('A PNP is the NPN mirrored: current must flow out of its base, so the base goes about 0.7 V below the emitter, which sits on +.', 'PNP je zrcadlový NPN: proud musí z báze vytékat, takže báze jde asi 0.7 V pod emitor, který je na +.')),
+  },
+  {
+    id: 'pnp-arrow',
+    make: (rng) =>
+      choice(rng, t('In the schematic symbol of a PNP transistor, where does the arrow point?', 'Kam míří šipka ve schematické značce tranzistoru PNP?'), t('On the emitter, inwards towards the base', 'Na emitoru, dovnitř k bázi'), [t('On the emitter, outwards away from the base', 'Na emitoru, ven od báze'), t('On the collector, inwards', 'Na kolektoru, dovnitř'), t('On the base, towards the circle', 'Na bázi, ke kroužku')], t('The arrow sits on the emitter and shows which way current flows: out of an NPN’s emitter, into a PNP’s.', 'Šipka je na emitoru a ukazuje směr proudu: z emitoru NPN ven, do emitoru PNP dovnitř.')),
+  },
+  {
+    id: 'pnp-ib',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const rb = pick(rng, [1000, 2200, 4700, 10000]);
+      const ma = ((v - 0.7) / rb) * 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A PNP’s emitter is on +${v} V. Its base is pulled down to 0 V through ${ohms(rb)}. How much current flows out of the base?`, `Emitor PNP je na +${v} V. Bázi stahuje ${ohms(rb)} dolů na 0 V. Jaký proud vytéká z báze?`),
+        unit: 'mA',
+        answer: ma,
+        explain: t(`The base sits 0.7 V below the emitter, at ${nice(v - 0.7)} V. Ib = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA.`, `Báze sedí 0.7 V pod emitorem, na ${nice(v - 0.7)} V. Ib = ${nice(v - 0.7)} V / ${rb} Ω ≈ ${nice(ma)} mA.`),
+      };
+    },
+  },
+  {
+    id: 'pnp-min-ib',
+    make(rng) {
+      const ma = pick(rng, [50, 100, 150, 200]);
+      const beta = pick(rng, [100, 150, 200]);
+      const ib = ma / beta;
+      return {
+        kind: 'number',
+        prompt: t(`A PNP with β = ${beta} must switch a ${ma} mA load from the + side. What is the least base current that can do it?`, `PNP s β = ${beta} má ze strany + spínat zátěž ${ma} mA. Jaký nejmenší proud báze to zvládne?`),
+        unit: 'mA',
+        answer: ib,
+        explain: t(`Ib = Ic / β = ${ma} mA / ${beta} ≈ ${nice(ib)} mA. To be sure it is fully on, a designer gives it five to ten times more.`, `Ib = Ic / β = ${ma} mA / ${beta} ≈ ${nice(ib)} mA. Aby byl jistě úplně sepnutý, dá mu konstruktér pětkrát až desetkrát víc.`),
+      };
+    },
+  },
+  {
+    id: 'pnp-high-side',
+    make: (rng) =>
+      choice(rng, t('Why is an NPN a poor switch on the + side of a load (collector on +, load from the emitter to −)?', 'Proč je NPN špatný spínač na straně + zátěže (kolektor na +, zátěž z emitoru na −)?'), t('Its emitter stays 0.7 V below its base, so it never switches fully on', 'Emitor mu zůstane 0.7 V pod bází, takže nikdy úplně nesepne'), [t('It conducts backwards and burns out', 'Vede obráceně a spálí se'), t('It cannot carry more than 1 mA there', 'Tam neunese víc než 1 mA'), t('It works exactly as well as a PNP', 'Funguje přesně stejně dobře jako PNP')], t('Up there it is an emitter follower: the load gets the base voltage minus 0.7 V, and the transistor keeps the rest as heat. A PNP, emitter on +, saturates.', 'Nahoře je to emitorový sledovač: zátěž dostane napětí báze mínus 0.7 V a tranzistor si zbytek nechá jako teplo. PNP s emitorem na + se saturuje.')),
+  },
+  {
+    id: 'pnp-pullup',
+    make: (rng) =>
+      choice(rng, t('What is the resistor from a PNP’s base to its emitter for?', 'K čemu je rezistor z báze PNP na jeho emitor?'), t('It holds the base at the emitter, so the PNP stays firmly off when nothing pulls it down', 'Drží bázi u emitoru, takže PNP zůstane spolehlivě zavřený, když ho nic nestahuje'), [t('It limits the collector current', 'Omezuje proud kolektoru'), t('It switches the PNP on', 'Spíná PNP'), t('It protects the base from reverse voltage', 'Chrání bázi před závěrným napětím')], t('A floating base can drift half on from leakage and noise. The pull-up keeps it at the emitter’s voltage; whatever drives the base easily overpowers it.', 'Plovoucí báze se svodem a rušením může napůl otevřít. Pull-up ji drží na napětí emitoru; cokoli bázi budí, ho snadno přetlačí.')),
+  },
+  {
+    id: 'pnp-push-pull',
+    make: (rng) =>
+      choice(rng, t('In a push-pull stage (NPN to +, PNP to −, emitters joined), the input is high. What happens?', 'Ve dvojčinném stupni (NPN na +, PNP na −, emitory spojené) je vstup nahoře. Co se stane?'), t('The NPN conducts and pushes the output up; the PNP is off', 'NPN vede a vytlačí výstup nahoru; PNP je zavřený'), [t('The PNP conducts and pulls the output down', 'PNP vede a stáhne výstup dolů'), t('Both conduct and short the supply', 'Vedou oba a zkratují napájení'), t('Neither conducts', 'Nevede ani jeden')], t('Input high: the NPN’s base is above its emitter (on), the PNP’s base is above its emitter too (off). Only one ever conducts.', 'Vstup nahoře: báze NPN je nad jeho emitorem (sepnutý), báze PNP je taky nad jeho emitorem (zavřený). Vede vždy jen jeden.')),
+  },
+  {
+    id: 'pnp-mirror',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [1000, 2200, 4700]);
+      const ma = ((v - 0.7) / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A PNP current mirror runs from ${v} V; the reference transistor’s collector goes to 0 V through ${ohms(r)}. About how much current does the second transistor copy into its load?`, `Proudové zrcadlo s PNP běží z ${v} V; kolektor referenčního tranzistoru jde přes ${ohms(r)} na 0 V. Jaký proud zhruba zkopíruje druhý tranzistor do své zátěže?`),
+        unit: 'mA',
+        answer: ma,
+        explain: t(`The reference: (${v} V − 0.7 V) / ${r} Ω ≈ ${nice(ma)} mA. The second, identical transistor with the same base voltage copies it.`, `Reference: (${v} V − 0.7 V) / ${r} Ω ≈ ${nice(ma)} mA. Druhý, stejný tranzistor se stejným napětím báze ho zkopíruje.`),
+      };
+    },
+  },
+  {
+    id: 'pnp-twin',
+    make: (rng) =>
+      choice(rng, t('Which part is the PNP twin of the 2N3904?', 'Který typ je dvojče 2N3904 ve verzi PNP?'), '2N3906', ['1N4001', 'NE555', 'LM7805'], t('The 2N3906 is the complementary PNP: same case, same pins, every polarity reversed.', '2N3906 je komplementární PNP: stejné pouzdro, stejné vývody, každá polarita obráceně.')),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1695,6 +1775,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   rectifiers: { hexId: 'rectifiers', ask: 4, questions: RE },
   rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
+  pnp: { hexId: 'pnp', ask: 5, questions: PNP },
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },

@@ -13,8 +13,11 @@ export type Elem =
    * reverse it breaks down, conducting ibz·exp((−V − bz.v)/bz.nvt) back from cathode to anode.
    */
   | { kind: 'D'; a: number; b: number; is: number; nvt: number; bz?: Breakdown }
-  /** NPN bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. */
-  | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number }
+  /**
+   * Bipolar transistor (Ebers–Moll transport model): collector c, base b, emitter e. NPN, or with
+   * `pnp` its mirror image: every junction voltage and every current the other way round.
+   */
+  | { kind: 'Q'; c: number; b: number; e: number; is: number; bf: number; br: number; nvt: number; pnp?: boolean }
   /**
    * A voltage-controlled current source: i = gm·(V(cp) − V(cn)) + i0 flows out of node a, through
    * the device, into node b (a regulator's pass transistor).
@@ -136,9 +139,12 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
         inject(e.b, -e.i);
       } else if (e.kind === 'Q') {
         const vcrit = e.nvt * Math.log(e.nvt / (Math.SQRT2 * e.is));
+        // A PNP is an NPN with every voltage and current negated: s flips them, and the Jacobian
+        // (s · s = 1) comes out the same.
+        const s = e.pnp ? -1 : 1;
         const vb = nodeVoltage(v, e.b);
-        const rawBe = vb - nodeVoltage(v, e.e);
-        const rawBc = vb - nodeVoltage(v, e.c);
+        const rawBe = s * (vb - nodeVoltage(v, e.e));
+        const rawBc = s * (vb - nodeVoltage(v, e.c));
         const vbe = iter === 0 ? Math.min(rawBe, vcrit) : limitJunction(rawBe, vqUsed[2 * q], e.nvt, vcrit);
         const vbc = iter === 0 ? Math.min(rawBc, vcrit) : limitJunction(rawBc, vqUsed[2 * q + 1], e.nvt, vcrit);
         vqUsed[2 * q] = vbe;
@@ -153,16 +159,16 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
         const ibBc = gr / e.br;
         // vbe = vb − ve, vbc = vb − vc. Currents into C, B and E (E takes −(ic + ib)).
         const rows: [number, number, number, number][] = [
-          [e.c, ic, icBe, icBc],
-          [e.b, ib, ibBe, ibBc],
-          [e.e, -(ic + ib), -(icBe + ibBe), -(icBc + ibBc)],
+          [e.c, s * ic, icBe, icBc],
+          [e.b, s * ib, ibBe, ibBc],
+          [e.e, -s * (ic + ib), -(icBe + ibBe), -(icBc + ibBc)],
         ];
         for (const [node, i0, dBe, dBc] of rows) {
           if (node < 0) continue;
           stamp(node, e.b, dBe + dBc);
           stamp(node, e.e, -dBe);
           stamp(node, e.c, -dBc);
-          inject(node, -(i0 - dBe * vbe - dBc * vbc));
+          inject(node, -(i0 - s * (dBe * vbe + dBc * vbc)));
         }
         q++;
       } else {
@@ -213,8 +219,9 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
     }
     q = 0;
     for (const e of bjts) {
+      const s = e.pnp ? -1 : 1;
       const vb = nodeVoltage(v, e.b);
-      if (Math.abs(vb - nodeVoltage(v, e.e) - vqUsed[2 * q]) > 1e-6 || Math.abs(vb - nodeVoltage(v, e.c) - vqUsed[2 * q + 1]) > 1e-6) diodesSettled = false;
+      if (Math.abs(s * (vb - nodeVoltage(v, e.e)) - vqUsed[2 * q]) > 1e-6 || Math.abs(s * (vb - nodeVoltage(v, e.c)) - vqUsed[2 * q + 1]) > 1e-6) diodesSettled = false;
       q++;
     }
     if (iter > 0 && maxDelta < V_TOL && diodesSettled) {

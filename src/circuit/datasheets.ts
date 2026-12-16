@@ -7,6 +7,7 @@ import type { Component } from './types';
  */
 export const DATASHEETS: Record<string, string> = {
   '2N3904': 'https://www.onsemi.com/pdf/datasheet/2n3903-d.pdf',
+  '2N3906': 'https://www.onsemi.com/pdf/datasheet/2n3906-d.pdf',
   '1N4001': 'https://www.onsemi.com/pdf/datasheet/1n4001-d.pdf',
   BZX55C5V1: 'https://www.vishay.com/docs/85604/bzx55.pdf',
   NE555: 'https://www.ti.com/lit/ds/symlink/ne555.pdf',
@@ -17,6 +18,7 @@ export const DATASHEETS: Record<string, string> = {
 /** Parts in the bin that are modelled on a real part number. */
 export const PART_NUMBERS: Partial<Record<Component, string>> = {
   npn: '2N3904',
+  pnp: '2N3906',
   diode: '1N4001',
   zener: 'BZX55C5V1',
   timer: 'NE555',

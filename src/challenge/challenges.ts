@@ -15,6 +15,7 @@ export type ToolItem =
   | { kind: 'rgb' }
   | { kind: 'relay' }
   | { kind: 'npn' }
+  | { kind: 'pnp' }
   | { kind: 'timer' }
   | { kind: 'switch' }
   | { kind: 'spdt' }
@@ -3562,6 +3563,462 @@ export const MD_KICK: ChallengeDef = {
   },
 };
 
+// ====================================================================== PNP transistors
+
+const pnps = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'pnp' && !p.burnt);
+/** A transistor's pins (emitter, base, collector) as nets, or null when it is not on the board properly. */
+function bjtNets(ctx: GoalCtx, q: Part): { e: string; b: string; c: string } | null {
+  const pins = npnPins(q.legs);
+  if (!pins) return null;
+  const nl = ctx.sim.netlist;
+  return { e: nl.netOfHole(pins[0]), b: nl.netOfHole(pins[1]), c: nl.netOfHole(pins[2]) };
+}
+/** A PNP that carries a lit LED's current out of its collector. */
+const ledThroughPnp = (ctx: GoalCtx): boolean => ledSafe(ctx) && pnps(ctx.circuit).some((q) => (tState(ctx, q)?.ic ?? 0) >= LED_MODEL.litA * 0.9);
+/** The probes on these two nets: red on the first, black on the second. */
+function probesOnNets(ctx: GoalCtx, red: string, black: string): boolean {
+  const r = ctx.reading;
+  return Boolean(r && r.redNet === red && r.blackNet === black && red !== black);
+}
+/** The circuit simulated with every push button held (true) or released (false), any kind of transistor. */
+const simButtons = (ctx: GoalCtx, closed: boolean): { sim: SimResult; circuit: Circuit } => withButtons(ctx, closed);
+
+const PNP_CARD: KnowledgeCard = {
+  title: t('The PNP transistor', 'Tranzistor PNP'),
+  wiki: 'Bipolar_junction_transistor#PNP',
+  html: t('<p>The NPN’s mirror image. Its <b>emitter</b> goes to <b>+</b>, and it switches on when current flows <b>out of</b> its base: pull the base about 0.7 V <b>below</b> the emitter.</p><p>Then a current β times bigger flows from the emitter out of the <b>collector</b>, into the load and on to −. In the symbol the emitter’s arrow points <b>in</b>.</p>', '<p>Zrcadlový obraz NPN. Jeho <b>emitor</b> jde na <b>+</b> a sepne, když proud teče <b>ven z</b> báze: stáhni bázi asi o 0.7 V <b>pod</b> emitor.</p><p>Pak z emitoru přes <b>kolektor</b> teče β‑krát větší proud do zátěže a dál na −. Ve značce šipka emitoru míří <b>dovnitř</b>.</p>'),
+};
+const PNP_PINS_CARD: KnowledgeCard = {
+  title: t('Same case, same pins', 'Stejné pouzdro, stejné vývody'),
+  wiki: 'TO-92',
+  html: t('<p>This one is a 2N3906, the 2N3904’s complementary twin. Same TO-92 case, same pins: with the flat face towards you, <b>E B C</b>, left to right.</p><p>Only the type printed on its face tells them apart, so read it before you plug one in.</p>', '<p>Tohle je 2N3906, komplementární dvojče 2N3904. Stejné pouzdro TO-92, stejné vývody: plochou stranou k tobě <b>E B C</b>, zleva doprava.</p><p>Rozezná je jen typ natištěný na čele, tak si ho přečti, než ho zastrčíš.</p>'),
+};
+const PNP_SIGNS_CARD: KnowledgeCard = {
+  title: t('Every voltage turned round', 'Všechna napětí obráceně'),
+  wiki: 'Bipolar_junction_transistor#Voltage,_current,_and_charge_control',
+  html: t('<p>Red probe on the pin, black on the emitter:</p><p><b>NPN</b> on: base +0.7 V, collector a little above 0 V.<br><b>PNP</b> on: base −0.7 V, collector a little below 0 V.</p><p>Same transistor physics, every sign flipped. A datasheet writes V<sub>EB</sub> and V<sub>EC</sub> for a PNP so the numbers come out positive.</p>', '<p>Červený hrot na vývod, černý na emitor:</p><p><b>NPN</b> sepnutý: báze +0.7 V, kolektor kousek nad 0 V.<br><b>PNP</b> sepnutý: báze −0.7 V, kolektor kousek pod 0 V.</p><p>Stejná fyzika tranzistoru, všechna znaménka obráceně. Katalogový list u PNP píše V<sub>EB</sub> a V<sub>EC</sub>, aby čísla vyšla kladná.</p>'),
+};
+const PULLUP_CARD: KnowledgeCard = {
+  title: t('Hold the base at the emitter', 'Drž bázi u emitoru'),
+  wiki: 'Pull-up_resistor',
+  html: t('<p>When nothing pulls a PNP’s base down, it should sit at the emitter’s voltage, firmly off. Left floating, stray leakage and noise can switch it half on.</p><p>A <b>pull-up</b> resistor from base to emitter (10 kΩ is common) holds it there; whatever drives the base easily overpowers it.</p>', '<p>Když bázi PNP nic nestahuje dolů, má sedět na napětí emitoru, spolehlivě zavřená. Plovoucí bázi může svodový proud nebo rušení napůl otevřít.</p><p>Rezistor <b>pull-up</b> z báze na emitor (běžně 10 kΩ) ji tam drží; cokoli bázi budí, ho snadno přetlačí.</p>'),
+};
+const HIGH_SIDE_CARD: KnowledgeCard = {
+  title: t('Low side or high side', 'Spínání mínusu, nebo plusu'),
+  wiki: 'High-side_switch',
+  html: t('<p><b>Low side</b>: the switch sits between the load and −. Easy with an NPN, but the load loses its ground while it is off.</p><p><b>High side</b>: the switch sits between + and the load, which keeps its ground. Cars, sensors and anything sharing a ground with other gear wants it.</p><p>An NPN up there is an <b>emitter follower</b>: its emitter stays 0.7 V under its base, so it never switches fully on. A PNP, emitter on +, does.</p>', '<p><b>Spínání mínusu</b>: spínač je mezi zátěží a −. S NPN snadné, ale zátěž přijde, když je vypnutá, o svou zem.</p><p><b>Spínání plusu</b>: spínač je mezi + a zátěží, která si nechá zem. Chtějí ho auta, snímače a všechno, co sdílí zem s dalšími přístroji.</p><p>NPN nahoře je <b>emitorový sledovač</b>: emitor mu zůstane 0.7 V pod bází, takže nikdy úplně nesepne. PNP s emitorem na + ano.</p>'),
+};
+const PUSH_PULL_CARD: KnowledgeCard = {
+  title: t('Push-pull', 'Dvojčinný stupeň'),
+  wiki: 'Push–pull_output',
+  html: t('<p>An NPN from + and a PNP from −, emitters joined: that is the output. Bases joined too: that is the input.</p><p>Input high: the NPN <b>pushes</b> the output up. Input low: the PNP <b>pulls</b> it down. Only one conducts at a time, and either can drive a hefty current, both ways. Audio amplifiers and motor drivers end in one.</p>', '<p>NPN od + a PNP od −, emitory spojené: to je výstup. Báze taky spojené: to je vstup.</p><p>Vstup nahoře: NPN výstup <b>vytlačí</b> nahoru. Vstup dole: PNP ho <b>stáhne</b> dolů. Vede vždy jen jeden a každý utáhne pořádný proud, oběma směry. Končí jím audiozesilovače i budiče motorů.</p>'),
+};
+const MIRROR_CARD: KnowledgeCard = {
+  title: t('The current mirror', 'Proudové zrcadlo'),
+  wiki: 'Current_mirror',
+  html: t('<p>Q1 has its base tied to its collector: it sets its own base voltage to whatever lets the reference current through. Q2 shares that base voltage, and an identical transistor at the same voltage passes the <b>same current</b>.</p><p class="formula">I<sub>ref</sub> ≈ (9 V − 0.7 V) / R1</p><p>Q2 copies it into any load, as long as the load leaves Q2 some voltage to work with.</p>', '<p>Q1 má bázi spojenou s kolektorem: nastaví si napětí báze přesně tak, aby propustil referenční proud. Q2 sdílí stejné napětí báze, a stejný tranzistor při stejném napětí pustí <b>stejný proud</b>.</p><p class="formula">I<sub>ref</sub> ≈ (9 V − 0.7 V) / R1</p><p>Q2 ho zkopíruje do libovolné zátěže, pokud mu zátěž nechá nějaké napětí k práci.</p>'),
+};
+
+/** Shared PNP feedback: smoke, missing, backwards, the LED lit some other way. */
+function pnpHint(ctx: GoalCtx): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  const q = pnps(ctx.circuit)[0];
+  if (!q) return { level: 'info', text: t('Put the PNP transistor on the board. With the flat face towards you its pins are E, B, C.', 'Polož tranzistor PNP na desku. Plochou stranou k tobě má vývody E, B, C.') };
+  const ts = tState(ctx, q);
+  if (ts?.region === 'reversed') return { level: 'warn', text: t(`${q.label} is in backwards: emitter and collector are swapped. Select it and press Flip.`, `${q.label} je zapojený obráceně: emitor a kolektor jsou prohozené. Vyber ho a stiskni Otočit.`) };
+  const n = bjtNets(ctx, q);
+  if (n && n.c === ctx.sim.netlist.plus) return { level: 'warn', text: t(`${q.label}’s collector is on +. A PNP is the other way up: its emitter (E) goes to +, the load hangs from its collector (C) down to −.`, `Kolektor ${q.label} je na +. PNP je obráceně: emitor (E) patří na +, zátěž visí z kolektoru (C) dolů na −.`) };
+  return null;
+}
+
+export const PNP_SWITCH: ChallengeDef = {
+  id: 'pnp-switch',
+  title: t('Upside down', 'Vzhůru nohama'),
+  brief: t('Let a PNP switch the LED from the + side: emitter to +, collector → 470 Ω → LED → −. The button pulls the base down to − through 10 kΩ: a trickle flows out of the base, and the LED lights.', 'Nech PNP spínat LED ze strany +: emitor na +, kolektor → 470 Ω → LED → −. Tlačítko stahuje bázi přes 10 kΩ k −: z báze vyteče pramínek a LED se rozsvítí.'),
+  intro: {
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('PNP Transistors', 'Tranzistory PNP'),
+    body: t('Every NPN has a twin with everything turned round: the PNP. It sits on the + side, and it switches on when its base is pulled down, not up. Together the two make push-pull outputs, high-side switches and current mirrors.', 'Každý NPN má dvojče, které má všechno obráceně: PNP. Sedí na straně + a sepne, když mu bázi stáhneš dolů, ne nahoru. Spolu tvoří dvojčinné výstupy, spínače plusu a proudová zrcadla.'),
+    tools: [t('PNP transistor (2N3906)', 'Tranzistor PNP (2N3906)'), t('NPN transistor (2N3904)', 'Tranzistor NPN (2N3904)'), t('Multimeter', 'Multimetr')],
+    knowledge: [t('The PNP transistor', 'Tranzistor PNP'), t('Same case, same pins', 'Stejné pouzdro, stejné vývody'), t('Every voltage turned round', 'Všechna napětí obráceně'), t('Hold the base at the emitter', 'Drž bázi u emitoru')],
+  },
+  success: t('A trickle out of the base switches the LED’s whole current, just like the NPN, only every direction is reversed: the emitter on +, the base pulled down, the load below the collector.', 'Pramínek z báze spíná celý proud LED, stejně jako u NPN, jen každý směr je obráceně: emitor na +, báze stažená dolů, zátěž pod kolektorem.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'pnp' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'through', label: t('The LED’s current flows out of the PNP’s collector', 'Proud LED vytéká z kolektoru PNP'), latch: true, met: ledThroughPnp },
+    {
+      id: 'tiny',
+      label: t('Under 1 mA out of the base switches over 10 mA', 'Pod 1 mA z báze sepne přes 10 mA'),
+      latch: true,
+      met: (ctx) => ledSafe(ctx) && pnps(ctx.circuit).some((q) => { const ts = tState(ctx, q); return Boolean(ts && ts.ib > 1e-6 && ts.ib < 0.001 && ts.ic > 0.01); }),
+    },
+    {
+      id: 'control',
+      label: t('LED lit only while the button is held', 'LED svítí, jen dokud držíš tlačítko'),
+      met: (ctx) => pnps(ctx.circuit).length > 0 && controls(ctx.circuit).every((p) => p.kind === 'button') && obeys(ctx, (s) => s.every(Boolean)),
+    },
+    noBurnt,
+  ],
+  knowledge: [PNP_CARD, PNP_PINS_CARD, BASE_R_CARD],
+  hint(ctx) {
+    const h = pnpHint(ctx);
+    if (h) return h;
+    const q = pnps(ctx.circuit)[0];
+    const ts = tState(ctx, q)!;
+    if (buttonsHeld(ctx.circuit)) {
+      if (ts.ib < 1e-6) return { level: 'info', text: t('The button is held, but nothing flows out of the base. Wire base (B, the middle pin) → 10 kΩ → button → −.', 'Tlačítko držíš, ale z báze nic neteče. Zapoj bázi (B, prostřední vývod) → 10 kΩ → tlačítko → −.') };
+      if (ts.ib >= 0.001) return { level: 'warn', text: t(`${formatAmps(ts.ib)} out of the base: more than needed. Use the 10 kΩ for the base, the 470 Ω for the LED.`, `${formatAmps(ts.ib)} z báze: víc, než je potřeba. K bázi dej 10 kΩ, k LED 470 Ω.`) };
+      if (ledSafe(ctx)) return { level: 'good', text: t(`${formatAmps(ts.ib)} out of the base switches ${formatAmps(ts.ic)} into the LED: ${Math.round(ts.ic / ts.ib)} times as much.`, `${formatAmps(ts.ib)} z báze spíná ${formatAmps(ts.ic)} do LED: ${Math.round(ts.ic / ts.ib)}krát víc.`) };
+      if (ts.ic < LED_MODEL.litA) return { level: 'info', text: t('The base current flows, but the collector has nowhere to send its current: collector (C) → 470 Ω → LED (+ leg first) → −.', 'Proud báze teče, ale kolektor nemá kam poslat svůj proud: kolektor (C) → 470 Ω → LED (nožičkou + napřed) → −.') };
+      return circuitHint(ctx);
+    }
+    if (ledThroughPnp(ctx)) return { level: 'warn', text: t('The LED is on without the button: the base is pulled down some other way. Only the button should do it.', 'LED svítí i bez tlačítka: bázi stahuje dolů něco jiného. Má to dělat jen tlačítko.') };
+    return { level: 'info', text: t('Build + → E, C → 470 Ω → LED → −, then B → 10 kΩ → button → −. Hold the button to test.', 'Postav + → E, C → 470 Ω → LED → −, pak B → 10 kΩ → tlačítko → −. Na zkoušku podrž tlačítko.') };
+  },
+};
+
+/** A PNP LED switch, on: Q1 E 20, B 21, C 22; base → 10 kΩ → S1 (on) → −; collector → 470 Ω → D1 → −. */
+const PNP_VOLTS_PARTS: Part[] = [
+  { id: 'q1', kind: 'pnp', label: 'Q1', legs: ['f20', 'f22'] },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j20', 'bp20'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h21', 'h17'], ohms: 10000 },
+  { id: 's1', kind: 'switch', label: 'S1', legs: ['g17', 'g15'], closed: true },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j15', 'bn15'], color: '#1F1F1F' },
+  { id: 'r2', kind: 'resistor', label: 'R2', legs: ['h22', 'h26'], ohms: 470 },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['g26', 'g27'] },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j27', 'bn27'], color: '#1F1F1F' },
+];
+/** The probes on a PNP's pin (red) and its emitter (black), the PNP on: the reading. */
+function pnpPinReading(ctx: GoalCtx, pin: 'b' | 'c'): number | null {
+  if (!vMode(ctx)) return null;
+  for (const q of pnps(ctx.circuit)) {
+    const n = bjtNets(ctx, q);
+    const ts = tState(ctx, q);
+    if (n && ts && ts.ic > 0.005 && probesOnNets(ctx, n[pin], n.e)) return ctx.reading?.value ?? null;
+  }
+  return null;
+}
+
+export const PNP_VOLTS: ChallengeDef = {
+  id: 'pnp-volts',
+  title: t('Every sign flipped', 'Všechna znaménka obráceně'),
+  brief: t('Q1 switches D1 on. Measure it the way you would an NPN, black probe on the emitter (E): first red on the base (B), then red on the collector (C). Then measure where the base sits above −.', 'Q1 spíná D1. Změř ho, jako bys měřil NPN, černý hrot na emitoru (E): nejdřív červený na bázi (B), pak červený na kolektor (C). Pak změř, jak vysoko nad − báze sedí.'),
+  success: t('Base −0.7 V, collector a hair below 0 V: the NPN’s numbers with every sign flipped. And the base sits at about 8.3 V, not 0.7 V: a PNP is switched relative to + (its emitter), not relative to −.', 'Báze −0.7 V, kolektor kousek pod 0 V: čísla NPN se všemi znaménky obráceně. A báze sedí asi na 8.3 V, ne na 0.7 V: PNP se spíná vůči + (svému emitoru), ne vůči −.'),
+  battery: BATTERY,
+  initial: PNP_VOLTS_PARTS,
+  meter: true,
+  toolbox: [],
+  goals: [
+    { id: 'vbe', label: t('Red on B, black on E: about −0.7 V', 'Červený na B, černý na E: asi −0.7 V'), latch: true, met: (ctx) => { const v = pnpPinReading(ctx, 'b'); return v !== null && v < -0.55 && v > -0.9; } },
+    { id: 'vce', label: t('Red on C, black on E: just under 0 V (saturated)', 'Červený na C, černý na E: těsně pod 0 V (saturace)'), latch: true, met: (ctx) => { const v = pnpPinReading(ctx, 'c'); return v !== null && v < 0 && v > -0.3; } },
+    {
+      id: 'vbase',
+      label: t('Red on B, black on −: where the base really sits', 'Červený na B, černý na −: kde báze doopravdy sedí'),
+      latch: true,
+      met: (ctx) => vMode(ctx) && pnps(ctx.circuit).some((q) => { const n = bjtNets(ctx, q); return Boolean(n && (tState(ctx, q)?.ic ?? 0) > 0.005 && probesOnNets(ctx, n.b, ctx.sim.netlist.minus)); }),
+    },
+  ],
+  knowledge: [PNP_SIGNS_CARD, PNP_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (trouble) return trouble;
+    const q = pnps(ctx.circuit)[0];
+    if (!q || (tState(ctx, q)?.ic ?? 0) < 0.005) return { level: 'info', text: t('Keep S1 on: Q1 must be switched on for these measurements.', 'Nech S1 zapnutý: Q1 musí být při měření sepnutý.') };
+    if (ctx.meter?.mode !== 'V') return { level: 'info', text: t('Turn the dial to V.', 'Otoč přepínač na V.') };
+    const n = bjtNets(ctx, q)!;
+    const v = ctx.reading?.value ?? 0;
+    const r = ctx.reading;
+    if (r?.redNet === n.b && r.blackNet === n.e) return { level: 'good', text: t(`${signed(v, 2)} V: the base sits 0.7 V below the emitter. An NPN’s would be +0.7 V.`, `${signed(v, 2)} V: báze sedí 0.7 V pod emitorem. U NPN by to bylo +0.7 V.`) };
+    if (r?.redNet === n.c && r.blackNet === n.e) return { level: 'good', text: t(`${signed(v, 2)} V: emitter and collector almost joined, fully on. An NPN reads the same number, positive.`, `${signed(v, 2)} V: emitor a kolektor skoro spojené, úplně sepnutý. NPN ukáže stejné číslo, kladné.`) };
+    if (r?.redNet === n.b && r.blackNet === ctx.sim.netlist.minus) return { level: 'good', text: t(`${signed(v, 2)} V above −: the base is pulled down only to 0.7 V below +. That is all a PNP needs.`, `${signed(v, 2)} V nad −: báze je stažená jen na 0.7 V pod +. Víc PNP nepotřebuje.`) };
+    if (r?.blackNet === n.e) return { level: 'info', text: t('Black is on the emitter. Now red on the base (column 21) or the collector (column 22).', 'Černý je na emitoru. Teď červený na bázi (sloupec 21), nebo kolektor (sloupec 22).') };
+    return { level: 'info', text: t('Black probe on Q1’s emitter: column 20, or the + rail it is wired to.', 'Černý hrot na emitor Q1: sloupec 20, nebo lišta +, na kterou je připojený.') };
+  },
+};
+
+/** The NPN–PNP pair: an NPN that carries the PNP's base current, a PNP that feeds a lit LED whose − leg is on −. */
+function pairState(sim: SimResult, ctx: GoalCtx): boolean {
+  const nl = sim.netlist;
+  return pnps(ctx.circuit).some((p) => {
+    const ps = sim.transistors.get(p.id);
+    const pn = bjtNets(ctx, p);
+    if (!ps || !pn || ps.ic < LED_MODEL.litA * 0.9) return false;
+    const npnPulls = transistors(ctx.circuit).some((q) => { const qn = bjtNets(ctx, q); const qs = sim.transistors.get(q.id); return Boolean(qn && qs && qs.ic > ps.ib * 0.8 && qn.e === nl.minus); });
+    return npnPulls && leds(ctx.circuit).some((l) => sim.led.get(l.id) === 'lit' && nl.netOfHole(l.legs[1]) === nl.minus);
+  });
+}
+const pullUpFitted = (ctx: GoalCtx): boolean =>
+  pnps(ctx.circuit).some((p) => {
+    const n = bjtNets(ctx, p);
+    const nl = ctx.sim.netlist;
+    return Boolean(n && resistors(ctx.circuit).some((r) => { const a = nl.netOfHole(r.legs[0]); const b = nl.netOfHole(r.legs[1]); return (a === n.b && b === n.e) || (a === n.e && b === n.b); }));
+  });
+
+export const PNP_PAIR: ChallengeDef = {
+  id: 'pnp-pair',
+  title: t('NPN pulls, PNP pushes', 'NPN táhne, PNP tlačí'),
+  brief: t('A button signal must switch an LED from the + side, the LED’s − leg straight on −. The button drives an NPN; the NPN’s collector pulls the PNP’s base down through 10 kΩ; the PNP feeds the LED. Hold the PNP’s base at its emitter with a 10 kΩ pull-up.', 'Signál z tlačítka má spínat LED ze strany +, s nožičkou − LED přímo na −. Tlačítko budí NPN; kolektor NPN stahuje přes 10 kΩ bázi PNP; PNP napájí LED. Bázi PNP drž u emitoru rezistorem pull-up 10 kΩ.'),
+  success: t('The NPN does what it is good at, pulling down to −; the PNP does the rest, pushing from +. The LED keeps its ground, and the signal only feeds a trickle. A small chip driving a lamp or a heater from the + side is wired just like this.', 'NPN dělá, co umí, stahuje k −; PNP dodělá zbytek a tlačí od +. LED si nechá zem a signál napájí jen pramínek. Malý čip, který ze strany + spíná žárovku nebo topení, je zapojený přesně takhle.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'npn' }, { kind: 'pnp' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'on', label: t('Hold the button: the NPN pulls, the PNP lights the LED', 'Drž tlačítko: NPN táhne, PNP rozsvítí LED'), latch: true, met: (ctx) => buttonsHeld(ctx.circuit) && pairState(ctx.sim, ctx) },
+    {
+      id: 'control',
+      label: t('Let go: the LED goes out', 'Pusť: LED zhasne'),
+      met: (ctx) => { const held = simButtons(ctx, true); const free = simButtons(ctx, false); return pairState(held.sim, ctx) && !leds(ctx.circuit).some((l) => ['lit', 'hot'].includes(free.sim.led.get(l.id) ?? '')); },
+    },
+    { id: 'ground', label: t('The LED’s − leg straight on the − rail', 'Nožička − LED přímo na liště −'), met: (ctx) => leds(ctx.circuit).some((l) => ctx.sim.netlist.netOfHole(l.legs[1]) === ctx.sim.netlist.minus) },
+    { id: 'pullup', label: t('A 10 kΩ pull-up from the PNP’s base to its emitter', 'Pull-up 10 kΩ z báze PNP na jeho emitor'), met: pullUpFitted },
+    noBurnt,
+  ],
+  knowledge: [PULLUP_CARD, PNP_CARD, NPN_PINS_CARD],
+  hint(ctx) {
+    const h = pnpHint(ctx);
+    if (h) return h;
+    if (!transistors(ctx.circuit).length) return { level: 'info', text: t('The PNP needs a helper: an NPN, emitter on −, whose collector pulls the PNP’s base down through 10 kΩ.', 'PNP potřebuje pomocníka: NPN s emitorem na −, jehož kolektor stahuje přes 10 kΩ bázi PNP.') };
+    const held = simButtons(ctx, true);
+    if (!pairState(held.sim, ctx)) {
+      const p = pnps(ctx.circuit)[0];
+      const ps = held.sim.transistors.get(p.id);
+      const q = transistors(ctx.circuit)[0];
+      const qs = held.sim.transistors.get(q.id);
+      if (!qs || qs.ib < 1e-6) return { level: 'info', text: t('With the button held, the NPN gets no base current. Wire + → button → 10 kΩ → NPN base; NPN emitter → −.', 'Při drženém tlačítku nedostává NPN žádný proud do báze. Zapoj + → tlačítko → 10 kΩ → báze NPN; emitor NPN → −.') };
+      if (!ps || ps.ib < 1e-6) return { level: 'info', text: t('The NPN conducts, but nothing flows out of the PNP’s base. Wire PNP base → 10 kΩ → NPN collector.', 'NPN vede, ale z báze PNP nic neteče. Zapoj bázi PNP → 10 kΩ → kolektor NPN.') };
+      return { level: 'info', text: t('The PNP is on, but the LED does not light through it: PNP collector → 470 Ω → LED → −, its − leg on the rail.', 'PNP je sepnutý, ale LED přes něj nesvítí: kolektor PNP → 470 Ω → LED → −, nožičkou − na lištu.') };
+    }
+    if (!pullUpFitted(ctx)) return { level: 'info', text: t('It works. Now the pull-up: 10 kΩ from the PNP’s base straight to its emitter (or the + rail), so it stays firmly off when the NPN lets go.', 'Funguje. Teď pull-up: 10 kΩ z báze PNP přímo na jeho emitor (nebo lištu +), aby zůstal spolehlivě zavřený, když NPN povolí.') };
+    return { level: 'good', text: t('Hold and release the button: the NPN pulls, the PNP pushes, the LED keeps its ground.', 'Drž a pouštěj tlačítko: NPN táhne, PNP tlačí, LED si nechá zem.') };
+  },
+};
+
+// ---------------------------------------------------------------- PNP-1 High-Side Switch
+
+/** The motor, its − lead fixed on the − rail: the load keeps its ground. */
+const HS_PARTS: Part[] = [
+  { id: 'm1', kind: 'motor', label: 'M1', legs: ['g17', 'g20'] },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j20', 'bn20'], color: '#1F1F1F' },
+];
+/** Which transistor feeds the motor's + lead, how fast it turns, and how that transistor is doing. */
+function highSide(sim: SimResult, ctx: GoalCtx): { q: Part; ts: TransistorState; speed: number } | null {
+  const nl = sim.netlist;
+  for (const m of motors(ctx.circuit)) {
+    if (nl.netOfHole(m.legs[1]) !== nl.minus) continue;
+    const top = nl.netOfHole(m.legs[0]);
+    const speed = motorSpeed(sim.current.get(m.id) ?? 0);
+    for (const q of [...pnps(ctx.circuit), ...transistors(ctx.circuit)]) {
+      const pins = npnPins(q.legs);
+      const ts = sim.transistors.get(q.id);
+      if (!pins || !ts) continue;
+      const out = nl.netOfHole(pins[q.kind === 'pnp' ? 2 : 0]);
+      if (out === top && ts.ic > 0.001) return { q, ts, speed };
+    }
+  }
+  return null;
+}
+
+export const HS_MOTOR: ChallengeDef = {
+  id: 'hs-motor',
+  title: t('Keep the ground', 'Nech mu zem'),
+  brief: t('The motor’s − lead is wired to − for good: switch its + lead from +. First try an NPN up there, collector on +, emitter to the motor, the button feeding its base through 1 kΩ. Then do it with a PNP: emitter on +, collector to the motor, the button pulling its base down through 1 kΩ.', 'Vývod − motoru je natrvalo na −: spínej jeho vývod + od +. Nejdřív zkus nahoru NPN, kolektor na +, emitor k motoru, tlačítko napájí bázi přes 1 kΩ. Pak to udělej s PNP: emitor na +, kolektor k motoru, tlačítko stahuje bázi přes 1 kΩ dolů.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('High-Side Switch', 'Spínání plusu'),
+    body: t('Lots of loads must keep their ground: a car’s lamps are bolted to the body, a sensor shares its ground with the controller. Then the switch has to go on the + side. An NPN looks like it fits there. It does not quite.', 'Spousta zátěží si musí nechat zem: žárovky v autě jsou přišroubované ke karoserii, snímač sdílí zem s řídicí jednotkou. Pak musí spínač na stranu +. NPN vypadá, že se tam hodí. Úplně ne.'),
+    tools: [t('NPN and PNP transistors', 'Tranzistory NPN a PNP'), t('DC motor 9 V', 'Motor 9 V')],
+    knowledge: [t('Low side or high side', 'Spínání mínusu, nebo plusu'), t('The PNP transistor', 'Tranzistor PNP')],
+  },
+  success: t('The NPN on top could only follow its base, 0.7 V behind, and was never fully on: the motor got less and the transistor got hot. The PNP, emitter on +, saturates and gives the motor nearly all 9 V. High side: PNP (or P-channel MOSFET). Low side: NPN.', 'NPN nahoře mohl jen sledovat bázi o 0.7 V níž a nikdy úplně nesepnul: motor dostal míň a tranzistor se hřál. PNP s emitorem na + se saturuje a dá motoru skoro celých 9 V. Spínání plusu: PNP (nebo MOSFET s kanálem P). Spínání mínusu: NPN.'),
+  battery: BATTERY,
+  initial: HS_PARTS,
+  toolbox: [{ kind: 'npn' }, { kind: 'pnp' }, { kind: 'button' }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    {
+      id: 'npn',
+      label: t('NPN on top: hold the button, the motor runs, but the NPN is never fully on', 'NPN nahoře: drž tlačítko, motor běží, ale NPN nikdy úplně nesepne'),
+      latch: true,
+      met: (ctx) => { const hs = buttonsHeld(ctx.circuit) ? highSide(ctx.sim, ctx) : null; return Boolean(hs && hs.q.kind === 'npn' && hs.speed > 0 && hs.ts.region === 'active'); },
+    },
+    {
+      id: 'pnp',
+      label: t('PNP on top: hold the button, full speed, the PNP saturated', 'PNP nahoře: drž tlačítko, plné otáčky, PNP v saturaci'),
+      latch: true,
+      met: (ctx) => { const hs = buttonsHeld(ctx.circuit) ? highSide(ctx.sim, ctx) : null; return Boolean(hs && hs.q.kind === 'pnp' && hs.speed >= 0.9 && hs.ts.region === 'saturated'); },
+    },
+    {
+      id: 'stops',
+      label: t('Let go: the motor stops', 'Pusť: motor se zastaví'),
+      met: (ctx) => { const held = simButtons(ctx, true); const free = simButtons(ctx, false); return Boolean(highSide(held.sim, ctx)) && motors(ctx.circuit).every((m) => motorSpeed(free.sim.current.get(m.id) ?? 0) === 0); },
+    },
+    noBurnt,
+  ],
+  knowledge: [HIGH_SIDE_CARD, PNP_CARD, MOTOR_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const l = ctx.latched ?? new Set<string>();
+    const hs = highSide(ctx.sim, ctx);
+    if (!buttonsHeld(ctx.circuit) || !hs) {
+      if (!l.has('npn')) return { level: 'info', text: t('First the NPN: collector (C) on +, emitter (E) to the motor’s + lead (column 17), and + → button → 1 kΩ → base. Hold the button.', 'Nejdřív NPN: kolektor (C) na +, emitor (E) k vývodu + motoru (sloupec 17) a + → tlačítko → 1 kΩ → báze. Podrž tlačítko.') };
+      return { level: 'info', text: t('Now the PNP instead: emitter (E) on +, collector (C) to column 17, and base → 1 kΩ → button → −. Hold the button.', 'Teď místo něj PNP: emitor (E) na +, kolektor (C) do sloupce 17 a báze → 1 kΩ → tlačítko → −. Podrž tlačítko.') };
+    }
+    const { q, ts, speed } = hs;
+    if (q.kind === 'npn') {
+      return { level: 'good', text: t(`It runs at ${Math.round(speed * 100)} %, but ${q.label} keeps ${ts.vce.toFixed(1)} V for itself and heats with ${formatWatts(ts.power)}: its emitter can only follow the base, 0.7 V below. Now swap it for the PNP.`, `Běží na ${Math.round(speed * 100)} %, ale ${q.label} si nechá ${ts.vce.toFixed(1)} V a hřeje se ${formatWatts(ts.power)}: jeho emitor může jen sledovat bázi, o 0.7 V níž. Teď ho vyměň za PNP.`) };
+    }
+    if (ts.region === 'saturated') return { level: 'good', text: t(`Full speed: ${q.label} keeps only ${ts.vce.toFixed(2)} V, the motor gets the rest.`, `Plné otáčky: ${q.label} si nechá jen ${ts.vce.toFixed(2)} V, motor dostane zbytek.`) };
+    return { level: 'info', text: t(`${q.label} is only half on: ${formatAmps(ts.ib)} out of its base. Pull the base down through 1 kΩ, not more.`, `${q.label} je sepnutý jen napůl: z báze teče ${formatAmps(ts.ib)}. Stahuj bázi přes 1 kΩ, ne víc.`) };
+  },
+};
+
+// ---------------------------------------------------------------- PNP-2 Push-Pull
+
+/** NPN and PNP with emitters joined (the output) and bases joined (the input); collectors on + and −. */
+function pushPullPair(ctx: GoalCtx): { n: Part; p: Part } | null {
+  const nl = ctx.sim.netlist;
+  for (const n of transistors(ctx.circuit)) {
+    const nn = bjtNets(ctx, n);
+    if (!nn || nn.c !== nl.plus) continue;
+    for (const p of pnps(ctx.circuit)) {
+      const pn = bjtNets(ctx, p);
+      if (pn && pn.c === nl.minus && pn.e === nn.e && pn.b === nn.b) return { n, p };
+    }
+  }
+  return null;
+}
+/** With the change-over switch on A (false) or B (true): which transistor drives a lit LED. */
+function pushPullDrives(ctx: GoalCtx, closed: boolean | null): 'push' | 'pull' | null {
+  const pair = pushPullPair(ctx);
+  if (!pair) return null;
+  const circuit = closed === null ? ctx.circuit : { ...ctx.circuit, parts: ctx.circuit.parts.map((p) => (p.kind === 'spdt' ? { ...p, closed } : p)) };
+  const sim = closed === null ? ctx.sim : simulate(circuit);
+  const lit = leds(ctx.circuit).filter((l) => sim.led.get(l.id) === 'lit');
+  if (lit.length !== 1) return null;
+  const n = sim.transistors.get(pair.n.id);
+  const p = sim.transistors.get(pair.p.id);
+  if ((n?.ic ?? 0) >= LED_MODEL.litA * 0.9 && (p?.ic ?? 0) < 1e-4) return 'push';
+  if ((p?.ic ?? 0) >= LED_MODEL.litA * 0.9 && (n?.ic ?? 0) < 1e-4) return 'pull';
+  return null;
+}
+
+export const PP_SWING: ChallengeDef = {
+  id: 'pp-swing',
+  title: t('Push and pull', 'Tlač a táhni'),
+  brief: t('Build a push-pull stage: NPN collector on +, PNP collector on −, their emitters joined (the output), their bases joined. The change-over switch feeds the bases through 1 kΩ from + or from −. On the output: a red LED (with 470 Ω) down to −, a green LED (with 470 Ω) up from +. Flip the switch: one lights, then the other.', 'Postav dvojčinný stupeň: kolektor NPN na +, kolektor PNP na −, jejich emitory spojené (výstup), báze spojené. Přepínač napájí báze přes 1 kΩ z +, nebo z −. Na výstup: červenou LED (se 470 Ω) dolů na −, zelenou LED (se 470 Ω) nahoru z +. Přepni: rozsvítí se jedna, pak druhá.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Push-Pull', 'Dvojčinný stupeň'),
+    body: t('An NPN can push current out, a PNP can pull it in. Put them back to back and the output is driven hard both ways: up to light one LED, down to light the other. The last stage of an audio amplifier works like this.', 'NPN umí proud vytlačit ven, PNP ho umí vtáhnout dovnitř. Postav je proti sobě a výstup je silně buzený oběma směry: nahoru rozsvítí jednu LED, dolů druhou. Takhle funguje koncový stupeň audiozesilovače.'),
+    tools: [t('NPN and PNP transistors', 'Tranzistory NPN a PNP'), t('Change-over switch', 'Přepínač')],
+    knowledge: [t('Push-pull', 'Dvojčinný stupeň')],
+  },
+  success: t('Input high: the NPN pushes the output up and the red LED takes current from it. Input low: the PNP pulls it down and the green one sends current into it. Each transistor does one direction, and only one conducts at a time.', 'Vstup nahoře: NPN vytlačí výstup nahoru a červená LED z něj bere proud. Vstup dole: PNP ho stáhne dolů a zelená do něj proud posílá. Každý tranzistor dělá jeden směr a vede vždy jen jeden.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'npn' }, { kind: 'pnp' }, { kind: 'spdt' }, { kind: 'led', ledColor: 'red' }, { kind: 'led', ledColor: 'green' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'push', label: t('Bases fed from +: the NPN pushes, one LED lights', 'Báze z +: NPN tlačí, svítí jedna LED'), latch: true, met: (ctx) => pushPullDrives(ctx, null) === 'push' },
+    { id: 'pull', label: t('Bases fed from −: the PNP pulls, the other LED lights', 'Báze z −: PNP táhne, svítí druhá LED'), latch: true, met: (ctx) => pushPullDrives(ctx, null) === 'pull' },
+    {
+      id: 'both',
+      label: t('One switch does both', 'Jeden přepínač udělá obojí'),
+      met: (ctx) => spdts(ctx.circuit).length === 1 && new Set([pushPullDrives(ctx, false), pushPullDrives(ctx, true)]).size === 2 && pushPullDrives(ctx, false) !== null && pushPullDrives(ctx, true) !== null,
+    },
+    noBurnt,
+  ],
+  knowledge: [PUSH_PULL_CARD, PNP_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const pair = pushPullPair(ctx);
+    if (!pair) {
+      if (!transistors(ctx.circuit).length || !pnps(ctx.circuit).length) return { level: 'info', text: t('Put both on the board: the NPN on top (collector to +), the PNP below (collector to −).', 'Polož oba na desku: NPN nahoře (kolektor na +), PNP dole (kolektor na −).') };
+      return { level: 'info', text: t('Join the two emitters (that is the output) and the two bases (the input). NPN collector on +, PNP collector on −.', 'Spoj oba emitory (to je výstup) a obě báze (vstup). Kolektor NPN na +, kolektor PNP na −.') };
+    }
+    if (!spdts(ctx.circuit).length) return { level: 'info', text: t('Now the input: change-over switch with A on +, B on −, its COM → 1 kΩ → the joined bases.', 'Teď vstup: přepínač s A na +, B na −, jeho COM → 1 kΩ → spojené báze.') };
+    const now = pushPullDrives(ctx, null);
+    const lit = leds(ctx.circuit).filter((l) => ctx.sim.led.get(l.id) === 'lit').length;
+    if (now === 'push') return { level: 'good', text: t(`The NPN pushes: the output sits near +, and ${formatAmps(ctx.sim.transistors.get(pair.n.id)?.ic ?? 0)} flows out into the LED below it. Flip the switch.`, `NPN tlačí: výstup sedí blízko +, a do LED pod ním vytéká ${formatAmps(ctx.sim.transistors.get(pair.n.id)?.ic ?? 0)}. Přepni.`) };
+    if (now === 'pull') return { level: 'good', text: t(`The PNP pulls: the output sits near −, and ${formatAmps(ctx.sim.transistors.get(pair.p.id)?.ic ?? 0)} flows in from the LED above it. Flip the switch.`, `PNP táhne: výstup sedí blízko −, a z LED nad ním do něj teče ${formatAmps(ctx.sim.transistors.get(pair.p.id)?.ic ?? 0)}. Přepni.`) };
+    if (lit > 1) return { level: 'info', text: t('Both LEDs light: they are not on the output. Red: output → 470 Ω → red → −. Green: + → 470 Ω → green → output.', 'Svítí obě LED: nejsou na výstupu. Červená: výstup → 470 Ω → červená → −. Zelená: + → 470 Ω → zelená → výstup.') };
+    return { level: 'info', text: t('Hang the LEDs on the output: red (with 470 Ω) from the output down to −, green (with 470 Ω) from + down to the output, + legs up.', 'Pověs LED na výstup: červenou (se 470 Ω) z výstupu dolů na −, zelenou (se 470 Ω) z + dolů na výstup, nožičkami + nahoru.') };
+  },
+};
+
+// ---------------------------------------------------------------- PNP-3 Current Mirror
+
+/** Q1 wired as the mirror's reference: emitter on +, base strapped to collector, R1 (1 kΩ) to −. */
+const CM_PARTS: Part[] = [
+  { id: 'q1', kind: 'pnp', label: 'Q1', legs: ['f10', 'f12'] },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j10', 'bp10'], color: '#C9281C' },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['i11', 'i12'], color: '#2856C4' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h12', 'h16'], ohms: 1000 },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j16', 'bn16'], color: '#1F1F1F' },
+];
+/** The mirror's output: a second PNP on Q1's base and on +, its collector current, R1's current, and the load's resistor. */
+function mirrorOut(ctx: GoalCtx): { q: Part; out: number; ref: number; load: Part | null } | null {
+  const q1 = ctx.circuit.parts.find((p) => p.id === 'q1');
+  const n1 = q1 && bjtNets(ctx, q1);
+  if (!n1) return null;
+  const ref = Math.abs(ctx.sim.current.get('r1') ?? 0);
+  for (const q of pnps(ctx.circuit)) {
+    if (q.id === 'q1') continue;
+    const n = bjtNets(ctx, q);
+    if (!n || n.b !== n1.b || n.e !== n1.e || n.c === n1.c) continue;
+    const out = ctx.sim.transistors.get(q.id)?.ic ?? 0;
+    const load = resistors(ctx.circuit).find((r) => r.id !== 'r1' && Math.abs(Math.abs(ctx.sim.current.get(r.id) ?? 0) - out) < out * 0.02) ?? null;
+    return { q, out, ref, load };
+  }
+  return null;
+}
+/** The output copies the reference within 5 %, into a lit LED in series with the given load resistor. */
+function mirrors(ctx: GoalCtx, ohms?: number): boolean {
+  const m = mirrorOut(ctx);
+  if (!m || m.ref < 0.001 || Math.abs(m.out - m.ref) > m.ref * 0.05) return false;
+  if (!leds(ctx.circuit).some((l) => ctx.sim.led.get(l.id) === 'lit' && Math.abs((ctx.sim.current.get(l.id) ?? 0) - m.out) < m.out * 0.02)) return false;
+  return ohms === undefined || m.load?.ohms === ohms;
+}
+
+export const CM_COPY: ChallengeDef = {
+  id: 'cm-copy',
+  title: t('Copy a current', 'Zkopíruj proud'),
+  brief: t('Q1 is the reference: R1 lets about 8 mA through it. Add Q2, a second PNP: emitter on +, base on Q1’s base (column 11). Its collector feeds an LED through a resistor, down to −. The LED gets the same current as R1, whatever the resistor: try 220 Ω, then 470 Ω.', 'Q1 je reference: R1 přes něj pustí asi 8 mA. Přidej Q2, druhý PNP: emitor na +, báze na bázi Q1 (sloupec 11). Jeho kolektor napájí přes rezistor LED dolů na −. LED dostane stejný proud jako R1, ať je rezistor jakýkoli: zkus 220 Ω, pak 470 Ω.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Current Mirror', 'Proudové zrcadlo'),
+    body: t('Two identical transistors with the same voltage on their bases carry the same current. Wire one so it measures a current, and the other copies it into anything you like. Every chip that needs a steady current is full of these.', 'Dva stejné tranzistory se stejným napětím na bázích vedou stejný proud. Zapoj jeden tak, aby proud změřil, a druhý ho zkopíruje do čehokoli. Každý čip, který potřebuje stálý proud, je jich plný.'),
+    tools: [t('Two PNP transistors', 'Dva tranzistory PNP')],
+    knowledge: [t('The current mirror', 'Proudové zrcadlo')],
+  },
+  success: t('With 220 Ω or 470 Ω, the LED got the same current: Q2 simply takes up whatever voltage the load leaves. Only when the load wants more than 9 V for that current (try 1 kΩ) does the copy fail. Inside chips, mirrors set the currents of nearly everything.', 'S 220 Ω i 470 Ω dostala LED stejný proud: Q2 si prostě vezme napětí, které zátěž nechá. Kopie selže, až když by zátěž pro ten proud chtěla víc než 9 V (zkus 1 kΩ). Uvnitř čipů nastavují zrcadla proudy skoro všemu.'),
+  battery: BATTERY,
+  initial: CM_PARTS,
+  toolbox: [{ kind: 'pnp' }, { kind: 'led' }, { kind: 'resistor', ohms: 220 }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'copy', label: t('The LED’s current matches R1’s within 5 %', 'Proud LED se shoduje s proudem R1 do 5 %'), latch: true, met: (ctx) => mirrors(ctx) },
+    { id: 'small', label: t('Copied with 220 Ω in the load', 'Zkopírováno s 220 Ω v zátěži'), latch: true, met: (ctx) => mirrors(ctx, 220) },
+    { id: 'big', label: t('Copied with 470 Ω in the load', 'Zkopírováno se 470 Ω v zátěži'), latch: true, met: (ctx) => mirrors(ctx, 470) },
+    noBurnt,
+  ],
+  knowledge: [MIRROR_CARD, PNP_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const m = mirrorOut(ctx);
+    if (!m) return { level: 'info', text: t('Add Q2: emitter (E) on +, base (B) wired to column 11, Q1’s base. Its collector (C) is the output.', 'Přidej Q2: emitor (E) na +, bázi (B) propoj se sloupcem 11, bází Q1. Jeho kolektor (C) je výstup.') };
+    if (m.out < 0.001) return { level: 'info', text: t(`R1 carries ${formatAmps(m.ref)}. Give Q2’s collector a path: C → resistor → LED → −.`, `R1 vede ${formatAmps(m.ref)}. Dej kolektoru Q2 cestu: C → rezistor → LED → −.`) };
+    if (Math.abs(m.out - m.ref) > m.ref * 0.05) {
+      const ts = ctx.sim.transistors.get(m.q.id);
+      if (ts?.region === 'saturated') return { level: 'warn', text: t(`Only ${formatAmps(m.out)} of R1’s ${formatAmps(m.ref)}: the load wants more voltage than there is, and ${m.q.label} has nothing left to work with. A smaller load resistor.`, `Jen ${formatAmps(m.out)} z ${formatAmps(m.ref)} R1: zátěž chce víc napětí, než je k dispozici, a ${m.q.label} nemá s čím pracovat. Menší rezistor v zátěži.`) };
+      return { level: 'info', text: t(`${formatAmps(m.out)} out, ${formatAmps(m.ref)} in R1: not a copy yet. Is the LED on Q2’s collector?`, `${formatAmps(m.out)} na výstupu, ${formatAmps(m.ref)} v R1: zatím to není kopie. Je LED na kolektoru Q2?`) };
+    }
+    const l = ctx.latched ?? new Set<string>();
+    const next = !l.has('small') ? '220 Ω' : !l.has('big') ? '470 Ω' : null;
+    return { level: 'good', text: `${t(`Copied: ${formatAmps(m.out)} out, ${formatAmps(m.ref)} in R1.`, `Zkopírováno: ${formatAmps(m.out)} na výstupu, ${formatAmps(m.ref)} v R1.`)}${next ? ` ${t(`Now the load with ${next}.`, `Teď zátěž s ${next}.`)}` : ''}` };
+  },
+};
+
 // ====================================================================== Diodes: stack of drops
 
 /** Three or more diodes conducting the same current (in series), and the probes across all of them: their total drop and current. */
@@ -5893,6 +6350,12 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     FB_KICK,
     MD_DRIVE,
     MD_KICK,
+    PNP_SWITCH,
+    PNP_VOLTS,
+    PNP_PAIR,
+    HS_MOTOR,
+    PP_SWING,
+    CM_COPY,
     RLC_STORE,
     RLC_FADE,
     RLC_TAU,

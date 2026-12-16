@@ -349,6 +349,9 @@ const TO92: FootprintDef = {
   court: { hw: 3.6, hh: 2.85 },
 };
 
+/** The same TO-92 case for a PNP: only the schematic symbol differs. */
+const TO92_PNP: FootprintDef = { ...TO92, id: 'TO92_PNP', title: t('TO-92, 3 legs in a row (small PNP transistor)', 'TO-92, 3 vývody v řadě (malý tranzistor PNP)') };
+
 const LED_RGB: FootprintDef = {
   id: 'LED_RGB',
   lib: 'LED_THT:LED_D5.0mm-4_RGB',
@@ -454,7 +457,7 @@ const PHOTORESISTOR: FootprintDef = {
 };
 
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317, MOTOR_WIRES].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, TO92_PNP, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317, MOTOR_WIRES].map((f) => [f.id, f]),
 );
 
 /** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), M1 (a motor), D1, C1, L1, SW1, K1, J1, Q1, U1. */
@@ -469,7 +472,7 @@ export function refPrefix(fp: string): string {
   if (fp.startsWith('RELAY')) return 'K';
   if (fp.startsWith('LED_') || fp.startsWith('D_')) return 'D';
   if (fp.startsWith('C_') || fp.startsWith('CP_')) return 'C';
-  if (fp === 'TO220' || fp === 'TO92') return 'Q';
+  if (fp === 'TO220' || fp.startsWith('TO92')) return 'Q';
   if (fp === 'DIP8') return 'U';
   return 'J';
 }

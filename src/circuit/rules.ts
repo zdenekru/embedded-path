@@ -11,6 +11,7 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   rgb: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
   relay: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
   npn: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
+  pnp: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   spdt: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   pot: { min: 2 * PITCH - 1, max: 2 * PITCH + 1 },
   ldr: { min: PITCH - 1, max: 4 * PITCH + 1 },
@@ -26,7 +27,7 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
 };
 
 /** How many pins a part has. Parts with more than two have them in a straight row; legs are the outer two. */
-export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'spdt' || kind === 'pot' || kind === 'reg' ? 3 : 2);
+export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'pnp' || kind === 'spdt' || kind === 'pot' || kind === 'reg' ? 3 : 2);
 export const isMultiPin = (kind: PartKind): boolean => pinCount(kind) > 2;
 
 /** `count` pins evenly between two outer legs; null if they miss the holes. */
@@ -95,7 +96,7 @@ export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2, lamp: 2, reg: 2, motor: 3 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2, lamp: 2, reg: 2, motor: 3, pnp: 2 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
