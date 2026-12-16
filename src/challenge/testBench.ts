@@ -1,7 +1,7 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
-import { coilKey, rememberTimers, simulate, type SimResult } from '../sim/analyze';
+import { coilKey, isCoil, rememberTimers, simulate, type SimResult } from '../sim/analyze';
 import { effectiveScope, type ScopeSettings } from '../sim/scope';
 import { newTracer, tracerView, type TracerSettings, type TracerView } from '../sim/tracer';
 import type { ChallengeDef, GoalCtx } from './challenges';
@@ -38,7 +38,7 @@ export class Bench {
     this.sim = simulate(this.circuit, this.meter, dt, this.sim);
     for (const p of this.circuit.parts) {
       if (p.kind === 'capacitor') p.vC = p.burnt ? 0 : (this.sim.caps.get(p.id) ?? 0);
-      if (p.kind === 'relay' || p.kind === 'inductor') p.coilA = this.sim.current.get(coilKey(p)) ?? 0;
+      if (isCoil(p)) p.coilA = this.sim.current.get(coilKey(p)) ?? 0;
     }
     for (const id of this.sim.newlyBurnt) this.part(id).burnt = true;
     rememberTimers(this.circuit.parts, this.sim.timers, this.clock);

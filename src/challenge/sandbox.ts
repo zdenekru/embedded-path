@@ -42,7 +42,7 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'reg', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'motor', 'reg', 'switch', 'spdt', 'button', 'relay', 'npn', 'timer'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 
 function toolKey(t: ToolItem): string {
@@ -199,6 +199,7 @@ const PART_KINDS: Record<PartKind, true> = {
   ldr: true,
   lamp: true,
   reg: true,
+  motor: true,
 };
 const LED_COLORS: readonly LedColor[] = ['red', 'yellow', 'green', 'blue'];
 const INSTRUMENTS: readonly SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];

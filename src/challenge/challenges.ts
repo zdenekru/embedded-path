@@ -5,7 +5,7 @@ import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSetting
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
-import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, REG_MODELS, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, motorSpeed, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
@@ -26,6 +26,7 @@ export type ToolItem =
   | { kind: 'pot'; ohms: number }
   | { kind: 'ldr' }
   | { kind: 'lamp' }
+  | { kind: 'motor' }
   | { kind: 'reg'; model: RegModel };
 
 /** Everything a goal or hint can look at. */
@@ -3371,6 +3372,190 @@ export const FB_KICK: ChallengeDef = {
 };
 
 
+// ====================================================================== Transistors: motor driver
+
+const motors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'motor' && !p.burnt);
+const motorAmps = (sim: SimResult, m: Part): number => Math.abs(sim.current.get(m.id) ?? 0);
+/** A motor running at full speed with its current going through a transistor's collector. */
+function drivenMotor(sim: SimResult, c: Circuit): { m: Part; q: Part; ts: TransistorState } | null {
+  for (const m of motors(c)) {
+    const i = motorAmps(sim, m);
+    if (motorSpeed(i) < 0.9) continue;
+    for (const q of transistors(c)) {
+      const ts = sim.transistors.get(q.id);
+      if (ts && ts.ic >= i * 0.9) return { m, q, ts };
+    }
+  }
+  return null;
+}
+/** The circuit simulated with every push button held (true) or released (false). */
+function withButtons(ctx: GoalCtx, closed: boolean): { sim: SimResult; circuit: Circuit } {
+  const circuit = { ...ctx.circuit, parts: ctx.circuit.parts.map((p) => (p.kind === 'button' ? { ...p, closed } : p)) };
+  return { sim: simulate(circuit), circuit };
+}
+/** Held, a button makes the transistor run the motor; released, the motor stands still. */
+function motorObeys(ctx: GoalCtx): boolean {
+  if (!ctx.circuit.parts.some((p) => p.kind === 'button')) return false;
+  const held = withButtons(ctx, true);
+  if (!drivenMotor(held.sim, held.circuit)) return false;
+  const free = withButtons(ctx, false);
+  return motors(ctx.circuit).every((m) => motorSpeed(free.sim.current.get(m.id) ?? 0) === 0);
+}
+/** A working diode across a motor, band on its + lead (legs[0], the side fed from +). */
+function flybackOnMotor(ctx: GoalCtx): boolean {
+  const nl = ctx.sim.netlist;
+  return motors(ctx.circuit).some((m) => diodes(ctx.circuit).some((d) => nl.netOfHole(d.legs[1]) === nl.netOfHole(m.legs[0]) && nl.netOfHole(d.legs[0]) === nl.netOfHole(m.legs[1])));
+}
+
+const MOTOR_CARD: KnowledgeCard = {
+  title: t('The DC motor', 'Stejnosměrný motor'),
+  wiki: 'Brushed_DC_electric_motor',
+  html: t('<p>Inside the can: magnets, and a coil on the shaft. Current through the coil pushes against the magnets and the shaft turns. Swap its leads and it turns the other way.</p><p>This one takes about <b>150 mA</b> at 9 V: ten LEDs’ worth, and far more than a microcontroller pin (about 20 mA) can give. The red dot marks the lead that goes to +.</p>', '<p>Uvnitř plechovky jsou magnety a cívka na hřídeli. Proud cívkou se opírá o magnety a hřídel se točí. Prohoď vývody a točí se opačně.</p><p>Tenhle si vezme asi <b>150 mA</b> při 9 V: jako deset LED a mnohem víc, než dá pin mikrokontroléru (asi 20 mA). Červená tečka značí vývod, který patří k +.</p>'),
+};
+const MOTOR_BASE_CARD: KnowledgeCard = {
+  title: t('How much base current', 'Kolik proudu do báze'),
+  wiki: 'Bipolar_junction_transistor#Saturation',
+  html: t('<p>The transistor passes at most β times its base current. For 150 mA, with β ≈ 150, that is at least <b>1 mA</b>. To be sure it is fully on, give it five to ten times as much:</p><p class="formula">R<sub>B</sub> = (9 V − 0.7 V) / I<sub>B</sub></p><p>Too little and it stays half on: the motor crawls and the transistor heats up. Far too much (over 50 mA) and the base burns out.</p>', '<p>Tranzistor pustí nanejvýš β‑násobek proudu báze. Pro 150 mA při β ≈ 150 je to aspoň <b>1 mA</b>. Aby byl jistě úplně sepnutý, dej mu pět až desetkrát víc:</p><p class="formula">R<sub>B</sub> = (9 V − 0.7 V) / I<sub>B</sub></p><p>Málo a zůstane napůl otevřený: motor se ploužá a tranzistor se hřeje. Příliš moc (přes 50 mA) a báze se spálí.</p>'),
+};
+const MOTOR_KICK_CARD: KnowledgeCard = {
+  title: t('A motor is a coil too', 'Motor je taky cívka'),
+  wiki: 'Inductive_kickback',
+  html: t('<p>The motor’s winding stores energy like any coil. When the transistor switches off, that current suddenly has nowhere to go, and the collector shoots up to hundreds of volts.</p><p>A 2N3904 stands only <b>40 V</b> from collector to emitter. Every switch-off would punch through it: this is how unprotected motor drivers die.</p>', '<p>Vinutí motoru ukládá energii jako každá cívka. Když tranzistor vypne, ten proud najednou nemá kam téct a kolektor vyletí na stovky voltů.</p><p>2N3904 snese mezi kolektorem a emitorem jen <b>40 V</b>. Každé vypnutí by ho prorazilo: takhle umírají budiče motorů bez ochrany.</p>'),
+};
+
+/** Shared motor feedback: smoke first, then missing parts. */
+function motorHint(ctx: GoalCtx): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  if (!motors(ctx.circuit).length) return { level: 'info', text: t('Put the motor on the board. Its red dot marks the lead that goes to +.', 'Polož motor na desku. Červená tečka značí vývod, který patří k +.') };
+  const q = transistors(ctx.circuit)[0];
+  if (!q) return { level: 'info', text: t('Put the transistor on the board. With the flat face towards you its pins are E, B, C.', 'Polož tranzistor na desku. Plochou stranou k tobě má vývody E, B, C.') };
+  if (tState(ctx, q)?.region === 'reversed') return { level: 'warn', text: t(`${q.label} is in backwards: emitter and collector are swapped. Select it and press Flip.`, `${q.label} je zapojený obráceně: emitor a kolektor jsou prohozené. Vyber ho a stiskni Otočit.`) };
+  return null;
+}
+
+export const MD_DRIVE: ChallengeDef = {
+  id: 'md-drive',
+  title: t('Too hungry for a button', 'Moc hladový na tlačítko'),
+  brief: t('Let a transistor run the motor: + → motor → collector, emitter → −. The push button only feeds the base, through a resistor. Pick the resistor so the transistor is fully on, and the motor runs at full speed only while the button is held.', 'Nech motor spínat tranzistorem: + → motor → kolektor, emitor → −. Tlačítko jen napájí bázi, přes rezistor. Vyber rezistor tak, aby byl tranzistor úplně sepnutý a motor běžel naplno, jen dokud držíš tlačítko.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Motor Driver', 'Budič motoru'),
+    body: t('An LED sips 15 mA; a small motor gulps ten times as much, more than a button signal or a chip’s pin should ever carry. A transistor takes the load, and the signal only feeds its base. But the motor has a nasty trick, too.', 'LED usrkává 15 mA; malý motor hltá desetkrát víc, víc, než by měl kdy nést signál z tlačítka nebo pin čipu. Zátěž převezme tranzistor a signál jen napájí jeho bázi. Jenže motor má v rukávu i ošklivý trik.'),
+    tools: [t('DC motor 9 V', 'Motor 9 V'), t('NPN transistor (2N3904)', 'Tranzistor NPN (2N3904)'), t('Resistors: 100 Ω to 100 kΩ', 'Rezistory: 100 Ω až 100 kΩ'), t('Diode 1N4001', 'Dioda 1N4001')],
+    knowledge: [t('The DC motor', 'Stejnosměrný motor'), t('How much base current', 'Kolik proudu do báze'), t('A motor is a coil too', 'Motor je taky cívka'), t('The flyback diode', 'Nulová (ochranná) dioda')],
+  },
+  success: t('About 8 mA through the button switches 150 mA through the motor, and the transistor is fully on, so it barely warms. The 10 kΩ that was plenty for an LED leaves it half on here: the load decides how much base current is enough.', 'Asi 8 mA přes tlačítko spíná 150 mA přes motor a tranzistor je úplně sepnutý, takže se skoro nehřeje. 10 kΩ, které na LED bohatě stačilo, ho tady nechá napůl otevřený: kolik proudu do báze stačí, rozhoduje zátěž.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'motor' }, { kind: 'npn' }, { kind: 'button' }, { kind: 'resistor', ohms: 100 }, { kind: 'resistor', ohms: 1000 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 100000 }],
+  goals: [
+    { id: 'runs', label: t('Hold the button: the motor runs at full speed, its current through the transistor', 'Drž tlačítko: motor běží naplno a jeho proud teče tranzistorem'), latch: true, met: (ctx) => buttonsHeld(ctx.circuit) && Boolean(drivenMotor(ctx.sim, ctx.circuit)) },
+    {
+      id: 'full',
+      label: t('The transistor fully on (saturated) while the motor runs', 'Tranzistor úplně sepnutý (v saturaci), když motor běží'),
+      met: (ctx) => {
+        const held = withButtons(ctx, true);
+        return drivenMotor(held.sim, held.circuit)?.ts.region === 'saturated';
+      },
+    },
+    {
+      id: 'trickle',
+      label: t('The button carries under 10 mA, only the base current', 'Tlačítkem teče pod 10 mA, jen proud báze'),
+      met: (ctx) => {
+        const held = withButtons(ctx, true);
+        const d = drivenMotor(held.sim, held.circuit);
+        return Boolean(d && d.ts.ib < 0.01 && held.circuit.parts.every((p) => p.kind !== 'button' || Math.abs(held.sim.current.get(p.id) ?? 0) < 0.01));
+      },
+    },
+    { id: 'stops', label: t('Let go: the motor stops', 'Pusť: motor se zastaví'), met: motorObeys },
+    noBurnt,
+  ],
+  knowledge: [MOTOR_CARD, MOTOR_BASE_CARD, SATURATION_CARD, NPN_PINS_CARD],
+  hint(ctx) {
+    const h = motorHint(ctx);
+    if (h) return h;
+    const m = motors(ctx.circuit)[0];
+    const q = transistors(ctx.circuit)[0];
+    const ts = tState(ctx, q)!;
+    const i = motorAmps(ctx.sim, m);
+    const viaQ = ts.ic >= i * 0.9;
+    if (motorSpeed(i) > 0 && !viaQ) {
+      return { level: 'warn', text: t(`The motor runs, but its ${formatAmps(i)} does not go through the transistor. Wire + → motor → collector (C), emitter (E) → −, and let the button feed only the base.`, `Motor běží, ale jeho ${formatAmps(i)} neteče tranzistorem. Zapoj + → motor → kolektor (C), emitor (E) → − a tlačítkem napájej jen bázi.`) };
+    }
+    if (!buttonsHeld(ctx.circuit)) {
+      if (motorSpeed(i) > 0) return { level: 'warn', text: t('The motor runs without the button: the base gets current some other way. Only the button should feed it.', 'Motor běží i bez tlačítka: báze dostává proud jinudy. Napájet ji má jen tlačítko.') };
+      return { level: 'info', text: t('Build + → motor (red dot to +) → C and E → −, then + → button → resistor → B. Hold the button to test.', 'Postav + → motor (červenou tečkou k +) → C a E → −, pak + → tlačítko → rezistor → B. Na zkoušku podrž tlačítko.') };
+    }
+    if (ts.ib < 1e-6) return { level: 'info', text: t('The button is held, but no current reaches the base. Wire + → button → resistor → base (B, the middle pin).', 'Tlačítko držíš, ale do báze neteče žádný proud. Zapoj + → tlačítko → rezistor → báze (B, prostřední vývod).') };
+    if (ts.ib >= 0.01) return { level: 'warn', text: t(`${formatAmps(ts.ib)} into the base, all of it through the button: more than needed. A bigger base resistor.`, `${formatAmps(ts.ib)} do báze, a všechno přes tlačítko: víc, než je potřeba. Větší rezistor v bázi.`) };
+    if (ts.ic < MOTOR.startA) return { level: 'info', text: t(`Base current flows, but the motor stands: ${formatAmps(ts.ic)} is too little to turn it. Is the motor between + and the collector? Or the base resistor is far too big.`, `Proud báze teče, ale motor stojí: ${formatAmps(ts.ic)} je na roztočení málo. Je motor mezi + a kolektorem? Nebo je rezistor v bázi příliš velký.`) };
+    if (ts.region === 'saturated') return { level: 'good', text: t(`${formatAmps(ts.ib)} into the base runs the motor at ${formatAmps(ts.ic)}; C–E only ${ts.vce.toFixed(2)} V. Fully on.`, `${formatAmps(ts.ib)} do báze roztočí motor na ${formatAmps(ts.ic)}; na C–E jen ${ts.vce.toFixed(2)} V. Úplně sepnutý.`) };
+    return {
+      level: 'warn',
+      text: t(`${formatAmps(ts.ib)} into the base × 150 = ${formatAmps(ts.ic)}, but the motor wants 150 mA. The transistor stays half on: ${ts.vce.toFixed(1)} V across it, ${formatWatts(ts.power)} of heat. More base current: a smaller resistor.`, `${formatAmps(ts.ib)} do báze × 150 = ${formatAmps(ts.ic)}, ale motor chce 150 mA. Tranzistor zůstane napůl otevřený: ${ts.vce.toFixed(1)} V na něm, ${formatWatts(ts.power)} tepla. Víc proudu do báze: menší rezistor.`),
+    };
+  },
+};
+
+/** The motor driver from MD_DRIVE, built: PB1 → 1 kΩ → base; + → motor M1 → collector; emitter → −. */
+const MD_PARTS: Part[] = [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'b1', kind: 'button', label: 'PB1', legs: ['g5', 'g8'], closed: false },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h8', 'h12'], ohms: 1000 },
+  { id: 'q1', kind: 'npn', label: 'Q1', legs: ['f11', 'f13'] },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  { id: 'm1', kind: 'motor', label: 'M1', legs: ['g16', 'g13'] },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j16', 'bp16'], color: '#C9281C' },
+];
+
+export const MD_KICK: ChallengeDef = {
+  id: 'md-kick',
+  title: t('Save the transistor', 'Zachraň tranzistor'),
+  brief: t('The motor driver is built, and the scope watches the transistor: red probe on the collector, black on the emitter, waiting for one event. Hold PB1, let go, and catch what the motor does to the transistor. Then fit a 1N4001 across the motor, band towards +, and catch the switch-off again. The motor must still run.', 'Budič motoru je postavený a osciloskop hlídá tranzistor: červená sonda na kolektoru, černá na emitoru, čeká na jednu událost. Podrž PB1, pusť a zachyť, co motor provede tranzistoru. Pak dej paralelně k motoru diodu 1N4001, proužkem k +, a zachyť vypnutí znovu. Motor musí pořád běžet.'),
+  success: t('Without the diode, the motor’s winding drove the collector to hundreds of volts, far past the 40 V a 2N3904 stands. With it, the current circles through the diode and the motor, and the collector stays under 10 V. Every motor, relay and solenoid driver has this diode.', 'Bez diody vyhnalo vinutí motoru kolektor na stovky voltů, daleko přes 40 V, které 2N3904 snese. S diodou proud krouží přes diodu a motor a kolektor zůstane pod 10 V. Tuhle diodu má každý budič motoru, relé i elektromagnetu.'),
+  battery: BATTERY,
+  initial: MD_PARTS,
+  meter: true,
+  instrument: 'scope',
+  scopeSingle: true,
+  meterStart: { mode: 'V', red: { hole: 'j13' }, black: { hole: 'i11' } },
+  toolbox: [{ kind: 'diode' }],
+  goals: [
+    { id: 'kick', label: t('Hold and release PB1: the scope catches the collector leaping to hundreds of volts', 'Podrž a pusť PB1: osciloskop zachytí, jak kolektor vyskočí na stovky voltů'), latch: true, met: (ctx) => Math.abs(ctx.capture?.kick ?? 0) > 50 },
+    {
+      id: 'tamed',
+      label: t('With a flyback diode across the motor: the next switch-off stays under 12 V', 'S ochrannou diodou na motoru: další vypnutí zůstane pod 12 V'),
+      latch: true,
+      met: (ctx) => Boolean(ctx.latched?.has('kick') && ctx.capture && Math.abs(ctx.capture.kick) < 12 && flybackOnMotor(ctx)),
+    },
+    { id: 'runs', label: t('With the diode fitted, the motor still runs at full speed', 'S osazenou diodou motor pořád běží naplno'), latch: true, met: (ctx) => flybackOnMotor(ctx) && buttonsHeld(ctx.circuit) && Boolean(drivenMotor(ctx.sim, ctx.circuit)) },
+  ],
+  knowledge: [MOTOR_KICK_CARD, FLYBACK_DIODE_CARD, SCOPE_CARD],
+  hint(ctx) {
+    const q = ctx.circuit.parts.find((p) => p.kind === 'npn' && p.burnt);
+    if (q) {
+      return {
+        level: ctx.sim.newlyBurnt.includes(q.id) ? 'bad' : 'warn',
+        text: t(`Pop! ${q.label} burned out: a diode with its band on the collector side shorts the motor, and when ${q.label} switched on it took the whole battery current. Press Reset for a fresh one, and fit the diode band towards +.`, `Puk! ${q.label} se spálil: dioda s proužkem na straně kolektoru zkratuje motor, a když ${q.label} sepnul, vzal na sebe celý proud z baterie. Stiskni Obnovit pro nový a diodu dej proužkem k +.`),
+      };
+    }
+    const d = diodeHint(ctx);
+    if (d) return d;
+    const h = motorHint(ctx);
+    if (h) return h;
+    const c = ctx.capture;
+    const l = ctx.latched ?? new Set<string>();
+    if (!c) return { level: 'info', text: t('Hold PB1 (the motor spins up), then let go and look at the scope.', 'Podrž PB1 (motor se roztočí), pak pusť a podívej se na osciloskop.') };
+    if (Math.abs(c.kick) > 50) {
+      return l.has('tamed')
+        ? { level: 'info', text: t(`${signed(c.kick, 0)} V again: the diode is missing.`, `Zase ${signed(c.kick, 0)} V: chybí dioda.`) }
+        : { level: 'good', text: t(`Caught: the collector leapt to ${signed(c.kick, 0)} V from a 9 V battery. A real 2N3904 would be dead (40 V at most). Fit a diode across the motor (columns 13 and 16): band on the + side.`, `Chyceno: kolektor vyskočil na ${signed(c.kick, 0)} V z 9V baterie. Skutečný 2N3904 by byl mrtvý (nanejvýš 40 V). Dej paralelně k motoru diodu (sloupce 13 a 16): proužkem na stranu +.`) };
+    }
+    if (flybackOnMotor(ctx)) return { level: 'good', text: t(`Kick tamed: the collector only reaches ${signed(c.kick, 1)} V, a diode drop above the battery. The motor’s current fades through the diode in about ${c.tauMs.toFixed(2)} ms.`, `Kopanec zkrocen: kolektor dosáhne jen ${signed(c.kick, 1)} V, o úbytek na diodě nad baterií. Proud motoru vyhasne přes diodu asi za ${c.tauMs.toFixed(2)} ms.`) };
+    return { level: 'info', text: t('Hold and release PB1 to catch another.', 'Podrž a pusť PB1 a zachyť další.') };
+  },
+};
+
 // ====================================================================== Diodes: stack of drops
 
 /** Three or more diodes conducting the same current (in series), and the probes across all of them: their total drop and current. */
@@ -5700,6 +5885,8 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     BR_FULL,
     BR_POLARITY,
     FB_KICK,
+    MD_DRIVE,
+    MD_KICK,
     RLC_STORE,
     RLC_FADE,
     RLC_TAU,

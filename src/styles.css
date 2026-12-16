@@ -4270,3 +4270,64 @@ body.col-resizing .maker-workbench .panel {
   color: inherit;
   text-decoration: underline;
 }
+
+/* DC motor: a silver can from above, a two-blade fan on the shaft that spins with the current. */
+.motor-can {
+  fill: #c3c8cf;
+  stroke: #858b93;
+  stroke-width: 1.2;
+}
+
+.motor-boss {
+  fill: #9aa0a8;
+  stroke: #6f757c;
+  stroke-width: 0.8;
+}
+
+.motor-dot {
+  fill: #d23a2a;
+}
+
+.motor-blade {
+  fill: #e5a030;
+  fill-opacity: 0.92;
+  stroke: #9c6614;
+  stroke-width: 0.8;
+}
+
+.motor-hub {
+  fill: #5a5f66;
+}
+
+.motor-fan {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.motor-fan.spinning {
+  animation-name: motor-spin;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes motor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .motor-fan.spinning {
+    animation-duration: 4s !important;
+  }
+}
+
+.sch-motor {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 2.5;
+}
+
+.sch-motor.on {
+  fill: rgba(229, 160, 48, 0.3);
+}

@@ -174,7 +174,7 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['filters', 0, 'bode', 'FI-1', t('Bode Plot', 'Bodeho diagram'), t('Draw how a filter treats every frequency.', 'Nakresli, jak filtr zachází s každým kmitočtem.')],
   ['filters', 1, 'resonance', 'FI-2', t('Resonance', 'Rezonance'), t('An LC circuit that rings at one frequency.', 'Obvod LC, který kmitá na jednom kmitočtu.')],
   ['transistors', 1, 'darlington', 'TR-1', t('Darlington', 'Darlington'), t('Two transistors, one huge gain.', 'Dva tranzistory, jedno obrovské zesílení.')],
-  ['transistors', 5, 'motor-driver', 'TR-2', t('Motor Driver', 'Budič motoru'), t('Switch a motor on and off safely.', 'Bezpečně zapínej a vypínej motor.')],
+  ['transistors', 5, 'motor-driver', 'TR-2', t('Motor Driver', 'Budič motoru'), t('Switch a motor on and off safely.', 'Bezpečně zapínej a vypínej motor.'), ['md-drive', 'md-kick']],
   ['logic', 0, 'flip-flops', 'LG-1', t('Flip-Flops', 'Klopné obvody'), t('Logic that remembers: the first bit of memory.', 'Logika, která si pamatuje: první bit paměti.'), ['ff-latch', 'ff-alarm']],
   ['logic', 2, 'timer-555', 'LG-2', t('555 Timer', 'Časovač 555'), t('The famous chip that blinks, beeps and times.', 'Slavný čip, který bliká, pípá a odměřuje čas.'), ['nt-blink', 'nt-oneshot']],
   ['pnp', 0, 'high-side', 'PNP-1', t('High-Side Switch', 'Spínání plusu'), t('Switch the + side of a load, so the load keeps its ground.', 'Spínej plusovou stranu zátěže, aby si zátěž nechala svou zem.')],

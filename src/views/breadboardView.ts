@@ -17,7 +17,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, type SimResult } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, motorSpeed, type SimResult } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatWatts, resistorBands } from '../ui/format';
@@ -629,6 +629,7 @@ export class BreadboardView {
         hot: sim.hotResistors.has(part.id) || Boolean(sim.regs.get(part.id)?.hot) || sim.regs.get(part.id)?.mode === 'shutdown',
         ledCurrent: sim.current.get(part.id) ?? 0,
         glow: part.kind === 'lamp' ? lampGlow(sim.lamps.get(part.id)?.power ?? 0) : 0,
+        spin: part.kind === 'motor' && !part.burnt ? Math.sign(sim.current.get(part.id) ?? 0) * motorSpeed(sim.current.get(part.id) ?? 0) : 0,
         rgb: rgbCurrents(sim, part.id),
         burnt: Boolean(part.burnt),
       });
@@ -660,6 +661,12 @@ export class BreadboardView {
         // A charged capacitor shows what it holds (the views print no currents in measuring challenges).
         const held = !state.hideCurrents && Math.abs(part.vC ?? 0) >= 0.05 ? ` · ${(part.vC ?? 0).toFixed(1)} V` : '';
         this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${part.uf} µF${rating}${held}`, 'muted'));
+      }
+      if (part.kind === 'motor' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const i = sim.current.get(part.id) ?? 0;
+        const now = Math.abs(i) >= 1e-4 && !state.hideCurrents ? ` · ${formatAmps(Math.abs(i))}` : '';
+        this.labelsLayer.append(tag(c.x, c.y + 30, t(`${part.label} motor${now}`, `${part.label} motor${now}`), 'muted'));
       }
       if (part.kind === 'inductor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -892,6 +899,8 @@ interface DrawOpts {
   burnt: boolean;
   /** Lamps: how brightly the filament glows, 0–1. */
   glow?: number;
+  /** Motors: how fast it turns, −1…1 (negative: backwards). */
+  spin?: number;
 }
 
 /** A lamp's brightness, 0–1: from first glow to full (its rated 0.3 W) and beyond. */
@@ -1072,6 +1081,26 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
+  } else if (part.kind === 'motor') {
+    // A can motor standing on its end, seen from above, with a two-blade fan on its shaft. The red dot marks the + tab.
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('circle', { class: 'sel-outline', r: 22 }));
+    body.append(
+      s('circle', { class: o.burnt ? 'res-charred' : 'motor-can', r: 17, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('circle', { class: 'motor-boss', r: 6 }),
+      s('circle', { class: 'motor-dot', cx: -12, cy: 6, r: 2.2 }),
+    );
+    const k = o.spin ?? 0;
+    const fan = s('g', { class: k ? 'motor-fan spinning' : 'motor-fan' });
+    if (k) {
+      // The period follows the speed; the delay keeps the fan's angle steady across re-renders.
+      const period = 0.5 / Math.abs(k);
+      fan.setAttribute('style', `animation-duration: ${period.toFixed(3)}s; animation-delay: -${((performance.now() / 1000) % period).toFixed(3)}s; animation-direction: ${k < 0 ? 'reverse' : 'normal'}`);
+    }
+    fan.append(s('path', { class: 'motor-blade', d: 'M0 -2.5 C 8 -6, 19 -4, 20 0 C 19 4, 8 6, 0 2.5 Z M0 2.5 C -8 6, -19 4, -20 0 C -19 -4, -8 -6, 0 -2.5 Z' }), s('circle', { class: 'motor-hub', r: 2.6 }));
+    body.append(fan);
+    g.append(body);
   } else if (part.kind === 'lamp') {
     // A wire-ended bulb from above: the glass globe, the filament across its two posts, glowing.
     g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));

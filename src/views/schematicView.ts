@@ -2,7 +2,7 @@ import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
 import { REG_MODELS, regRoles } from '../sim/analyze';
-import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels, motorSpeed } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatOhms, formatVolts } from '../ui/format';
@@ -37,7 +37,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -369,6 +369,19 @@ export class SchematicView {
           });
           return;
         }
+        if (p.kind === 'motor') {
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'motor',
+            label: p.label,
+            value: p.burnt ? BURNT : t('DC motor', 'motor'),
+            nets: [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])],
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         if (p.kind === 'lamp') {
           items.push({
             id: p.id,
@@ -435,11 +448,11 @@ export class SchematicView {
         });
       });
 
-    // The multimeter, switched on with both probes in holes: drawn as a meter between the probes' nets
+    // The multimeter (not a scope, which shares its probes), switched on with both probes in holes: drawn as a meter between the probes' nets
     // (in series when it measures current, across when it measures voltage or resistance).
     const reading = sim.meter;
     const m = state.meter;
-    if (m && reading && m.mode !== 'off' && reading.redNet && reading.blackNet && !state.scope && !state.tracer) {
+    if (m && reading && m.mode !== 'off' && reading.redNet && reading.blackNet && !state.scope && !state.scopeOnDesk && !state.tracer) {
       items.push({
         id: METER_ID,
         simId: METER_ID,
@@ -762,6 +775,16 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       s('path', { class: 'sch-line', d: `M${x - 9.9} ${ym - 9.9} L${x + 9.9} ${ym + 9.9} M${x + 9.9} ${ym - 9.9} L${x - 9.9} ${ym + 9.9}` }),
     );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'motor') {
+    // A circle with an M; + marks the lead with the red dot. Tinted while it turns.
+    const dir = firstOnTop ? 1 : -1;
+    g.append(
+      line(yTop, ym - 16),
+      line(ym + 16, yBottom),
+      s('circle', { class: `sch-motor${motorSpeed(current) > 0 && !it.part?.burnt ? ' on' : ''}`, cx: x, cy: ym, r: 16 }),
+      s('text', { class: 'sch-meter-letter', x, y: ym + 6, 'text-anchor': 'middle' }, 'M'),
+      s('text', { class: 'sch-pol', x: x - 22, y: ym - 18 * dir + (dir > 0 ? 0 : 10) }, '+'),
+    );
   } else if (it.kind === 'meter') {
     // A circle with the measured quantity's letter; + marks the red probe's end.
     const dir = firstOnTop ? 1 : -1;

@@ -321,6 +321,22 @@ const LAMP: SymbolDef = {
   valueAt: [0, 3.2],
 };
 
+/** DC motor: a circle with an M in it. */
+const MOTOR: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: 0 },
+    { num: '2', x: 2 * G, y: 0 },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-2.2, 0]),
+    { k: 'circle', x: 0, y: 0, r: 2.2 },
+    { k: 'text', x: -0.75, y: 0.75, t: 'M', size: 2 },
+    L([2.2, 0], [2 * G, 0]),
+  ],
+  refAt: [0, -3.2],
+  valueAt: [0, 3.6],
+};
+
 /** Light-dependent resistor: a resistor with two arrows of light falling on it. */
 const LDR: SymbolDef = {
   ...RESISTOR,
@@ -359,6 +375,7 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   R_POT: POT,
   R_LDR: LDR,
   LAMP,
+  MOTOR,
   U_7805: regulator({ in: '1', ref: '2', out: '3' }, 'GND'),
   U_317: regulator({ in: '3', ref: '1', out: '2' }, 'ADJ'),
 };

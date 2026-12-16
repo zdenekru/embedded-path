@@ -137,6 +137,15 @@ export const RELAY = { coilOhms: 400, pullInA: 0.015, dropOutA: 0.005, henries: 
 export const INDUCTOR = { henries: 0.1, ohms: 25 } as const;
 
 /**
+ * A small 9 V DC hobby motor: 60 Ω of winding (150 mA at 9 V), 20 mH. It starts to turn at about
+ * 40 mA and runs at full speed at 150 mA. Its winding is a coil too: cut the current and it kicks.
+ * (Running, a real motor also makes a back voltage; here it is folded into the winding's resistance.)
+ */
+export const MOTOR = { henries: 0.02, ohms: 60, startA: 0.04, ratedA: 0.15 } as const;
+/** How fast a motor turns, 0–1, from its current (either way round: it just spins backwards). */
+export const motorSpeed = (amps: number): number => (Math.abs(amps) < MOTOR.startA ? 0 : Math.min(1.3, Math.abs(amps) / MOTOR.ratedA));
+
+/**
  * A light-dependent resistor (a cadmium-sulphide photocell): the more light, the lower its
  * resistance. About 10 kΩ in a lit room, a megohm in the dark, a few hundred ohms under a torch.
  */
@@ -544,8 +553,8 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
 function coilKicks(circuit: Circuit, now: Solved, burnt: ReadonlySet<string>, probes: Probes | null, load: MeterLoad, relays: ReadonlyMap<string, boolean>): Map<string, Kick> {
   const kicks = new Map<string, Kick>();
   for (const p of circuit.parts) {
-    if ((p.kind !== 'relay' && p.kind !== 'inductor') || burnt.has(p.id)) continue;
-    const coil = p.kind === 'relay' ? { henries: RELAY.henries, ohms: RELAY.coilOhms } : INDUCTOR;
+    if (!isCoil(p) || burnt.has(p.id)) continue;
+    const coil = p.kind === 'relay' ? { henries: RELAY.henries, ohms: RELAY.coilOhms } : p.kind === 'motor' ? MOTOR : INDUCTOR;
     const before = p.coilA ?? 0;
     const after = now.current.get(coilKey(p)) ?? 0;
     if (Math.abs(before) < 0.001 || Math.abs(after) > Math.abs(before) * 0.1) continue;
@@ -605,7 +614,10 @@ function nextRegModes(circuit: Circuit, s: SimResult, modes: Map<string, RegMode
   return moved;
 }
 
-/** Where a coil's current is kept in `current`: a relay's coil under "<id>:coil", an inductor under its id. */
+/** Parts with a coil that kicks when its current is cut: relays, inductors and motors. */
+export const isCoil = (p: Pick<Part, 'kind'>): boolean => p.kind === 'relay' || p.kind === 'inductor' || p.kind === 'motor';
+
+/** Where a coil's current is kept in `current`: a relay's coil under "<id>:coil", an inductor or a motor under its id. */
 export const coilKey = (p: Part): string => (p.kind === 'relay' ? `${p.id}:coil` : p.id);
 
 function readMeter(
@@ -763,10 +775,10 @@ function solveOnce(
     else if (p.kind === 'diode') elems.push({ kind: 'D', a, b, is: DIODE.is, nvt: DIODE.nvt });
     else if (p.kind === 'zener') elems.push({ kind: 'D', a, b, is: ZENER.is, nvt: ZENER.nvt, bz: ZENER.bz });
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
-    else if (p.kind === 'inductor') {
+    else if (p.kind === 'inductor' || p.kind === 'motor') {
       // Its current just cut off: for a moment the coil pushes it on (leg 0 → through it → leg 1), a stray megohm across.
       if (kick?.id === p.id) elems.push({ kind: 'I', a: b, b: a, i: kick.amps }, { kind: 'G', a, b, g: 1e-6 });
-      else elems.push({ kind: 'G', a, b, g: 1 / INDUCTOR.ohms });
+      else elems.push({ kind: 'G', a, b, g: 1 / (p.kind === 'motor' ? MOTOR.ohms : INDUCTOR.ohms) });
     }
     else if (p.kind === 'capacitor') {
       const st = caps?.get(p.id);
@@ -893,8 +905,8 @@ function solveOnce(
       lamps.set(p.id, { i, v: vab, power: Math.abs(i * vab) });
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
-    } else if (p.kind === 'inductor') {
-      current.set(p.id, a === b || isBurnt ? 0 : kick?.id === p.id ? kick.amps : vab / INDUCTOR.ohms);
+    } else if (p.kind === 'inductor' || p.kind === 'motor') {
+      current.set(p.id, a === b || isBurnt ? 0 : kick?.id === p.id ? kick.amps : vab / (p.kind === 'motor' ? MOTOR.ohms : INDUCTOR.ohms));
     } else if (p.kind === 'diode' || p.kind === 'zener') {
       const m = p.kind === 'zener' ? ZENER : DIODE;
       const i = a === b || isBurnt ? 0 : diodeCurrent(vab, m.is, m.nvt, p.kind === 'zener' ? ZENER.bz : undefined);

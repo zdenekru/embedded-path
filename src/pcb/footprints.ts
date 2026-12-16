@@ -426,6 +426,20 @@ const LAMP_WIRE: FootprintDef = {
   court: { hw: 3.45, hh: 3.45 },
 };
 
+/** A DC motor sits off the board: its two leads come in as wires, soldered into two big pads. */
+const MOTOR_WIRES: FootprintDef = {
+  id: 'MOTOR',
+  lib: 'Connector_Wire:SolderWire-0.5sqmm_1x02_P4.6mm_D0.9mm_OD2.1mm',
+  title: t('DC motor, two solder wires off the board (4.6 mm)', 'Stejnosměrný motor, dva pájené dráty mimo desku (4.6 mm)'),
+  smd: false,
+  pads: [
+    { num: '1', x: -2.3, y: 0, w: 2.4, h: 2.4, shape: 'rect', tht: true, drill: 0.9 },
+    { num: '2', x: 2.3, y: 0, w: 2.4, h: 2.4, shape: 'circle', tht: true, drill: 0.9 },
+  ],
+  silk: [{ kind: 'rect', x: -4.0, y: -1.7, w: 8.0, h: 3.4 }],
+  court: { hw: 4.25, hh: 1.95 },
+};
+
 const PHOTORESISTOR: FootprintDef = {
   id: 'R_LDR',
   lib: 'OptoDevice:R_LDR_5.1x4.3mm_P3.4mm_Vertical',
@@ -440,12 +454,13 @@ const PHOTORESISTOR: FootprintDef = {
 };
 
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317, MOTOR_WIRES].map((f) => [f.id, f]),
 );
 
-/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), D1, C1, L1, SW1, K1, J1, Q1, U1. */
+/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), M1 (a motor), D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
   if (fp === 'R_POT') return 'RV';
+  if (fp === 'MOTOR') return 'M';
   if (fp === 'LAMP') return 'LA';
   if (fp.startsWith('U_')) return 'U';
   if (fp.startsWith('R_')) return 'R';

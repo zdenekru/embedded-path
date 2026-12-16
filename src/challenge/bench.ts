@@ -37,6 +37,8 @@ export interface BenchState {
   scope?: ScopeSettings | null;
   /** The curve tracer's screen, when it is on the desk. */
   tracer?: TracerView | null;
+  /** An oscilloscope (simple, single-shot or bench) is on the desk instead of the multimeter. */
+  scopeOnDesk?: boolean;
 }
 
 /** What the views can ask the workbench to do. */

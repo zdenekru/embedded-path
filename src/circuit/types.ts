@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor';
 
 /** A 555 timer's output stage: unpowered, low (discharge on) or high. */
 export type TimerState = 'off' | 'low' | 'high';
@@ -62,7 +62,7 @@ export interface Part {
    * A change-over switch: false joins COM to A, true joins COM to B.
    */
   closed?: boolean;
-  /** Relays and inductors: coil current at the last simulation, to work out the kick when it is cut off. */
+  /** Relays, inductors and motors: coil current at the last simulation, to work out the kick when it is cut off. */
   coilA?: number;
   /** 555 timers: the output stage now, carried from one moment to the next (its flip-flop remembers). */
   timer?: TimerState;

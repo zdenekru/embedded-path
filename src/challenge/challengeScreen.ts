@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, ldrOhms, rememberTimers, simulate } from '../sim/analyze';
+import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, isCoil, ldrOhms, motorSpeed, rememberTimers, simulate } from '../sim/analyze';
 import { newTracer, tracerView, type TracerView } from '../sim/tracer';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
 import { PART_NUMBERS } from '../circuit/datasheets';
@@ -66,7 +66,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0, LA: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0, LA: 0, M: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -145,7 +145,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
   /** The scope as it acts now: AUTO follows the signal. */
   const scopeNow = (): ScopeSettings | null => (benchScope() ? effectiveScope(scopeSet, sim.scope, circuit.battery.ac?.hz, rolling() ? roll.filter((r) => r.t >= clock - scopeSet.tdiv * SCREEN_DIVS.x).map((r) => r.v) : undefined) : null);
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace });
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace, scopeOnDesk: def.instrument === 'scope' });
   const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace });
   /** Knobs, buttons and cursors changed: the circuit did not, but goals may look at the settings. */
   function scopeChanged(): void {
@@ -156,7 +156,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'reg') part.model = spec.model ?? 'LM7805';
@@ -593,7 +593,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       roll = roll.filter((r) => r.t >= clock - ROLL_S - 0.2);
     }
     // Coils remember their current, so the next change can tell whether it was cut off.
-    for (const p of circuit.parts) if (p.kind === 'relay' || p.kind === 'inductor') p.coilA = sim.current.get(coilKey(p)) ?? 0;
+    for (const p of circuit.parts) if (isCoil(p)) p.coilA = sim.current.get(coilKey(p)) ?? 0;
     for (const kick of sim.kicks.values()) {
       for (const id of kick.flash) bb.flashLed(id.split(':')[0]);
       if (kick.probe === null) continue;
@@ -735,6 +735,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · ${t(`${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V`, `${part.uf} µF ${part.ratedV ?? 25} V elektrolytický (pruh = −), drží ${(part.vC ?? 0).toFixed(2)} V`)}${burnt}`
             : part.kind === 'inductor'
               ? `${part.label} · ${t('100 mH inductor, 25 Ω winding', 'cívka 100 mH, vinutí 25 Ω')}${burnt}`
+            : part.kind === 'motor'
+              ? `${part.label} · ${t('9 V DC motor, 60 Ω winding', 'stejnosměrný motor 9 V, vinutí 60 Ω')}${motorNow(part)}${burnt}`
             : part.kind === 'zener'
               ? `${part.label} · ${t('5.1 V zener BZX55C5V1 (band = cathode)', 'Zenerova dioda 5.1 V BZX55C5V1 (proužek = katoda)')}${burnt}`
           : part.kind === 'pot'
@@ -752,6 +754,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             : part.kind === 'button'
               ? `${part.label} · ${t('push button', 'tlačítko')}`
               : t('Wire', 'Drát');
+    function motorNow(p: Part): string {
+      const k = motorSpeed(sim.current.get(p.id) ?? 0);
+      return k === 0 ? t(', standing still', ', stojí') : t(`, running at ${Math.round(k * 100)} %`, `, běží na ${Math.round(k * 100)} %`);
+    }
     function regName(p: Part): string {
       const model = p.model ?? 'LM7805';
       const pins = REG_MODELS[model].pins.join(' ');
@@ -1141,6 +1147,8 @@ function buildToolbox(
             ? t('LDR (light sensor)', 'Fotorezistor (LDR)')
           : item.kind === 'lamp'
             ? t('Lamp 6 V 50 mA', 'Žárovka 6 V 50 mA')
+          : item.kind === 'motor'
+            ? t('DC motor 9 V', 'Motor 9 V')
           : item.kind === 'reg'
             ? t(`${item.model} regulator`, `Stabilizátor ${item.model}`)
           : item.kind === 'spdt' ? t('Change-over switch', 'Přepínač') : item.kind === 'switch' ? t('Slide switch', 'Posuvný spínač') : item.kind === 'button' ? t('Push button', 'Tlačítko') : item.smd ? t(`SMD “${item.unmarked}”`, `SMD „${item.unmarked}“`) : item.unmarked ? t(`Resistor ${item.unmarked}`, `Rezistor ${item.unmarked}`) : formatOhms(item.ohms);
@@ -1354,6 +1362,18 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('line', { x1: 30, y1: 17, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
         s('circle', { cx: 26, cy: 10, r: 9, fill: '#F4F1E4', stroke: '#B9B4A0', 'stroke-width': 1 }),
         s('path', { d: 'M22 17 V10 L23.5 8 L25 10 L26.5 8 L28 10 L29.5 8 L30 10 V17', fill: 'none', stroke: '#6A5A3A', 'stroke-width': 1 }),
+      );
+    case 'motor':
+      // A can motor from the side: silver can, end cap, the shaft sticking out, two tabs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('line', { x1: 20, y1: 18, x2: 20, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('line', { x1: 30, y1: 18, x2: 30, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+        s('rect', { x: 12, y: 2, width: 24, height: 16, rx: 3, fill: '#B8BEC6' }),
+        s('rect', { x: 12, y: 2, width: 5, height: 16, rx: 1.5, fill: '#2B2B2B' }),
+        s('rect', { x: 36, y: 8.5, width: 8, height: 3, fill: '#8A8E95' }),
+        s('circle', { cx: 46, cy: 10, r: 3, fill: '#E5A030' }),
       );
     case 'button':
       return s(
