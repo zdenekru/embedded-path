@@ -46,6 +46,7 @@
   --sch-grid: #dde5ef;
   --sch-line: #1e1e1e;
   --sch-text: #1e1e1e;
+  --sch-flow: #e08a00;
   --sch-muted: #5f5a52;
   --sch-volt: #2a5db0;
 
@@ -96,6 +97,7 @@
   --sch-grid: #20262f;
   --sch-line: #d6dde8;
   --sch-text: #e2e8f1;
+  --sch-flow: #ffc542;
   --sch-muted: #9aa5b5;
   --sch-volt: #79a8ff;
 
@@ -4336,4 +4338,27 @@ body.col-resizing .maker-workbench .panel {
 
 .sch-motor.on {
   fill: rgba(229, 160, 48, 0.3);
+}
+
+/* Current flow on the schematic: dots moving + → −, faster for more current. The dash gap must
+   match FLOW_SPACING in schematicView.ts. */
+.sch-flow {
+  fill: none;
+  stroke: var(--sch-flow);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 0 18;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.sch-flow-layer {
+  pointer-events: none;
+}
+
+/* The schematic's current-flow switch: lit while the dots run. */
+.btn.flow-toggle[aria-pressed='true'] {
+  color: var(--sch-flow);
+  border-color: color-mix(in srgb, var(--sch-flow) 55%, transparent);
 }

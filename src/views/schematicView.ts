@@ -109,6 +109,11 @@ export class SchematicView {
   private netOrderKey = '';
   /** Where each item was drawn in the last render: its column and the span of its leads. */
   private geom = new Map<string, { x: number; top: number; bottom: number; f: number }>();
+  /** Current flow: dots moving along the wires, + → −, faster for more current. */
+  private flowOn = true;
+  /** The dotted paths drawn in the last render, each with its speed (world units per second). */
+  private flowPaths: { el: SVGPathElement; speed: number }[] = [];
+  private flowFrame = 0;
   private drag:
     | { what: 'item'; pointerId: number; key: string; start: { x: number; y: number }; from: Placement; moved: boolean }
     | { what: 'net'; pointerId: number; net: string; start: { x: number; y: number }; fromY: number; moved: boolean }
@@ -231,6 +236,43 @@ export class SchematicView {
   zoom(factor: number): void {
     this.pz.zoomBy(factor);
   }
+
+  /** Show or hide the current flow (the player's setting). */
+  setFlow(on: boolean): void {
+    this.flowOn = on;
+    if (this.state) this.render(this.state);
+  }
+
+  /** Lays the dotted paths over the wires (under the symbols) and starts or stops the animation. */
+  private drawFlow(paths: { pts: [number, number][]; i: number }[]): void {
+    this.flowPaths = [];
+    const layer = s('g', { class: 'sch-flow-layer', 'aria-hidden': 'true' });
+    for (const p of paths) {
+      const speed = flowSpeed(p.i);
+      if (!speed) continue;
+      // Always drawn in the direction the current flows, + → − through the parts.
+      const pts = p.i < 0 ? [...p.pts].reverse() : p.pts;
+      const el = s('path', { class: 'sch-flow', d: pts.map(([x, y], k) => `${k ? 'L' : 'M'}${x} ${y}`).join(' ') }) as SVGPathElement;
+      layer.append(el);
+      this.flowPaths.push({ el, speed });
+    }
+    // Over the wires, under the symbols: the dots pass behind each part's body.
+    const wires = this.content.querySelector('.sch-wires');
+    if (wires) wires.after(layer);
+    if (REDUCED_MOTION) {
+      for (const { el, speed } of this.flowPaths) el.style.strokeDashoffset = String(-speed % FLOW_SPACING);
+      return;
+    }
+    if (this.flowPaths.length && !this.flowFrame) this.flowFrame = requestAnimationFrame(this.animateFlow);
+  }
+
+  /** Moves the dots: each path's dash offset follows the clock, so a re-render picks up where it left off. */
+  private readonly animateFlow = (now: number): void => {
+    this.flowFrame = 0;
+    if (!this.el.isConnected || !this.flowPaths.length) return;
+    for (const { el, speed } of this.flowPaths) el.style.strokeDashoffset = String(-((speed * now) / 1000) % FLOW_SPACING);
+    this.flowFrame = requestAnimationFrame(this.animateFlow);
+  };
 
   render(state: BenchState): void {
     this.state = state;
@@ -508,6 +550,12 @@ export class SchematicView {
       terminals.set(net, list);
     };
 
+    // Current flow: where current enters each item from each net, and the paths it takes. A net
+    // with a terminal whose current is unknown (a 555's pins) gets no dots at all.
+    const flowTerms: { net: string; x: number; i: number | null }[] = [];
+    const flowPaths: { pts: [number, number][]; i: number }[] = [];
+    const showFlow = this.flowOn && !state.hideCurrents && !state.circuit.battery.ac;
+
     let maxY = Math.max(Y0, ...levelY.values());
     const minY = Math.min(Y0, ...levelY.values());
     for (const it of items) {
@@ -526,6 +574,7 @@ export class SchematicView {
         drawSymbol(g, it, top, bottom, true, state, (top + bottom) / 2);
         addTerminal(n0, it.x);
         addTerminal(n0, it.x + 40);
+        flowTerms.push({ net: n0, x: it.x, i: 0 }, { net: n0, x: it.x + 40, i: 0 });
         maxY = Math.max(maxY, bottom + 40);
         geom.set(key, { x: it.x, top, bottom, f: 0.5 });
       } else {
@@ -542,10 +591,21 @@ export class SchematicView {
           g.append(s('path', { class: 'sch-line', d: `M${upperX} ${ym} V${top} M${lowerX} ${ym} V${bottom}` }));
           addTerminal(firstOnTop ? n0 : n1, upperX);
           addTerminal(firstOnTop ? n1 : n0, lowerX);
+          const fl = itemFlow(it, state);
+          if (fl) {
+            const [x0, x1] = firstOnTop ? [upperX, lowerX] : [lowerX, upperX];
+            flowTerms.push({ net: n0, x: x0, i: fl.i0 }, { net: n1, x: x1, i: fl.i1 });
+            flowPaths.push({ pts: [[x0, y0], [x0, ym], [x1, ym], [x1, y1]], i: fl.i0 });
+          } else flowTerms.push({ net: n0, x: firstOnTop ? upperX : lowerX, i: null }, { net: n1, x: firstOnTop ? lowerX : upperX, i: null });
         } else {
-          drawSymbol(g, it, top, bottom, firstOnTop, state, symbolY(top, bottom, f));
+          const ym = symbolY(top, bottom, f);
+          drawSymbol(g, it, top, bottom, firstOnTop, state, ym);
           addTerminal(n0, it.x);
           addTerminal(n1, it.x);
+          const fl = itemFlow(it, state);
+          flowTerms.push({ net: n0, x: it.x, i: fl?.i0 ?? null }, { net: n1, x: it.x, i: fl?.i1 ?? null });
+          if (fl && fl.ib === undefined) flowPaths.push({ pts: [[it.x, y0], [it.x, y1]], i: fl.i0 });
+          else if (fl) flowPaths.push({ pts: [[it.x, y0], [it.x, ym]], i: fl.i0 }, { pts: [[it.x, y1], [it.x, ym]], i: fl.i1 });
         }
         geom.set(key, { x: it.x, top, bottom, f });
       }
@@ -557,6 +617,9 @@ export class SchematicView {
         const from = it.kind === 'pot' ? it.x - 22 : it.kind === 'reg' ? it.x - 20 : it.x - 14;
         g.append(s('path', { class: 'sch-line', d: `M${from} ${ym} H${bx} V${yb}` }));
         addTerminal(it.baseNet, bx);
+        const ib = n0 === n1 ? null : (itemFlow(it, state)?.ib ?? null);
+        flowTerms.push({ net: it.baseNet, x: bx, i: ib });
+        if (ib !== null) flowPaths.push({ pts: [[bx, yb], [bx, ym], [it.x, ym]], i: ib });
       }
       if (it.pins) {
         // Side pins: right out of the box, each a little further, then up or down to its net.
@@ -566,6 +629,7 @@ export class SchematicView {
           const px = it.x + TIMER_BOX_HALF + TIMER_LEAD_DX * (k + 1);
           g.append(s('path', { class: 'sch-line', d: `M${it.x + TIMER_BOX_HALF} ${y} H${px} V${levelY.get(pin.net)!}` }));
           addTerminal(pin.net, px);
+          flowTerms.push({ net: pin.net, x: px, i: null });
         });
       }
       symbols.append(g);
@@ -603,6 +667,26 @@ export class SchematicView {
       labels.append(s('text', { class: 'sch-volt', 'data-net': net, x: minX - 14, y: y + 4, 'text-anchor': 'end' }, name));
     }
 
+    // Along each net line, the current between two terminals is what entered the net to their left
+    // (Kirchhoff's current law), flowing right.
+    if (showFlow) {
+      for (const net of nets) {
+        const terms = flowTerms.filter((f) => f.net === net);
+        if (terms.length < 2 || terms.some((f) => f.i === null)) continue;
+        const xs = [...new Set(terms.map((f) => f.x))].sort((a, b) => a - b);
+        const y = levelY.get(net)!;
+        let entered = 0;
+        for (let k = 0; k < xs.length - 1; k++) {
+          for (const f of terms) if (f.x === xs[k]) entered -= f.i!;
+          flowPaths.push({ pts: [[xs[k], y], [xs[k + 1], y]], i: entered });
+        }
+      }
+      // Paths into a net whose currents are unknown would end nowhere: drop them too.
+      const unknown = new Set(flowTerms.filter((f) => f.i === null).map((f) => f.net));
+      const touches = (p: { pts: [number, number][] }): boolean => [p.pts[0], p.pts[p.pts.length - 1]].some(([x, y]) => [...unknown].some((n) => levelY.get(n) === y && flowTerms.some((f) => f.net === n && f.x === x)));
+      this.drawFlow(flowPaths.filter((p) => !touches(p)));
+    } else this.drawFlow([]);
+
     // Never zoom in further than a small circuit needs, so a lone battery does not fill the screen.
     const w = Math.max(maxX - leftX + 240, 560);
     const h = Math.max(maxY - minY + 110, 420);
@@ -611,6 +695,63 @@ export class SchematicView {
     if (key !== this.lastLayoutKey) {
       this.lastLayoutKey = key;
       this.fit();
+    }
+  }
+}
+
+/** Gap between the flow's dots, in schematic units (it must match the stroke-dasharray in CSS). */
+const FLOW_SPACING = 18;
+/** Below this the dots stand still: no visible flow. */
+const FLOW_MIN_A = 1e-6;
+const REDUCED_MOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * How fast the dots move for a current: a step faster for every ten times more, so a transistor's
+ * microamp base and its hundred-milliamp collector both show. Zero below a microamp.
+ */
+export function flowSpeed(amps: number): number {
+  const a = Math.abs(amps);
+  if (a < FLOW_MIN_A) return 0;
+  return Math.min(260, 10 * Math.pow(1.8, Math.log10(a / FLOW_MIN_A)));
+}
+
+/**
+ * Current into an item from each of its nets (nets[0], nets[1], and its base or wiper when it has
+ * one), from the simulation. Null when it is not known (a 555's pins).
+ */
+function itemFlow(it: Item, state: BenchState): { i0: number; i1: number; ib?: number } | null {
+  const sim = state.sim;
+  const cur = (k: string): number => sim.current.get(k) ?? 0;
+  switch (it.kind) {
+    case 'battery':
+      // Out of +, into −: inside the battery the current runs from − back up to +.
+      return { i0: -sim.batteryCurrent, i1: sim.batteryCurrent };
+    case 'meter': {
+      const r = sim.meter;
+      const a = state.meter?.mode === 'mA' && r?.status === 'ok' ? (r.value ?? 0) : 0;
+      return { i0: a, i1: -a };
+    }
+    case 'npn': {
+      const ts = sim.transistors.get(it.id);
+      if (!ts) return { i0: 0, i1: 0, ib: 0 };
+      // A PNP's numbers are mirrored: its currents come out of the collector and the base.
+      const sgn = it.pnp ? -1 : 1;
+      return { i0: sgn * ts.ic, i1: -sgn * (ts.ic + ts.ib), ib: sgn * ts.ib };
+    }
+    case 'pot': {
+      const a = cur(it.simId);
+      const b = cur(`${it.simId}:b`);
+      return { i0: a, i1: -b, ib: b - a };
+    }
+    case 'reg': {
+      const i = cur(it.simId);
+      return { i0: i, i1: -i, ib: 0 };
+    }
+    case 'timer':
+      return null;
+    default: {
+      const i = cur(it.simId);
+      return { i0: i, i1: -i };
     }
   }
 }

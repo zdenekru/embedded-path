@@ -276,6 +276,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     new BreadboardView(actions, { meter: Boolean(def.meter), scope: def.instrument === 'scope' ? { single: Boolean(def.scopeSingle), bench: benchScope() } : undefined, tracer: tracerOn() });
   let bb = newBreadboard();
   const sch = new SchematicView(actions);
+  sch.setFlow(store.get().settings.flow);
 
   const selectionBar = h('div', { class: 'selection-bar' });
   const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
@@ -360,13 +361,24 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   // Turn the selected part's symbol in the schematic (the breadboard is not touched).
   const rotateBtn = iconButton(ICONS.rotate, t('Turn the selected part in the schematic (R)', 'Otočit vybranou součástku ve schématu (R)'), () => rotateSelected(), { text: t('Rotate', 'Otočit'), cls: 'small' });
   rotateBtn.disabled = true;
+  // Current flow: dots moving along the schematic's wires. On by default; the choice is remembered.
+  const flowBtn = iconButton(ICONS.flow, t('Show the current flowing: dots move from + to −, faster for more current', 'Ukázat tekoucí proud: tečky se pohybují od + k −, čím větší proud, tím rychleji'), () => {
+    const on = !store.get().settings.flow;
+    store.setFlow(on);
+    paintFlowBtn();
+    sch.setFlow(on);
+  }, { text: t('Current flow', 'Tok proudu'), cls: 'small flow-toggle' });
+  function paintFlowBtn(): void {
+    flowBtn.setAttribute('aria-pressed', String(store.get().settings.flow));
+  }
+  paintFlowBtn();
   function rotateSelected(): void {
     if (selectedId && sch.canRotate(selectedId)) sch.rotate(selectedId);
   }
   const schPanel = h(
     'section',
     { class: 'panel sch-panel', 'aria-label': t('Schematic', 'Schéma') },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('live mirror of the breadboard', 'živý obraz nepájivého pole')), h('div', { class: 'spacer' }), rotateBtn, autoLayoutBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('live mirror of the breadboard', 'živý obraz nepájivého pole')), h('div', { class: 'spacer' }), flowBtn, rotateBtn, autoLayoutBtn),
     h('div', { class: 'stage sch-stage' }, sch.el, zoomControls(sch)),
   );
 

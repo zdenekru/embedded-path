@@ -7,13 +7,13 @@ export interface SaveData {
   /** Completed challenge ids. */
   completed: string[];
   seenIntro: string[];
-  settings: { night: boolean; sound: boolean };
+  settings: { night: boolean; sound: boolean; /** Current flow dots on the schematic. */ flow: boolean };
 }
 
 const KEY = 'embedded-path/save';
 
 function defaults(): SaveData {
-  return { v: 1, mastered: [], completed: [], seenIntro: [], settings: { night: true, sound: true } };
+  return { v: 1, mastered: [], completed: [], seenIntro: [], settings: { night: true, sound: true, flow: true } };
 }
 
 function load(): SaveData {
@@ -88,6 +88,10 @@ export const store = {
   },
   setSound(sound: boolean): void {
     data = { ...data, settings: { ...data.settings, sound } };
+    persist();
+  },
+  setFlow(flow: boolean): void {
+    data = { ...data, settings: { ...data.settings, flow } };
     persist();
   },
   reset(): void {
