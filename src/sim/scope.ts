@@ -9,7 +9,7 @@
 /** Volts per division, the 1-2-5 steps of a real scope. */
 export const V_DIVS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 /** Seconds per division. */
-export const T_DIVS = [1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5, 1];
+export const T_DIVS = [1e-5, 2e-5, 5e-5, 1e-4, 2e-4, 5e-4, 1e-3, 2e-3, 5e-3, 1e-2, 2e-2, 5e-2, 0.1, 0.2, 0.5, 1];
 export const SCREEN_DIVS = { x: 10, y: 8 };
 /** Trigger level steps (V per press). */
 export const TRIG_STEP = 0.5;
@@ -175,6 +175,17 @@ export function timeText(sec: number): string {
 
 export function voltText(v: number): string {
   return Math.abs(v) < 1 && v !== 0 ? `${trim(v * 1000)} mV` : `${trim(v)} V`;
+}
+
+/** The function generator's frequencies: the E24 series, 10 Hz to 10 kHz. */
+const E24 = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91];
+export const GEN_HZ: readonly number[] = [...[1, 10, 100].flatMap((m) => E24.map((v) => v * m)), 10000];
+
+/** The generator one step (±1) or one decade (±10) on from `hz`, kept on GEN_HZ. */
+export function stepGen(hz: number, by: 1 | -1 | 10 | -10): number {
+  const at = GEN_HZ.reduce((best, v, i) => (Math.abs(Math.log(v / hz)) < Math.abs(Math.log(GEN_HZ[best] / hz)) ? i : best), 0);
+  const to = Math.abs(by) === 10 ? at + Math.sign(by) * E24.length : at + by;
+  return GEN_HZ[Math.max(0, Math.min(GEN_HZ.length - 1, to))];
 }
 
 export function hzText(hz: number): string {

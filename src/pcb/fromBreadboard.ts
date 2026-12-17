@@ -11,7 +11,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { pinsOf } from '../circuit/rules';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import type { Circuit, Part } from '../circuit/types';
-import { formatOhms } from '../ui/format';
+import { formatFarads, formatOhms } from '../ui/format';
 import { refPrefix } from './footprints';
 import { courtyard, followParts, type Board } from './model';
 import { MAKER_SIZE, emptyBoard, type MakerSave } from './pcbMaker';
@@ -40,8 +40,9 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
       return { fp: 'D_DO41', value: PART_NUMBERS.diode ?? 'diode', pads: ['2', '1'] };
     case 'zener':
       return { fp: 'D_DO35', value: PART_NUMBERS.zener ?? 'zener', pads: ['2', '1'] };
-    // The bin's capacitors are electrolytics: legs[0] is +, pad 1.
+    // Electrolytics: legs[0] is +, pad 1. Film capacitors have no polarity: a plain two-pad C.
     case 'capacitor':
+      if (p.film) return { fp: 'C_DISC', value: formatFarads(p.uf ?? 0.1), pads: ['1', '2'] };
       return { fp: 'CP_RADIAL', value: `${p.uf ?? 100} µF`, pads: ['1', '2'] };
     case 'inductor':
       return { fp: 'L_AXIAL', value: '100 mH', pads: ['1', '2'] };

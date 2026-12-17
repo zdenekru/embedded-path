@@ -4362,3 +4362,40 @@ body.col-resizing .maker-workbench .panel {
   color: var(--sch-flow);
   border-color: color-mix(in srgb, var(--sch-flow) 55%, transparent);
 }
+
+/* Function generator display */
+.gen-hz {
+  font: 700 19px var(--mono, ui-monospace, monospace);
+  fill: #7CF29A;
+}
+.battery .gen-peak {
+  fill: #c9d6e2;
+}
+.gen-wave {
+  font: 700 20px var(--mono, ui-monospace, monospace);
+  fill: #7CF29A;
+}
+
+/* Boxed film capacitor */
+.film-body {
+  fill: #e2b33c;
+  stroke: #9c7a1c;
+  stroke-width: 1;
+}
+
+/* Bode plotter */
+.bode-3db {
+  stroke-dasharray: 3 3;
+}
+.bode-line {
+  stroke-width: 1.2;
+  opacity: 0.6;
+}
+.bode-dot {
+  fill: #7cf29a;
+}
+.bode-now {
+  fill: none;
+  stroke: #ffd54a;
+  stroke-width: 1.5;
+}

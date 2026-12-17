@@ -1766,6 +1766,100 @@ const PNP: QuestionGen[] = [
   },
 ];
 
+const FI: QuestionGen[] = [
+  {
+    id: 'fi-lowpass',
+    make: (rng) =>
+      choice(rng, t('A resistor in series, then a capacitor from the output down to −. What does it do?', 'Rezistor do série, pak kondenzátor z výstupu dolů na −. Co to dělá?'), t('Passes low frequencies, cuts high ones (a low-pass)', 'Propouští nízké kmitočty, vysoké ořezává (dolní propust)'), [t('Passes high frequencies, cuts low ones (a high-pass)', 'Propouští vysoké kmitočty, nízké ořezává (horní propust)'), t('Passes only one frequency', 'Propouští jen jeden kmitočet'), t('Halves every frequency equally', 'Každý kmitočet stejně zmenší na polovinu')], t('At high frequencies the capacitor’s reactance falls and it shorts the output to −; at low ones it hardly conducts, so the output follows the input.', 'Při vysokých kmitočtech reaktance kondenzátoru klesne a ten zkratuje výstup na −; při nízkých skoro nevede, takže výstup sleduje vstup.')),
+  },
+  {
+    id: 'fi-highpass',
+    make: (rng) =>
+      choice(rng, t('Which arrangement of one R and one C makes a high-pass filter?', 'Které zapojení jednoho R a jednoho C dělá horní propust?'), t('C in series, R from the output to −', 'C do série, R z výstupu na −'), [t('R in series, C from the output to −', 'R do série, C z výstupu na −'), t('R and C side by side from the input to −', 'R a C vedle sebe ze vstupu na −'), t('R and C in series straight from the input to −', 'R a C v sérii rovnou ze vstupu na −')], t('In series, the capacitor blocks slow sines and lets fast ones through to the resistor, where the output is taken.', 'Kondenzátor v sérii zadrží pomalé sinusy a rychlé pustí k rezistoru, ze kterého se bere výstup.')),
+  },
+  {
+    id: 'fi-fc',
+    make(rng) {
+      const r = pick(rng, [1000, 2200, 4700, 10000]);
+      const nf = pick(rng, [10, 22, 47, 100]);
+      const hz = 1 / (2 * Math.PI * r * nf * 1e-9);
+      return {
+        kind: 'number',
+        prompt: t(`An RC low-pass: ${ohms(r)} and ${nf} nF. What is its cut-off frequency?`, `Dolní propust RC: ${ohms(r)} a ${nf} nF. Jaký má mezní kmitočet?`),
+        unit: 'Hz',
+        answer: hz,
+        tolerance: 0.05,
+        explain: t(`fc = 1 / (2π R C) = 1 / (2π × ${r} Ω × ${nf} × 10⁻⁹ F) ≈ ${nice(hz)} Hz.`, `fc = 1 / (2π R C) = 1 / (2π × ${r} Ω × ${nf} × 10⁻⁹ F) ≈ ${nice(hz)} Hz.`),
+      };
+    },
+  },
+  {
+    id: 'fi-xc',
+    make(rng) {
+      const nf = pick(rng, [100, 220, 470]);
+      const hz = pick(rng, [100, 1000, 10000]);
+      const x = 1 / (2 * Math.PI * hz * nf * 1e-9);
+      return {
+        kind: 'number',
+        prompt: t(`What is the reactance of a ${nf} nF capacitor at ${hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`}?`, `Jakou reaktanci má kondenzátor ${nf} nF při ${hz >= 1000 ? `${hz / 1000} kHz` : `${hz} Hz`}?`),
+        unit: 'Ω',
+        answer: x,
+        tolerance: 0.05,
+        explain: t(`Xc = 1 / (2π f C) = 1 / (2π × ${hz} Hz × ${nf} × 10⁻⁹ F) ≈ ${nice(x)} Ω.`, `Xc = 1 / (2π f C) = 1 / (2π × ${hz} Hz × ${nf} × 10⁻⁹ F) ≈ ${nice(x)} Ω.`),
+      };
+    },
+  },
+  {
+    id: 'fi-3db',
+    make: (rng) =>
+      choice(rng, t('At its cut-off frequency, how much of the input voltage gets through a simple RC filter?', 'Kolik vstupního napětí projde jednoduchým filtrem RC na jeho mezním kmitočtu?'), t('About 71 % (−3 dB)', 'Asi 71 % (−3 dB)'), [t('50 % (−6 dB)', '50 % (−6 dB)'), t('10 % (−20 dB)', '10 % (−20 dB)'), t('100 %: the cut-off is where it starts falling', '100 %: na mezním kmitočtu teprve začne klesat')], t('There the reactance equals the resistance, and the output is 1/√2 ≈ 0.71 of the input: −3 dB, half the power.', 'Tam se reaktance rovná odporu a výstup je 1/√2 ≈ 0.71 vstupu: −3 dB, polovina výkonu.')),
+  },
+  {
+    id: 'fi-db',
+    make(rng) {
+      const [ratio, db] = pick(rng, [[0.1, -20], [0.01, -40], [1, 0], [0.5, -6]] as [number, number][]);
+      return choice(rng, t(`An output ${ratio === 1 ? 'equal to' : `${ratio * 100} % of`} the input: how many decibels is that?`, `Výstup ${ratio === 1 ? 'rovný' : `${ratio * 100} %`} vstupu: kolik je to decibelů?`), `${db === 0 ? '0' : `−${-db}`} dB`, [0, -3, -6, -20, -40].filter((d) => d !== db).slice(0, 3).map((d) => `${d === 0 ? '0' : `−${-d}`} dB`), t(`dB = 20 · log₁₀(${ratio}) = ${db === 0 ? '0' : `−${-db}`} dB.`, `dB = 20 · log₁₀(${ratio}) = ${db === 0 ? '0' : `−${-db}`} dB.`));
+    },
+  },
+  {
+    id: 'fi-slope',
+    make: (rng) =>
+      choice(rng, t('Well above its cut-off, how fast does a simple RC low-pass fall?', 'Jak rychle klesá jednoduchá dolní propust RC vysoko nad mezním kmitočtem?'), t('20 dB per decade: a tenth of the voltage for every ten times the frequency', '20 dB na dekádu: desetina napětí na každý desetkrát vyšší kmitočet'), [t('3 dB per decade', '3 dB na dekádu'), t('It drops to zero just above the cut-off', 'Těsně nad mezním kmitočtem spadne na nulu'), t('40 dB per octave', '40 dB na oktávu')], t('The capacitor’s reactance falls in proportion to the frequency, so the output does too: ten times the frequency, a tenth of the voltage, −20 dB.', 'Reaktance kondenzátoru klesá úměrně kmitočtu, a výstup s ní: desetkrát vyšší kmitočet, desetina napětí, −20 dB.')),
+  },
+  {
+    id: 'fi-rl',
+    make(rng) {
+      const r = pick(rng, [470, 1000, 2200]);
+      const mh = pick(rng, [10, 47, 100]);
+      const hz = r / (2 * Math.PI * mh * 1e-3);
+      return {
+        kind: 'number',
+        prompt: t(`An RL low-pass: a ${mh} mH coil in series, ${ohms(r)} to −. What is its cut-off frequency (ignore the coil’s copper)?`, `Dolní propust RL: cívka ${mh} mH do série, ${ohms(r)} na −. Jaký má mezní kmitočet (měď cívky zanedbej)?`),
+        unit: 'Hz',
+        answer: hz,
+        tolerance: 0.05,
+        explain: t(`fc = R / (2π L) = ${r} Ω / (2π × ${mh / 1000} H) ≈ ${nice(hz)} Hz.`, `fc = R / (2π L) = ${r} Ω / (2π × ${mh / 1000} H) ≈ ${nice(hz)} Hz.`),
+      };
+    },
+  },
+  {
+    id: 'fi-res',
+    make(rng) {
+      const mh = pick(rng, [10, 100]);
+      const nf = pick(rng, [10, 100, 1000]);
+      const hz = 1 / (2 * Math.PI * Math.sqrt(mh * 1e-3 * nf * 1e-9));
+      return {
+        kind: 'number',
+        prompt: t(`A ${mh} mH coil and a ${nf} nF capacitor in series. At what frequency do they resonate?`, `Cívka ${mh} mH a kondenzátor ${nf} nF v sérii. Na jakém kmitočtu rezonují?`),
+        unit: 'Hz',
+        answer: hz,
+        tolerance: 0.05,
+        explain: t(`f₀ = 1 / (2π √(L C)) = 1 / (2π √(${mh / 1000} H × ${nf} × 10⁻⁹ F)) ≈ ${nice(hz)} Hz. There the two reactances are equal and cancel.`, `f₀ = 1 / (2π √(L C)) = 1 / (2π √(${mh / 1000} H × ${nf} × 10⁻⁹ F)) ≈ ${nice(hz)} Hz. Tam jsou obě reaktance stejné a vyruší se.`),
+      };
+    },
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
@@ -1776,6 +1870,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
   pnp: { hexId: 'pnp', ask: 5, questions: PNP },
+  filters: { hexId: 'filters', ask: 5, questions: FI },
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },

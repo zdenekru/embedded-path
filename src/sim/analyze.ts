@@ -235,12 +235,17 @@ const MAX_SETTLE_PERIODS = 60;
 
 /** Electrolytic capacitors: rated voltage; backwards beyond a volt and a half they pop. */
 export const CAPACITOR = { ratedV: 25, reverseV: 1.5 };
+/** Film capacitors: no polarity, rated 100 V either way round. */
+export const FILM_CAP = { ratedV: 100 };
 
 /**
- * Capacitors during a time step (backward Euler): each is a conductance C/dt with a current
- * source C/dt · v(previous step), by part id. Without it (DC), a capacitor is an open circuit.
+ * Capacitors during a time step: each is a conductance g with a current source g · v + j beside
+ * it, by part id: backward Euler g = C/dt, j = 0; the trapezoidal rule g = 2C/dt, j = the current
+ * of the step before. Without it (DC), a capacitor is an open circuit.
+ * An inductor on AC is here too, under its id: a conductance g with the source j (v unused), so
+ * its current is g · v − j.
  */
-export type CapState = Map<string, { g: number; v: number }>;
+export type CapState = Map<string, { g: number; v: number; j?: number }>;
 
 /**
  * A small NPN transistor like the 2N3904: gain about 150, 200 mA and 625 mW at most.
@@ -387,7 +392,7 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
   const { volts } = circuit.battery;
   const source = Array.from({ length: AC_SAMPLES }, (_, k) => volts * Math.sin((4 * Math.PI * k) / AC_SAMPLES));
   const at = (c: Circuit, v: number, caps?: CapState): SimResult => simulateDC({ ...c, battery: { ...c.battery, volts: v, ac: undefined } }, meter, caps);
-  const run = (c: Circuit): SimResult[] => (hasCaps(c) ? runTransient(c, volts, circuit.battery.ac!.hz, at) : source.map((v) => at(c, v)));
+  const run = (c: Circuit): SimResult[] => (hasMemory(c) ? runTransient(c, volts, circuit.battery.ac!.hz, at) : source.map((v) => at(c, v)));
   let samples = run(circuit);
   // A part that burns at any moment is burnt for good; the rest of the cycle runs without it.
   const newlyBurnt = [...new Set(samples.flatMap((s) => s.newlyBurnt))];
@@ -434,27 +439,56 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
 }
 
 const hasCaps = (c: Circuit): boolean => c.parts.some((p) => p.kind === 'capacitor' && !p.burnt);
+/** On AC, inductors remember their current as capacitors remember their voltage. */
+const isInductor = (p: Part): boolean => p.kind === 'inductor' && !p.burnt;
+const hasMemory = (c: Circuit): boolean => hasCaps(c) || c.parts.some(isInductor);
+/** Parts that conduct one way or switch: with them the trapezoidal rule rings, so backward Euler. */
+const NONLINEAR: Part['kind'][] = ['led', 'rgb', 'diode', 'zener', 'npn', 'pnp', 'lamp', 'relay', 'timer', 'reg', 'motor'];
 
 /**
- * AC with capacitors: step through time. The capacitors start where a DC solution at the peak
- * puts them, run whole periods until they settle, then two periods are recorded (AC_SAMPLES).
+ * AC with capacitors or inductors: step through time. The capacitors start where a DC solution at
+ * the peak puts them, inductors with no current; whole periods run until they settle, then two
+ * periods are recorded (AC_SAMPLES). A circuit of only resistors, capacitors and inductors (a
+ * filter) is stepped with the trapezoidal rule, which keeps amplitudes and resonances true; one
+ * with diodes or transistors with backward Euler, which stays calm when they switch.
  */
 function runTransient(c: Circuit, peakV: number, hz: number, at: (c: Circuit, v: number, caps?: CapState) => SimResult): SimResult[] {
   const dt = 1 / (hz * STEPS_PER_PERIOD);
+  const trap = !c.parts.some((p) => NONLINEAR.includes(p.kind));
   const capParts = c.parts.filter((p) => p.kind === 'capacitor' && !p.burnt);
+  const coils = c.parts.filter(isInductor);
   const start = at(c, peakV);
-  const state: CapState = new Map(capParts.map((p) => [p.id, { g: ((p.uf ?? 0) * 1e-6) / dt, v: start.caps.get(p.id) ?? 0 }]));
+  const state: CapState = new Map(capParts.map((p) => [p.id, { g: ((trap ? 2 : 1) * (p.uf ?? 0) * 1e-6) / dt, v: start.caps.get(p.id) ?? 0, j: 0 }]));
+  // An inductor with its copper in series: backward Euler i' = (v' + (L/dt)·i) / (R + L/dt);
+  // trapezoidal i' = (v' + v + (2L/dt − R)·i) / (R + 2L/dt).
+  const lk = (trap ? 2 : 1) * INDUCTOR.henries / dt;
+  const coilG = 1 / (INDUCTOR.ohms + lk);
+  const coilI = new Map(coils.map((p) => [p.id, 0]));
+  const coilSource = (v: number, i: number): number => -coilG * (trap ? v + (lk - INDUCTOR.ohms) * i : lk * i);
+  for (const p of coils) state.set(p.id, { g: coilG, v: 0, j: 0 });
   const step = (k: number): SimResult => {
     const r = at(c, peakV * Math.sin((2 * Math.PI * k) / STEPS_PER_PERIOD), state);
-    for (const [id, s] of state) s.v = r.caps.get(id) ?? s.v;
+    for (const p of capParts) {
+      const s = state.get(p.id)!;
+      const v = r.caps.get(p.id) ?? s.v;
+      if (trap) s.j = s.g * (v - s.v) - (s.j ?? 0);
+      s.v = v;
+    }
+    for (const p of coils) {
+      const s = state.get(p.id)!;
+      const i = r.current.get(p.id) ?? 0;
+      coilI.set(p.id, i);
+      s.j = coilSource((i + (s.j ?? 0)) / s.g, i);
+    }
     return r;
   };
   for (let period = 0; period < MAX_SETTLE_PERIODS; period++) {
-    const before = [...state.values()].map((s) => s.v);
+    const before = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100)];
     let burnt = false;
     for (let k = 0; k < STEPS_PER_PERIOD; k++) burnt = step(k).newlyBurnt.length > 0 || burnt;
     if (burnt) break;
-    if ([...state.values()].every((s, i) => Math.abs(s.v - before[i]) < 0.002)) break;
+    const after = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100)];
+    if (period > 0 && after.every((v, i) => Math.abs(v - before[i]) < 0.002)) break;
   }
   return Array.from({ length: AC_SAMPLES }, (_, k) => step(k % STEPS_PER_PERIOD));
 }
@@ -533,8 +567,8 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
     for (const [id, l] of result.lamps) if (l.power > LAMP.burnW) over.add(id);
     // An electrolytic backwards, or over its rating, pops.
     for (const [id, v] of result.caps) {
-      const rated = circuit.parts.find((p) => p.id === id)?.ratedV ?? CAPACITOR.ratedV;
-      if (v < -CAPACITOR.reverseV || v > rated) over.add(id);
+      const part = circuit.parts.find((p) => p.id === id);
+      if (part?.film ? Math.abs(v) > (part.ratedV ?? FILM_CAP.ratedV) : v < -CAPACITOR.reverseV || v > (part?.ratedV ?? CAPACITOR.ratedV)) over.add(id);
     }
     for (const id of regMoved ? [] : over) {
       if (burnt.has(id)) continue;
@@ -786,12 +820,14 @@ function solveOnce(
     else if ((p.kind === 'switch' || p.kind === 'button') && p.closed) elems.push({ kind: 'G', a, b, g: 1 / SWITCH_OHMS });
     else if (p.kind === 'inductor' || p.kind === 'motor') {
       // Its current just cut off: for a moment the coil pushes it on (leg 0 → through it → leg 1), a stray megohm across.
+      const st = p.kind === 'inductor' ? caps?.get(p.id) : undefined;
       if (kick?.id === p.id) elems.push({ kind: 'I', a: b, b: a, i: kick.amps }, { kind: 'G', a, b, g: 1e-6 });
+      else if (st) elems.push({ kind: 'G', a, b, g: st.g }, { kind: 'I', a, b, i: st.j ?? 0 });
       else elems.push({ kind: 'G', a, b, g: 1 / (p.kind === 'motor' ? MOTOR.ohms : INDUCTOR.ohms) });
     }
     else if (p.kind === 'capacitor') {
       const st = caps?.get(p.id);
-      if (st) elems.push({ kind: 'G', a, b, g: st.g }, { kind: 'I', a, b, i: st.g * st.v });
+      if (st) elems.push({ kind: 'G', a, b, g: st.g }, { kind: 'I', a, b, i: st.g * st.v + (st.j ?? 0) });
     }
   }
 
@@ -915,7 +951,8 @@ function solveOnce(
     } else if (p.kind === 'switch' || p.kind === 'button') {
       current.set(p.id, p.closed && a !== b ? vab / SWITCH_OHMS : 0);
     } else if (p.kind === 'inductor' || p.kind === 'motor') {
-      current.set(p.id, a === b || isBurnt ? 0 : kick?.id === p.id ? kick.amps : vab / (p.kind === 'motor' ? MOTOR.ohms : INDUCTOR.ohms));
+      const st = p.kind === 'inductor' ? caps?.get(p.id) : undefined;
+      current.set(p.id, a === b || isBurnt ? 0 : kick?.id === p.id ? kick.amps : st ? st.g * vab - (st.j ?? 0) : vab / (p.kind === 'motor' ? MOTOR.ohms : INDUCTOR.ohms));
     } else if (p.kind === 'diode' || p.kind === 'zener') {
       const m = p.kind === 'zener' ? ZENER : DIODE;
       const i = a === b || isBurnt ? 0 : diodeCurrent(vab, m.is, m.nvt, p.kind === 'zener' ? ZENER.bz : undefined);
@@ -925,7 +962,7 @@ function solveOnce(
       const st = caps?.get(p.id);
       const v = a === b || isBurnt ? 0 : vab;
       capVolts.set(p.id, v);
-      current.set(p.id, st && !isBurnt && a !== b ? st.g * (vab - st.v) : 0);
+      current.set(p.id, st && !isBurnt && a !== b ? st.g * (vab - st.v) - (st.j ?? 0) : 0);
     }
   }
 

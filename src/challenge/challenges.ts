@@ -5,6 +5,7 @@ import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSetting
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
+import { bodeGain, toDb } from '../sim/bode';
 import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, motorSpeed, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
@@ -22,7 +23,7 @@ export type ToolItem =
   | { kind: 'button' }
   | { kind: 'diode' }
   | { kind: 'zener' }
-  | { kind: 'capacitor'; uf: number; ratedV?: number }
+  | { kind: 'capacitor'; uf: number; ratedV?: number; film?: boolean }
   | { kind: 'inductor' }
   | { kind: 'pot'; ohms: number }
   | { kind: 'ldr' }
@@ -46,6 +47,8 @@ export interface GoalCtx {
   scope?: ScopeSettings | null;
   /** The curve tracer's screen; null with any other instrument. */
   tracer?: TracerView | null;
+  /** The Bode plotter's points (frequency → gain) on this circuit; null with any other instrument. */
+  bode?: ReadonlyMap<number, number> | null;
 }
 
 export interface Goal {
@@ -97,6 +100,8 @@ export interface ChallengeDef {
   tracer?: { range: TracerRange; targets?: TracerTarget[] };
   /** The scope waits for one event (a coil's kick) and freezes it on screen. */
   scopeSingle?: boolean;
+  /** The scope is a Bode plotter: it logs the gain at every frequency the generator visits. */
+  bode?: boolean;
   /** The bench scope (knobs, trigger, cursors) even before it is earned (see BENCH_SCOPE_FROM). */
   benchScope?: boolean;
   /** How the bench scope's knobs start. */
@@ -6267,6 +6272,349 @@ export const HEAT_WATTS: ChallengeDef = {
   },
 };
 
+// ====================================================================== Filters
+
+/** The function generator: a 5 V peak sine; the player sets its frequency. */
+const GEN_5V: Battery = { ...BATTERY, volts: 5, ac: { hz: 100, tunable: true } };
+const isRes = (p: Part): boolean => p.kind === 'resistor';
+const isInd = (p: Part): boolean => p.kind === 'inductor';
+const film = (uf: number): ToolItem => ({ kind: 'capacitor', uf, film: true });
+
+interface Stage {
+  /** From the generator's live side to the output. */
+  series: Part;
+  /** From the output to −. */
+  shunt: Part;
+  out: string;
+}
+/** A two-part filter: `series` from the generator's + terminal to an output, `shunt` from there to −. */
+function filterStage(ctx: GoalCtx, series: (p: Part) => boolean, shunt: (p: Part) => boolean): Stage | null {
+  const nl = ctx.sim.netlist;
+  const nets = (p: Part): [string, string] => [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])];
+  for (const a of ctx.circuit.parts.filter((p) => !p.burnt && series(p))) {
+    const [x, y] = nets(a);
+    const out = x === nl.plus ? y : y === nl.plus ? x : null;
+    if (!out || out === nl.minus || out === nl.plus) continue;
+    for (const b of ctx.circuit.parts.filter((p) => p !== a && !p.burnt && shunt(p))) {
+      const [u, v] = nets(b);
+      if ((u === out && v === nl.minus) || (v === out && u === nl.minus)) return { series: a, shunt: b, out };
+    }
+  }
+  return null;
+}
+/** The stage, with the probes across its output (the shunt part). */
+function measuredStage(ctx: GoalCtx, series: (p: Part) => boolean, shunt: (p: Part) => boolean): Stage | null {
+  const st = filterStage(ctx, series, shunt);
+  return st && probesAcross(ctx, st.shunt) && ctx.sim.scope && ctx.sim.scope.length > 1 ? st : null;
+}
+/** How much of the generator's sine reaches the probes now: 0–1. */
+const gainNow = (ctx: GoalCtx): number => bodeGain(ctx.circuit, ctx.sim) ?? 0;
+const pct = (g: number): string => `${Math.round(g * 100)} %`;
+/** "At 1.6 kHz, 3.5 V of the 5 V peak gets through: 71 %." */
+const passText = (ctx: GoalCtx): string => {
+  const g = gainNow(ctx);
+  const v = ctx.circuit.battery.volts;
+  return t(`At ${hzText(sourceHz(ctx))}, ${(g * v).toFixed(2)} V of the ${v} V peak gets through: ${pct(g)}.`, `Při ${hzText(sourceHz(ctx))} projde ${(g * v).toFixed(2)} V z vrcholu ${v} V: ${pct(g)}.`);
+};
+/** The −3 dB point: 67–75 % gets through. */
+const atCorner = (g: number): boolean => g >= 0.67 && g <= 0.75;
+const rcCorner = (r: number, uf: number): number => 1 / (2 * Math.PI * r * uf * 1e-6);
+
+/** Shared filter feedback: smoke, the stage not built yet, the probes elsewhere. */
+function filterHint(ctx: GoalCtx, st: Stage | null, build: string, outName: string): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  if (!st) return { level: 'info', text: build };
+  if (!probesAcross(ctx, st.shunt)) return { level: 'info', text: t(`Built. Now watch the output: probes across ${st.shunt.label} (${outName}), red on the output, black on −.`, `Postaveno. Teď sleduj výstup: sondy na ${st.shunt.label} (${outName}), červenou na výstup, černou na −.`) };
+  return null;
+}
+const turnHint = (to: 'up' | 'down'): string =>
+  to === 'up'
+    ? t('Turn the generator up: › one step, » ten times higher.', 'Zvyš kmitočet generátoru: › o krok, » desetkrát výš.')
+    : t('Turn the generator down: ‹ one step, « ten times lower.', 'Sniž kmitočet generátoru: ‹ o krok, « desetkrát níž.');
+
+const GENERATOR_CARD: KnowledgeCard = {
+  title: t('The function generator', 'Funkční generátor'),
+  wiki: 'Function_generator',
+  html: t('<p>A source of a clean sine whose <b>frequency you choose</b>: here 10 Hz to 10 kHz, always 5 V peak.</p><p><b>‹ ›</b> step through the usual values (10, 11, 12, 13, 15, 16, 18…); <b>« »</b> jump ten times lower or higher.</p>', '<p>Zdroj čistého sinu, jehož <b>kmitočet si zvolíš</b>: tady 10 Hz až 10 kHz, vždy s vrcholem 5 V.</p><p><b>‹ ›</b> krokují běžnými hodnotami (10, 11, 12, 13, 15, 16, 18…); <b>« »</b> skočí desetkrát níž nebo výš.</p>'),
+};
+const REACTANCE_CARD: KnowledgeCard = {
+  title: t('Reactance', 'Reaktance'),
+  wiki: 'Electrical_reactance',
+  html: t('<p>On AC a capacitor does not block: it charges and discharges every half period. The faster the sine, the easier that goes, so it resists less:</p><p class="formula">X<sub>C</sub> = 1 / (2π f C)</p><p>100 nF: 16 kΩ at 100 Hz, 1.6 kΩ at 1 kHz, 160 Ω at 10 kHz. A coil is the other way round, X<sub>L</sub> = 2π f L: it resists more the faster the current tries to change.</p>', '<p>Na střídavém kondenzátor neblokuje: každou půlperiodu se nabije a vybije. Čím rychlejší sinus, tím snáz to jde, takže klade menší odpor:</p><p class="formula">X<sub>C</sub> = 1 / (2π f C)</p><p>100 nF: 16 kΩ při 100 Hz, 1.6 kΩ při 1 kHz, 160 Ω při 10 kHz. Cívka je to obráceně, X<sub>L</sub> = 2π f L: brání se tím víc, čím rychleji se proud snaží měnit.</p>'),
+};
+const LOWPASS_CARD: KnowledgeCard = {
+  title: t('The RC low-pass', 'Dolní propust RC'),
+  wiki: 'Low-pass_filter',
+  html: t('<p>A resistor in series, then a capacitor down to −: a voltage divider whose lower leg is the capacitor.</p><p>Slow sines: the capacitor resists a lot, almost everything stays across it, the output follows the input. Fast sines: its reactance falls, it shorts the output, little is left. Low notes pass, high ones do not: a <b>low-pass</b>.</p>', '<p>Rezistor do série, pak kondenzátor dolů na −: dělič napětí, jehož spodní větví je kondenzátor.</p><p>Pomalé sinusy: kondenzátor klade velký odpor, skoro všechno zůstane na něm, výstup sleduje vstup. Rychlé sinusy: jeho reaktance klesne, výstup zkratuje, zbude málo. Hluboké tóny projdou, vysoké ne: <b>dolní propust</b>.</p>'),
+};
+const CUTOFF_CARD: KnowledgeCard = {
+  title: t('The cut-off frequency', 'Mezní kmitočet'),
+  wiki: 'Cutoff_frequency',
+  html: t('<p>The frequency where the capacitor’s reactance equals the resistor:</p><p class="formula">f<sub>c</sub> = 1 / (2π R C)</p><p>There <b>71 %</b> of the input gets through (1/√2, also called <b>−3 dB</b>), and half the power. Below it the filter passes, above it the output keeps falling: ten times the frequency, a tenth of the voltage.</p>', '<p>Kmitočet, na kterém se reaktance kondenzátoru rovná rezistoru:</p><p class="formula">f<sub>c</sub> = 1 / (2π R C)</p><p>Tam projde <b>71 %</b> vstupu (1/√2, říká se tomu taky <b>−3 dB</b>) a polovina výkonu. Pod ním filtr propouští, nad ním výstup dál klesá: desetkrát vyšší kmitočet, desetina napětí.</p>'),
+};
+const HIGHPASS_CARD: KnowledgeCard = {
+  title: t('The RC high-pass', 'Horní propust RC'),
+  wiki: 'High-pass_filter',
+  html: t('<p>Swap the two parts: capacitor in series, resistor down to −. Now slow sines meet the capacitor’s big reactance and stay on it; fast ones pass through it to the resistor. A <b>high-pass</b>, with the same f<sub>c</sub> = 1 / (2π R C).</p><p>It also blocks DC completely, which is why amplifier stages are joined by a capacitor.</p>', '<p>Prohoď obě součástky: kondenzátor do série, rezistor dolů na −. Teď pomalé sinusy narazí na velkou reaktanci kondenzátoru a zůstanou na něm; rychlé jím projdou k rezistoru. <b>Horní propust</b>, se stejným f<sub>c</sub> = 1 / (2π R C).</p><p>Stejnosměrné napětí navíc nepropustí vůbec, proto se stupně zesilovače spojují přes kondenzátor.</p>'),
+};
+const RL_CARD: KnowledgeCard = {
+  title: t('The RL low-pass', 'Dolní propust RL'),
+  wiki: 'RL_circuit',
+  html: t('<p>A coil in series, a resistor down to −. Slow sines pass the coil easily; fast ones meet its growing reactance X<sub>L</sub> = 2π f L and stay on it. Another low-pass:</p><p class="formula">f<sub>c</sub> = R / (2π L)</p><p>Count the coil’s own copper into R: 1 kΩ + 25 Ω with 100 mH gives about 1.6 kHz. Coils are big and heavy, so small filters use capacitors; power circuits, where a resistor would waste energy, use coils.</p>', '<p>Cívka do série, rezistor dolů na −. Pomalé sinusy cívkou projdou snadno; rychlé narazí na její rostoucí reaktanci X<sub>L</sub> = 2π f L a zůstanou na ní. Další dolní propust:</p><p class="formula">f<sub>c</sub> = R / (2π L)</p><p>Do R započítej i měď cívky: 1 kΩ + 25 Ω se 100 mH dá asi 1.6 kHz. Cívky jsou velké a těžké, proto malé filtry používají kondenzátory; výkonové obvody, kde by rezistor plýtval energií, cívky.</p>'),
+};
+const FILM_CARD: KnowledgeCard = {
+  title: t('Film capacitors', 'Fóliové kondenzátory'),
+  wiki: 'Film_capacitor',
+  html: t('<p>The yellow block is a <b>film capacitor</b>: metal film and plastic foil rolled up. No polarity, so it does not mind AC, and it stays accurate. Values are small, nanofarads: 100 nF = 0.1 µF.</p><p>An electrolytic would pop on the first backwards half-wave.</p>', '<p>Žlutý kvádr je <b>fóliový kondenzátor</b>: navinutá kovová vrstva a plastová fólie. Nemá polaritu, takže mu střídavé napětí nevadí, a drží přesnou hodnotu. Hodnoty jsou malé, nanofarady: 100 nF = 0.1 µF.</p><p>Elektrolytický by bouchl při první obrácené půlvlně.</p>'),
+};
+const DB_CARD: KnowledgeCard = {
+  title: t('Decibels', 'Decibely'),
+  wiki: 'Decibel', // i18n-ignore
+  html: t('<p>Gain on a log scale, so tiny and huge ratios fit one axis:</p><p class="formula">dB = 20 · log<sub>10</sub>(V<sub>out</sub> / V<sub>in</sub>)</p><p>0 dB: all of it. −3 dB: 71 %. −20 dB: a tenth. −40 dB: a hundredth.</p>', '<p>Zesílení v logaritmickém měřítku, aby se malé i obrovské poměry vešly na jednu osu:</p><p class="formula">dB = 20 · log<sub>10</sub>(U<sub>výst</sub> / U<sub>vst</sub>)</p><p>0 dB: všechno. −3 dB: 71 %. −20 dB: desetina. −40 dB: setina.</p>'),
+};
+const BODE_CARD: KnowledgeCard = {
+  title: t('The Bode plot', 'Bodeho diagram'),
+  wiki: 'Bode_plot',
+  html: t('<p>Gain in dB against frequency on a log axis: a filter’s whole character in one picture. An RC low-pass is two straight lines: flat at 0 dB up to f<sub>c</sub>, then falling <b>20 dB per decade</b> (a tenth of the voltage for every ten times the frequency). At the bend itself it is 3 dB down.</p>', '<p>Zesílení v dB proti kmitočtu na logaritmické ose: celá povaha filtru v jednom obrázku. Dolní propust RC jsou dvě přímky: rovně na 0 dB až do f<sub>c</sub>, pak pokles <b>20 dB na dekádu</b> (desetina napětí na každý desetkrát vyšší kmitočet). V samotném zlomu je o 3 dB níž.</p>'),
+};
+const RESONANCE_CARD: KnowledgeCard = {
+  title: t('Resonance', 'Rezonance'),
+  wiki: 'RLC_circuit',
+  html: t('<p>A coil and a capacitor in series: the coil resists more as the frequency rises, the capacitor less, and their reactances push in opposite directions. At one frequency they are equal and <b>cancel</b>:</p><p class="formula">f<sub>0</sub> = 1 / (2π √(L C))</p><p>There only the resistance is left and the current peaks; on either side it falls fast. Radios pick one station out of all of them this way.</p>', '<p>Cívka a kondenzátor v sérii: cívka se s rostoucím kmitočtem brání víc, kondenzátor méně, a jejich reaktance působí proti sobě. Na jednom kmitočtu se vyrovnají a <b>vyruší</b>:</p><p class="formula">f<sub>0</sub> = 1 / (2π √(L C))</p><p>Tam zbude jen odpor a proud vyletí na maximum; na obě strany rychle klesá. Takhle si rádio vybere jednu stanici ze všech.</p>'),
+};
+
+const RC_BUILD = t('Build it: + rail → R1 (1 kΩ) → an empty column, the output; from the output the 100 nF film capacitor to the − rail.', 'Postav ho: lišta + → R1 (1 kΩ) → prázdný sloupec, výstup; z výstupu fóliový kondenzátor 100 nF na lištu −.');
+
+export const FI_LOWPASS: ChallengeDef = {
+  id: 'fi-lowpass',
+  title: t('Low notes only', 'Jen hluboké tóny'),
+  brief: t('A function generator instead of the battery: a 5 V sine of any frequency you like. Build a low-pass: + rail → 1 kΩ → output, output → 100 nF → − rail. Watch the output across the capacitor while you turn the frequency up.', 'Místo baterie funkční generátor: sinus 5 V s jakýmkoli kmitočtem. Postav dolní propust: lišta + → 1 kΩ → výstup, výstup → 100 nF → lišta −. Sleduj výstup na kondenzátoru, zatímco zvyšuješ kmitočet.'),
+  intro: {
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Filters', 'Filtry'),
+    body: t('A capacitor’s resistance to AC depends on the frequency. Put one in a voltage divider and the divider sorts sines by frequency: low ones pass, high ones are cut, or the other way round. That is a filter, in every amplifier, radio and power supply.', 'Odpor kondenzátoru vůči střídavému proudu závisí na kmitočtu. Dej ho do děliče napětí a dělič začne třídit sinusy podle kmitočtu: nízké projdou, vysoké se oříznou, nebo naopak. To je filtr, v každém zesilovači, rádiu a zdroji.'),
+    tools: [t('Function generator, 5 V peak, 10 Hz – 10 kHz', 'Funkční generátor, vrchol 5 V, 10 Hz – 10 kHz'), t('Film capacitor 100 nF', 'Fóliový kondenzátor 100 nF'), t('Oscilloscope', 'Osciloskop')],
+    knowledge: [t('The function generator', 'Funkční generátor'), t('Reactance', 'Reaktance'), t('The RC low-pass', 'Dolní propust RC'), t('Film capacitors', 'Fóliové kondenzátory')],
+  },
+  success: t('At 100 Hz the capacitor resists with 16 kΩ against the resistor’s 1 kΩ, so nearly all of the sine stays on it. At 5 kHz it is down to 320 Ω and shorts most of the sine away. The same two parts, sorting sines by frequency.', 'Při 100 Hz klade kondenzátor odpor 16 kΩ proti 1 kΩ rezistoru, takže skoro celý sinus zůstane na něm. Při 5 kHz už má jen 320 Ω a většinu sinusu svede pryč. Tytéž dvě součástky třídí sinusy podle kmitočtu.'),
+  battery: GEN_5V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'resistor', ohms: 1000 }, film(0.1)],
+  goals: [
+    { id: 'built', label: t('R from the generator to the output, C from the output to −, probes across C', 'R od generátoru k výstupu, C z výstupu na −, sondy na C'), met: (ctx) => Boolean(measuredStage(ctx, isRes, isCap)) },
+    { id: 'pass', label: t('At 200 Hz or lower, at least 90 % gets through', 'Při 200 Hz nebo níž projde aspoň 90 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isRes, isCap)) && sourceHz(ctx) <= 200 && gainNow(ctx) >= 0.9 },
+    { id: 'cut', label: t('At 5 kHz or higher, under 35 % gets through', 'Při 5 kHz nebo výš projde pod 35 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isRes, isCap)) && sourceHz(ctx) >= 5000 && gainNow(ctx) <= 0.35 },
+  ],
+  knowledge: [GENERATOR_CARD, REACTANCE_CARD, LOWPASS_CARD, FILM_CARD],
+  hint(ctx) {
+    const st = filterStage(ctx, isRes, isCap);
+    const h = filterHint(ctx, st, filterStage(ctx, isCap, isRes) ? t('That is the other way round: the capacitor is in series. For a low-pass the resistor goes in series, the capacitor from the output down to −.', 'To je obráceně: kondenzátor je v sérii. U dolní propusti jde do série rezistor a kondenzátor z výstupu dolů na −.') : RC_BUILD, t('the capacitor', 'kondenzátor'));
+    if (h) return h;
+    const l = ctx.latched ?? new Set<string>();
+    const hz = sourceHz(ctx);
+    if (!l.has('pass')) return { level: 'info', text: `${passText(ctx)} ${hz > 200 ? turnHint('down') + t(' Low frequencies first.', ' Nejdřív nízké kmitočty.') : ''}` };
+    if (!l.has('cut')) return { level: 'info', text: `${passText(ctx)} ${hz < 5000 ? turnHint('up') : ''}` };
+    return { level: 'good', text: passText(ctx) };
+  },
+};
+
+/** A built RC low-pass: + rail → R1 1 kΩ (cols 5–10) → C1 100 nF (10–13) → − rail. */
+const RC_LOW_PARTS = (uf: number): Part[] => [
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp5', 'j5'], color: '#C9281C' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h5', 'h10'], ohms: 1000 },
+  { id: 'c1', kind: 'capacitor', label: 'C1', legs: ['g10', 'g13'], uf, film: true },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j13', 'bn13'], color: '#1F1F1F' },
+];
+const lowStage = (ctx: GoalCtx): Stage | null => measuredStage(ctx, isRes, isCap);
+
+export const FI_CUTOFF: ChallengeDef = {
+  id: 'fi-cutoff',
+  title: t('Find the corner', 'Najdi zlom'),
+  brief: t('Every low-pass has one frequency where it stops passing and starts cutting: where 71 % of the input gets through. Find it for this 1 kΩ and 100 nF. Then swap R1 for 2.2 kΩ and find it again.', 'Každá dolní propust má jeden kmitočet, kde přestává propouštět a začíná ořezávat: kde projde 71 % vstupu. Najdi ho pro tenhle 1 kΩ a 100 nF. Pak vyměň R1 za 2.2 kΩ a najdi ho znovu.'),
+  success: t('fc = 1 / (2π R C): 1 kΩ and 100 nF give 1.59 kHz, 2.2 kΩ gives 723 Hz. More resistance or more capacitance, a lower corner: you can put the corner wherever you need it.', 'fc = 1 / (2π R C): 1 kΩ a 100 nF dají 1.59 kHz, 2.2 kΩ dá 723 Hz. Větší odpor nebo větší kapacita, nižší zlom: zlom můžeš dát, kam potřebuješ.'),
+  battery: { ...GEN_5V, ac: { hz: 100, tunable: true } },
+  initial: RC_LOW_PARTS(0.1),
+  meter: true,
+  meterStart: { red: { hole: 'i10' }, black: { hole: 'i13' } },
+  instrument: 'scope',
+  toolbox: [{ kind: 'resistor', ohms: 2200 }],
+  goals: [
+    { id: 'corner1', label: t('With 1 kΩ: the frequency where 67–75 % gets through', 'S 1 kΩ: kmitočet, kde projde 67–75 %'), latch: true, met: (ctx) => lowStage(ctx)?.series.ohms === 1000 && atCorner(gainNow(ctx)) },
+    { id: 'corner2', label: t('With 2.2 kΩ: the new corner', 'S 2.2 kΩ: nový zlom'), latch: true, met: (ctx) => lowStage(ctx)?.series.ohms === 2200 && atCorner(gainNow(ctx)) },
+    noBurnt,
+  ],
+  knowledge: [CUTOFF_CARD, LOWPASS_CARD, REACTANCE_CARD, GENERATOR_CARD],
+  hint(ctx) {
+    const st = filterStage(ctx, isRes, isCap);
+    const h = filterHint(ctx, st, t('Put it back: + rail → a resistor → output, output → C1 → − rail.', 'Vrať ho: lišta + → rezistor → výstup, výstup → C1 → lišta −.'), t('the capacitor', 'kondenzátor'));
+    if (h) return h;
+    const l = ctx.latched ?? new Set<string>();
+    const g = gainNow(ctx);
+    const r = st!.series.ohms ?? 0;
+    const fc = rcCorner(r, st!.shunt.uf ?? 0);
+    const want = r === 1000 ? !l.has('corner1') : r === 2200 ? !l.has('corner2') : false;
+    if (!want) {
+      if (!l.has('corner2')) return { level: 'info', text: t(`Corner found: ${hzText(fc)} with ${formatOhms(r)}. Now swap R1 for the 2.2 kΩ (delete R1, put the new one in the same holes) and find the new corner.`, `Zlom nalezen: ${hzText(fc)} s ${formatOhms(r)}. Teď vyměň R1 za 2.2 kΩ (R1 smaž, nový dej do stejných děr) a najdi nový zlom.`) };
+      return { level: 'good', text: passText(ctx) };
+    }
+    if (atCorner(g)) return { level: 'good', text: passText(ctx) };
+    return { level: 'info', text: `${passText(ctx)} ${g > 0.75 ? turnHint('up') : turnHint('down')}` };
+  },
+};
+
+export const FI_HIGHPASS: ChallengeDef = {
+  id: 'fi-highpass',
+  title: t('Treble only', 'Jen výšky'),
+  brief: t('Same two parts, swapped: + rail → 100 nF → output, output → 1 kΩ → − rail. Watch the output across the resistor. Which sines get through now?', 'Stejné dvě součástky, prohozené: lišta + → 100 nF → výstup, výstup → 1 kΩ → lišta −. Sleduj výstup na rezistoru. Které sinusy teď projdou?'),
+  success: t('Low frequencies stay on the capacitor’s big reactance; high ones pass straight through it to the resistor. A high-pass, with the same corner, 1.59 kHz. A tweeter in a loudspeaker gets its signal through one.', 'Nízké kmitočty zůstanou na velké reaktanci kondenzátoru; vysoké jím projdou rovnou k rezistoru. Horní propust se stejným zlomem 1.59 kHz. Výškový reproduktor dostává signál přes takovou.'),
+  battery: GEN_5V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'resistor', ohms: 1000 }, film(0.1)],
+  goals: [
+    { id: 'built', label: t('C from the generator to the output, R from the output to −, probes across R', 'C od generátoru k výstupu, R z výstupu na −, sondy na R'), met: (ctx) => Boolean(measuredStage(ctx, isCap, isRes)) },
+    { id: 'block', label: t('At 200 Hz or lower, under 15 % gets through', 'Při 200 Hz nebo níž projde pod 15 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isCap, isRes)) && sourceHz(ctx) <= 200 && gainNow(ctx) <= 0.15 },
+    { id: 'pass', label: t('At 5 kHz or higher, over 90 % gets through', 'Při 5 kHz nebo výš projde přes 90 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isCap, isRes)) && sourceHz(ctx) >= 5000 && gainNow(ctx) >= 0.9 },
+  ],
+  knowledge: [HIGHPASS_CARD, REACTANCE_CARD, CUTOFF_CARD],
+  hint(ctx) {
+    const st = filterStage(ctx, isCap, isRes);
+    const h = filterHint(ctx, st, filterStage(ctx, isRes, isCap) ? t('That is the low-pass again. Swap them: the capacitor in series from the + rail, the resistor from the output down to −.', 'To je zase dolní propust. Prohoď je: kondenzátor do série od lišty +, rezistor z výstupu dolů na −.') : t('Build it: + rail → the 100 nF film capacitor → an empty column, the output; from the output 1 kΩ to the − rail.', 'Postav ji: lišta + → fóliový kondenzátor 100 nF → prázdný sloupec, výstup; z výstupu 1 kΩ na lištu −.'), t('the resistor', 'rezistor'));
+    if (h) return h;
+    const l = ctx.latched ?? new Set<string>();
+    const hz = sourceHz(ctx);
+    if (!l.has('block')) return { level: 'info', text: `${passText(ctx)} ${hz > 200 ? turnHint('down') : ''}` };
+    if (!l.has('pass')) return { level: 'info', text: `${passText(ctx)} ${hz < 5000 ? turnHint('up') : ''}` };
+    return { level: 'good', text: passText(ctx) };
+  },
+};
+
+export const FI_RL: ChallengeDef = {
+  id: 'fi-rl',
+  title: t('A coil instead', 'Místo kondenzátoru cívka'),
+  brief: t('A low-pass needs no capacitor: + rail → the 100 mH coil → output, output → 1 kΩ → − rail, probes across the resistor. Show it passes the low notes, find its corner, and show it cuts the high ones.', 'Dolní propust se obejde bez kondenzátoru: lišta + → cívka 100 mH → výstup, výstup → 1 kΩ → lišta −, sondy na rezistor. Ukaž, že propouští hluboké tóny, najdi její zlom a ukaž, že vysoké ořízne.'),
+  success: t('The coil’s reactance 2π f L grows with frequency, so it holds back the fast sines. fc = R / (2π L) = 1025 Ω / (2π × 0.1 H) ≈ 1.6 kHz, counting the coil’s own 25 Ω.', 'Reaktance cívky 2π f L roste s kmitočtem, takže rychlé sinusy zadrží. fc = R / (2π L) = 1025 Ω / (2π × 0.1 H) ≈ 1.6 kHz, i s vlastními 25 Ω cívky.'),
+  battery: GEN_5V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'inductor' }, { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'pass', label: t('At 200 Hz or lower, over 90 % gets through', 'Při 200 Hz nebo níž projde přes 90 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isInd, isRes)) && sourceHz(ctx) <= 200 && gainNow(ctx) >= 0.9 },
+    { id: 'corner', label: t('The corner: 67–75 % gets through', 'Zlom: projde 67–75 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isInd, isRes)) && atCorner(gainNow(ctx)) },
+    { id: 'cut', label: t('At 5 kHz or higher, under 35 % gets through', 'Při 5 kHz nebo výš projde pod 35 %'), latch: true, met: (ctx) => Boolean(measuredStage(ctx, isInd, isRes)) && sourceHz(ctx) >= 5000 && gainNow(ctx) <= 0.35 },
+  ],
+  knowledge: [RL_CARD, REACTANCE_CARD, CUTOFF_CARD],
+  hint(ctx) {
+    const st = filterStage(ctx, isInd, isRes);
+    const h = filterHint(ctx, st, filterStage(ctx, isRes, isInd) ? t('The coil is at the bottom: that makes a high-pass. Swap them: the coil in series from the + rail, the resistor from the output down to −.', 'Cívka je dole: to dělá horní propust. Prohoď je: cívka do série od lišty +, rezistor z výstupu dolů na −.') : t('Build it: + rail → the coil → an empty column, the output; from the output 1 kΩ to the − rail.', 'Postav ji: lišta + → cívka → prázdný sloupec, výstup; z výstupu 1 kΩ na lištu −.'), t('the resistor', 'rezistor'));
+    if (h) return h;
+    const l = ctx.latched ?? new Set<string>();
+    const g = gainNow(ctx);
+    const hz = sourceHz(ctx);
+    if (!l.has('pass')) return { level: 'info', text: `${passText(ctx)} ${hz > 200 ? turnHint('down') : ''}` };
+    if (!l.has('corner')) return { level: 'info', text: `${passText(ctx)} ${atCorner(g) ? '' : g > 0.75 ? turnHint('up') : turnHint('down')}` };
+    if (!l.has('cut')) return { level: 'info', text: `${passText(ctx)} ${hz < 5000 ? turnHint('up') : ''}` };
+    return { level: 'good', text: passText(ctx) };
+  },
+};
+
+// ---------------------------------------------------------------------- FI-1 Bode Plot
+
+const bodePoints = (ctx: GoalCtx): [number, number][] => (lowStage(ctx) && ctx.bode ? [...ctx.bode] : []);
+
+export const BD_SWEEP: ChallengeDef = {
+  id: 'bd-sweep',
+  title: t('Draw the curve', 'Nakresli křivku'),
+  brief: t('The scope on the desk is a Bode plotter: for every frequency you set, it marks how much of the sine reaches its probes, in decibels. Sweep this low-pass (1 kΩ, 1 µF) from 10 Hz to 10 kHz and draw its whole curve.', 'Osciloskop na stole je Bodeho plotr: pro každý kmitočet, který nastavíš, vyznačí v decibelech, kolik sinusu dorazí k sondám. Projeď tuhle dolní propust (1 kΩ, 1 µF) od 10 Hz do 10 kHz a nakresli celou její křivku.'),
+  intro: {
+    kicker: t('New tool', 'Nový nástroj'),
+    headline: t('The Bode plotter', 'Bodeho plotr'),
+    body: t('Testing a filter one frequency at a time works, but engineers want the whole picture at once: gain against frequency, both on log scales. That picture is a Bode plot, and every filter has its own shape.', 'Zkoušet filtr kmitočet po kmitočtu jde, ale inženýři chtějí celý obrázek naráz: zesílení proti kmitočtu, obojí v logaritmickém měřítku. Ten obrázek je Bodeho diagram a každý filtr má svůj tvar.'),
+    tools: [t('Bode plotter', 'Bodeho plotr'), t('Function generator', 'Funkční generátor')],
+    knowledge: [t('Decibels', 'Decibely'), t('The Bode plot', 'Bodeho diagram')],
+  },
+  success: t('Flat at 0 dB, 3 dB down at 160 Hz (1 / (2π × 1 kΩ × 1 µF)), then a straight line down: 1 kHz at −16 dB, 10 kHz at −36 dB, 20 dB for every decade. Two straight lines and a bend: the shape of every simple low-pass.', 'Rovně na 0 dB, o 3 dB níž při 160 Hz (1 / (2π × 1 kΩ × 1 µF)), pak přímka dolů: 1 kHz na −16 dB, 10 kHz na −36 dB, 20 dB na každou dekádu. Dvě přímky a zlom: tvar každé jednoduché dolní propusti.'),
+  battery: { ...GEN_5V, ac: { hz: 10, tunable: true } },
+  initial: RC_LOW_PARTS(1),
+  meter: true,
+  meterStart: { red: { hole: 'i10' }, black: { hole: 'i13' } },
+  instrument: 'scope',
+  bode: true,
+  toolbox: [],
+  goals: [
+    { id: 'flat', label: t('A point at 30 Hz or lower, within 1 dB of 0', 'Bod při 30 Hz nebo níž, do 1 dB od nuly'), met: (ctx) => bodePoints(ctx).some(([f, g]) => f <= 30 && toDb(g) >= -1) },
+    { id: 'corner', label: t('A point on the corner: −2 to −4 dB', 'Bod ve zlomu: −2 až −4 dB'), met: (ctx) => bodePoints(ctx).some(([, g]) => toDb(g) <= -2 && toDb(g) >= -4) },
+    { id: 'slope', label: t('Two points a decade apart above 500 Hz: the slope', 'Dva body o dekádu od sebe nad 500 Hz: sklon'), met: (ctx) => { const pts = new Map(bodePoints(ctx)); return [...pts.keys()].some((f) => f >= 500 && pts.has(f * 10)); } },
+  ],
+  knowledge: [BODE_CARD, DB_CARD, CUTOFF_CARD, GENERATOR_CARD],
+  hint(ctx) {
+    const st = filterStage(ctx, isRes, isCap);
+    const h = filterHint(ctx, st, t('Put it back: + rail → R1 → output, output → C1 → − rail.', 'Vrať ho: lišta + → R1 → výstup, výstup → C1 → lišta −.'), t('the capacitor', 'kondenzátor'));
+    if (h) return h;
+    const pts = new Map(bodePoints(ctx));
+    const g = gainNow(ctx);
+    const db = toDb(g) >= -0.05 ? '0.0' : `−${(-toDb(g)).toFixed(1)}`;
+    const here = t(`${hzText(sourceHz(ctx))}: ${db} dB (${pct(g)}).`, `${hzText(sourceHz(ctx))}: ${db} dB (${pct(g)}).`);
+    if (![...pts].some(([f, k]) => f <= 30 && toDb(k) >= -1)) return { level: 'info', text: `${here} ${t('Start low, at 30 Hz or under, where it passes everything.', 'Začni nízko, na 30 Hz nebo pod, kde projde všechno.')}` };
+    if (![...pts.values()].some((k) => toDb(k) <= -2 && toDb(k) >= -4)) return { level: 'info', text: `${here} ${t('Step up with › and find the bend, where the dot drops to the dashed −3 dB line.', 'Krokuj nahoru tlačítkem › a najdi zlom, kde tečka klesne na čárkovanou čáru −3 dB.')}` };
+    if (![...pts.keys()].some((f) => f >= 500 && pts.has(f * 10))) return { level: 'info', text: `${here} ${t('Now the slope: a point above 500 Hz, then » for ten times higher, and compare the two.', 'Teď sklon: bod nad 500 Hz, pak » na desetkrát vyšší, a porovnej je.')}` };
+    return { level: 'good', text: here };
+  },
+};
+
+// ---------------------------------------------------------------------- FI-2 Resonance
+
+/** A series L-C chain from + to R, R down to −; the probes across R. */
+function resonator(ctx: GoalCtx): { l: Part; c: Part; r: Part } | null {
+  const nl = ctx.sim.netlist;
+  const nets = (p: Part): [string, string] => [nl.netOfHole(p.legs[0]), nl.netOfHole(p.legs[1])];
+  const other = (p: Part, n: string): string | null => { const [a, b] = nets(p); return a === n ? b : b === n ? a : null; };
+  const parts = ctx.circuit.parts.filter((p) => !p.burnt);
+  for (const r of parts.filter(isRes)) {
+    const top = other(r, nl.minus);
+    if (!top || top === nl.plus || top === nl.minus) continue;
+    for (const a of parts.filter((p) => isInd(p) || isCap(p))) {
+      const mid = other(a, nl.plus);
+      if (!mid || mid === nl.plus || mid === nl.minus || mid === top) continue;
+      const b = parts.find((p) => p !== a && (isInd(a) ? isCap(p) : isInd(p)) && other(p, mid) === top);
+      if (b) return { l: isInd(a) ? a : b, c: isCap(a) ? a : b, r };
+    }
+  }
+  return null;
+}
+const ringing = (ctx: GoalCtx): boolean => { const z = resonator(ctx); return Boolean(z && probesAcross(ctx, z.r) && ctx.sim.scope && ctx.sim.scope.length > 1); };
+
+export const RS_PEAK: ChallengeDef = {
+  id: 'rs-peak',
+  title: t('One frequency only', 'Jen jeden kmitočet'),
+  brief: t('A coil and a capacitor in series, then 100 Ω down to −: + rail → 100 mH → 100 nF → 100 Ω → − rail. Probes across the resistor. Somewhere between 10 Hz and 10 kHz the current suddenly peaks: find it.', 'Cívka a kondenzátor v sérii, pak 100 Ω dolů na −: lišta + → 100 mH → 100 nF → 100 Ω → lišta −. Sondy na rezistor. Někde mezi 10 Hz a 10 kHz proud náhle vyletí: najdi to místo.'),
+  success: t('f₀ = 1 / (2π √(0.1 H × 100 nF)) ≈ 1.59 kHz. There the coil’s and the capacitor’s reactances (1 kΩ each) cancel, and only 125 Ω is left: 100 Ω of the resistor, 25 Ω of the coil, so 80 % of the sine reaches the resistor. Half or double the frequency, and barely 7 % does.', 'f₀ = 1 / (2π √(0.1 H × 100 nF)) ≈ 1.59 kHz. Tam se reaktance cívky a kondenzátoru (každá 1 kΩ) vyruší a zbude jen 125 Ω: 100 Ω rezistoru, 25 Ω cívky, takže k rezistoru dorazí 80 % sinusu. Při polovičním nebo dvojnásobném kmitočtu sotva 7 %.'),
+  battery: GEN_5V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [{ kind: 'inductor' }, film(0.1), { kind: 'resistor', ohms: 100 }],
+  goals: [
+    { id: 'peak', label: t('The peak: over 70 % reaches the resistor', 'Vrchol: k rezistoru dorazí přes 70 %'), latch: true, met: (ctx) => ringing(ctx) && gainNow(ctx) >= 0.7 },
+    { id: 'below', label: t('At 800 Hz or lower: under 25 %', 'Při 800 Hz nebo níž: pod 25 %'), latch: true, met: (ctx) => ringing(ctx) && sourceHz(ctx) <= 800 && gainNow(ctx) <= 0.25 },
+    { id: 'above', label: t('At 3.2 kHz or higher: under 25 %', 'Při 3.2 kHz nebo výš: pod 25 %'), latch: true, met: (ctx) => ringing(ctx) && sourceHz(ctx) >= 3200 && gainNow(ctx) <= 0.25 },
+  ],
+  knowledge: [RESONANCE_CARD, REACTANCE_CARD, GENERATOR_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const z = resonator(ctx);
+    if (!z) return { level: 'info', text: t('Build the chain: + rail → coil → capacitor → 100 Ω → − rail, each part sharing a column with the next.', 'Postav řetěz: lišta + → cívka → kondenzátor → 100 Ω → lišta −, každá součástka sdílí sloupec s další.') };
+    if (!probesAcross(ctx, z.r)) return { level: 'info', text: t(`Built. Probes across ${z.r.label}: the voltage on the resistor shows the current through the whole chain.`, `Postaveno. Sondy na ${z.r.label}: napětí na rezistoru ukazuje proud celým řetězem.`) };
+    const l = ctx.latched ?? new Set<string>();
+    if (!l.has('peak')) return { level: 'info', text: `${passText(ctx)} ${t('Sweep with › and «»: somewhere it shoots up. Near the top, step one at a time.', 'Projeď to tlačítky › a «»: někde to vyletí nahoru. U vrcholu krokuj po jednom.')}` };
+    if (!l.has('below')) return { level: 'info', text: `${passText(ctx)} ${t('Peak found. Now go well below it, to 800 Hz or under.', 'Vrchol nalezen. Teď jdi hluboko pod něj, na 800 Hz nebo níž.')}` };
+    if (!l.has('above')) return { level: 'info', text: `${passText(ctx)} ${t('And well above it, 3.2 kHz or more.', 'A vysoko nad něj, 3.2 kHz nebo víc.')}` };
+    return { level: 'good', text: passText(ctx) };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     VA_LINE,
@@ -6367,5 +6715,11 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     OSC_FIRST,
     OSC_KNOBS,
     OSC_MEASURE,
+    FI_LOWPASS,
+    FI_CUTOFF,
+    FI_HIGHPASS,
+    FI_RL,
+    BD_SWEEP,
+    RS_PEAK,
   ].map((c) => [c.id, c]),
 );

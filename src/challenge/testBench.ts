@@ -2,6 +2,7 @@ import type { HoleId } from '../circuit/breadboard';
 import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
 import { coilKey, isCoil, rememberTimers, simulate, type SimResult } from '../sim/analyze';
+import { newBodeLog, recordBode } from '../sim/bode';
 import { effectiveScope, type ScopeSettings } from '../sim/scope';
 import { newTracer, tracerView, type TracerSettings, type TracerView } from '../sim/tracer';
 import type { ChallengeDef, GoalCtx } from './challenges';
@@ -22,6 +23,8 @@ export class Bench {
   scope: ScopeSettings | null = null;
   /** The curve tracer's HOLD and −I, when the challenge has one. */
   readonly tracer: TracerSettings = newTracer();
+  /** The Bode plotter's log, when the challenge has one. */
+  readonly bode = newBodeLog();
   constructor(
     readonly def: ChallengeDef,
     parts: Part[],
@@ -36,6 +39,7 @@ export class Bench {
   /** One moment, dt seconds on. */
   step(dt: number): void {
     this.sim = simulate(this.circuit, this.meter, dt, this.sim);
+    if (this.def.bode) recordBode(this.bode, this.circuit, this.sim);
     for (const p of this.circuit.parts) {
       if (p.kind === 'capacitor') p.vC = p.burnt ? 0 : (this.sim.caps.get(p.id) ?? 0);
       if (isCoil(p)) p.coilA = this.sim.current.get(coilKey(p)) ?? 0;
@@ -77,7 +81,7 @@ export class Bench {
   }
   ctx(): GoalCtx {
     const scope = this.scope ? effectiveScope(this.scope, this.sim.scope, this.circuit.battery.ac?.hz) : null;
-    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope, tracer: this.tracerView() };
+    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope, tracer: this.tracerView(), bode: this.def.bode ? this.bode.points : null };
   }
   goals(): Record<string, boolean> {
     const ctx = this.ctx();

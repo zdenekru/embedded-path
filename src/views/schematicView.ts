@@ -5,7 +5,8 @@ import { REG_MODELS, regRoles } from '../sim/analyze';
 import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels, motorSpeed } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
-import { formatAmps, formatOhms, formatVolts } from '../ui/format';
+import { formatAmps, formatFarads, formatOhms, formatVolts } from '../ui/format';
+import { hzText } from '../sim/scope';
 import { PanZoom, type Rect } from './panzoom';
 
 /**
@@ -283,7 +284,7 @@ export class SchematicView {
         id: BATTERY_ID,
         kind: 'battery',
         label: 'B1',
-        value: circuit.battery.mystery ? '? V~' : circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
+        value: circuit.battery.mystery ? '? V~' : circuit.battery.ac?.tunable ? `~ ${hzText(circuit.battery.ac.hz)}` : circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
         nets: [nl.plus, nl.minus],
         x: X0,
         simId: BATTERY_ID,
@@ -323,7 +324,9 @@ export class SchematicView {
             value: p.burnt
               ? BURNT
               : p.kind === 'capacitor'
-                ? `${p.uf} µF${p.ratedV ? ` ${p.ratedV} V` : ''}${Math.abs(p.vC ?? 0) >= 0.05 ? ` · ${(p.vC ?? 0).toFixed(1)} V` : ''}`
+                ? p.film
+                  ? formatFarads(p.uf ?? 0)
+                  : `${formatFarads(p.uf ?? 0)}${p.ratedV ? ` ${p.ratedV} V` : ''}${Math.abs(p.vC ?? 0) >= 0.05 ? ` · ${(p.vC ?? 0).toFixed(1)} V` : ''}`
                 : p.kind === 'inductor'
                   ? '100 mH'
                   : p.kind === 'zener'
@@ -712,9 +715,9 @@ export class SchematicView {
     } else this.drawFlow([]);
 
     // Never zoom in further than a small circuit needs, so a lone battery does not fill the screen.
-    const w = Math.max(maxX - leftX + 240, 560);
+    const w = Math.max(maxX - leftX + 280, 560);
     const h = Math.max(maxY - minY + 110, 420);
-    this.bounds = { x: leftX - 90, y: minY - 50 - (h - (maxY - minY + 110)) / 2, w, h };
+    this.bounds = { x: leftX - 130, y: minY - 50 - (h - (maxY - minY + 110)) / 2, w, h };
     const key = `${nets.length}|${items.length}`;
     if (key !== this.lastLayoutKey) {
       this.lastLayoutKey = key;
@@ -1024,6 +1027,15 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
       );
     }
     return;
+  } else if (it.kind === 'capacitor' && it.part?.film) {
+    // Non-polarised capacitor: two straight plates.
+    g.append(
+      line(yTop, ym - 5),
+      line(ym + 5, yBottom),
+      s('line', { class: 'sch-cap-plate', x1: x - 16, y1: ym - 5, x2: x + 16, y2: ym - 5 }),
+      s('line', { class: 'sch-cap-plate', x1: x - 16, y1: ym + 5, x2: x + 16, y2: ym + 5 }),
+    );
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'capacitor') {
     // Polarised capacitor: straight plate +, curved plate −; firstOnTop means + is on top.
     const dir = firstOnTop ? 1 : -1;

@@ -22,7 +22,7 @@ export const DSO_SCREEN = { x: X + 12, y: Y + 12, w: 240, h: 144 };
 /** Where the probes rest when the bench scope is on the desk: left of it, under the battery. */
 export const DSO_PARK = { red: { x: 214, y: 582 }, black: { x: 182, y: 600 } };
 
-export type ScopeCommand = 'vdiv:+1' | 'vdiv:-1' | 'tdiv:+1' | 'tdiv:-1' | 'trig:+1' | 'trig:-1' | 'auto' | 'cursors' | 'tracer:hold' | 'tracer:clear' | 'tracer:flip';
+export type ScopeCommand = 'vdiv:+1' | 'vdiv:-1' | 'tdiv:+1' | 'tdiv:-1' | 'trig:+1' | 'trig:-1' | 'auto' | 'cursors' | 'tracer:hold' | 'tracer:clear' | 'tracer:flip' | 'gen:+1' | 'gen:-1' | 'gen:+10' | 'gen:-10';
 export type CursorId = 'x1' | 'x2' | 'y1' | 'y2';
 
 const PANEL = X + 262;
@@ -146,7 +146,7 @@ export function drawDsoBody(trace: number[] | null, hz: number | undefined, st: 
   return g;
 }
 
-function button(cmd: string, bx: number, by: number, bw: number, bh: number, label: string, name: string, on = false): SVGGElement {
+export function button(cmd: string, bx: number, by: number, bw: number, bh: number, label: string, name: string, on = false): SVGGElement {
   return s(
     'g',
     { class: `dso-btn${on ? ' on' : ''}`, 'data-scope': cmd, role: 'button', tabindex: 0, 'aria-label': name, ...(cmd === 'auto' || cmd === 'cursors' ? { 'aria-pressed': String(on) } : {}) },

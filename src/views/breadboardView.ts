@@ -20,10 +20,11 @@ import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
 import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, motorSpeed, type SimResult } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
-import { formatAmps, formatOhms, formatWatts, resistorBands } from '../ui/format';
-import { DSO_FRAME, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
+import { formatAmps, formatFarads, formatOhms, formatWatts, resistorBands } from '../ui/format';
+import { DSO_FRAME, button as dsoButton, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
+import { hzText } from '../sim/scope';
 import { drawTracerBody } from './tracerDraw';
-import { METER_FRAME, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
+import { METER_FRAME, drawBodeBody, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
@@ -657,10 +658,10 @@ export class BreadboardView {
       }
       if (part.kind === 'capacitor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
-        const rating = part.ratedV ? ` ${part.ratedV} V` : '';
+        const rating = part.ratedV && !part.film ? ` ${part.ratedV} V` : '';
         // A charged capacitor shows what it holds (the views print no currents in measuring challenges).
         const held = !state.hideCurrents && Math.abs(part.vC ?? 0) >= 0.05 ? ` · ${(part.vC ?? 0).toFixed(1)} V` : '';
-        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${part.uf} µF${rating}${held}`, 'muted'));
+        this.labelsLayer.append(tag(c.x, c.y + 24, `${part.label} ${formatFarads(part.uf ?? 0)}${rating}${part.film ? '' : held}`, 'muted'));
       }
       if (part.kind === 'motor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -748,12 +749,14 @@ export class BreadboardView {
       const frame = bench || tracer ? DSO_FRAME : METER_FRAME;
       for (const which of order) this.meterLayer.append(drawLead(which, posOf(which), frame));
       this.meterLayer.append(
-        tracer
+        state.bode
+          ? drawBodeBody(state.bode.points, state.bode.hz, state.bode.gain)
+          : tracer
           ? drawTracerBody(tracer)
           : bench
           ? drawDsoBody(sim.scope, state.circuit.battery.ac?.hz, state.scope!, state.roll ?? null)
           : this.opts.scope
-            ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null })
+            ? drawScopeBody(sim.scope, { single: this.opts.scope.single, capture: state.capture ?? null, roll: state.roll ?? null, hz: state.circuit.battery.ac?.hz })
             : drawMeterBody(meter, sim.meter),
       );
       for (const which of order) this.meterLayer.append(drawPlug(which, frame));
@@ -972,6 +975,13 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       bands.forEach((band, i) => body.append(s('rect', { x: xs[i], y: -8, width: 4, height: 16, fill: band.color })));
     }
     g.append(body);
+  } else if (part.kind === 'capacitor' && part.film) {
+    // A boxed film capacitor from above: a yellow block across the leads, no polarity.
+    const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -16, y: -10, width: 32, height: 20, rx: 5 }));
+    body.append(s('rect', { class: o.burnt ? 'res-charred' : 'film-body', x: -12, y: -6, width: 24, height: 12, rx: 2, filter: o.ghost ? null : 'url(#bb-shadow)' }));
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-6 -5 L-2 0 L-5 5' }));
+    g.append(s('line', { class: 'lead', x1: a.x, y1: a.y, x2: b.x, y2: b.y }), body);
   } else if (part.kind === 'capacitor') {
     // Radial electrolytic seen from above: a blue can, the light stripe (marked −) over the − leg (legs[1]).
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
@@ -1264,6 +1274,28 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
     s('circle', { class: 'pin', cx: minus.x, cy: minus.y, r: 2.4 }),
   );
   if (highlighted) g.append(s('rect', { class: 'sel-outline', x: x - 8, y: y - 18, width: w + 16, height: ht + 26, rx: 10 }));
+  if (battery.ac?.tunable) {
+    // A function generator: a sine of the frequency on its display; « ‹ › » step it.
+    const hz = battery.ac.hz;
+    g.append(
+      s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#2F4456', filter: 'url(#bb-shadow)' }),
+      s('rect', { x: x + 8, y: y + 8, width: w - 16, height: 32, rx: 3, fill: '#0E1A12' }),
+      s('text', { class: 'gen-hz', x: x + w - 14, y: y + 31, 'text-anchor': 'end' }, hzText(hz)),
+      s('text', { class: 'gen-wave', x: x + 14, y: y + 30 }, '∿'),
+      s('text', { class: 'batt-small gen-peak', x: x + 10, y: y + 70 }, t(`${volts} V`, `${volts} V`)),
+      s('text', { class: 'batt-small gen-peak', x: x + 10, y: y + 82 }, t('peak', 'špička')),
+      s('rect', { x: term.plus.x - 9, y: term.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('rect', { x: term.minus.x - 9, y: term.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
+      s('text', { class: 'batt-pol', x: term.plus.x - 17, y: term.plus.y + 6, 'text-anchor': 'middle' }, '~'),
+      s('text', { class: 'batt-pol', x: term.minus.x + 17, y: term.minus.y + 6, 'text-anchor': 'middle' }, '~'),
+      dsoButton('gen:-10', x + 78, y + 50, 22, 26, '«', t('Ten times lower', 'Desetkrát níž')),
+      dsoButton('gen:-1', x + 102, y + 50, 22, 26, '‹', t('Lower frequency', 'Nižší kmitočet')),
+      dsoButton('gen:+1', x + 126, y + 50, 22, 26, '›', t('Higher frequency', 'Vyšší kmitočet')),
+      dsoButton('gen:+10', x + 150, y + 50, 22, 26, '»', t('Ten times higher', 'Desetkrát výš')),
+    );
+    if (short) g.append(s('rect', { class: 'short-flash', x: x - 4, y: y - 4, width: w + 8, height: ht + 8, rx: 9 }));
+    return g;
+  }
   if (battery.ac) {
     // A small mains transformer: grey box, no polarity.
     g.append(

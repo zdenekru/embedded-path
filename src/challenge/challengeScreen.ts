@@ -7,7 +7,8 @@ import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, isCoil, ldrOhms, motorSpeed, rememberTimers, simulate } from '../sim/analyze';
 import { newTracer, tracerView, type TracerView } from '../sim/tracer';
-import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepIn, type ScopeSettings } from '../sim/scope';
+import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepGen, stepIn, type ScopeSettings } from '../sim/scope';
+import { bodeGain, newBodeLog, recordBode } from '../sim/bode';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
@@ -15,7 +16,7 @@ import { calculatorButton } from '../ui/calculator';
 import { datasheetLink, linkPartNumbers } from '../ui/datasheet';
 import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
-import { formatOhms, formatWatts, resistorBands } from '../ui/format';
+import { formatFarads, formatOhms, formatWatts, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
 import { playBeep, playBurn, playChime, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
@@ -88,7 +89,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   }
   /** The bench scope instead of the simple one: in its own hex, and everywhere once it is earned. */
   function benchScope(): boolean {
-    return def.instrument === 'scope' && !def.scopeSingle && (Boolean(def.benchScope) || store.isCompleted(BENCH_SCOPE_FROM));
+    return def.instrument === 'scope' && !def.scopeSingle && !def.bode && (Boolean(def.benchScope) || store.isCompleted(BENCH_SCOPE_FROM));
   }
   // Live time (DC with capacitors, goals held for a while, a rolling scope): seconds on the bench clock.
   let clock = 0;
@@ -145,8 +146,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
   /** The scope as it acts now: AUTO follows the signal. */
   const scopeNow = (): ScopeSettings | null => (benchScope() ? effectiveScope(scopeSet, sim.scope, circuit.battery.ac?.hz, rolling() ? roll.filter((r) => r.t >= clock - scopeSet.tdiv * SCREEN_DIVS.x).map((r) => r.v) : undefined) : null);
-  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace, scopeOnDesk: def.instrument === 'scope' });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace });
+  const bodeLog = newBodeLog();
+  const bodeNow = (): BenchState['bode'] => (def.bode ? { points: bodeLog.points, hz: circuit.battery.ac?.hz ?? 0, gain: bodeGain(circuit, sim) } : null);
+  const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace, scopeOnDesk: def.instrument === 'scope', bode: bodeNow() });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace, bode: def.bode ? bodeLog.points : null });
   /** Knobs, buttons and cursors changed: the circuit did not, but goals may look at the settings. */
   function scopeChanged(): void {
     render();
@@ -172,6 +175,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       if (kind === 'capacitor') {
         part.uf = spec.uf;
         if (spec.ratedV) part.ratedV = spec.ratedV;
+        if (spec.film) part.film = true;
       }
       if (kind === 'led' && spec.ledColor && spec.ledColor !== 'red') part.ledColor = spec.ledColor;
       if (kind === 'switch' || kind === 'spdt' || kind === 'button') part.closed = false;
@@ -228,6 +232,16 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       update();
     },
     scopeCommand(cmd) {
+      if (cmd.startsWith('gen:')) {
+        const ac = circuit.battery.ac;
+        if (!ac?.tunable) return;
+        const hz = stepGen(ac.hz, Number(cmd.slice(4)) as 1 | -1 | 10 | -10);
+        if (hz === ac.hz) return;
+        circuit.battery.ac = { ...ac, hz };
+        playClick();
+        update();
+        return;
+      }
       if (cmd.startsWith('tracer:')) {
         if (!tracerOn()) return;
         if (cmd === 'tracer:hold') tracerSet = { ...tracerSet, held: trace?.live ? trace.live.map((p) => ({ ...p })) : null };
@@ -457,8 +471,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const rows: HTMLElement[] = [];
     if (kit.ac) {
       rows.push(
-        group<'dc' | 'ac'>(t('Source', 'Zdroj'), [['dc', t('9 V battery', 'Baterie 9 V')], ['ac', t('9 V AC, 50 Hz', '9 V střídavé, 50 Hz')]], () => (circuit.battery.ac ? 'ac' : 'dc'), (v) => {
-          circuit.battery.ac = v === 'ac' ? { hz: 50 } : undefined;
+        group<'dc' | 'ac' | 'gen'>(
+          t('Source', 'Zdroj'),
+          [['dc', t('9 V battery', 'Baterie 9 V')], ['ac', t('9 V AC, 50 Hz', '9 V střídavé, 50 Hz')], ...(kit.gen ? [['gen', t('Function generator', 'Funkční generátor')] as ['gen', string]] : [])],
+          () => (circuit.battery.ac?.tunable ? 'gen' : circuit.battery.ac ? 'ac' : 'dc'),
+          (v) => {
+          circuit.battery.ac = v === 'ac' ? { hz: 50 } : v === 'gen' ? { hz: 1000, tunable: true } : undefined;
           capture = null;
           playClick();
           update();
@@ -590,6 +608,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   function update(dt = INSTANT_S): void {
     const scopeBefore = sim?.scope?.[0] ?? 0;
     sim = simulate(circuit, meter, dt, sim);
+    if (def.bode) recordBode(bodeLog, circuit, sim);
     if (dt === INSTANT_S || !trace) sweep();
     // Capacitors keep their charge from one moment to the next.
     capsChanging = false;
@@ -745,6 +764,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · ${part.timer === 'high' ? t('NE555 timer, output high', 'časovač NE555, výstup ve vysoké úrovni') : part.timer === 'low' ? t('NE555 timer, output low', 'časovač NE555, výstup v nízké úrovni') : t('NE555 timer, output off (no supply)', 'časovač NE555, výstup vypnutý (bez napájení)')}${burnt}`
             : part.kind === 'diode'
               ? `${part.label} · ${t('1N4001 diode (band = cathode)', 'dioda 1N4001 (proužek = katoda)')}${burnt}`
+            : part.kind === 'capacitor' && part.film
+              ? `${part.label} · ${t(`${formatFarads(part.uf ?? 0)} film capacitor, no polarity`, `${formatFarads(part.uf ?? 0)} fóliový kondenzátor, bez polarity`)}${burnt}`
             : part.kind === 'capacitor'
               ? `${part.label} · ${t(`${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V`, `${part.uf} µF ${part.ratedV ?? 25} V elektrolytický (pruh = −), drží ${(part.vC ?? 0).toFixed(2)} V`)}${burnt}`
             : part.kind === 'inductor'
@@ -803,7 +824,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, t('Flip the LED around (F)', 'Otočit LED (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
     if (partNumber) items.push(datasheetLink(partNumber, t(`${partNumber} datasheet`, `Katalogový list ${partNumber}`)));
-    if (part.kind === 'capacitor') items.push(iconButton(ICONS.flip, t('Turn it around: swap + and − (F)', 'Otočit: prohodit + a − (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'capacitor' && !part.film) items.push(iconButton(ICONS.flip, t('Turn it around: swap + and − (F)', 'Otočit: prohodit + a − (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, t('Turn it around: swap anode and cathode (F)', 'Otočit: prohodit anodu a katodu (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'npn' || part.kind === 'pnp') items.push(iconButton(ICONS.flip, t('Turn it around: swap emitter and collector (F)', 'Otočit: prohodit emitor a kolektor (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Turn off', 'Vypnout') : t('Turn on', 'Zapnout'), cls: 'small' }));
@@ -1153,6 +1174,8 @@ function buildToolbox(
             ? t('Diode 1N4001', 'Dioda 1N4001')
           : item.kind === 'zener'
             ? t('Zener 5.1 V', 'Zenerova dioda 5.1 V')
+          : item.kind === 'capacitor' && item.film
+            ? t(`${formatFarads(item.uf)} film`, `${formatFarads(item.uf)} fóliový`)
           : item.kind === 'capacitor'
             ? `${item.uf} µF${item.ratedV ? ` ${item.ratedV} V` : ''}`
           : item.kind === 'inductor'
@@ -1318,6 +1341,16 @@ function toolIcon(item: ToolItem): SVGSVGElement {
       );
     }
     case 'capacitor':
+      // A boxed film capacitor: a yellow block, its value printed on it.
+      if (item.film)
+        return s(
+          'svg',
+          { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+          s('line', { x1: 21, y1: 18, x2: 21, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+          s('line', { x1: 31, y1: 18, x2: 31, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
+          s('rect', { x: 14, y: 3, width: 24, height: 16, rx: 2, fill: '#E2B33C' }),
+          s('text', { x: 26, y: 14, 'text-anchor': 'middle', 'font-size': 6, 'font-weight': 700, fill: '#5A4510' }, formatFarads(item.uf).replace(' ', '')),
+        );
       // Radial electrolytic from the side: blue can, light stripe on the − side.
       return s(
         'svg',

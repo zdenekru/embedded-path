@@ -13,6 +13,7 @@ export interface PartSpec {
   ohms?: number;
   uf?: number;
   ratedV?: number;
+  film?: boolean;
   unmarked?: string;
   smd?: boolean;
   ledColor?: LedColor;
@@ -39,6 +40,8 @@ export interface BenchState {
   tracer?: TracerView | null;
   /** An oscilloscope (simple, single-shot or bench) is on the desk instead of the multimeter. */
   scopeOnDesk?: boolean;
+  /** The Bode plotter, when it is on the desk: what it has logged, and where the generator is now. */
+  bode?: { points: ReadonlyMap<number, number>; hz: number; gain: number | null } | null;
 }
 
 /** What the views can ask the workbench to do. */

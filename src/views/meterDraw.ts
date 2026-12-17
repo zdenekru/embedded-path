@@ -1,6 +1,8 @@
 import { holePos, type Point } from '../circuit/breadboard';
 import { METER_MODES, type MeterState, type ProbePos } from '../circuit/meter';
 import type { MeterReading } from '../sim/analyze';
+import { BODE_RANGE, toDb } from '../sim/bode';
+import { hzText, timeText } from '../sim/scope';
 import { t } from '../i18n';
 import { s } from '../ui/dom';
 
@@ -181,7 +183,7 @@ const V_STEPS = [0.5, 1, 2, 5, 10, 20, 50, 100];
  */
 export function drawScopeBody(
   trace: number[] | null,
-  opts: { single: boolean; capture: ScopeCapture | null; roll?: { now: number; points: { t: number; v: number }[] } | null },
+  opts: { single: boolean; capture: ScopeCapture | null; roll?: { now: number; points: { t: number; v: number }[] } | null; hz?: number },
 ): SVGGElement {
   const { x, y, w, h } = METER_BOX;
   const sc = SCOPE_SCREEN;
@@ -224,7 +226,9 @@ export function drawScopeBody(
     pts = opts.roll.points.filter((p) => p.t >= from).map((p) => [(p.t - from) / 5, p.v]);
     if (pts.length < 2) pts = [[0, trace[0]], [1, trace[0]]];
   } else if (trace) {
-    timeLabel = trace.length > 1 ? t('8 ms/div', '8 ms/dílek') : 'DC';
+    // Two periods across its five divisions.
+    const div = timeText(2 / (opts.hz ?? 50) / 5);
+    timeLabel = trace.length > 1 ? t(`${div}/div`, `${div}/dílek`) : 'DC';
     pts = trace.length > 1 ? trace.map((v, k) => [k / (trace.length - 1), v]) : [[0, trace[0]], [1, trace[0]]];
   }
   const peak = Math.max(0.01, ...pts.map(([, v]) => Math.abs(v)));
@@ -246,6 +250,46 @@ export function drawScopeBody(
     s('text', { class: 'scope-brand', x: x + w / 2, y: y + 134, 'text-anchor': 'middle' }, opts.single ? 'SCOPE · SINGLE' : 'SCOPE · AUTO'),
     s('text', { class: 'jack-label', x: JACKS.black.x, y: JACKS.black.y - 12, 'text-anchor': 'middle' }, 'GND'),
     s('text', { class: 'jack-label', x: JACKS.red.x, y: JACKS.red.y - 12, 'text-anchor': 'middle' }, 'CH1'),
+    s('circle', { class: 'jack black', cx: JACKS.black.x, cy: JACKS.black.y, r: 6.5 }),
+    s('circle', { class: 'jack red', cx: JACKS.red.x, cy: JACKS.red.y, r: 6.5 }),
+  );
+  return g;
+}
+
+/**
+ * The Bode plotter: frequency across (log, 10 Hz to 10 kHz), gain in dB up (0 to −40), a dot for
+ * every frequency measured on this circuit, a ring on the one the generator is at now.
+ */
+const dbText = (db: number): string => `${db >= -0.05 ? '0.0' : `−${(-db).toFixed(1)}`} dB`;
+
+export function drawBodeBody(points: ReadonlyMap<number, number>, hz: number, gain: number | null): SVGGElement {
+  const { x, y, w, h } = METER_BOX;
+  const sc = SCOPE_SCREEN;
+  const R = BODE_RANGE;
+  const g = s('g', { class: 'meter scope bode' });
+  g.append(
+    s('rect', { class: 'scope-case', x, y, width: w, height: h, rx: 10, filter: 'url(#bb-shadow)' }),
+    s('rect', { class: 'scope-screen', x: sc.x, y: sc.y, width: sc.w, height: sc.h, rx: 3 }),
+  );
+  const decades = Math.log10(R.toHz / R.fromHz);
+  const px = (f: number): number => sc.x + (Math.log10(f / R.fromHz) / decades) * sc.w;
+  const py = (db: number): number => sc.y + ((R.topDb - Math.max(R.bottomDb, Math.min(R.topDb, db))) / (R.topDb - R.bottomDb)) * sc.h;
+  // A line every decade across, every 10 dB up; −3 dB dashed.
+  for (let d = 1; d < decades; d++) g.append(s('line', { class: 'scope-grid', x1: sc.x + (sc.w * d) / decades, y1: sc.y, x2: sc.x + (sc.w * d) / decades, y2: sc.y + sc.h }));
+  for (let db = -10; db > R.bottomDb; db -= 10) g.append(s('line', { class: 'scope-grid', x1: sc.x, y1: py(db), x2: sc.x + sc.w, y2: py(db) }));
+  g.append(s('line', { class: 'scope-grid zero bode-3db', x1: sc.x, y1: py(-3), x2: sc.x + sc.w, y2: py(-3) }));
+  const pts = [...points].sort((a, b) => a[0] - b[0]);
+  if (pts.length > 1) g.append(s('polyline', { class: 'scope-trace bode-line', points: pts.map(([f, k]) => `${px(f).toFixed(1)},${py(toDb(k)).toFixed(1)}`).join(' ') }));
+  for (const [f, k] of pts) g.append(s('circle', { class: 'bode-dot', cx: px(f), cy: py(toDb(k)), r: 2.2 }));
+  if (gain !== null) g.append(s('circle', { class: 'bode-now', cx: px(hz), cy: py(toDb(gain)), r: 4.5 }));
+  g.append(
+    s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: py(-3) - 2, 'text-anchor': 'end' }, '−3 dB'),
+    s('text', { class: 'scope-text', x: sc.x + 3, y: sc.y + sc.h - 4 }, '10 Hz'),
+    s('text', { class: 'scope-text', x: sc.x + sc.w - 3, y: sc.y + sc.h - 4, 'text-anchor': 'end' }, '10 kHz'),
+    // Under the screen: where the generator is and what gets through, in place of the name.
+    s('text', { class: 'scope-brand', x: x + w / 2, y: y + 134, 'text-anchor': 'middle' }, gain === null ? t('BODE · NO SIGNAL', 'BODE · BEZ SIGNÁLU') : `${hzText(hz)} · ${dbText(toDb(gain))}`),
+    s('text', { class: 'jack-label', x: JACKS.black.x, y: JACKS.black.y - 12, 'text-anchor': 'middle' }, 'GND'),
+    s('text', { class: 'jack-label', x: JACKS.red.x, y: JACKS.red.y - 12, 'text-anchor': 'middle' }, 'IN'),
     s('circle', { class: 'jack black', cx: JACKS.black.x, cy: JACKS.black.y, r: 6.5 }),
     s('circle', { class: 'jack red', cx: JACKS.red.x, cy: JACKS.red.y, r: 6.5 }),
   );

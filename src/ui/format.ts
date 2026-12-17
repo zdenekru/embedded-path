@@ -14,6 +14,11 @@ export function formatAmps(amps: number): string {
   return '0 mA';
 }
 
+/** A capacitance: 100 µF, 0.47 µF → 470 nF, 0.01 µF → 10 nF. */
+export function formatFarads(uf: number): string {
+  return uf >= 1 ? `${trim(uf)} µF` : `${trim(uf * 1000)} nF`;
+}
+
 export function formatVolts(volts: number): string {
   return `${volts.toFixed(2)} V`;
 }

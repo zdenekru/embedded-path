@@ -36,6 +36,8 @@ export interface Part {
   uf?: number;
   /** Capacitors: rated voltage (25 V when missing); above it the can pops. */
   ratedV?: number;
+  /** Capacitor: a film capacitor, no polarity, nothing to pop either way round (values under 1 µF). */
+  film?: boolean;
   /** Capacitors: the voltage they hold now (+ leg minus − leg), carried from one moment to the next. */
   vC?: number;
   /** Resistance in ohms (resistors; a pot's whole track, end to end). */
@@ -78,8 +80,11 @@ export interface Part {
 export interface Battery {
   /** DC: the voltage. AC: the peak voltage of the sine. */
   volts: number;
-  /** An AC source (a small transformer) instead of a battery: a sine of this frequency. */
-  ac?: { hz: number };
+  /**
+   * An AC source (a small transformer) instead of a battery: a sine of this frequency. `tunable`:
+   * a function generator instead, its frequency set by the player (GEN_HZ steps).
+   */
+  ac?: { hz: number; tunable?: boolean };
   /** A source whose label is covered: its voltage and frequency are for the player to measure. */
   mystery?: boolean;
   /** Internal resistance in ohms; limits the current of a short circuit. */
