@@ -11,7 +11,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { pinsOf } from '../circuit/rules';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import type { Circuit, Part } from '../circuit/types';
-import { formatFarads, formatOhms } from '../ui/format';
+import { formatFarads, formatOhms, formatTurns } from '../ui/format';
 import { refPrefix } from './footprints';
 import { courtyard, followParts, type Board } from './model';
 import { MAKER_SIZE, emptyBoard, type MakerSave } from './pcbMaker';
@@ -76,6 +76,9 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
     // Coil, coil, COM, NO.
     case 'relay':
       return { fp: 'RELAY_4P', value: 'relay', pads: ['1', '2', '3', '4'] };
+    // P1, P2, S1, S2.
+    case 'transformer':
+      return { fp: 'XFMR', value: formatTurns(p.turns ?? 1), pads: ['1', '2', '3', '4'] };
     case 'timer':
       return { fp: 'DIP8', value: PART_NUMBERS.timer ?? 'NE555', pads: ['1', '2', '3', '4', '5', '6', '7', '8'] };
     default:

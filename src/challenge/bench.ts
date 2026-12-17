@@ -14,6 +14,7 @@ export interface PartSpec {
   uf?: number;
   ratedV?: number;
   film?: boolean;
+  turns?: number;
   unmarked?: string;
   smd?: boolean;
   ledColor?: LedColor;

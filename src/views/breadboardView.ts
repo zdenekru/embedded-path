@@ -14,13 +14,13 @@ import {
 } from '../circuit/breadboard';
 import type { MeterMode, ProbePos } from '../circuit/meter';
 import { buildNetlist } from '../circuit/netlist';
-import { DEFAULT_SPAN_COLS, findFreeSpot, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
+import { DEFAULT_SPAN_COLS, findFreeSpot, isChip, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, motorSpeed, type SimResult } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, TRANSFORMER, motorSpeed, type SimResult } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
-import { formatAmps, formatFarads, formatOhms, formatWatts, resistorBands } from '../ui/format';
+import { formatAmps, formatFarads, formatOhms, formatTurns, formatWatts, resistorBands } from '../ui/format';
 import { DSO_FRAME, button as dsoButton, drawDsoBody, onDsoScreen, screenDivs, type CursorId, type ScopeCommand } from './dsoDraw';
 import { hzText } from '../sim/scope';
 import { drawTracerBody } from './tracerDraw';
@@ -211,7 +211,7 @@ export class BreadboardView {
     const part = state?.circuit.parts.find((x) => x.id === partId);
     if (!state || !part || part.kind === 'wire') return null;
     const m = partCentre(part);
-    if (part.kind === 'timer') {
+    if (isChip(part.kind)) {
       const legs = snapTimer(m, !part.legs[0].startsWith('e'), this.boards());
       return legs && legsValid(state.circuit, part.kind, legs, part.id) ? legs : null;
     }
@@ -289,7 +289,7 @@ export class BreadboardView {
     } else {
       const p = this.pz.toWorld(x, y - lift);
       drag.legs =
-        drag.spec.kind === 'timer'
+        isChip(drag.spec.kind)
           ? snapTimer(p, drag.rot % 2 === 1, this.boards())
           : snapLegs(p, rotate({ x: DEFAULT_SPAN_COLS[drag.spec.kind] * PITCH, y: 0 }, drag.rot), 16, this.boards());
       if (drag.touch) this.showLoupe(x, y - lift, p);
@@ -301,7 +301,7 @@ export class BreadboardView {
   /** Snap a part being moved: it turns about its middle, which keeps its place under the pointer. */
   private placePart(drag: Extract<Drag, { t: 'part' }>, part: Part): void {
     const p = this.pz.toWorld(drag.client.x, drag.client.y);
-    if (part.kind === 'timer') {
+    if (isChip(part.kind)) {
       // A chip only fits across the gap: R turns it round, 180°.
       const turned = (part.legs[0].startsWith('e') ? 1 : 0) ^ (drag.rot % 2);
       drag.legs = snapTimer({ x: p.x - drag.offset.x, y: p.y - drag.offset.y }, turned === 1, this.boards());
@@ -681,6 +681,15 @@ export class BreadboardView {
         const c = partCentre(part);
         const out = part.burnt ? t('burnt', 'spálený') : part.timer === 'high' ? t('OUT high', 'výstup vysoko') : part.timer === 'low' ? t('OUT low', 'výstup nízko') : t('off', 'vypnutý');
         this.labelsLayer.append(tag(c.x, c.y + 58, `${part.label} 555 · ${out}`, part.timer === 'high' ? '' : 'muted'));
+      }
+      if (part.kind === 'transformer' && !isDragged) {
+        const c = partCentre(part);
+        // On DC the primary is just copper: show what it draws, and warn when that heats it.
+        const ip = Math.abs(sim.current.get(part.id) ?? 0);
+        const dc = !state.circuit.battery.ac && ip >= 1e-3 && !state.hideCurrents;
+        const hot = dc && ip > TRANSFORMER.hotA;
+        const now = dc ? ` · ${formatAmps(ip)}${hot ? t(' · hot!', ' · hřeje!') : ''}` : '';
+        this.labelsLayer.append(tag(c.x, c.y + 58, t(`${part.label} transformer ${formatTurns(part.turns ?? 1)}${now}`, `${part.label} transformátor ${formatTurns(part.turns ?? 1)}${now}`), hot ? 'warn' : 'muted'));
       }
       if (part.kind === 'pot' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -1209,6 +1218,35 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     });
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
+  } else if (part.kind === 'transformer') {
+    // A small transformer from above, straddling the gap: an iron core, the copper winding in it,
+    // primary pins (P1, P2) on leg 0's side, secondary (S1, S2) across the gap. Dots mark P1 and S1.
+    const pins = pinsOf(part).map(holePos);
+    const c = partCentre(part);
+    const turned = pins[0].y < c.y;
+    const body = s('g', { class: 'part-body', transform: `translate(${c.x} ${c.y}) rotate(${turned ? 180 : 0})` });
+    const half = 2 * PITCH;
+    if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -half - 4, y: -29, width: 2 * half + 8, height: 58, rx: 6 }));
+    for (const p of pins) g.append(s('rect', { class: 'chip-pin', x: p.x - 3, y: Math.min(p.y, c.y) + (p.y < c.y ? 0 : -9), width: 6, height: 9 }));
+    body.append(
+      s('rect', { class: o.burnt ? 'xf-core burnt' : 'xf-core', x: -half, y: -21, width: 2 * half, height: 42, rx: 2, filter: o.ghost ? null : 'url(#bb-shadow)' }),
+      s('rect', { class: 'xf-coil', x: -half + 9, y: -15, width: 2 * half - 18, height: 30, rx: 3 }),
+      s('line', { class: 'xf-split', x1: -half + 9, y1: 0, x2: half - 9, y2: 0 }),
+      s('circle', { class: 'xf-dot', cx: -half + 5, cy: 15, r: 2 }),
+      s('circle', { class: 'xf-dot', cx: -half + 5, cy: -15, r: 2 }),
+    );
+    // Print stays readable whichever way it sits.
+    const print = (x: number, y: number, text: string, cls: string): SVGTextElement => s('text', { class: cls, x, y, 'text-anchor': 'middle', transform: turned ? `rotate(180 ${x} ${y - 3})` : null }, text);
+    body.append(
+      print(-17, -4, 'S', 'xf-side'),
+      print(-17, 10, 'P', 'xf-side'),
+      s('rect', { class: 'xf-label', x: -6, y: -7, width: 28, height: 14, rx: 2 }),
+      print(8, 3.5, formatTurns(part.turns ?? 1), 'xf-text'),
+    );
+    if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-14 -10 L-6 -2 L-10 8 M8 -12 L12 -2 L8 9' }));
+    g.append(body);
+    for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
+    return g;
   } else if (part.kind === 'timer') {
     // NE555 in an 8-pin DIP straddling the gap; the notch marks the pin 1 end.
     const pins = pinsOf(part).map(holePos);
@@ -1302,7 +1340,7 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
       s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#5E646B', filter: 'url(#bb-shadow)' }),
       s('rect', { x: x + 8, y: y + 40, width: w - 16, height: 36, rx: 3, fill: '#474C52' }),
       s('text', { class: 'batt-big', x: x + 16, y: y + 28, fill: '#F1F1F1' }, battery.mystery ? '?? V~' : `${volts}V~`),
-      s('text', { class: 'batt-small', x: x + 16, y: y + 63, fill: '#D8D8D8' }, battery.mystery ? t('AC ?? Hz · label worn off', 'AC ?? Hz · štítek setřený') : t(`AC ${battery.ac.hz} Hz · peak`, `AC ${battery.ac.hz} Hz · špička`)),
+      s('text', { class: 'batt-small on-dark', x: x + 16, y: y + 63 }, battery.mystery ? t('AC ?? Hz · label worn off', 'AC ?? Hz · štítek setřený') : t(`AC ${battery.ac.hz} Hz · peak`, `AC ${battery.ac.hz} Hz · špička`)),
       s('rect', { x: term.plus.x - 9, y: term.plus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
       s('rect', { x: term.minus.x - 9, y: term.minus.y - 4, width: 18, height: 12, rx: 2, fill: '#B9B9B9' }),
       s('text', { class: 'batt-pol', x: term.plus.x - 17, y: term.plus.y + 6, 'text-anchor': 'middle' }, '~'),
@@ -1395,7 +1433,7 @@ function snapTimer(c: Point, turned: boolean, boards: number): [HoleId, HoleId] 
 
 /** Where a part is grabbed and turned about: the middle of its pins. */
 function partCentre(part: Part): Point {
-  if (part.kind !== 'timer') return midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+  if (!isChip(part.kind)) return midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
   const pins = pinsOf(part).map(holePos);
   return { x: pins.reduce((s, p) => s + p.x, 0) / pins.length, y: pins.reduce((s, p) => s + p.y, 0) / pins.length };
 }

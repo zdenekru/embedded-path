@@ -443,6 +443,21 @@ const MOTOR_WIRES: FootprintDef = {
   court: { hw: 4.25, hh: 1.95 },
 };
 
+const TRANSFORMER_4P: FootprintDef = {
+  id: 'XFMR',
+  lib: 'Transformer_THT:Transformer_37x44',
+  title: t('Small transformer, through-hole: primary pins 1–2, secondary 3–4', 'Malý transformátor, vývodový: primár vývody 1–2, sekundár 3–4'),
+  smd: false,
+  pads: [
+    { num: '1', x: -3.75, y: 2.5, w: 2, h: 2, shape: 'rect', tht: true, drill: 1 },
+    { num: '2', x: 3.75, y: 2.5, w: 2, h: 2, shape: 'circle', tht: true, drill: 1 },
+    { num: '3', x: -3.75, y: -2.5, w: 2, h: 2, shape: 'circle', tht: true, drill: 1 },
+    { num: '4', x: 3.75, y: -2.5, w: 2, h: 2, shape: 'circle', tht: true, drill: 1 },
+  ],
+  silk: [{ kind: 'rect', x: -5.5, y: -4.2, w: 11, h: 8.4 }],
+  court: { hw: 5.75, hh: 4.45 },
+};
+
 const PHOTORESISTOR: FootprintDef = {
   id: 'R_LDR',
   lib: 'OptoDevice:R_LDR_5.1x4.3mm_P3.4mm_Vertical',
@@ -457,13 +472,14 @@ const PHOTORESISTOR: FootprintDef = {
 };
 
 export const FOOTPRINTS: Record<string, FootprintDef> = Object.fromEntries(
-  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, TO92_PNP, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317, MOTOR_WIRES].map((f) => [f.id, f]),
+  [THT_RESISTOR, THT_LED, BATTERY_HEADER, SMD_RESISTOR, SMD_LED, TERMINAL_BLOCK, PIN_HEADER_2, TO220, DIODE_DO41, DIP8, CAP_DISC, CAP_RADIAL, DIODE_DO35, INDUCTOR_AXIAL, SWITCH_SPST, SWITCH_SPDT, PUSH_BUTTON, TO92, TO92_PNP, LED_RGB, RELAY, TRIMMER, PHOTORESISTOR, LAMP_WIRE, REG_7805, REG_317, MOTOR_WIRES, TRANSFORMER_4P].map((f) => [f.id, f]),
 );
 
-/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), M1 (a motor), D1, C1, L1, SW1, K1, J1, Q1, U1. */
+/** Reference letter for a footprint, as KiCad names parts: R1, RV1 (a pot), LA1 (a lamp), M1 (a motor), T1 (a transformer), D1, C1, L1, SW1, K1, J1, Q1, U1. */
 export function refPrefix(fp: string): string {
   if (fp === 'R_POT') return 'RV';
   if (fp === 'MOTOR') return 'M';
+  if (fp === 'XFMR') return 'T';
   if (fp === 'LAMP') return 'LA';
   if (fp.startsWith('U_')) return 'U';
   if (fp.startsWith('R_')) return 'R';

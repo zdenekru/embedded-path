@@ -3,11 +3,11 @@ import { stripOf, type HoleId } from '../circuit/breadboard';
 import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
 import { probeHole, type MeterState } from '../circuit/meter';
-import { npnPins, potPins, rgbPins, timerPins } from '../circuit/rules';
+import { npnPins, potPins, rgbPins, timerPins, transformerPins } from '../circuit/rules';
 import type { Battery, Circuit, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
 import { bodeGain, toDb } from '../sim/bode';
 import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, motorSpeed, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
-import { formatAmps, formatOhms, formatWatts } from '../ui/format';
+import { formatAmps, formatOhms, formatTurns, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
 export type ToolItem =
@@ -29,6 +29,7 @@ export type ToolItem =
   | { kind: 'ldr' }
   | { kind: 'lamp' }
   | { kind: 'motor' }
+  | { kind: 'transformer'; turns: number }
   | { kind: 'reg'; model: RegModel };
 
 /** Everything a goal or hint can look at. */
@@ -6615,6 +6616,334 @@ export const RS_PEAK: ChallengeDef = {
   },
 };
 
+// ====================================================================== Transformers
+
+const transformers = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'transformer' && !p.burnt);
+const xformer = (turns: number): ToolItem => ({ kind: 'transformer', turns });
+/** A transformer's four pins as nets, or null when it is not seated across the gap. */
+function xfNets(ctx: GoalCtx, x: Part): { p1: string; p2: string; s1: string; s2: string } | null {
+  const pins = transformerPins(x.legs);
+  if (!pins) return null;
+  const nl = ctx.sim.netlist;
+  const [p1, p2, s1, s2] = pins.map((h) => nl.netOfHole(h));
+  return { p1, p2, s1, s2 };
+}
+const sameNets = (a: [string, string], b: [string, string]): boolean => a[0] !== a[1] && ((a[0] === b[0] && a[1] === b[1]) || (a[0] === b[1] && a[1] === b[0]));
+/** Its primary straight across the source. */
+const primaryOnSource = (ctx: GoalCtx, x: Part): boolean => {
+  const n = xfNets(ctx, x);
+  return Boolean(n && sameNets([n.p1, n.p2], [ctx.sim.netlist.plus, ctx.sim.netlist.minus]));
+};
+/** A resistor across its secondary. */
+const loadedBy = (ctx: GoalCtx, x: Part): Part | undefined => {
+  const n = xfNets(ctx, x);
+  const nl = ctx.sim.netlist;
+  return n ? resistors(ctx.circuit).find((r) => !r.burnt && sameNets([nl.netOfHole(r.legs[0]), nl.netOfHole(r.legs[1])], [n.s1, n.s2])) : undefined;
+};
+/** The probes across its primary or its secondary, the scope drawing a wave. */
+const probesOnWinding = (ctx: GoalCtx, x: Part, side: 'p' | 's'): boolean => {
+  const n = xfNets(ctx, x);
+  const r = ctx.reading;
+  const t = ctx.sim.scope;
+  return Boolean(n && r?.redNet && r.blackNet && t && t.length > 1 && sameNets([r.redNet, r.blackNet], side === 'p' ? [n.p1, n.p2] : [n.s1, n.s2]));
+};
+/** The wave's peak on the scope. */
+const wavePeak = (ctx: GoalCtx): number => (ctx.sim.scope ? Math.max(...ctx.sim.scope.map(Math.abs)) : 0);
+/** The first transformer whose secondary the probes are across. */
+const watchedSecondary = (ctx: GoalCtx): Part | undefined => transformers(ctx.circuit).find((x) => primaryOnSource(ctx, x) && probesOnWinding(ctx, x, 's'));
+
+const XF_CARD: KnowledgeCard = {
+  title: t('The transformer', 'Transformátor'),
+  wiki: 'Transformer', // i18n-ignore
+  html: t('<p>Two coils of wire, the <b>primary</b> and the <b>secondary</b>, wound on one iron core. No wire joins them.</p><p>AC in the primary makes a magnetic field in the core that keeps reversing; that changing field pushes a voltage into every turn of the secondary. Energy crosses over through magnetism alone.</p>', '<p>Dvě cívky drátu, <b>primár</b> a <b>sekundár</b>, navinuté na jednom železném jádru. Žádný drát je nespojuje.</p><p>Střídavý proud v primáru vytvoří v jádru magnetické pole, které se pořád obrací; to měnící se pole vtlačí napětí do každého závitu sekundáru. Energie přejde jen přes magnetismus.</p>'),
+};
+const TURNS_CARD: KnowledgeCard = {
+  title: t('The turns ratio', 'Převod'),
+  wiki: 'Transformer#Ideal_transformer',
+  html: t('<p>Every turn of wire on the core gets the same share of voltage, so the voltages follow the turns:</p><p class="formula">V<sub>s</sub> / V<sub>p</sub> = N<sub>s</sub> / N<sub>p</sub></p><p><b>2:1</b> (half the turns on the secondary) halves the voltage, <b>1:2</b> doubles it. Power in ≈ power out, so twice the voltage comes with half the current.</p>', '<p>Každý závit na jádru dostane stejný díl napětí, takže napětí jdou podle závitů:</p><p class="formula">U<sub>s</sub> / U<sub>p</sub> = N<sub>s</sub> / N<sub>p</sub></p><p><b>2:1</b> (na sekundáru polovina závitů) napětí rozpůlí, <b>1:2</b> ho zdvojnásobí. Výkon dovnitř ≈ výkon ven, takže dvojnásobné napětí přijde s polovičním proudem.</p>'),
+};
+const DOTS_CARD: KnowledgeCard = {
+  title: t('The dots', 'Tečky'),
+  wiki: 'Polarity_(transformer)',
+  html: t('<p>A dot marks one end of each winding: the dotted ends rise and fall <b>together</b>. Here they are P1 and S1, the two pins in the first column.</p><p>Swap the ends of either winding and the output turns upside down. It matters when two windings work together, or when the output drives something that cares about the sign.</p>', '<p>Tečka označuje jeden konec každého vinutí: konce s tečkou stoupají a klesají <b>spolu</b>. Tady jsou to P1 a S1, dva vývody v prvním sloupci.</p><p>Prohoď konce kteréhokoli vinutí a výstup se obrátí vzhůru nohama. Záleží na tom, když spolupracují dvě vinutí nebo když výstup budí něco, čemu na znaménku záleží.</p>'),
+};
+const DC_XF_CARD: KnowledgeCard = {
+  title: t('Only on AC', 'Jen na střídavé'),
+  wiki: 'Transformer#Basic_principles',
+  html: t('<p>A transformer works by <b>change</b>: only a changing field pushes a voltage into the secondary. Steady DC makes a steady field, and nothing comes out.</p><p>Worse, the primary then is just its copper, a few ohms: a big current flows and the winding cooks. Never put a transformer’s primary on DC.</p>', '<p>Transformátor pracuje díky <b>změně</b>: napětí do sekundáru vtlačí jen měnící se pole. Stálé stejnosměrné napětí udělá stálé pole a ven nevyjde nic.</p><p>A co hůř, primár je pak jen jeho měď, pár ohmů: teče velký proud a vinutí se upeče. Primár transformátoru nikdy nedávej na stejnosměrné napětí.</p>'),
+};
+const CHAIN_CARD: KnowledgeCard = {
+  title: t('Ratios multiply', 'Převody se násobí'),
+  wiki: 'Transformer', // i18n-ignore
+  html: t('<p>The secondary of one transformer can feed the primary of the next. The ratios multiply: 2:1 then 2:1 is 4:1.</p><p>Each one adds its own copper and losses, so a single transformer wound for the right ratio is better; but a chain works when that is what you have.</p>', '<p>Sekundár jednoho transformátoru může napájet primár dalšího. Převody se násobí: 2:1 a pak 2:1 je 4:1.</p><p>Každý přidá svou měď a ztráty, takže lepší je jeden transformátor navinutý na správný převod; ale řetěz funguje, když nic jiného nemáš.</p>'),
+};
+const ISOLATION_CARD: KnowledgeCard = {
+  title: t('Isolation', 'Galvanické oddělení'),
+  wiki: 'Isolation_transformer',
+  html: t('<p>Between the primary and the secondary there is no copper at all: the ohmmeter reads <b>OL</b>. Only the magnetic field crosses over.</p><p>That gap is why a phone charger is safe: the mains stays on the primary side, and the low-voltage side does not touch it anywhere. Touch one secondary wire and nothing flows through you to the mains.</p>', '<p>Mezi primárem a sekundárem není vůbec žádná měď: ohmmetr ukáže <b>OL</b>. Přejde jen magnetické pole.</p><p>Díky té mezeře je nabíječka telefonu bezpečná: síť zůstane na straně primáru a strana nízkého napětí se jí nikde nedotýká. Sáhni na jeden drát sekundáru a nic tebou do sítě neteče.</p>'),
+};
+
+/** Shared transformer feedback: smoke, no transformer, primary not on the source, nothing on the secondary. */
+function xfHint(ctx: GoalCtx): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  const xs = transformers(ctx.circuit);
+  if (!xs.length) return { level: 'info', text: t('Put the transformer across the centre gap: primary pins P1, P2 on the lower half, secondary S1, S2 on the upper.', 'Polož transformátor přes prostřední mezeru: vývody primáru P1, P2 na spodní polovinu, sekundáru S1, S2 na horní.') };
+  const x = xs.find((p) => primaryOnSource(ctx, p));
+  if (!x) return { level: 'info', text: t(`Feed the primary: one wire from the + rail to P1’s column, one from the − rail to P2’s (the lower half, three columns apart).`, `Napájej primár: jeden drát z lišty + do sloupce P1, jeden z lišty − do sloupce P2 (spodní polovina, tři sloupce od sebe).`) };
+  if (!loadedBy(ctx, x)) return { level: 'info', text: t('Now give the secondary something to drive: a resistor from S1’s column to S2’s (the upper half).', 'Teď dej sekundáru co napájet: rezistor ze sloupce S1 do sloupce S2 (horní polovina).') };
+  if (!probesOnWinding(ctx, x, 's') && !probesOnWinding(ctx, x, 'p')) return { level: 'info', text: t('Probes across the load resistor: that is the secondary voltage.', 'Sondy na zatěžovací rezistor: to je napětí sekundáru.') };
+  return null;
+}
+const secText = (ctx: GoalCtx): string => t(`The secondary gives ${wavePeak(ctx).toFixed(1)} V peak from the source’s ${ctx.circuit.battery.volts} V.`, `Sekundár dává vrchol ${wavePeak(ctx).toFixed(1)} V ze zdroje ${ctx.circuit.battery.volts} V.`);
+
+export const TF_DOWN: ChallengeDef = {
+  id: 'tf-down',
+  title: t('Fewer volts', 'Méně voltů'),
+  brief: t('A 2:1 transformer: half as many turns on the secondary. Feed its primary from the 9 V AC source, put 1 kΩ across its secondary and look at the secondary with the scope.', 'Transformátor 2:1: na sekundáru poloviční počet závitů. Napájej jeho primár ze zdroje 9 V AC, na sekundár dej 1 kΩ a podívej se na sekundár osciloskopem.'),
+  intro: {
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Transformers', 'Transformátory'),
+    body: t('Two coils on one iron core and not a single wire between them, yet AC put into one comes out of the other, with as many volts as you wound it for. Every mains adaptor, every power station and every guitar amp has one.', 'Dvě cívky na jednom železném jádru a mezi nimi ani drát, a přesto střídavé napětí, které pustíš do jedné, vyjde z druhé, s tolika volty, na kolik ji navineš. Má ho každý síťový adaptér, každá elektrárna i každé kytarové kombo.'),
+    tools: [t('Transformer 2:1', 'Transformátor 2:1'), t('AC source, 9 V peak, 50 Hz', 'Střídavý zdroj, vrchol 9 V, 50 Hz'), t('Oscilloscope', 'Osciloskop')],
+    knowledge: [t('The transformer', 'Transformátor'), t('The turns ratio', 'Převod')],
+  },
+  success: t('Half the turns, half the voltage: 9 V peak in, about 4.5 V peak out, a little less because of the copper in the windings. And not one electron crossed from the primary to the secondary.', 'Poloviční závity, poloviční napětí: dovnitř vrchol 9 V, ven asi 4.5 V, o kousek méně kvůli mědi ve vinutí. A z primáru do sekundáru nepřešel ani jeden elektron.'),
+  battery: AC_9V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [xformer(0.5), { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'primary', label: t('The primary straight across the source', 'Primár přímo na zdroji'), met: (ctx) => transformers(ctx.circuit).some((x) => primaryOnSource(ctx, x)) },
+    { id: 'load', label: t('1 kΩ across the secondary', '1 kΩ na sekundáru'), met: (ctx) => transformers(ctx.circuit).some((x) => primaryOnSource(ctx, x) && loadedBy(ctx, x)) },
+    {
+      id: 'half',
+      label: t('The scope on the secondary: about 4.5 V peak', 'Osciloskop na sekundáru: vrchol asi 4.5 V'),
+      latch: true,
+      met: (ctx) => { const x = watchedSecondary(ctx); return Boolean(x && loadedBy(ctx, x) && wavePeak(ctx) >= 4 && wavePeak(ctx) <= 4.6); },
+    },
+  ],
+  knowledge: [XF_CARD, TURNS_CARD],
+  hint(ctx) {
+    const h = xfHint(ctx);
+    if (h) return h;
+    if (watchedSecondary(ctx)) return { level: 'good', text: `${secText(ctx)} ${t('Half the turns, half the volts.', 'Poloviční závity, poloviční volty.')}` };
+    return { level: 'info', text: t(`On the primary: ${wavePeak(ctx).toFixed(1)} V peak, the source itself. Now move the probes to the secondary, across the load.`, `Na primáru: vrchol ${wavePeak(ctx).toFixed(1)} V, přímo zdroj. Teď přesuň sondy na sekundár, na zátěž.`) };
+  },
+};
+
+export const TF_UP: ChallengeDef = {
+  id: 'tf-up',
+  title: t('More volts', 'Více voltů'),
+  brief: t('Now a 1:2 transformer: twice the turns on the secondary. Wire it up with 1 kΩ on the secondary, then measure both sides with the scope: the primary first, then the secondary.', 'Teď transformátor 1:2: na sekundáru dvojnásobek závitů. Zapoj ho s 1 kΩ na sekundáru, pak osciloskopem změř obě strany: nejdřív primár, pak sekundár.'),
+  success: t('9 V in, about 16.6 V out: nearly twice as much (the windings’ copper eats the rest). More volts out of nothing? No: power in ≈ power out, so the primary draws about twice the current the secondary gives.', 'Dovnitř 9 V, ven asi 16.6 V: skoro dvojnásobek (zbytek sní měď vinutí). Víc voltů z ničeho? Ne: výkon dovnitř ≈ výkon ven, takže primár odebírá asi dvojnásobek proudu, který sekundár dává.'),
+  battery: AC_9V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [xformer(2), { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'in', label: t('The scope on the primary: 9 V peak', 'Osciloskop na primáru: vrchol 9 V'), latch: true, met: (ctx) => transformers(ctx.circuit).some((x) => primaryOnSource(ctx, x) && loadedBy(ctx, x) && probesOnWinding(ctx, x, 'p')) && wavePeak(ctx) >= 8.5 },
+    { id: 'out', label: t('The scope on the secondary: over 15 V peak', 'Osciloskop na sekundáru: vrchol přes 15 V'), latch: true, met: (ctx) => { const x = watchedSecondary(ctx); return Boolean(x && loadedBy(ctx, x) && wavePeak(ctx) >= 15); } },
+  ],
+  knowledge: [TURNS_CARD, XF_CARD],
+  hint(ctx) {
+    const h = xfHint(ctx);
+    if (h) return h;
+    const l = ctx.latched ?? new Set<string>();
+    if (watchedSecondary(ctx)) return { level: l.has('in') ? 'good' : 'info', text: `${secText(ctx)} ${l.has('in') ? '' : t('Now the primary too, for comparison.', 'Teď pro srovnání i primár.')}` };
+    return { level: 'info', text: `${t(`On the primary: ${wavePeak(ctx).toFixed(1)} V peak.`, `Na primáru: vrchol ${wavePeak(ctx).toFixed(1)} V.`)} ${l.has('out') ? '' : t('Now the secondary.', 'Teď sekundár.')}` };
+  },
+};
+
+/** A 1:1 transformer fed from the source, its secondary wired crossed to R1 (cols 16–20). */
+const TF_PHASE_PARTS: Part[] = [
+  { id: 't1', kind: 'transformer', label: 'T1', legs: ['f8', 'e8'], turns: 1 },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['bp8', 'j8'], color: '#C9281C' },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['bn11', 'j11'], color: '#1F1F1F' },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['c8', 'c20'], color: '#2856C4' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['b11', 'b16'], color: '#E8B20E' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['a16', 'a20'], ohms: 1000 },
+];
+/** The probes where they started: red on R1's left column, black on its right. */
+const phaseProbes = (ctx: GoalCtx): boolean => {
+  const m = ctx.meter;
+  const red = m && probeHole(m.red);
+  const black = m && probeHole(m.black);
+  return Boolean(red && black && stripOf(red) === stripOf('d16') && stripOf(black) === stripOf('d20') && ctx.sim.scope && ctx.sim.scope.length > 1);
+};
+/** The secondary's wave at the moment the source peaks: + in phase, − upside down. */
+const atSourcePeak = (ctx: GoalCtx): number => ctx.sim.scope?.[AC_SAMPLES / 8] ?? 0;
+
+export const TF_PHASE: ChallengeDef = {
+  id: 'tf-phase',
+  title: t('Follow the dots', 'Sleduj tečky'),
+  brief: t('The scope on R1 shows the secondary upside down: when the source goes up, it goes down. Without moving the probes, make it follow the source. The dots on the transformer mark P1 and S1, the ends that rise together.', 'Osciloskop na R1 ukazuje sekundár vzhůru nohama: když zdroj stoupá, on klesá. Bez přesouvání sond ho přiměj sledovat zdroj. Tečky na transformátoru označují P1 a S1, konce, které stoupají spolu.'),
+  success: t('Swap the ends of either winding and the output turns over. With P1 on + and S1 towards the red probe, the dotted ends rise together and the wave follows the source.', 'Prohoď konce kteréhokoli vinutí a výstup se obrátí. S P1 na + a S1 k červené sondě stoupají konce s tečkou spolu a vlna sleduje zdroj.'),
+  battery: AC_9V,
+  initial: TF_PHASE_PARTS,
+  meter: true,
+  meterStart: { red: { hole: 'd16' }, black: { hole: 'd20' } },
+  instrument: 'scope',
+  toolbox: [],
+  goals: [
+    { id: 'flipped', label: t('See it upside down: down when the source is up', 'Uvidět ho vzhůru nohama: dole, když je zdroj nahoře'), latch: true, met: (ctx) => phaseProbes(ctx) && atSourcePeak(ctx) < -1 },
+    { id: 'follow', label: t('Rewire it to follow the source, probes left where they are', 'Přepoj ho, ať sleduje zdroj, sondy nech, kde jsou'), latch: true, met: (ctx) => Boolean(ctx.latched?.has('flipped')) && phaseProbes(ctx) && atSourcePeak(ctx) > 1 },
+  ],
+  knowledge: [DOTS_CARD, XF_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    if (!phaseProbes(ctx)) return { level: 'info', text: t('Put the probes back: red on R1’s left column (16), black on its right (20).', 'Vrať sondy: červenou na levý sloupec R1 (16), černou na pravý (20).') };
+    const v = atSourcePeak(ctx);
+    if (Math.abs(v) < 1) return { level: 'info', text: t('Nothing on R1: the secondary must reach both ends of R1, and the primary the source.', 'Na R1 nic: sekundár musí dosáhnout na oba konce R1 a primár na zdroj.') };
+    if (v < 0) return { level: 'info', text: t(`Upside down: ${signed(v, 1)} V while the source is at +9 V. S1 (dotted, column 8) goes to the black probe’s side. Swap the two secondary wires (W3, W4), or the two primary wires.`, `Vzhůru nohama: ${signed(v, 1)} V, zatímco zdroj je na +9 V. S1 (s tečkou, sloupec 8) vede na stranu černé sondy. Prohoď dva dráty sekundáru (W3, W4), nebo dva dráty primáru.`) };
+    return { level: 'good', text: t(`In step: +${v.toFixed(1)} V when the source is at +9 V.`, `V kroku: +${v.toFixed(1)} V, když je zdroj na +9 V.`) };
+  },
+};
+
+/** The same transformer and load on the DC battery: the primary is not connected yet. */
+const TF_DC_PARTS: Part[] = [
+  { id: 't1', kind: 'transformer', label: 'T1', legs: ['f8', 'e8'], turns: 1 },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['c8', 'c16'], color: '#2856C4' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['b11', 'b20'], color: '#E8B20E' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['a16', 'a20'], ohms: 1000 },
+];
+const dcPrimaryAmps = (ctx: GoalCtx): number => Math.max(0, ...transformers(ctx.circuit).map((x) => Math.abs(ctx.sim.current.get(x.id) ?? 0)));
+
+export const TF_DC: ChallengeDef = {
+  id: 'tf-dc',
+  title: t('Not on DC', 'Ne na stejnosměrné'),
+  brief: t('The same transformer, but the source is a 9 V battery. Wire the primary to it (+ rail to column 8, − rail to column 11, lower half) and read the meter on R1. Then take it off again, quickly.', 'Stejný transformátor, ale zdrojem je baterie 9 V. Zapoj na ni primár (lišta + do sloupce 8, lišta − do sloupce 11, spodní polovina) a odečti multimetr na R1. Pak ho zase rychle odpoj.'),
+  success: t('Nothing came out: a steady current makes a steady field, and only a changing one pushes a voltage into the secondary. Meanwhile the primary, just 10 Ω of copper on DC, drew 0.86 A and started to cook. Transformers are for AC only.', 'Ven nevyšlo nic: stálý proud udělá stálé pole a napětí do sekundáru vtlačí jen měnící se pole. Primár, na stejnosměrném jen 10 Ω mědi, mezitím táhl 0.86 A a začal se péct. Transformátory jsou jen pro střídavé.'),
+  battery: BATTERY,
+  initial: TF_DC_PARTS,
+  meter: true,
+  meterStart: { mode: 'V', red: { hole: 'd16' }, black: { hole: 'd20' } },
+  toolbox: [],
+  goals: [
+    { id: 'tried', label: t('Primary on the battery: the meter on R1 reads 0 V', 'Primár na baterii: multimetr na R1 ukazuje 0 V'), latch: true, met: (ctx) => transformers(ctx.circuit).some((x) => primaryOnSource(ctx, x)) && vMode(ctx) && probesAcross(ctx, ctx.circuit.parts.find((p) => p.id === 'r1')) && Math.abs(ctx.reading?.value ?? 1) < 0.05 },
+    { id: 'unplug', label: t('Then take the primary off the battery', 'Pak primár od baterie odpoj'), latch: true, met: (ctx) => Boolean(ctx.latched?.has('tried')) && dcPrimaryAmps(ctx) < 0.01 },
+  ],
+  knowledge: [DC_XF_CARD, XF_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const l = ctx.latched ?? new Set<string>();
+    const amps = dcPrimaryAmps(ctx);
+    if (!l.has('tried')) {
+      if (!transformers(ctx.circuit).some((x) => primaryOnSource(ctx, x))) return { level: 'info', text: t('Wire the primary to the battery: + rail → column 8, − rail → column 11, both in the lower half (rows f–j).', 'Zapoj primár na baterii: lišta + → sloupec 8, lišta − → sloupec 11, obojí na spodní polovině (řady f–j).') };
+      return { level: 'info', text: t('Primary connected. Read the meter on R1: red on column 16, black on column 20, dial on V.', 'Primár zapojený. Odečti multimetr na R1: červený na sloupec 16, černý na sloupec 20, volič na V.') };
+    }
+    if (amps >= 0.01) return { level: 'warn', text: t(`0 V on the secondary, and ${formatAmps(amps)} through the primary: only its copper limits it. It is heating up. Take a primary wire off!`, `Na sekundáru 0 V a primárem teče ${formatAmps(amps)}: omezuje ho jen jeho měď. Hřeje se. Odpoj drát primáru!`) };
+    return { level: 'good', text: t('Off again. Transformers want AC.', 'Zase odpojený. Transformátory chtějí střídavé.') };
+  },
+};
+
+// ---------------------------------------------------------------------- TF-1 Turns Ratio
+
+const loadPeak = (ctx: GoalCtx): number => (resistors(ctx.circuit).some((r) => !r.burnt && probesAcross(ctx, r)) ? wavePeak(ctx) : 0);
+
+export const TN_PICK: ChallengeDef = {
+  id: 'tn-pick',
+  title: t('Pick the windings', 'Vyber vinutí'),
+  brief: t('The source gives 12 V peak; a small circuit wants 3 V peak. Four transformers in the bin: pick the right one, feed it from the source and show 3 V on a 1 kΩ load.', 'Zdroj dává vrchol 12 V; malý obvod chce vrchol 3 V. V přihrádce jsou čtyři transformátory: vyber ten správný, napájej ho ze zdroje a ukaž 3 V na zátěži 1 kΩ.'),
+  success: t('12 V to 3 V is a quarter, so a quarter of the turns: 4:1. Picking a transformer is picking a ratio: V out = V in × N<sub>s</sub> / N<sub>p</sub>.', '12 V na 3 V je čtvrtina, takže čtvrtina závitů: 4:1. Vybrat transformátor znamená vybrat převod: U ven = U dovnitř × N<sub>s</sub> / N<sub>p</sub>.').replace(/<\/?sub>/g, ''),
+  battery: AC_12V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [xformer(2), xformer(1), xformer(0.5), xformer(0.25), { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'three', label: t('3 V peak (2.7–3.1 V) across the 1 kΩ load', 'Vrchol 3 V (2.7–3.1 V) na zátěži 1 kΩ'), latch: true, met: (ctx) => { const x = watchedSecondary(ctx); return Boolean(x && loadedBy(ctx, x) && wavePeak(ctx) >= 2.7 && wavePeak(ctx) <= 3.1); } },
+    noBurnt,
+  ],
+  knowledge: [TURNS_CARD, XF_CARD],
+  hint(ctx) {
+    const h = xfHint(ctx);
+    if (h) return h;
+    const x = watchedSecondary(ctx);
+    if (!x) return { level: 'info', text: t('Probes across the load on the secondary.', 'Sondy na zátěž na sekundáru.') };
+    const v = wavePeak(ctx);
+    if (v >= 2.7 && v <= 3.1) return { level: 'good', text: secText(ctx) };
+    return { level: 'info', text: t(`${secText(ctx)} That one is ${formatTurns(x.turns ?? 1)}. 12 V → 3 V is a quarter: which ratio gives a quarter?`, `${secText(ctx)} Tenhle je ${formatTurns(x.turns ?? 1)}. 12 V → 3 V je čtvrtina: který převod dá čtvrtinu?`) };
+  },
+};
+
+export const TN_CHAIN: ChallengeDef = {
+  id: 'tn-chain',
+  title: t('Two in a row', 'Dva za sebou'),
+  brief: t('3 V peak from 12 V again, but this time the bin only has 2:1 transformers. Chain two: the first one’s secondary feeds the second one’s primary.', 'Zase vrchol 3 V z 12 V, ale tentokrát má přihrádka jen transformátory 2:1. Zapoj dva za sebou: sekundár prvního napájí primár druhého.'),
+  success: t('12 V → 6 V → 3 V: 2:1 twice is 4:1. Ratios multiply, and so do the losses, which is why a single transformer with the right ratio is the better buy.', '12 V → 6 V → 3 V: dvakrát 2:1 je 4:1. Převody se násobí, a ztráty taky, proto je lepší koupit jeden transformátor se správným převodem.'),
+  battery: AC_12V,
+  meter: true,
+  instrument: 'scope',
+  toolbox: [xformer(0.5), { kind: 'resistor', ohms: 1000 }],
+  goals: [
+    { id: 'chain', label: t('Two transformers in a row: the second fed from the first’s secondary', 'Dva transformátory za sebou: druhý napájený ze sekundáru prvního'), met: (ctx) => chained(ctx) !== null },
+    { id: 'three', label: t('3 V peak (2.7–3.1 V) across the 1 kΩ load', 'Vrchol 3 V (2.7–3.1 V) na zátěži 1 kΩ'), latch: true, met: (ctx) => { const c = chained(ctx); return Boolean(c && loadedBy(ctx, c[1]) && probesOnWinding(ctx, c[1], 's') && loadPeak(ctx) >= 2.7 && loadPeak(ctx) <= 3.1); } },
+  ],
+  knowledge: [CHAIN_CARD, TURNS_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const xs = transformers(ctx.circuit);
+    const first = xs.find((x) => primaryOnSource(ctx, x));
+    if (!first) return xfHint(ctx) ?? { level: 'info', text: t('Feed the first transformer’s primary from the source.', 'Napájej primár prvního transformátoru ze zdroje.') };
+    const c = chained(ctx);
+    if (!c) return { level: 'info', text: t(`${first.label} is fed. Now a second transformer, further along the board: wires from ${first.label}’s S1 and S2 (upper half) to the second one’s P1 and P2 (lower half).`, `${first.label} je napájený. Teď druhý transformátor, dál na desce: dráty z S1 a S2 ${first.label} (horní polovina) na P1 a P2 druhého (spodní polovina).`) };
+    if (!loadedBy(ctx, c[1])) return { level: 'info', text: t(`Chained. Now 1 kΩ across ${c[1].label}’s secondary.`, `Zapojeno za sebou. Teď 1 kΩ na sekundár ${c[1].label}.`) };
+    if (!probesOnWinding(ctx, c[1], 's')) return { level: 'info', text: t('Probes across the load.', 'Sondy na zátěž.') };
+    return { level: 'good', text: secText(ctx) };
+  },
+};
+/** Two transformers: the first's primary on the source, the second's primary across the first's secondary. */
+function chained(ctx: GoalCtx): [Part, Part] | null {
+  const xs = transformers(ctx.circuit);
+  for (const a of xs.filter((x) => primaryOnSource(ctx, x))) {
+    const na = xfNets(ctx, a)!;
+    const b = xs.find((x) => x !== a && (() => { const nb = xfNets(ctx, x); return Boolean(nb && sameNets([nb.p1, nb.p2], [na.s1, na.s2])); })());
+    if (b) return [a, b];
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------- TF-2 Isolation
+
+/** The ohmmeter, probes on these two pins' strips (either way round), and what it shows. */
+function ohmsBetween(ctx: GoalCtx, pinA: number, pinB: number): MeterReading | null {
+  const x = transformers(ctx.circuit)[0];
+  const pins = x && transformerPins(x.legs);
+  if (!pins || !ohmMode(ctx) || !probesOnStrips(ctx, pins[pinA], pins[pinB])) return null;
+  return ctx.reading;
+}
+
+export const IS_OHMS: ChallengeDef = {
+  id: 'is-ohms',
+  title: t('No wire between', 'Mezi nimi žádný drát'),
+  brief: t('A transformer alone on the board. With the ohmmeter, measure the primary winding (P1 to P2), the secondary winding (S1 to S2), and then from the primary to the secondary (P1 to S1).', 'Na desce samotný transformátor. Ohmmetrem změř vinutí primáru (P1 až P2), vinutí sekundáru (S1 až S2) a pak z primáru do sekundáru (P1 až S1).'),
+  success: t('Each winding is a few ohms of copper; between them, OL: no connection at all. Energy crosses only as a magnetic field. That gap keeps the mains on one side and you on the other: it is why a phone charger is safe to hold.', 'Každé vinutí je pár ohmů mědi; mezi nimi OL: žádné spojení. Energie přejde jen jako magnetické pole. Ta mezera drží síť na jedné straně a tebe na druhé: proto je bezpečné držet nabíječku telefonu.'),
+  battery: BATTERY,
+  initial: [{ id: 't1', kind: 'transformer', label: 'T1', legs: ['f14', 'e14'], turns: 0.5 }],
+  meter: true,
+  meterStart: { mode: 'ohm', red: { hole: 'i14' }, black: { hole: 'i17' } },
+  toolbox: [],
+  goals: [
+    { id: 'pri', label: t('The primary, P1 to P2: a few ohms', 'Primár, P1 až P2: pár ohmů'), latch: true, met: (ctx) => { const r = ohmsBetween(ctx, 0, 1); return r?.status === 'ok' && (r.value ?? 99) < 30; } },
+    { id: 'sec', label: t('The secondary, S1 to S2: a few ohms', 'Sekundár, S1 až S2: pár ohmů'), latch: true, met: (ctx) => { const r = ohmsBetween(ctx, 2, 3); return r?.status === 'ok' && (r.value ?? 99) < 30; } },
+    { id: 'gap', label: t('Primary to secondary: OL, no connection', 'Z primáru do sekundáru: OL, žádné spojení'), latch: true, met: (ctx) => [[0, 2], [0, 3], [1, 2], [1, 3]].some(([a, b]) => ohmsBetween(ctx, a, b)?.status === 'OL') },
+  ],
+  knowledge: [ISOLATION_CARD, XF_CARD],
+  hint(ctx) {
+    const l = ctx.latched ?? new Set<string>();
+    if (!ohmMode(ctx)) return { level: 'info', text: t('Turn the dial to Ω.', 'Otoč volič na Ω.') };
+    const r = ctx.reading;
+    const now = r ? (r.status === 'ok' ? `${r.text} ${r.unit}` : r.text) : '';
+    if (!l.has('pri')) return { level: 'info', text: t(`${now}. The primary: probes on columns 14 and 17 of the lower half (P1, P2).`, `${now}. Primár: sondy na sloupce 14 a 17 spodní poloviny (P1, P2).`) };
+    if (!l.has('sec')) return { level: 'info', text: t(`${now}. The secondary: columns 14 and 17 of the upper half (S1, S2).`, `${now}. Sekundár: sloupce 14 a 17 horní poloviny (S1, S2).`) };
+    if (!l.has('gap')) return { level: 'info', text: t(`${now}. Now across the gap: one probe on the primary (lower half), the other on the secondary (upper half).`, `${now}. Teď přes mezeru: jedna sonda na primár (spodní polovina), druhá na sekundár (horní polovina).`) };
+    return { level: 'good', text: t('Two windings, no copper between them.', 'Dvě vinutí, mezi nimi žádná měď.') };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
     VA_LINE,
@@ -6721,5 +7050,12 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     FI_RL,
     BD_SWEEP,
     RS_PEAK,
+    TF_DOWN,
+    TF_UP,
+    TF_PHASE,
+    TF_DC,
+    TN_PICK,
+    TN_CHAIN,
+    IS_OHMS,
   ].map((c) => [c.id, c]),
 );

@@ -19,6 +19,11 @@ export function formatFarads(uf: number): string {
   return uf >= 1 ? `${trim(uf)} µF` : `${trim(uf * 1000)} nF`;
 }
 
+/** A transformer's turns ratio, primary : secondary: 0.5 → "2:1", 2 → "1:2". */
+export function formatTurns(n: number): string {
+  return n < 1 ? `${trim(1 / n)}:1` : `1:${trim(n)}`;
+}
+
 export function formatVolts(volts: number): string {
   return `${volts.toFixed(2)} V`;
 }

@@ -1766,6 +1766,78 @@ const PNP: QuestionGen[] = [
   },
 ];
 
+const TF: QuestionGen[] = [
+  {
+    id: 'tf-what',
+    make: (rng) =>
+      choice(rng, t('How does energy get from a transformer’s primary to its secondary?', 'Jak se energie dostane z primáru transformátoru do sekundáru?'), t('Through the changing magnetic field in the core', 'Přes měnící se magnetické pole v jádru'), [t('Through a wire inside joining the two windings', 'Drátem uvnitř, který obě vinutí spojuje'), t('Through the iron core, which conducts the current', 'Železným jádrem, které vede proud'), t('Through the air, as sparks', 'Vzduchem, jako jiskry')], t('No copper joins the windings: AC in the primary makes a field that keeps reversing, and that changing field pushes a voltage into the secondary.', 'Vinutí nespojuje žádná měď: střídavý proud v primáru vytvoří pole, které se pořád obrací, a to měnící se pole vtlačí napětí do sekundáru.')),
+  },
+  {
+    id: 'tf-out',
+    make(rng) {
+      const vin = pick(rng, [12, 24, 230]);
+      const [np, ns] = pick(rng, [[2, 1], [4, 1], [1, 2], [10, 1], [20, 1]] as [number, number][]);
+      const v = (vin * ns) / np;
+      return {
+        kind: 'number',
+        prompt: t(`A transformer with a ${np}:${ns} turns ratio (primary:secondary) gets ${vin} V AC. How many volts come out of the secondary?`, `Transformátor s převodem ${np}:${ns} (primár:sekundár) dostane ${vin} V střídavého. Kolik voltů vyjde ze sekundáru?`),
+        unit: 'V',
+        answer: v,
+        tolerance: 0.02,
+        explain: t(`V out = V in × Ns / Np = ${vin} V × ${ns} / ${np} = ${nice(v)} V.`, `U ven = U dovnitř × Ns / Np = ${vin} V × ${ns} / ${np} = ${nice(v)} V.`),
+      };
+    },
+  },
+  {
+    id: 'tf-ratio',
+    make(rng) {
+      const [vin, vout, ans] = pick(rng, [[230, 23, '10:1'], [12, 6, '2:1'], [9, 18, '1:2'], [24, 6, '4:1']] as [number, number, string][]);
+      return choice(rng, t(`Which turns ratio (primary:secondary) turns ${vin} V AC into ${vout} V?`, `Který převod (primár:sekundár) udělá z ${vin} V střídavého ${vout} V?`), ans, ['10:1', '2:1', '1:2', '4:1', '1:10'].filter((r) => r !== ans).slice(0, 3), t(`${vout} V is ${nice(vout / vin)} times ${vin} V, so the secondary needs ${nice(vout / vin)} times the primary’s turns: ${ans}.`, `${vout} V je ${nice(vout / vin)}násobek ${vin} V, takže sekundár potřebuje ${nice(vout / vin)}násobek závitů primáru: ${ans}.`));
+    },
+  },
+  {
+    id: 'tf-dc',
+    make: (rng) =>
+      choice(rng, t('What happens if you connect a transformer’s primary to a DC battery?', 'Co se stane, když primár transformátoru připojíš na stejnosměrnou baterii?'), t('Nothing comes out of the secondary, and the primary draws a big current', 'Ze sekundáru nic nevyjde a primár táhne velký proud'), [t('The same voltage comes out, scaled by the ratio', 'Vyjde stejné napětí, přepočtené převodem'), t('It turns the DC into AC', 'Udělá ze stejnosměrného střídavé'), t('Nothing at all: no current flows anywhere', 'Vůbec nic: nikde neteče žádný proud')], t('Only a changing field induces a voltage, so DC gives nothing out. And the primary on DC is just its copper, a few ohms: it draws a lot and heats up.', 'Napětí indukuje jen měnící se pole, takže stejnosměrné nedá ven nic. A primár je na stejnosměrném jen jeho měď, pár ohmů: táhne hodně a hřeje se.')),
+  },
+  {
+    id: 'tf-current',
+    make(rng) {
+      const ip = pick(rng, [0.1, 0.2, 0.5]);
+      const n = pick(rng, [2, 4, 10]);
+      const is = ip * n;
+      return {
+        kind: 'number',
+        prompt: t(`An ideal ${n}:1 step-down transformer draws ${ip * 1000} mA on its primary. How much current can its secondary give?`, `Ideální snižovací transformátor ${n}:1 odebírá na primáru ${ip * 1000} mA. Jaký proud může dát jeho sekundár?`),
+        unit: 'mA',
+        answer: is * 1000,
+        tolerance: 0.02,
+        explain: t(`Power in = power out: a ${n}th of the voltage comes with ${n} times the current, ${ip * 1000} mA × ${n} = ${nice(is * 1000)} mA.`, `Výkon dovnitř = výkon ven: ${n}krát menší napětí přijde s ${n}krát větším proudem, ${ip * 1000} mA × ${n} = ${nice(is * 1000)} mA.`),
+      };
+    },
+  },
+  {
+    id: 'tf-chain',
+    make: (rng) =>
+      choice(rng, t('Two 2:1 transformers in a row, the first one’s secondary feeding the second one’s primary. What is the overall ratio?', 'Dva transformátory 2:1 za sebou, sekundár prvního napájí primár druhého. Jaký je celkový převod?'), '4:1', ['2:1', '1:1', '1:4'], t('Ratios multiply: half, then half again, is a quarter.', 'Převody se násobí: polovina a pak zase polovina je čtvrtina.')),
+  },
+  {
+    id: 'tf-dots',
+    make: (rng) =>
+      choice(rng, t('What do the dots on a transformer’s windings mark?', 'Co označují tečky na vinutích transformátoru?'), t('The ends that rise and fall together (in phase)', 'Konce, které stoupají a klesají spolu (ve fázi)'), [t('The ends to connect to +', 'Konce, které se připojují na +'), t('Where the core is earthed', 'Kde je uzemněné jádro'), t('The thicker of the two windings', 'Silnější z obou vinutí')], t('The dotted ends move in step. Swap the ends of one winding and its wave is upside down compared to the other.', 'Konce s tečkou se pohybují v kroku. Prohoď konce jednoho vinutí a jeho vlna je oproti druhému vzhůru nohama.')),
+  },
+  {
+    id: 'tf-isolation',
+    make: (rng) =>
+      choice(rng, t('An ohmmeter between a transformer’s primary and its secondary shows…', 'Ohmmetr mezi primárem a sekundárem transformátoru ukáže…'), t('OL: there is no copper between them', 'OL: mezi nimi není žádná měď'), [t('A few ohms: the windings are joined inside', 'Pár ohmů: vinutí jsou uvnitř spojená'), t('Zero: the core shorts them', 'Nulu: jádro je zkratuje'), t('The turns ratio', 'Převod')], t('The windings are isolated from each other; only the magnetic field links them. That gap is what makes a mains adaptor safe to touch on its low side.', 'Vinutí jsou od sebe oddělená; spojuje je jen magnetické pole. Díky té mezeře je bezpečné sáhnout na stranu nízkého napětí síťového adaptéru.')),
+  },
+  {
+    id: 'tf-why-ac',
+    make: (rng) =>
+      choice(rng, t('Why does the power grid carry electricity as AC rather than DC?', 'Proč rozvodná síť přenáší elektřinu jako střídavou, a ne stejnosměrnou?'), t('Transformers can step AC up for the long lines and down again for homes', 'Transformátory umí střídavé zvýšit pro dlouhá vedení a zase snížit pro domácnosti'), [t('AC cannot give you a shock', 'Střídavé nemůže dát ránu'), t('DC cannot flow through long wires', 'Stejnosměrné dlouhými dráty neteče'), t('AC needs no wires on the way back', 'Střídavé nepotřebuje zpáteční vodič')], t('High voltage means low current and little loss in the lines; transformers make that easy, but only for AC.', 'Vysoké napětí znamená malý proud a malé ztráty ve vedení; transformátory to umí snadno, ale jen se střídavým.')),
+  },
+];
+
 const FI: QuestionGen[] = [
   {
     id: 'fi-lowpass',
@@ -1871,6 +1943,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
   pnp: { hexId: 'pnp', ask: 5, questions: PNP },
   filters: { hexId: 'filters', ask: 5, questions: FI },
+  transformers: { hexId: 'transformers', ask: 5, questions: TF },
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },
   logic: { hexId: 'logic', ask: 5, questions: LG },
   'first-lines': { hexId: 'first-lines', ask: 5, questions: FLN },

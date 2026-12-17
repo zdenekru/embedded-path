@@ -4368,6 +4368,9 @@ body.col-resizing .maker-workbench .panel {
   font: 700 19px var(--mono, ui-monospace, monospace);
   fill: #7CF29A;
 }
+.battery .batt-small.on-dark {
+  fill: #d8d8d8;
+}
 .battery .gen-peak {
   fill: #c9d6e2;
 }
@@ -4398,4 +4401,37 @@ body.col-resizing .maker-workbench .panel {
   fill: none;
   stroke: #ffd54a;
   stroke-width: 1.5;
+}
+
+/* Transformer, from above */
+.xf-core {
+  fill: #646a72;
+  stroke: #3d4147;
+  stroke-width: 1;
+}
+.xf-core.burnt {
+  fill: #2a2a2a;
+}
+.xf-coil {
+  fill: #b86a2e;
+  stroke: #7d4318;
+  stroke-width: 1;
+}
+.xf-split {
+  stroke: #5a2f10;
+  stroke-width: 1.5;
+}
+.xf-label {
+  fill: #3a2414;
+}
+.xf-dot {
+  fill: #f1f1f1;
+}
+.xf-text {
+  font: 700 9px var(--mono);
+  fill: #fff4e2;
+}
+.xf-side {
+  font: 700 7px var(--mono);
+  fill: #ffd9b0;
 }

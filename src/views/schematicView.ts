@@ -1,11 +1,11 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
-import { npnPins, potPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import { npnPins, potPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
 import { REG_MODELS, regRoles } from '../sim/analyze';
 import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels, motorSpeed } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
-import { formatAmps, formatFarads, formatOhms, formatVolts } from '../ui/format';
+import { formatAmps, formatFarads, formatOhms, formatTurns, formatVolts } from '../ui/format';
 import { hzText } from '../sim/scope';
 import { PanZoom, type Rect } from './panzoom';
 
@@ -40,7 +40,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'xpri' | 'xsec' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -346,6 +346,18 @@ export class SchematicView {
           items.push(
             { id: p.id, simId: `${p.id}:coil`, kind: 'coil', label: p.label, value: p.burnt ? BURNT : t('coil 400 Ω', 'cívka 400 Ω'), nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
             { id: p.id, simId: p.id, kind: 'switch', label: p.label, value: p.closed ? t('contact closed', 'kontakt sepnutý') : t('contact open', 'kontakt rozpojený'), nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
+          );
+          return;
+        }
+        if (p.kind === 'transformer') {
+          // A transformer is drawn as its two windings side by side, both labelled T1.
+          const pins = transformerPins(p.legs);
+          if (!pins) return;
+          const net = (k: number): string => nl.netOfHole(pins[k]);
+          const ratio = formatTurns(p.turns ?? 1);
+          items.push(
+            { id: p.id, simId: p.id, kind: 'xpri', label: p.label, value: p.burnt ? BURNT : t(`primary ${ratio}`, `primár ${ratio}`), nets: [net(0), net(1)], x: X0 + COL_GAP * ++col, part: p },
+            { id: p.id, simId: `${p.id}:s`, kind: 'xsec', label: p.label, value: p.burnt ? BURNT : t('secondary', 'sekundár'), nets: [net(2), net(3)], x: X0 + COL_GAP * ++col, part: p },
           );
           return;
         }
@@ -790,7 +802,7 @@ function itemKey(it: Item): string {
 
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
-  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'xpri' && it.kind !== 'xsec' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
 }
 
 /** Half the length of a lying symbol, end to end. */
@@ -988,6 +1000,23 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     let d = `M${x} ${ym - 4 * r}`;
     for (let k = 0; k < 4; k++) d += ` A${r} ${r} 0 0 1 ${x} ${ym - 4 * r + (k + 1) * 2 * r}`;
     g.append(line(yTop, ym - 4 * r), line(ym + 4 * r, yBottom), s('path', { class: 'sch-line', fill: 'none', d }));
+    if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
+  } else if (it.kind === 'xpri' || it.kind === 'xsec') {
+    // A transformer winding: four bumps facing the core (two lines on the side towards the other
+    // winding), a dot on the in-phase end (P1, S1: the item's first net).
+    const r = 6;
+    const side = it.kind === 'xpri' ? 1 : -1;
+    let d = `M${x} ${ym - 4 * r}`;
+    for (let k = 0; k < 4; k++) d += ` A${r} ${r} 0 0 ${side > 0 ? 0 : 1} ${x} ${ym - 4 * r + (k + 1) * 2 * r}`;
+    const dotY = firstOnTop ? ym - 4 * r - 4 : ym + 4 * r + 4;
+    g.append(
+      line(yTop, ym - 4 * r),
+      line(ym + 4 * r, yBottom),
+      s('path', { class: 'sch-line', fill: 'none', d }),
+      s('line', { class: 'sch-line', x1: x + side * 12, y1: ym - 4 * r, x2: x + side * 12, y2: ym + 4 * r }),
+      s('line', { class: 'sch-line', x1: x + side * 17, y1: ym - 4 * r, x2: x + side * 17, y2: ym + 4 * r }),
+      s('circle', { class: 'sch-dot', cx: x - side * 9, cy: dotY, r: 3 }),
+    );
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
   } else if (it.kind === 'npn') {
     // Collector on firstOnTop's side; the emitter carries the arrow, pointing out.

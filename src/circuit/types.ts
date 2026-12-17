@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp' | 'transformer';
 
 /** A 555 timer's output stage: unpowered, low (discharge on) or high. */
 export type TimerState = 'off' | 'low' | 'high';
@@ -36,6 +36,11 @@ export interface Part {
   uf?: number;
   /** Capacitors: rated voltage (25 V when missing); above it the can pops. */
   ratedV?: number;
+  /**
+   * Transformer: secondary turns ÷ primary turns (0.5 steps 2:1 down, 2 steps 1:2 up). Its legs are
+   * P1 and S1, across the centre gap like a chip; P2 and S2 sit three columns along.
+   */
+  turns?: number;
   /** Capacitor: a film capacitor, no polarity, nothing to pop either way round (values under 1 µF). */
   film?: boolean;
   /** Capacitors: the voltage they hold now (+ leg minus − leg), carried from one moment to the next. */

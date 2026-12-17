@@ -16,7 +16,7 @@ import { calculatorButton } from '../ui/calculator';
 import { datasheetLink, linkPartNumbers } from '../ui/datasheet';
 import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
-import { formatFarads, formatOhms, formatWatts, resistorBands } from '../ui/format';
+import { formatFarads, formatOhms, formatTurns, formatWatts, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
 import { playBeep, playBurn, playChime, playClick, playFuse } from '../ui/sound';
 import { BreadboardView } from '../views/breadboardView';
@@ -67,7 +67,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
-  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0, LA: 0, M: 0 };
+  const counters = { R: 0, D: 0, W: 0, S: 0, PB: 0, K: 0, Q: 0, C: 0, L: 0, U: 0, RV: 0, LDR: 0, LA: 0, M: 0, T: 0 };
   let nextId = 1;
   let selectedId: string | null = null;
   let hoverId: string | null = null;
@@ -159,7 +159,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', pnp: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', pnp: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M', transformer: 'T' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'reg') part.model = spec.model ?? 'LM7805';
@@ -172,6 +172,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         if (spec.unmarked) part.unmarked = spec.unmarked;
         if (spec.smd) part.smd = true;
       }
+      if (kind === 'transformer') part.turns = spec.turns ?? 1;
       if (kind === 'capacitor') {
         part.uf = spec.uf;
         if (spec.ratedV) part.ratedV = spec.ratedV;
@@ -770,6 +771,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · ${t(`${part.uf} µF ${part.ratedV ?? 25} V electrolytic (stripe = −), holds ${(part.vC ?? 0).toFixed(2)} V`, `${part.uf} µF ${part.ratedV ?? 25} V elektrolytický (pruh = −), drží ${(part.vC ?? 0).toFixed(2)} V`)}${burnt}`
             : part.kind === 'inductor'
               ? `${part.label} · ${t('100 mH inductor, 25 Ω winding', 'cívka 100 mH, vinutí 25 Ω')}${burnt}`
+            : part.kind === 'transformer'
+              ? `${part.label} · ${t(`transformer ${formatTurns(part.turns ?? 1)}: primary P1 P2, secondary S1 S2 across the gap (dots = in phase)`, `transformátor ${formatTurns(part.turns ?? 1)}: primár P1 P2, sekundár S1 S2 přes mezeru (tečky = ve fázi)`)}${burnt}`
             : part.kind === 'motor'
               ? `${part.label} · ${t('9 V DC motor, 60 Ω winding', 'stejnosměrný motor 9 V, vinutí 60 Ω')}${motorNow(part)}${burnt}`
             : part.kind === 'zener'
@@ -1180,6 +1183,8 @@ function buildToolbox(
             ? `${item.uf} µF${item.ratedV ? ` ${item.ratedV} V` : ''}`
           : item.kind === 'inductor'
             ? t('Inductor 100 mH', 'Cívka 100 mH')
+          : item.kind === 'transformer'
+            ? t(`Transformer ${formatTurns(item.turns)}`, `Transformátor ${formatTurns(item.turns)}`)
           : item.kind === 'pot'
             ? t(`Pot ${formatOhms(item.ohms)}`, `Potenciometr ${formatOhms(item.ohms)}`)
           : item.kind === 'ldr'
@@ -1359,6 +1364,15 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('line', { x1: 30, y1: 18, x2: 30, y2: 24, stroke: '#9A9A9A', 'stroke-width': 1.6 }),
         s('rect', { x: 17, y: 1, width: 18, height: 18, rx: 3, fill: '#2F55A4' }),
         s('rect', { x: 29, y: 1, width: 5, height: 18, fill: '#A9BEE8' }),
+      );
+    case 'transformer':
+      // Iron core, copper winding, the ratio printed on it.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        s('rect', { x: 12, y: 2, width: 28, height: 22, rx: 2, fill: '#646A72' }),
+        s('rect', { x: 16, y: 6, width: 20, height: 14, rx: 2, fill: '#B86A2E' }),
+        s('text', { x: 26, y: 16, 'text-anchor': 'middle', 'font-size': 7, 'font-weight': 700, fill: '#FFF4E2' }, formatTurns(item.turns)),
       );
     case 'inductor':
       // Drum-core choke from the side: copper winding between two dark flanges.

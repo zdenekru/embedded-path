@@ -10,7 +10,7 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, potPins, regPins, rgbPins, spdtPins, timerPins } from '../circuit/rules';
+import { npnPins, potPins, regPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
 import type { Circuit, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
 import { t } from '../i18n';
 import { bjtCurrents, diodeCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type LampModel } from './solver';
@@ -235,6 +235,16 @@ const MAX_SETTLE_PERIODS = 60;
 
 /** Electrolytic capacitors: rated voltage; backwards beyond a volt and a half they pop. */
 export const CAPACITOR = { ratedV: 25, reverseV: 1.5 };
+/**
+ * A small transformer: 10 Ω of copper on the primary, the secondary's wound to match (10 Ω × turns²,
+ * so either side sees the same loss), 2 H of magnetising inductance across the primary. On AC the
+ * windings are coupled; on DC nothing crosses over, and the primary is just its copper: a nearly
+ * dead short that heats up.
+ */
+export const TRANSFORMER = { r1: 10, lm: 2, hotA: 0.3 } as const;
+/** Its secondary's copper. */
+export const secondaryOhms = (p: Part): number => TRANSFORMER.r1 * (p.turns ?? 1) ** 2;
+
 /** Film capacitors: no polarity, rated 100 V either way round. */
 export const FILM_CAP = { ratedV: 100 };
 
@@ -441,7 +451,8 @@ function simulateAC(circuit: Circuit, meter: MeterState | null): SimResult {
 const hasCaps = (c: Circuit): boolean => c.parts.some((p) => p.kind === 'capacitor' && !p.burnt);
 /** On AC, inductors remember their current as capacitors remember their voltage. */
 const isInductor = (p: Part): boolean => p.kind === 'inductor' && !p.burnt;
-const hasMemory = (c: Circuit): boolean => hasCaps(c) || c.parts.some(isInductor);
+const isTransformer = (p: Part): boolean => p.kind === 'transformer' && !p.burnt;
+const hasMemory = (c: Circuit): boolean => hasCaps(c) || c.parts.some(isInductor) || c.parts.some(isTransformer);
 /** Parts that conduct one way or switch: with them the trapezoidal rule rings, so backward Euler. */
 const NONLINEAR: Part['kind'][] = ['led', 'rgb', 'diode', 'zener', 'npn', 'pnp', 'lamp', 'relay', 'timer', 'reg', 'motor'];
 
@@ -466,6 +477,11 @@ function runTransient(c: Circuit, peakV: number, hz: number, at: (c: Circuit, v:
   const coilI = new Map(coils.map((p) => [p.id, 0]));
   const coilSource = (v: number, i: number): number => -coilG * (trap ? v + (lk - INDUCTOR.ohms) * i : lk * i);
   for (const p of coils) state.set(p.id, { g: coilG, v: 0, j: 0 });
+  // A transformer's magnetising inductance, across its primary (no copper of its own here).
+  const xfs = c.parts.filter(isTransformer);
+  const mk = (trap ? 2 : 1) * TRANSFORMER.lm / dt;
+  const magI = new Map(xfs.map((p) => [p.id, 0]));
+  for (const p of xfs) state.set(p.id, { g: 1 / mk, v: 0, j: 0 });
   const step = (k: number): SimResult => {
     const r = at(c, peakV * Math.sin((2 * Math.PI * k) / STEPS_PER_PERIOD), state);
     for (const p of capParts) {
@@ -480,14 +496,20 @@ function runTransient(c: Circuit, peakV: number, hz: number, at: (c: Circuit, v:
       coilI.set(p.id, i);
       s.j = coilSource((i + (s.j ?? 0)) / s.g, i);
     }
+    for (const p of xfs) {
+      const s = state.get(p.id)!;
+      const i = r.current.get(`${p.id}:m`) ?? 0;
+      magI.set(p.id, i);
+      s.j = -s.g * (trap ? (i + (s.j ?? 0)) / s.g + mk * i : mk * i);
+    }
     return r;
   };
   for (let period = 0; period < MAX_SETTLE_PERIODS; period++) {
-    const before = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100)];
+    const before = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100), ...xfs.map((p) => magI.get(p.id)! * 100)];
     let burnt = false;
     for (let k = 0; k < STEPS_PER_PERIOD; k++) burnt = step(k).newlyBurnt.length > 0 || burnt;
     if (burnt) break;
-    const after = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100)];
+    const after = [...capParts.map((p) => state.get(p.id)!.v), ...coils.map((p) => coilI.get(p.id)! * 100), ...xfs.map((p) => magI.get(p.id)! * 100)];
     if (period > 0 && after.every((v, i) => Math.abs(v - before[i]) < 0.002)) break;
   }
   return Array.from({ length: AC_SAMPLES }, (_, k) => step(k % STEPS_PER_PERIOD));
@@ -738,7 +760,8 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'pnp' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'pnp' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg' && p.kind !== 'transformer');
+  const xfParts = circuit.parts.filter((p) => p.kind === 'transformer');
   const regParts = circuit.parts.filter((p) => p.kind === 'reg');
   const potParts = circuit.parts.filter((p) => p.kind === 'pot');
   const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
@@ -793,6 +816,12 @@ function solveOnce(
     const r = regRoles(p);
     if (r) regNodes.set(p.id, { input: nodeOf(netlist.netOfHole(r.input)), ref: nodeOf(netlist.netOfHole(r.ref)), output: nodeOf(netlist.netOfHole(r.output)) });
   }
+  // Transformer pins: P1, P2, S1, S2.
+  const xfNodes = new Map<string, number[]>();
+  for (const p of xfParts) {
+    const pins = transformerPins(p.legs);
+    if (pins) xfNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
   // 555 pins 1–8, and an inner node of its divider (between 1/3 and 2/3).
   const timerNodes = new Map<string, number[]>();
   for (const p of timerParts) {
@@ -839,6 +868,31 @@ function solveOnce(
       if (n[0] !== n[1]) elems.push({ kind: 'I', a: n[1], b: n[0], i: kick.amps }, { kind: 'G', a: n[0], b: n[1], g: 1e-6 });
     } else if (n[0] !== n[1]) elems.push({ kind: 'G', a: n[0], b: n[1], g: 1 / RELAY.coilOhms });
     if (relays.get(p.id) && n[2] !== n[3]) elems.push({ kind: 'G', a: n[2], b: n[3], g: 1 / SWITCH_OHMS });
+  }
+
+  for (const p of xfParts) {
+    const n = xfNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    const [p1, p2, s1, s2] = n;
+    const st = caps?.get(p.id);
+    if (!st) {
+      // DC: two separate windings of copper.
+      if (p1 !== p2) elems.push({ kind: 'G', a: p1, b: p2, g: 1 / TRANSFORMER.r1 });
+      if (s1 !== s2) elems.push({ kind: 'G', a: s1, b: s2, g: 1 / secondaryOhms(p) });
+      continue;
+    }
+    // AC: an ideal transformer with both windings' copper referred to the primary (i₁ = g·(v₁ − v₂/n),
+    // i₂ = −i₁/n), and the magnetising inductance across the primary.
+    const turns = p.turns ?? 1;
+    const g = 1 / (TRANSFORMER.r1 + secondaryOhms(p) / turns ** 2);
+    elems.push(
+      { kind: 'G', a: p1, b: p2, g },
+      { kind: 'K', a: p2, b: p1, cp: s1, cn: s2, gm: g / turns, i0: 0 },
+      { kind: 'G', a: s1, b: s2, g: g / turns ** 2 },
+      { kind: 'K', a: s2, b: s1, cp: p1, cn: p2, gm: g / turns, i0: 0 },
+      { kind: 'G', a: p1, b: p2, g: st.g },
+      { kind: 'I', a: p1, b: p2, i: st.j ?? 0 },
+    );
   }
 
   for (const p of potParts) {
@@ -997,6 +1051,32 @@ function solveOnce(
     const power = i1 * i1 * r1 + i2 * i2 * r2;
     resistorPower.set(p.id, power);
     if (power > RESISTOR_MAX_W) hotResistors.add(p.id);
+  }
+
+  // A transformer's id carries the current into P1 (and out of P2), "<id>:s" into S1, "<id>:m" its
+  // magnetising part.
+  for (const p of xfParts) {
+    const n = xfNodes.get(p.id);
+    if (!n || burnt.has(p.id)) {
+      current.set(p.id, 0);
+      current.set(`${p.id}:s`, 0);
+      continue;
+    }
+    const v1 = volts(n[0]) - volts(n[1]);
+    const v2 = volts(n[2]) - volts(n[3]);
+    const st = caps?.get(p.id);
+    if (!st) {
+      current.set(p.id, v1 / TRANSFORMER.r1);
+      current.set(`${p.id}:s`, v2 / secondaryOhms(p));
+      continue;
+    }
+    const turns = p.turns ?? 1;
+    const g = 1 / (TRANSFORMER.r1 + secondaryOhms(p) / turns ** 2);
+    const i1 = g * (v1 - v2 / turns);
+    const im = st.g * v1 - (st.j ?? 0);
+    current.set(p.id, i1 + im);
+    current.set(`${p.id}:s`, -i1 / turns);
+    current.set(`${p.id}:m`, im);
   }
 
   for (const p of spdtParts) {

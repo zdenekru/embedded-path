@@ -327,6 +327,41 @@ const LAMP: SymbolDef = {
   valueAt: [0, 3.2],
 };
 
+/** Transformer: two coils face to face, the core's two lines between them, dots on pins 1 and 3. */
+const coilArcs = (x: number, open: 1 | -1): SymGfx[] =>
+  [0, 1, 2, 3].map((k): SymGfx => {
+    const cy = -G * 1.2 + k * G * 0.8;
+    const r = G * 0.4;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 8; i++) {
+      const a = -Math.PI / 2 + (Math.PI * i) / 8;
+      pts.push([Math.round((x + open * r * Math.cos(a)) * 1e3) / 1e3, Math.round((cy + r * Math.sin(a)) * 1e3) / 1e3]);
+    }
+    return { k: 'line', pts };
+  });
+const TRANSFORMER: SymbolDef = {
+  pins: [
+    { num: '1', x: -2 * G, y: -2 * G },
+    { num: '2', x: -2 * G, y: 2 * G },
+    { num: '3', x: 2 * G, y: -2 * G },
+    { num: '4', x: 2 * G, y: 2 * G },
+  ],
+  gfx: [
+    L([-2 * G, -2 * G], [-G, -2 * G], [-G, -G * 1.6]),
+    L([-2 * G, 2 * G], [-G, 2 * G], [-G, G * 1.6]),
+    ...coilArcs(-G, -1),
+    L([-0.4, -G * 1.8], [-0.4, G * 1.8]),
+    L([0.4, -G * 1.8], [0.4, G * 1.8]),
+    ...coilArcs(G, 1),
+    L([2 * G, -2 * G], [G, -2 * G], [G, -G * 1.6]),
+    L([2 * G, 2 * G], [G, 2 * G], [G, G * 1.6]),
+    { k: 'circle', x: -G * 1.6, y: -G * 1.5, r: 0.35 },
+    { k: 'circle', x: G * 1.6, y: -G * 1.5, r: 0.35 },
+  ],
+  refAt: [0, -2 * G - 1.6],
+  valueAt: [0, 2 * G + 2],
+};
+
 /** DC motor: a circle with an M in it. */
 const MOTOR: SymbolDef = {
   pins: [
@@ -383,6 +418,7 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   R_LDR: LDR,
   LAMP,
   MOTOR,
+  XFMR: TRANSFORMER,
   U_7805: regulator({ in: '1', ref: '2', out: '3' }, 'GND'),
   U_317: regulator({ in: '3', ref: '1', out: '2' }, 'ADJ'),
 };

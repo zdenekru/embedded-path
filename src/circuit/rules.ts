@@ -24,10 +24,12 @@ export const LEG_SPAN: Record<PartKind, { min: number; max: number }> = {
   motor: { min: 2 * PITCH - 1, max: 5 * PITCH + 1 },
   // Pin 1 and pin 8 face each other across the centre gap (rows f and e).
   timer: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
+  // P1 and S1 face each other across the gap, the same way.
+  transformer: { min: 3 * PITCH - 1, max: 3 * PITCH + 1 },
 };
 
 /** How many pins a part has. Parts with more than two have them in a straight row; legs are the outer two. */
-export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' ? 4 : kind === 'npn' || kind === 'pnp' || kind === 'spdt' || kind === 'pot' || kind === 'reg' ? 3 : 2);
+export const pinCount = (kind: PartKind): number => (kind === 'timer' ? 8 : kind === 'rgb' || kind === 'relay' || kind === 'transformer' ? 4 : kind === 'npn' || kind === 'pnp' || kind === 'spdt' || kind === 'pot' || kind === 'reg' ? 3 : 2);
 export const isMultiPin = (kind: PartKind): boolean => pinCount(kind) > 2;
 
 /** `count` pins evenly between two outer legs; null if they miss the holes. */
@@ -88,15 +90,37 @@ export function timerPins(legs: readonly [HoleId, HoleId]): HoleId[] | null {
   return pins;
 }
 
+/** Parts that sit across the centre gap like a DIP chip: they only turn round, 180°. */
+export const isChip = (kind: PartKind): boolean => kind === 'timer' || kind === 'transformer';
+
+/**
+ * The four pins of a small transformer straddling the gap: P1, P2 (primary, on leg 0's row) and
+ * S1, S2 (secondary, across the gap). P1 and S1 are the dotted ends: in phase. Null if it does not
+ * fit on one board.
+ */
+export function transformerPins(legs: readonly [HoleId, HoleId]): [HoleId, HoleId, HoleId, HoleId] | null {
+  const a = parseHole(legs[0]);
+  const b = parseHole(legs[1]);
+  if (!a || !b || a.col !== b.col) return null;
+  const up = a.row === 'f' && b.row === 'e';
+  if (!up && !(a.row === 'e' && b.row === 'f')) return null;
+  const last = a.col + 3 * (up ? 1 : -1);
+  if (last < 1 || boardOf(last) !== boardOf(a.col)) return null;
+  return [holeId(a.row, a.col), holeId(a.row, last), holeId(b.row, a.col), holeId(b.row, last)];
+}
+
+/** The chip's pins, whichever chip it is. */
+const chipPins = (kind: PartKind, legs: readonly [HoleId, HoleId]): HoleId[] | null => (kind === 'timer' ? timerPins(legs) : transformerPins(legs));
+
 /** Every hole a part's pins sit in. */
 export function pinsOf(part: Pick<Part, 'kind' | 'legs'>): HoleId[] {
-  if (part.kind === 'timer') return timerPins(part.legs) ?? [...part.legs];
+  if (isChip(part.kind)) return chipPins(part.kind, part.legs) ?? [...part.legs];
   if (isMultiPin(part.kind)) return rowPins(part.legs, pinCount(part.kind)) ?? [...part.legs];
   return [...part.legs];
 }
 
 /** How many columns apart a part's legs are when it comes out of the bin. */
-export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2, lamp: 2, reg: 2, motor: 3, pnp: 2 };
+export const DEFAULT_SPAN_COLS: Record<Exclude<PartKind, 'wire'>, number> = { resistor: 4, led: 1, rgb: 3, relay: 3, npn: 2, switch: 2, spdt: 2, button: 2, diode: 3, zener: 3, capacitor: 2, inductor: 3, timer: 3, pot: 2, ldr: 2, lamp: 2, reg: 2, motor: 3, pnp: 2, transformer: 3 };
 
 /** Holes taken by battery leads and part legs, optionally ignoring one part. */
 export function occupiedHoles(circuit: Circuit, ignorePartId?: string): Set<HoleId> {
@@ -124,9 +148,9 @@ export function legsValid(
   const d = distance(a, b);
   const span = LEG_SPAN[kind];
   if (d < span.min || d > span.max) return false;
-  if (kind === 'timer') {
-    const pins = timerPins([a, b]);
-    return pins !== null && pins.every((h) => !taken.has(h)) && parseHole(pins[3])!.col <= lastCol;
+  if (isChip(kind)) {
+    const pins = chipPins(kind, [a, b]);
+    return pins !== null && pins.every((h) => !taken.has(h) && parseHole(h)!.col <= lastCol);
   }
   if (isMultiPin(kind)) {
     // All pins must land in free holes, in a straight row.
@@ -138,7 +162,7 @@ export function legsValid(
 
 /** Default leg positions for a part dropped with its first leg at `hole`. */
 export function defaultLegs(kind: PartKind, hole: HoleId): [HoleId, HoleId] | null {
-  if (kind === 'timer') {
+  if (isChip(kind)) {
     // Across the gap, reading left to right from this column.
     const col = parseHole(hole)?.col;
     return col ? [holeId('f', col), holeId('e', col)] : null;
