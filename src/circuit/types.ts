@@ -1,6 +1,6 @@
 import type { HoleId } from './breadboard';
 
-export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp' | 'transformer';
+export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp' | 'transformer' | 'fet';
 
 /** A 555 timer's output stage: unpowered, low (discharge on) or high. */
 export type TimerState = 'off' | 'low' | 'high';
@@ -9,6 +9,9 @@ export type LedColor = 'red' | 'yellow' | 'green' | 'blue';
 
 /** Linear voltage regulators: the fixed 5 V LM7805 or the adjustable LM317 (1.25 V above its ADJ pin). */
 export type RegModel = 'LM7805' | 'LM317';
+
+/** Field-effect transistors: N-channel MOSFETs (2N7000, IRLZ44N logic-level, IRFZ44N standard), a P-channel MOSFET (IRF9540N), an N-channel JFET (2N5457). */
+export type FetModel = '2N7000' | 'IRLZ44N' | 'IRFZ44N' | 'IRF9540N' | '2N5457';
 
 /** How much light falls on a light-dependent resistor. */
 export type LightLevel = 'dark' | 'dusk' | 'room' | 'torch';
@@ -52,6 +55,13 @@ export interface Part {
   /** Regulators: which one (LM7805 when missing), and whether a heatsink is screwed to its tab. */
   model?: RegModel;
   heatsink?: boolean;
+  /**
+   * Field-effect transistors (kind fet): which one. Its three pins in a row follow the part's case
+   * (see FET_MODELS): 2N7000 S G D, 2N5457 D S G (TO-92); IRLZ44N, IRFZ44N, IRF9540N G D S (TO-220).
+   */
+  fet?: FetModel;
+  /** MOSFETs: the charge on the gate as a voltage (gate minus source), carried from one moment to the next. */
+  gateV?: number;
   /** Light-dependent resistors: the light on them (room light when missing). */
   light?: LightLevel;
   /** A resistor whose colour bands are worn off, known only by this letter (or, with `smd`, its printed code). */

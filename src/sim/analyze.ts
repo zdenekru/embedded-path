@@ -10,10 +10,10 @@ import {
   type MeterState,
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
-import { npnPins, potPins, regPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
-import type { Circuit, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
+import { fetPins, npnPins, potPins, regPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
+import type { Circuit, FetModel, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
 import { t } from '../i18n';
-import { bjtCurrents, diodeCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type LampModel } from './solver';
+import { bjtCurrents, diodeCurrent, fetCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type FetLaw, type LampModel } from './solver';
 
 /**
  * NE555 timer, a behavioural model. Inside: three 5 kΩ from VCC to GND (CTRL, pin 5, at 2/3 of the
@@ -285,6 +285,91 @@ export interface TransistorState {
   region: 'off' | 'active' | 'saturated' | 'reversed' | 'burnt';
 }
 
+/** A FET's pins: drain, gate, source. */
+export type FetPin = 'D' | 'G' | 'S';
+
+/**
+ * Field-effect transistors. `vth`: an enhancement MOSFET's gate threshold (a P-channel's as a
+ * positive number, its gate that far below its source); a JFET's pinch-off voltage, below 0.
+ * `k` sets how hard it conducts above that (see FetLaw). Limits: continuous current and power
+ * (`maxA`, `maxW`: warm), and where it dies (`burnA`, `burnW`). TO-220 parts here have no heatsink.
+ *
+ * - 2N7000: small N-channel, TO-92. Threshold about 2.1 V, about 1.3 Ω on at 10 V, 200 mA, 400 mW.
+ * - IRLZ44N: logic-level N-channel, TO-220. Threshold about 1.5 V, a few milliohms from 3.3 V on.
+ * - IRFZ44N: standard N-channel, TO-220. Threshold up to 4 V (3.6 V here): a 3.3 V pin leaves it off.
+ * - IRF9540N: P-channel, TO-220. On with its gate about 3 V or more below its source.
+ * - 2N5457: N-channel JFET, TO-92. Normally on, about 3 mA with its gate on its source (IDSS),
+ *   pinched off with the gate 1.5 V below it.
+ */
+export const FET_MODELS: Record<FetModel, FetLaw & { channel: 'n' | 'p'; jfet?: boolean; pins: [FetPin, FetPin, FetPin]; to220: boolean; maxA: number; maxW: number; burnA: number; burnW: number }> = {
+  '2N7000': { channel: 'n', pins: ['S', 'G', 'D'], to220: false, vth: 2.1, k: 0.1, lambda: 0.01, maxA: 0.2, maxW: 0.4, burnA: 0.8, burnW: 1.2 },
+  IRLZ44N: { channel: 'n', pins: ['G', 'D', 'S'], to220: true, vth: 1.5, k: 25, lambda: 0.005, maxA: 10, maxW: 2, burnA: 50, burnW: 5 },
+  IRFZ44N: { channel: 'n', pins: ['G', 'D', 'S'], to220: true, vth: 3.6, k: 20, lambda: 0.005, maxA: 10, maxW: 2, burnA: 50, burnW: 5 },
+  IRF9540N: { channel: 'p', pins: ['G', 'D', 'S'], to220: true, vth: 3, k: 8, lambda: 0.005, maxA: 5, maxW: 2, burnA: 25, burnW: 5 },
+  '2N5457': { channel: 'n', jfet: true, pins: ['D', 'S', 'G'], to220: false, vth: -1.5, k: (2 * 0.003) / 1.5 ** 2, lambda: 0.005, maxA: 0.01, maxW: 0.31, burnA: 0.05, burnW: 1 },
+};
+export const fetModel = (p: Pick<Part, 'fet'>): FetModel => p.fet ?? '2N7000';
+export const fetSpec = (p: Pick<Part, 'fet'>): (typeof FET_MODELS)[FetModel] => FET_MODELS[fetModel(p)];
+/** A MOSFET (not a JFET): its gate is insulated, and it holds its charge. */
+export const isMosfet = (p: Pick<Part, 'kind' | 'fet'>): boolean => p.kind === 'fet' && !fetSpec(p).jfet;
+
+/** A FET's name in the parts bin. */
+export function fetToolName(m: FetModel): string {
+  const spec = FET_MODELS[m];
+  if (spec.jfet) return t(`JFET ${m}`, `JFET ${m}`);
+  if (m === 'IRLZ44N') return t(`${m} logic-level`, `${m} logická úroveň`);
+  return spec.channel === 'p' ? t(`${m} P-MOSFET`, `${m} P-MOSFET`) : t(`${m} N-MOSFET`, `${m} N-MOSFET`);
+}
+
+/** Store each MOSFET's gate charge on its part, for the next moment (see GATE_HOLD_S). */
+export function rememberGates(parts: Part[], sim: SimResult): void {
+  for (const p of parts) {
+    const f = p.kind === 'fet' ? sim.fets.get(p.id) : undefined;
+    if (f && isMosfet(p)) p.gateV = p.burnt ? 0 : f.gateV;
+  }
+}
+
+/** A FET's pins by role. Null if it does not fit. */
+export function fetRoles(p: Pick<Part, 'legs' | 'fet'>): { d: HoleId; g: HoleId; s: HoleId } | null {
+  const pins = fetPins(p.legs);
+  if (!pins) return null;
+  const at = (r: FetPin): HoleId => pins[fetSpec(p).pins.indexOf(r)];
+  return { d: at('D'), g: at('G'), s: at('S') };
+}
+
+/**
+ * A MOSFET's insulated gate is a small capacitor: it keeps its charge with nothing connected. Here a
+ * voltage source of the remembered charge behind a megohm, between gate and source: anything that
+ * really drives the gate overpowers it at once; a gate left floating stays where it was.
+ */
+export const GATE_HOLD_S = 1e-6;
+/** Body diode of a MOSFET (source to drain for N-channel), and a JFET's gate junctions. */
+const BODY_DIODE = { is: 1e-12, nvt: 0.05 } as const;
+const JFET_GATE = { is: 1e-14, nvt: 0.02585 } as const;
+
+/**
+ * Operating point of a FET. A P-channel's numbers are mirrored (source–gate, source–drain, current
+ * out of its drain) so the same tests read both. `id`: drain current, from drain to source (N).
+ */
+export interface FetState {
+  id: number;
+  vgs: number;
+  vds: number;
+  power: number;
+  /**
+   * off: the gate below its threshold (a JFET: pinched off); ohmic: fully on, like a small resistor;
+   * saturation: on, but the channel pinched at the drain, so it sets the current itself;
+   * reversed: current flows backwards, source to drain (through the body diode); burnt.
+   */
+  region: 'off' | 'ohmic' | 'saturation' | 'reversed' | 'burnt';
+  /** Drain–source resistance it shows now (ohms), Infinity when off. */
+  rds: number;
+  /** Gate minus source, unmirrored: what a MOSFET's gate keeps for the next moment (see Part.gateV). */
+  gateV: number;
+  /** A MOSFET's gate connected to nothing that could charge or discharge it. */
+  floating: boolean;
+}
+
 /** The resistance range beeps below this: continuity. */
 export const CONTINUITY_OHMS = 50;
 
@@ -337,6 +422,8 @@ export interface SimResult {
   timers: Map<string, TimerState>;
   /** Transistors by part id. Their collector current is also in `current`, the base current under "<id>:b". */
   transistors: Map<string, TransistorState>;
+  /** Field-effect transistors by part id. Their drain current is also in `current`, the gate current under "<id>:g". */
+  fets: Map<string, FetState>;
   meter: MeterReading | null;
   /** Diodes and zeners by part id: current anode → cathode, voltage, power. */
   diodes: Map<string, { i: number; v: number; power: number }>;
@@ -454,7 +541,7 @@ const isInductor = (p: Part): boolean => p.kind === 'inductor' && !p.burnt;
 const isTransformer = (p: Part): boolean => p.kind === 'transformer' && !p.burnt;
 const hasMemory = (c: Circuit): boolean => hasCaps(c) || c.parts.some(isInductor) || c.parts.some(isTransformer);
 /** Parts that conduct one way or switch: with them the trapezoidal rule rings, so backward Euler. */
-const NONLINEAR: Part['kind'][] = ['led', 'rgb', 'diode', 'zener', 'npn', 'pnp', 'lamp', 'relay', 'timer', 'reg', 'motor'];
+const NONLINEAR: Part['kind'][] = ['led', 'rgb', 'diode', 'zener', 'npn', 'pnp', 'fet', 'lamp', 'relay', 'timer', 'reg', 'motor'];
 
 /**
  * AC with capacitors or inductors: step through time. The capacitors start where a DC solution at
@@ -571,6 +658,12 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
     for (const p of circuit.parts) if ((p.kind === 'resistor' || p.kind === 'ldr' || p.kind === 'pot') && (result.resistorPower.get(p.id) ?? 0) > RESISTOR_BURN_W) over.add(p.id);
     for (const [id, t] of result.transistors) {
       if (Math.abs(t.ib) > NPN.burnIb || Math.abs(t.ic) > NPN.burnIc || t.power > NPN.burnW) over.add(id);
+    }
+    for (const [id, f] of result.fets) {
+      const part = circuit.parts.find((p) => p.id === id);
+      const m = part && fetSpec(part);
+      const ig = Math.abs(result.current.get(`${id}:g`) ?? 0);
+      if (m && (Math.abs(f.id) > m.burnA || f.power > m.burnW || ig > NPN.burnIb)) over.add(id);
     }
     // A 555 with its output shorted, or its supply the wrong way round.
     for (const p of circuit.parts) {
@@ -760,13 +853,14 @@ function solveOnce(
   const netlist = buildNetlist(circuit);
   const { battery } = circuit;
   const ground = netlist.minus;
-  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'pnp' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg' && p.kind !== 'transformer');
+  const components = circuit.parts.filter((p) => p.kind !== 'wire' && p.kind !== 'led' && p.kind !== 'rgb' && p.kind !== 'relay' && p.kind !== 'npn' && p.kind !== 'pnp' && p.kind !== 'spdt' && p.kind !== 'timer' && p.kind !== 'pot' && p.kind !== 'reg' && p.kind !== 'transformer' && p.kind !== 'fet');
   const xfParts = circuit.parts.filter((p) => p.kind === 'transformer');
   const regParts = circuit.parts.filter((p) => p.kind === 'reg');
   const potParts = circuit.parts.filter((p) => p.kind === 'pot');
   const timerParts = circuit.parts.filter((p) => p.kind === 'timer');
   const relayParts = circuit.parts.filter((p) => p.kind === 'relay');
   const npnParts = circuit.parts.filter(isBjt);
+  const fetParts = circuit.parts.filter((p) => p.kind === 'fet');
   const spdtParts = circuit.parts.filter((p) => p.kind === 'spdt');
   const channels = ledChannels(circuit);
 
@@ -797,6 +891,12 @@ function solveOnce(
   for (const p of npnParts) {
     const pins = npnPins(p.legs);
     if (pins) npnNodes.set(p.id, pins.map((h) => nodeOf(netlist.netOfHole(h))));
+  }
+  // FET pins by role: drain, gate, source.
+  const fetNodes = new Map<string, { d: number; g: number; s: number }>();
+  for (const p of fetParts) {
+    const r = fetRoles(p);
+    if (r) fetNodes.set(p.id, { d: nodeOf(netlist.netOfHole(r.d)), g: nodeOf(netlist.netOfHole(r.g)), s: nodeOf(netlist.netOfHole(r.s)) });
   }
   // Change-over switch pins: A, COM, B.
   const spdtNodes = new Map<string, number[]>();
@@ -932,6 +1032,25 @@ function solveOnce(
     elems.push({ kind: 'Q', e: n[0], b: n[1], c: n[2], is: NPN.is, bf: NPN.bf, br: NPN.br, nvt: NPN.nvt, pnp: p.kind === 'pnp' });
   }
 
+  // The gates' remembered charge: kept apart, so it does not count as a connection (see `floating`).
+  const holds: Elem[] = [];
+  for (const p of fetParts) {
+    const n = fetNodes.get(p.id);
+    if (!n || burnt.has(p.id)) continue;
+    const m = fetSpec(p);
+    const pch = m.channel === 'p';
+    if (n.d !== n.s) elems.push({ kind: 'M', d: n.d, g: n.g, s: n.s, p: pch, vth: m.vth, k: m.k, lambda: m.lambda });
+    if (m.jfet) {
+      // The gate is a diode junction to the channel: forward it conducts, reversed it only pinches.
+      if (n.g !== n.s) elems.push({ kind: 'D', a: n.g, b: n.s, ...JFET_GATE });
+      if (n.g !== n.d) elems.push({ kind: 'D', a: n.g, b: n.d, ...JFET_GATE });
+    } else {
+      // The body diode, from source to drain (N-channel; the other way for P).
+      if (n.d !== n.s) elems.push(pch ? { kind: 'D', a: n.d, b: n.s, ...BODY_DIODE } : { kind: 'D', a: n.s, b: n.d, ...BODY_DIODE });
+      if (n.g !== n.s) holds.push({ kind: 'G', a: n.g, b: n.s, g: GATE_HOLD_S }, { kind: 'I', a: n.g, b: n.s, i: GATE_HOLD_S * (p.gateV ?? 0) });
+    }
+  }
+
   for (const p of timerParts) {
     const n = timerNodes.get(p.id);
     if (!n || burnt.has(p.id)) continue;
@@ -966,6 +1085,9 @@ function solveOnce(
     } else elems.push({ kind: 'I', a, b, i: load.i });
   }
 
+  // Which nodes something connects to − (or +, which the battery joins to it): a gate outside them floats.
+  const grounded = connectedToGround(index.size, elems);
+  elems.push(...holds);
   const start = guess ? Float64Array.from([...index.keys()], (net) => guess.get(net) ?? 0) : undefined;
   const sol = solveDC(index.size, elems, start);
   const volts = (node: number): number => nodeVoltage(sol.v, node);
@@ -1106,6 +1228,41 @@ function solveOnce(
     current.set(`${p.id}:b`, transistors.get(p.id)!.ib);
   }
 
+  const fets = new Map<string, FetState>();
+  for (const p of fetParts) {
+    const n = fetNodes.get(p.id);
+    if (!n) continue;
+    const m = fetSpec(p);
+    const sg = m.channel === 'p' ? -1 : 1;
+    const gateV = volts(n.g) - volts(n.s);
+    const vgs = sg * gateV;
+    const vds = sg * (volts(n.d) - volts(n.s));
+    const floating = !m.jfet && n.g >= 0 && !grounded[n.g];
+    if (burnt.has(p.id)) {
+      fets.set(p.id, { id: 0, vgs, vds, power: 0, region: 'burnt', rds: Infinity, gateV, floating });
+      current.set(p.id, 0);
+      current.set(`${p.id}:g`, 0);
+      continue;
+    }
+    const channel = n.d === n.s ? 0 : fetCurrent(vgs, vds, m).id;
+    // The body diode (MOSFET) or the gate junctions (JFET) add their share.
+    let body = 0;
+    let ig = 0;
+    if (m.jfet) {
+      const igs = diodeCurrent(vgs, JFET_GATE.is, JFET_GATE.nvt);
+      const igd = diodeCurrent(vgs - vds, JFET_GATE.is, JFET_GATE.nvt);
+      ig = igs + igd;
+      body = -igd;
+    } else if (n.d !== n.s) body = -diodeCurrent(-vds, BODY_DIODE.is, BODY_DIODE.nvt);
+    const id = channel + body;
+    const on = vgs > m.vth;
+    const region: FetState['region'] = id < -1e-6 && vds < 0 ? 'reversed' : !on ? 'off' : vds < vgs - m.vth ? 'ohmic' : 'saturation';
+    const rds = on && Math.abs(id) > 1e-9 ? Math.abs(vds / id) : Infinity;
+    fets.set(p.id, { id, vgs, vds, power: Math.abs(id * vds), region, rds, gateV, floating });
+    current.set(p.id, sg * id);
+    current.set(`${p.id}:g`, sg * ig);
+  }
+
   // A 555's id carries its output current, out of pin 3 (negative: sinking).
   for (const p of timerParts) {
     const n = timerNodes.get(p.id);
@@ -1144,6 +1301,7 @@ function solveOnce(
     relays: new Map(relays),
     timers: new Map(timerParts.map((p) => [p.id, timerState(p)])),
     transistors,
+    fets,
     meter: null,
     diodes,
     lamps,
@@ -1153,6 +1311,32 @@ function solveOnce(
     scope: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,
   };
+}
+
+/**
+ * For every node, whether a path of parts joins it to ground (node −1): conductances, diodes, lamps,
+ * transistors and FET channels count, current sources do not (nor does a FET's gate).
+ */
+function connectedToGround(n: number, elems: readonly Elem[]): boolean[] {
+  const parent = Array.from({ length: n + 1 }, (_, i) => i);
+  // Node −1 is slot n.
+  const slot = (k: number): number => (k < 0 ? n : k);
+  const find = (k: number): number => {
+    while (parent[k] !== k) k = parent[k] = parent[parent[k]];
+    return k;
+  };
+  const join = (a: number, b: number): void => {
+    parent[find(slot(a))] = find(slot(b));
+  };
+  for (const e of elems) {
+    if (e.kind === 'G' || e.kind === 'D' || e.kind === 'T' || e.kind === 'K') join(e.a, e.b);
+    else if (e.kind === 'Q') {
+      join(e.b, e.e);
+      join(e.c, e.e);
+    } else if (e.kind === 'M') join(e.d, e.s);
+  }
+  const g = find(n);
+  return Array.from({ length: n }, (_, k) => find(k) === g);
 }
 
 function ledState(i: number, vd: number, burnt: boolean, shorted: boolean): LedState {

@@ -6,7 +6,7 @@
 import { MAX_BOARDS, COLS, isHole, parseHole } from '../circuit/breadboard';
 import type { Battery, LedColor, Part, PartKind } from '../circuit/types';
 import { HEXES } from '../map/hexes';
-import { LIGHT_LEVELS, REG_MODELS } from '../sim/analyze';
+import { FET_MODELS, LIGHT_LEVELS, REG_MODELS } from '../sim/analyze';
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { t } from '../i18n';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
@@ -44,14 +44,16 @@ export function encounteredChallenges(isCompleted: (id: string) => boolean, isMa
   return [...ids].filter((id) => CHALLENGES[id]);
 }
 
-const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'motor', 'transformer', 'reg', 'switch', 'spdt', 'button', 'relay', 'npn', 'pnp', 'timer'];
+const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zener', 'capacitor', 'inductor', 'pot', 'ldr', 'lamp', 'motor', 'transformer', 'reg', 'switch', 'spdt', 'button', 'relay', 'npn', 'pnp', 'fet', 'timer'];
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
+const FET_ORDER = ['2N7000', 'IRLZ44N', 'IRFZ44N', 'IRF9540N', '2N5457'];
 
 function toolKey(t: ToolItem): string {
   if (t.kind === 'resistor') return `resistor:${t.ohms}`;
   if (t.kind === 'pot') return `pot:${t.ohms}`;
   if (t.kind === 'reg') return `reg:${t.model}`;
   if (t.kind === 'transformer') return `transformer:${t.turns}`;
+  if (t.kind === 'fet') return `fet:${t.fet}`;
   if (t.kind === 'led') return `led:${t.ledColor ?? 'red'}`;
   if (t.kind === 'capacitor') return `capacitor:${t.uf}:${t.ratedV ?? 25}${t.film ? ':film' : ''}`;
   return t.kind;
@@ -73,6 +75,8 @@ function asTool(p: Part): ToolItem | null {
       return p.uf ? { kind: 'capacitor', uf: p.uf, ...(p.ratedV ? { ratedV: p.ratedV } : {}), ...(p.film ? { film: true } : {}) } : null;
     case 'transformer':
       return { kind: 'transformer', turns: p.turns ?? 1 };
+    case 'fet':
+      return { kind: 'fet', fet: p.fet ?? '2N7000' };
     case 'wire':
       return null;
     default:
@@ -86,6 +90,7 @@ function sortValue(t: ToolItem): number {
   if (t.kind === 'led') return LED_ORDER.indexOf(t.ledColor ?? 'red');
   if (t.kind === 'reg') return t.model === 'LM317' ? 1 : 0;
   if (t.kind === 'transformer') return t.turns;
+  if (t.kind === 'fet') return FET_ORDER.indexOf(t.fet);
   return 0;
 }
 
@@ -195,6 +200,7 @@ const PART_KINDS: Record<PartKind, true> = {
   relay: true,
   npn: true,
   pnp: true,
+  fet: true,
   wire: true,
   switch: true,
   spdt: true,
@@ -219,7 +225,7 @@ export function sandboxProject(save: SandboxSave): SandboxSave {
   return {
     battery: { ...save.battery },
     parts: save.parts.map((p) => {
-      const { vC: _vC, coilA: _coilA, timer: _timer, flips: _flips, flipAt: _flipAt, lastHighS: _h, lastLowS: _l, ...rest } = p;
+      const { vC: _vC, gateV: _gateV, coilA: _coilA, timer: _timer, flips: _flips, flipAt: _flipAt, lastHighS: _h, lastLowS: _l, ...rest } = p;
       return rest;
     }),
     instrument: save.instrument,
@@ -280,6 +286,7 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
     setting('ratedV', positive(raw.ratedV));
     setting('pos', num(raw.pos) !== undefined ? Math.min(1, Math.max(0, num(raw.pos)!)) : undefined);
     setting('model', oneOf(raw.model, Object.keys(REG_MODELS) as (keyof typeof REG_MODELS)[]));
+    setting('fet', oneOf(raw.fet, Object.keys(FET_MODELS) as (keyof typeof FET_MODELS)[]));
     setting('light', oneOf(raw.light, LIGHT_LEVELS));
     setting('ledColor', oneOf(raw.ledColor, LED_COLORS));
     setting('unmarked', str(raw.unmarked));

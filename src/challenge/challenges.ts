@@ -4,9 +4,9 @@ import type { ScopeCapture } from '../views/meterDraw';
 import { cursorReadout, hzText, scopeView, timeText, voltText, type ScopeSettings, type ScopeView } from '../sim/scope';
 import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins, transformerPins } from '../circuit/rules';
-import type { Battery, Circuit, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
+import type { Battery, Circuit, FetModel, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
 import { bodeGain, toDb } from '../sim/bode';
-import { AC_SAMPLES, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, motorSpeed, regRoles, simulate, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { AC_SAMPLES, FET_MODELS, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, fetModel, fetRoles, motorSpeed, regRoles, rememberGates, simulate, type FetState, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatTurns, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
@@ -30,7 +30,8 @@ export type ToolItem =
   | { kind: 'lamp' }
   | { kind: 'motor' }
   | { kind: 'transformer'; turns: number }
-  | { kind: 'reg'; model: RegModel };
+  | { kind: 'reg'; model: RegModel }
+  | { kind: 'fet'; fet: FetModel };
 
 /** Everything a goal or hint can look at. */
 export interface GoalCtx {
@@ -176,6 +177,9 @@ function circuitHint(ctx: GoalCtx): Hint {
   if (sim.newlyBurnt.length > 0) {
     const part = c.parts.find((p) => p.id === sim.newlyBurnt[0]);
     if (part?.kind === 'resistor') return { level: 'bad', text: t(`Pfff! ${part.label} burned out: far more than its ¼ W went through it. Remove it.`, `Pfff! ${part.label} se spálil: prošlo jím mnohem víc než jeho ¼ W. Odstraň ho.`) };
+    if (part?.kind === 'fet') {
+      return { level: 'bad', text: t(`Pop! ${part.label} burned out: far more current or heat than its channel can take. Something drove a short through it (both transistors of a bridge leg on at once?), or it was left half on with a big load. Remove it.`, `Puk! ${part.label} se spálil: kanálem šel mnohem větší proud nebo teplo, než snese. Něco přes něj protlačilo zkrat (obě poloviny větve můstku sepnuté naráz?), nebo zůstal napůl otevřený s velkou zátěží. Odstraň ho.`) };
+    }
     if (part?.kind === 'npn') {
       return { level: 'bad', text: t(`Pop! ${part.label} burned out. The base is a diode to the emitter: straight on the battery, or through a tiny resistor, it swallows a huge current. Always feed the base through a resistor.`, `Puk! ${part.label} se spálil. Báze je vůči emitoru dioda: přímo na baterii nebo přes malinký rezistor spolkne obrovský proud. Bázi vždy napájej přes rezistor.`) };
     }
@@ -4025,6 +4029,566 @@ export const CM_COPY: ChallengeDef = {
   },
 };
 
+// ====================================================================== Unipolar transistors (FETs)
+
+const fets = (c: Circuit, model?: FetModel): Part[] => c.parts.filter((p) => p.kind === 'fet' && !p.burnt && (!model || fetModel(p) === model));
+/** A FET's pins as nets (drain, gate, source), or null when it is not on the board properly. */
+function fetNets(sim: SimResult, q: Part): { d: string; g: string; s: string } | null {
+  const r = fetRoles(q);
+  if (!r) return null;
+  const nl = sim.netlist;
+  return { d: nl.netOfHole(r.d), g: nl.netOfHole(r.g), s: nl.netOfHole(r.s) };
+}
+/**
+ * Every push button held, then let go: what the circuit does in each. After letting go the MOSFET
+ * gates keep what the held moment left on them (see rememberGates), and a moment passes.
+ */
+function holdThenRelease(ctx: GoalCtx): { held: SimResult; free: SimResult } {
+  const parts = ctx.circuit.parts.map((p) => (p.kind === 'button' ? { ...p, closed: true } : { ...p }));
+  const circuit = { ...ctx.circuit, parts };
+  const held = simulate(circuit);
+  rememberGates(parts, held);
+  for (const p of parts) if (p.kind === 'button') p.closed = false;
+  let free = simulate(circuit, null, undefined, held);
+  rememberGates(parts, free);
+  free = simulate(circuit, null, undefined, free);
+  return { held, free };
+}
+/** A FET whose channel carries a lit LED's current, in that simulation. */
+function ledThroughFet(sim: SimResult, c: Circuit): Part | null {
+  if (!leds(c).some((l) => sim.led.get(l.id) === 'lit')) return null;
+  return fets(c).find((q) => Math.abs(sim.fets.get(q.id)?.id ?? 0) >= LED_MODEL.litA * 0.9) ?? null;
+}
+const anyLit = (sim: SimResult, c: Circuit): boolean => leds(c).some((l) => ['lit', 'hot'].includes(sim.led.get(l.id) ?? ''));
+/** Whether a resistor joins these two nets. */
+const resistorBetween = (ctx: GoalCtx, a: string, b: string): boolean =>
+  resistors(ctx.circuit).some((r) => {
+    const x = ctx.sim.netlist.netOfHole(r.legs[0]);
+    const y = ctx.sim.netlist.netOfHole(r.legs[1]);
+    return a !== b && ((x === a && y === b) || (x === b && y === a));
+  });
+const volts = (v: number): string => `${signed(v, 2)} V`;
+/** The pins of a FET, as the hint reads them out. */
+const fetPinsText = (m: FetModel): string => FET_MODELS[m].pins.join(' ');
+
+const MOSFET_CARD: KnowledgeCard = {
+  title: t('The MOSFET', 'MOSFET'),
+  wiki: 'MOSFET',
+  html: t('<p>Three pins: <b>gate</b>, <b>drain</b>, <b>source</b>. The gate is a metal plate on a film of glass, insulated from everything: <b>no current</b> flows into it.</p><p>Raise the gate a few volts above the source and its field opens a <b>channel</b> from drain to source. Fully open, the channel is just a small resistance, R<sub>DS(on)</sub>: about 1.5 Ω for a 2N7000, a hundredth of an ohm for a power MOSFET.</p><p>A bipolar transistor is worked by a current; a field-effect transistor by a <b>voltage</b>.</p>', '<p>Tři vývody: <b>gate</b>, <b>drain</b>, <b>source</b>. Gate je kovová destička na vrstvičce skla, izolovaná ode všeho: <b>nepoteče</b> do ní žádný proud.</p><p>Zvedni gate o pár voltů nad source a její pole otevře <b>kanál</b> z drainu do source. Úplně otevřený kanál je jen malý odpor, R<sub>DS(on)</sub>: asi 1.5 Ω u 2N7000, setina ohmu u výkonového MOSFETu.</p><p>Bipolární tranzistor ovládá proud; tranzistor řízený polem <b>napětí</b>.</p>'),
+};
+const FET_PINS_CARD: KnowledgeCard = {
+  title: t('2N7000: S G D', '2N7000: S G D'),
+  wiki: 'TO-92',
+  html: t('<p>The 2N7000 comes in the same TO-92 case as the 2N3904, but its pins are not E B C. Flat face towards you: <b>S G D</b>, source, gate, drain.</p><p>Low-side switch: the load between + and the <b>drain</b>, the <b>source</b> on −, the signal on the <b>gate</b>. Every FET has its own order: read the datasheet.</p>', '<p>2N7000 je ve stejném pouzdře TO-92 jako 2N3904, ale vývody nemá E B C. Plochou stranou k tobě: <b>S G D</b>, source, gate, drain.</p><p>Spínání mínusu: zátěž mezi + a <b>drainem</b>, <b>source</b> na −, signál na <b>gate</b>. Každý FET má své pořadí: čti katalogový list.</p>'),
+};
+const GATE_CHARGE_CARD: KnowledgeCard = {
+  title: t('A pull-down for the gate', 'Pull-down pro gate'),
+  wiki: 'Pull-up_resistor',
+  html: t('<p>The insulated gate is a small <b>capacitor</b>. Charge it and let go: the charge has nowhere to leave, so the MOSFET <b>stays on</b>. A gate left floating picks up whatever is near: your finger, the next wire.</p><p>A <b>pull-down</b> from gate to source (10–100 kΩ) drains it whenever nothing drives it. A MOSFET gate must never be left to float.</p>', '<p>Izolovaná gate je malý <b>kondenzátor</b>. Nabij ho a pusť: náboj nemá kudy odtéct, takže MOSFET <b>zůstane sepnutý</b>. Plovoucí gate chytí, co je poblíž: tvůj prst, vedlejší drát.</p><p><b>Pull-down</b> z gate na source (10–100 kΩ) ji vybije, kdykoli ji nic nebudí. Gate MOSFETu se nikdy nesmí nechat plavat.</p>'),
+};
+const THRESHOLD_CARD: KnowledgeCard = {
+  title: t('Gate threshold', 'Prahové napětí gate'),
+  wiki: 'Threshold_voltage',
+  html: t('<p>Below V<sub>GS(th)</sub>, the <b>threshold</b>, the channel is shut. Around it the MOSFET wakes up, a few milliamps at first. Only a few volts higher is it fully on.</p><p>The datasheet’s V<sub>GS(th)</sub> is where a mere 1 mA flows (2N7000: 0.8–3 V). To switch a real load, look at the line R<sub>DS(on)</sub> and the gate voltage it is given for.</p>', '<p>Pod V<sub>GS(th)</sub>, <b>prahem</b>, je kanál zavřený. Kolem něj se MOSFET probouzí, nejdřív pár miliampér. Úplně otevřený je až o pár voltů výš.</p><p>V<sub>GS(th)</sub> v katalogovém listu je tam, kde teče pouhý 1 mA (2N7000: 0.8–3 V). Pro spínání skutečné zátěže se dívej na řádek R<sub>DS(on)</sub> a napětí gate, pro které platí.</p>'),
+};
+const FET_REGIONS_CARD: KnowledgeCard = {
+  title: t('Ohmic or saturated', 'Odporová oblast, nebo saturace'),
+  wiki: 'MOSFET#Modes_of_operation',
+  html: t('<p><b>Ohmic</b> (also linear): the gate well above the threshold, little voltage across drain–source. The channel behaves as a small resistor: this is a switch that is <b>on</b>.</p><p><b>Saturation</b>: the gate only just above the threshold. The channel pinches off near the drain and the MOSFET sets the current itself, whatever the voltage across it, and turns the rest into heat.</p><p>Careful: a bipolar transistor’s “saturated” means fully on. A MOSFET’s means the opposite.</p>', '<p><b>Odporová</b> (také lineární) oblast: gate dobře nad prahem, mezi drainem a source malé napětí. Kanál se chová jako malý rezistor: to je spínač, který je <b>sepnutý</b>.</p><p><b>Saturace</b>: gate jen kousek nad prahem. Kanál se u drainu zaškrtí a MOSFET si proud nastaví sám, ať je na něm jakékoli napětí, a zbytek promění v teplo.</p><p>Pozor: u bipolárního tranzistoru „saturovaný“ znamená úplně sepnutý. U MOSFETu je to naopak.</p>'),
+};
+const PMOS_CARD: KnowledgeCard = {
+  title: t('The P-channel MOSFET', 'MOSFET s kanálem P'),
+  wiki: 'Power_MOSFET',
+  html: t('<p>The N-channel’s mirror image, as the PNP is the NPN’s. Its <b>source</b> goes to <b>+</b>, and it switches on when the gate is pulled a few volts <b>below</b> the source.</p><p>So it is the high-side switch: the load between its drain and −, keeping its ground. A <b>pull-up</b> from gate to source keeps it off when nothing pulls the gate down. The IRF9540N: TO-220, pins <b>G D S</b>; in the symbol its arrow points <b>out</b>.</p>', '<p>Zrcadlový obraz kanálu N, jako je PNP zrcadlem NPN. Jeho <b>source</b> jde na <b>+</b> a sepne, když gate stáhneš o pár voltů <b>pod</b> source.</p><p>Proto spíná plus: zátěž mezi jeho drainem a −, která si nechá zem. <b>Pull-up</b> z gate na source ho drží zavřený, když gate nic nestahuje. IRF9540N: TO-220, vývody <b>G D S</b>; ve značce šipka míří <b>ven</b>.</p>'),
+};
+const LOGIC_LEVEL_CARD: KnowledgeCard = {
+  title: t('Logic-level MOSFETs', 'MOSFETy pro logickou úroveň'),
+  wiki: 'Logic_level',
+  html: t('<p>A <b>standard</b> power MOSFET (IRFZ44N) is specified fully on at V<sub>GS</sub> = 10 V; its threshold may be up to 4 V. From a 3.3 V pin it may not even start.</p><p>A <b>logic-level</b> one (IRLZ44N, the L gives it away) is specified at 4–5 V, threshold 1–2 V. Before you drive a MOSFET from a microcontroller, find R<sub>DS(on)</sub> at <b>your</b> gate voltage in its datasheet.</p>', '<p><b>Standardní</b> výkonový MOSFET (IRFZ44N) je zaručeně sepnutý při V<sub>GS</sub> = 10 V; práh může mít až 4 V. Z pinu s 3.3 V se nemusí ani pohnout.</p><p>MOSFET pro <b>logickou úroveň</b> (IRLZ44N, prozradí ho to L) má údaje pro 4–5 V a práh 1–2 V. Než MOSFET připojíš k mikrokontroléru, najdi v katalogovém listu R<sub>DS(on)</sub> pro <b>své</b> napětí gate.</p>'),
+};
+const GATE_DIVIDER_CARD: KnowledgeCard = {
+  title: t('A gate takes nothing', 'Gate nic neodebírá'),
+  wiki: 'Voltage_divider',
+  html: t('<p>The “3.3 V pin” here is just a divider, 18 kΩ over 10 kΩ: 9 V × 10 / 28 ≈ 3.2 V. A divider sags under any load, but a MOSFET gate is no load at all, so it keeps its 3.2 V.</p><p>Try that with a transistor’s base and the divider collapses.</p>', '<p>„Pin s 3.3 V“ je tady jen dělič, 18 kΩ nad 10 kΩ: 9 V × 10 / 28 ≈ 3.2 V. Dělič se pod každou zátěží prohne, ale gate MOSFETu není vůbec žádná zátěž, takže si svých 3.2 V udrží.</p><p>Zkus to s bází tranzistoru a dělič se zhroutí.</p>'),
+};
+const HBRIDGE_CARD: KnowledgeCard = {
+  title: t('The H-bridge', 'H-můstek'),
+  wiki: 'H-bridge',
+  html: t('<p>Four switches round a motor, drawn they make an <b>H</b>. Each side is a <b>half-bridge</b>: a P-channel from +, an N-channel from −, drains joined (the output), gates joined (the input). Input low: the P conducts, the output goes to +. Input high: the N conducts, it goes to −.</p><p>Outputs different: current flows through the motor one way or the other. Outputs alike: it stops (and brakes, its ends joined).</p>', '<p>Čtyři spínače kolem motoru, nakreslené tvoří <b>H</b>. Každá strana je <b>polomůstek</b>: kanál P od +, kanál N od −, drainy spojené (výstup), gate spojené (vstup). Vstup dole: vede P, výstup jde na +. Vstup nahoře: vede N, jde na −.</p><p>Výstupy různé: motorem teče proud jedním, nebo druhým směrem. Výstupy stejné: zastaví se (a brzdí, konce má spojené).</p>'),
+};
+const SHOOT_CARD: KnowledgeCard = {
+  title: t('Shoot-through', 'Průstřel'),
+  wiki: 'H-bridge#Operation',
+  html: t('<p>Never let both transistors of one side conduct together: they make a dead short from + to −, and something burns. Real drivers wait a moment, the <b>dead time</b>, between turning one off and the other on.</p><p>Each MOSFET also hides a <b>body diode</b> from source to drain. When the motor’s current is cut, those diodes catch its kick: the bridge needs no extra flyback diodes.</p>', '<p>Nikdy nenech vést oba tranzistory jedné strany naráz: udělají přímý zkrat z + do − a něco shoří. Skutečné budiče čekají chvilku, <b>mrtvou dobu</b>, mezi vypnutím jednoho a zapnutím druhého.</p><p>Každý MOSFET navíc skrývá <b>vnitřní diodu</b> ze source do drainu. Když se proud motoru přeruší, tyhle diody zachytí jeho kopanec: můstek nepotřebuje další ochranné diody.</p>'),
+};
+const JFET_CARD: KnowledgeCard = {
+  title: t('The JFET', 'JFET'),
+  wiki: 'JFET',
+  html: t('<p>The junction FET is the older field-effect transistor. Its channel is <b>open</b> to begin with: gate on source, the full current flows (I<sub>DSS</sub>, about 3 mA for a 2N5457).</p><p>Its gate is a diode junction, used backwards: pull the gate <b>below</b> the source and the junction widens, squeezing the channel, until at the <b>pinch-off</b> voltage (here about −1.5 V) it is shut. The 2N5457 in TO-92: pins <b>D S G</b>.</p>', '<p>Tranzistor řízený polem s přechodem je starší FET. Jeho kanál je od začátku <b>otevřený</b>: gate na source a teče plný proud (I<sub>DSS</sub>, u 2N5457 asi 3 mA).</p><p>Gate je přechod diody zapojený obráceně: stáhni gate <b>pod</b> source a přechod se rozšíří, zúží kanál, až se při napětí <b>zaškrcení</b> (tady asi −1.5 V) zavře. 2N5457 v TO-92: vývody <b>D S G</b>.</p>'),
+};
+const CCS_CARD: KnowledgeCard = {
+  title: t('A JFET current source', 'Zdroj proudu s JFETem'),
+  wiki: 'Current_source',
+  html: t('<p>Gate on −, a resistor from source to −. More current lifts the source, which pulls the gate further below it, which lets less current through: it settles on <b>one current</b>, set by the resistor.</p><p>As long as the JFET keeps a volt or two across it (saturation), that current hardly changes, whatever the load or the supply. Two parts make a steady LED driver.</p>', '<p>Gate na −, rezistor ze source na −. Větší proud zvedne source, ten stáhne gate hlouběji pod něj a ta pustí méně proudu: ustálí se na <b>jednom proudu</b>, který nastaví rezistor.</p><p>Dokud si JFET nechá volt nebo dva (saturace), ten proud se skoro nezmění, ať je zátěž nebo napájení jakékoli. Dvě součástky dají stálý budič LED.</p>'),
+};
+
+/** Shared FET feedback: smoke, missing, in backwards. */
+function fetHint(ctx: GoalCtx, model: FetModel): Hint | null {
+  const trouble = troubleHint(ctx);
+  if (trouble) return trouble;
+  const q = fets(ctx.circuit, model)[0];
+  if (!q) return { level: 'info', text: t(`Put the ${model} on the board. Its pins, left to right as drawn: ${fetPinsText(model)}.`, `Polož ${model} na desku. Jeho vývody zleva doprava, jak je nakreslený: ${fetPinsText(model)}.`) };
+  const f = ctx.sim.fets.get(q.id);
+  if (f?.region === 'reversed') {
+    return { level: 'warn', text: t(`${q.label} is in backwards: current flows from its source to its drain through the diode hidden inside, and the gate has no say. Select it and press Flip.`, `${q.label} je zapojený obráceně: proud teče ze source do drainu přes diodu ukrytou uvnitř a gate do toho nemá co mluvit. Vyber ho a stiskni Otočit.`) };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- FET-0-1 Switched by a voltage
+
+export const FET_SWITCH: ChallengeDef = {
+  id: 'fet-switch',
+  title: t('Switched by a voltage', 'Spíná ho napětí'),
+  brief: t('Switch the LED with a 2N7000 MOSFET, pins S G D: source (S) to −, and + → 470 Ω → LED → drain (D). The button joins the gate (G) to + through 10 kΩ. Hold it, then let go and watch the LED. Then fit 100 kΩ from gate to source, and try again.', 'Spínej LED MOSFETem 2N7000 s vývody S G D: source (S) na − a + → 470 Ω → LED → drain (D). Tlačítko připojí gate (G) přes 10 kΩ na +. Podrž ho, pak pusť a sleduj LED. Pak dej 100 kΩ z gate na source a zkus to znovu.'),
+  intro: {
+    kicker: t('New hex', 'Nový hex'),
+    headline: t('Unipolar Transistors', 'Unipolární tranzistory'),
+    body: t('A bipolar transistor is worked by a current into its base. A field-effect transistor is worked by a voltage on its gate, and the gate is insulated: it takes no current at all. That makes MOSFETs the switches of choice for microcontrollers and power, and it brings one surprise.', 'Bipolární tranzistor ovládá proud do báze. Tranzistor řízený polem ovládá napětí na gate, a gate je izolovaná: neodebírá vůbec žádný proud. Proto jsou MOSFETy oblíbené spínače pro mikrokontroléry i výkon, a přinášejí jedno překvapení.'),
+    tools: [t('N-channel MOSFET (2N7000)', 'MOSFET s kanálem N (2N7000)'), t('Push button', 'Tlačítko')],
+    knowledge: [t('The MOSFET', 'MOSFET'), t('2N7000: S G D', '2N7000: S G D'), t('A pull-down for the gate', 'Pull-down pro gate')],
+  },
+  success: t('The gate took no current at all, only a voltage: 10 kΩ or 1 MΩ, it would not care. But an insulated gate is a tiny capacitor: once charged it stays charged, and the MOSFET stayed on with nothing connected. The pull-down drains it the moment the button lets go. Every MOSFET gate needs one, or something that always drives it.', 'Gate nebrala žádný proud, jen napětí: 10 kΩ nebo 1 MΩ, bylo by jí to jedno. Jenže izolovaná gate je malinký kondenzátor: jednou nabitá zůstane nabitá, a MOSFET zůstal sepnutý, i když k němu nic nevedlo. Pull-down ji vybije, jakmile tlačítko pustí. Každá gate MOSFETu ho potřebuje, nebo něco, co ji pořád budí.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'fet', fet: '2N7000' }, { kind: 'button' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }, { kind: 'resistor', ohms: 100000 }],
+  goals: [
+    { id: 'on', label: t('Hold the button: the LED lights through the MOSFET', 'Drž tlačítko: LED svítí přes MOSFET'), latch: true, met: (ctx) => buttonsHeld(ctx.circuit) && ledSafe(ctx) && Boolean(ledThroughFet(ctx.sim, ctx.circuit)) },
+    {
+      id: 'stays',
+      label: t('Let go, nothing else on the gate: the LED stays on', 'Pusť, na gate nic dalšího: LED svítí dál'),
+      latch: true,
+      met: (ctx) => !buttonsHeld(ctx.circuit) && ctx.circuit.parts.some((p) => p.kind === 'button') && fets(ctx.circuit).some((q) => { const f = ctx.sim.fets.get(q.id); return Boolean(f?.floating && Math.abs(f.id) >= LED_MODEL.litA * 0.9); }) && ledLit(ctx),
+    },
+    {
+      id: 'pulldown',
+      label: t('With a pull-down: let go, and the LED goes out', 'S pull-downem: pusť a LED zhasne'),
+      met: (ctx) => {
+        if (!fets(ctx.circuit).length || !ctx.circuit.parts.some((p) => p.kind === 'button')) return false;
+        const { held, free } = holdThenRelease(ctx);
+        return Boolean(ledThroughFet(held, ctx.circuit)) && !anyLit(free, ctx.circuit) && fets(ctx.circuit).every((q) => !free.fets.get(q.id)?.floating);
+      },
+    },
+    noBurnt,
+  ],
+  knowledge: [MOSFET_CARD, FET_PINS_CARD, GATE_CHARGE_CARD],
+  hint(ctx) {
+    const h = fetHint(ctx, '2N7000');
+    if (h) return h;
+    const q = fets(ctx.circuit)[0];
+    const f = ctx.sim.fets.get(q.id)!;
+    const l = ctx.latched ?? new Set<string>();
+    if (buttonsHeld(ctx.circuit)) {
+      if (f.vgs < FET_MODELS['2N7000'].vth) return { level: 'info', text: t(`The button is held, but the gate sees only ${volts(f.vgs)}. Wire the gate (G, the middle pin) → 10 kΩ → button → +.`, `Tlačítko držíš, ale gate vidí jen ${volts(f.vgs)}. Zapoj gate (G, prostřední vývod) → 10 kΩ → tlačítko → +.`) };
+      if (ledThroughFet(ctx.sim, ctx.circuit) && ledSafe(ctx)) {
+        return { level: 'good', text: t(`The gate sits at ${volts(f.vgs)} and takes no current at all. ${q.label} passes ${formatAmps(Math.abs(f.id))} with only ${volts(f.vds)} across it. Now let go.`, `Gate sedí na ${volts(f.vgs)} a neodebírá vůbec žádný proud. ${q.label} pustí ${formatAmps(Math.abs(f.id))} a nechá si jen ${volts(f.vds)}. Teď pusť.`) };
+      }
+      return { level: 'info', text: t('The MOSFET is on, but the LED has no path through it: + → 470 Ω → LED (+ leg first) → drain (D); source (S) → −.', 'MOSFET je sepnutý, ale LED přes něj nemá cestu: + → 470 Ω → LED (nožičkou + napřed) → drain (D); source (S) → −.') };
+    }
+    if (f.floating && ledThroughFet(ctx.sim, ctx.circuit)) {
+      return { level: 'good', text: t(`Still on, and nothing is connected to the gate! It keeps ${volts(f.vgs)} of charge, like a tiny capacitor. Now fit 100 kΩ from the gate to the source (or −), and hold and release the button again.`, `Pořád svítí, a přitom k gate nic nevede! Drží si náboj ${volts(f.vgs)}, jako malinký kondenzátor. Teď dej 100 kΩ z gate na source (nebo na −) a znovu podrž a pusť tlačítko.`) };
+    }
+    if (l.has('stays') && !f.floating) return { level: 'good', text: t('The pull-down holds the gate at the source: let go, and it is off at once. Hold and release to see it.', 'Pull-down drží gate na source: pustíš a je hned zavřený. Podrž a pusť, ať to vidíš.') };
+    return { level: 'info', text: t('Build + → 470 Ω → LED → drain, source → −, and gate → 10 kΩ → button → +. Then hold the button.', 'Postav + → 470 Ω → LED → drain, source → − a gate → 10 kΩ → tlačítko → +. Pak podrž tlačítko.') };
+  },
+};
+
+// ---------------------------------------------------------------- FET-0-2 Where it wakes up
+
+/** 2N7000 (S G D at f20 f21 f22) with its LED on the drain; a 10 kΩ pot from + to − drives the gate, turned nearly down. */
+const FET_THRESHOLD_PARTS: Part[] = [
+  { id: 'q1', kind: 'fet', label: 'Q1', legs: ['f20', 'f22'], fet: '2N7000' },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j20', 'bn20'], color: '#1F1F1F' },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['g24', 'g22'] },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h24', 'h28'], ohms: 470 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j28', 'bp28'], color: '#C9281C' },
+  { id: 'rv1', kind: 'pot', label: 'RV1', legs: ['f10', 'f12'], ohms: 10000, pos: 0.9 },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j10', 'bp10'], color: '#C9281C' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['j12', 'bn12'], color: '#1F1F1F' },
+  { id: 'w5', kind: 'wire', label: 'W5', legs: ['i11', 'i21'], color: '#2856C4' },
+];
+/** The probes on a FET's gate (red) and source (black): the reading, and the FET. */
+function gateReading(ctx: GoalCtx): { v: number; q: Part; f: FetState } | null {
+  if (!vMode(ctx)) return null;
+  for (const q of fets(ctx.circuit)) {
+    const n = fetNets(ctx.sim, q);
+    const f = ctx.sim.fets.get(q.id);
+    if (n && f && probesOnNets(ctx, n.g, n.s)) return { v: ctx.reading?.value ?? 0, q, f };
+  }
+  return null;
+}
+const d1Amps = (ctx: GoalCtx): number => ctx.sim.current.get('d1') ?? 0;
+
+export const FET_THRESHOLD: ChallengeDef = {
+  id: 'fet-threshold',
+  title: t('Where it wakes up', 'Kde se probudí'),
+  brief: t('RV1 sets Q1’s gate voltage. Measure it, red probe on the gate (column 21), black on the source (column 20), and turn RV1 slowly up: first a gate voltage that does nothing, then the moment the LED starts to glow, then fully on.', 'RV1 nastavuje napětí gate Q1. Měř ho, červený hrot na gate (sloupec 21), černý na source (sloupec 20), a pomalu otáčej RV1 nahoru: nejdřív napětí gate, které nic neudělá, pak okamžik, kdy LED začne svítit, pak úplně sepnutý.'),
+  success: t('Up to about 2 V nothing; then within a few tenths of a volt the LED went from dark to full brightness, and from 4 V on Q1 was a switch with almost nothing across it. That knee is the gate threshold, and every MOSFET has its own: always drive the gate well past it.', 'Asi do 2 V nic; pak během pár desetin voltu přešla LED ze tmy do plného jasu, a od 4 V byl Q1 spínač, na kterém skoro nic nezbylo. To koleno je prahové napětí gate a každý MOSFET má svoje: vždycky budi gate pořádně nad něj.'),
+  battery: BATTERY,
+  initial: FET_THRESHOLD_PARTS,
+  meter: true,
+  toolbox: [],
+  goals: [
+    { id: 'below', label: t('1–2 V on the gate: a voltage, yet the LED stays dark', '1–2 V na gate: napětí tam je, a LED přesto tmavá'), latch: true, met: (ctx) => { const g = gateReading(ctx); return Boolean(g && g.v >= 1 && g.v <= 2 && d1Amps(ctx) < LED_MODEL.dimA); } },
+    { id: 'edge', label: t('Measure the gate as the LED just glows (1–5 mA)', 'Změř gate, když LED právě začne svítit (1–5 mA)'), latch: true, met: (ctx) => { const g = gateReading(ctx); const i = d1Amps(ctx); return Boolean(g && i >= 0.001 && i <= 0.005); } },
+    { id: 'full', label: t('Over 4 V on the gate: fully on, under 0.1 V left across drain–source', 'Přes 4 V na gate: úplně sepnutý, mezi drainem a source pod 0.1 V'), latch: true, met: (ctx) => { const g = gateReading(ctx); return Boolean(g && g.v > 4 && g.f.region === 'ohmic' && g.f.vds < 0.1); } },
+  ],
+  knowledge: [THRESHOLD_CARD, FET_REGIONS_CARD, MOSFET_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx) ?? troubleHint(ctx);
+    if (trouble) return trouble;
+    if (ctx.meter?.mode !== 'V') return { level: 'info', text: t('Turn the dial to V.', 'Otoč přepínač na V.') };
+    const g = gateReading(ctx);
+    if (!g) return { level: 'info', text: t('Red probe on Q1’s gate (column 21, or anywhere on the blue wire), black on its source (column 20, or the − rail).', 'Červený hrot na gate Q1 (sloupec 21, nebo kamkoli na modrý drát), černý na jeho source (sloupec 20, nebo lištu −).') };
+    const i = d1Amps(ctx);
+    const l = ctx.latched ?? new Set<string>();
+    const now = t(`Gate ${volts(g.v)}, LED ${formatAmps(i)}.`, `Gate ${volts(g.v)}, LED ${formatAmps(i)}.`);
+    if (g.v < 1) return { level: 'info', text: `${now} ${t('Turn RV1 up a little (its slider), to between 1 and 2 V.', 'Otoč RV1 trochu nahoru (jeho jezdcem), mezi 1 a 2 V.')}` };
+    if (i < LED_MODEL.dimA) return { level: 'good', text: `${now} ${t('A voltage on the gate, and still nothing flows: the channel is shut below the threshold. Keep turning, slowly.', 'Na gate je napětí, a pořád nic neteče: pod prahem je kanál zavřený. Otáčej dál, pomalu.')}` };
+    if (i < 0.001) return { level: 'info', text: `${now} ${t('A faint glow: it is waking up. A touch more.', 'Slabé světélko: probouzí se. Ještě kousek.')}` };
+    if (i <= 0.005) return { level: 'good', text: `${now} ${t('There: the threshold, give or take. A few tenths of a volt more and it is fully on.', 'Tady je práh, plus minus. O pár desetin voltu víc a je úplně sepnutý.')}` };
+    if (g.f.region === 'saturation') return { level: 'info', text: `${now} ${t(`Bright, but ${g.q.label} still keeps ${volts(g.f.vds)}: it is setting the current itself (saturation). Keep going, past 4 V.`, `Svítí, ale ${g.q.label} si pořád nechává ${volts(g.f.vds)}: proud si nastavuje sám (saturace). Pokračuj, přes 4 V.`)}` };
+    if (!l.has('full') && g.v <= 4) return { level: 'info', text: `${now} ${t('Nearly fully on. Past 4 V.', 'Skoro úplně sepnutý. Přes 4 V.')}` };
+    return { level: 'good', text: `${now} ${t(`Fully on: only ${volts(g.f.vds)} across drain–source, about ${formatOhms(g.f.rds)}. Turning further changes almost nothing.`, `Úplně sepnutý: mezi drainem a source jen ${volts(g.f.vds)}, asi ${formatOhms(g.f.rds)}. Další otáčení skoro nic nezmění.`)}` };
+  },
+};
+
+// ---------------------------------------------------------------- FET-0-3 P-channel on top
+
+/** The P-channel MOSFET (any) feeding the motor's + lead from its drain, and how fast it runs. */
+function pHighSide(sim: SimResult, ctx: GoalCtx): { q: Part; f: FetState; speed: number } | null {
+  const nl = sim.netlist;
+  for (const m of motors(ctx.circuit)) {
+    if (nl.netOfHole(m.legs[1]) !== nl.minus) continue;
+    const top = nl.netOfHole(m.legs[0]);
+    for (const q of fets(ctx.circuit, 'IRF9540N')) {
+      const n = fetNets(sim, q);
+      const f = sim.fets.get(q.id);
+      if (n && f && n.d === top && n.s === nl.plus) return { q, f, speed: motorSpeed(sim.current.get(m.id) ?? 0) };
+    }
+  }
+  return null;
+}
+
+export const FET_HIGH: ChallengeDef = {
+  id: 'fet-high',
+  title: t('P-channel on top', 'Kanál P nahoře'),
+  brief: t('The motor’s − lead is wired to − for good: switch its + lead with an IRF9540N P-channel MOSFET, pins G D S. Source (S) on +, drain (D) to the motor (column 17). A 10 kΩ pull-up from gate to source keeps it off; the button pulls the gate to −.', 'Vývod − motoru je natrvalo na −: jeho vývod + spínej MOSFETem IRF9540N s kanálem P, vývody G D S. Source (S) na +, drain (D) k motoru (sloupec 17). Pull-up 10 kΩ z gate na source ho drží zavřený; tlačítko stahuje gate na −.'),
+  success: t('Gate 9 V below its source: fully on, the motor at full speed, and the MOSFET barely warm (a few hundredths of an ohm). Like the PNP on the high side, only no base current: the pull-up and the button carry under a milliamp, just to move a voltage.', 'Gate 9 V pod source: úplně sepnutý, motor na plné otáčky a MOSFET skoro studený (pár setin ohmu). Jako PNP na straně plusu, jen bez proudu báze: pull-up a tlačítko vedou pod miliampér, jen aby posunuly napětí.'),
+  battery: BATTERY,
+  initial: HS_PARTS,
+  toolbox: [{ kind: 'fet', fet: 'IRF9540N' }, { kind: 'button' }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'run', label: t('Hold the button: full speed, the MOSFET fully on', 'Drž tlačítko: plné otáčky, MOSFET úplně sepnutý'), latch: true, met: (ctx) => { const hs = buttonsHeld(ctx.circuit) ? pHighSide(ctx.sim, ctx) : null; return Boolean(hs && hs.speed >= 0.9 && hs.f.region === 'ohmic'); } },
+    {
+      id: 'stops',
+      label: t('Let go: the motor stops', 'Pusť: motor se zastaví'),
+      met: (ctx) => {
+        if (!ctx.circuit.parts.some((p) => p.kind === 'button')) return false;
+        const { held, free } = holdThenRelease(ctx);
+        return (pHighSide(held, ctx)?.speed ?? 0) >= 0.9 && motors(ctx.circuit).every((m) => motorSpeed(free.current.get(m.id) ?? 0) === 0);
+      },
+    },
+    { id: 'pullup', label: t('A 10 kΩ pull-up from gate to source', 'Pull-up 10 kΩ z gate na source'), met: (ctx) => fets(ctx.circuit, 'IRF9540N').some((q) => { const n = fetNets(ctx.sim, q); return Boolean(n && resistorBetween(ctx, n.g, n.s)); }) },
+    noBurnt,
+  ],
+  knowledge: [PMOS_CARD, HIGH_SIDE_CARD, GATE_CHARGE_CARD],
+  hint(ctx) {
+    const h = fetHint(ctx, 'IRF9540N');
+    if (h) return h;
+    const q = fets(ctx.circuit, 'IRF9540N')[0];
+    const n = fetNets(ctx.sim, q);
+    const nl = ctx.sim.netlist;
+    if (n && n.s !== nl.plus) return { level: 'info', text: t(`${q.label}’s source (S, the right pin) goes straight to +, its drain (D, the middle) to the motor’s + lead in column 17.`, `Source ${q.label} (S, pravý vývod) jde přímo na +, jeho drain (D, prostřední) k vývodu + motoru ve sloupci 17.`) };
+    const hs = pHighSide(ctx.sim, ctx);
+    if (!hs) return { level: 'info', text: t(`Join ${q.label}’s drain (D, the middle pin) to column 17, the motor’s + lead.`, `Spoj drain ${q.label} (D, prostřední vývod) se sloupcem 17, vývodem + motoru.`) };
+    if (buttonsHeld(ctx.circuit)) {
+      if (hs.f.vgs < FET_MODELS.IRF9540N.vth) return { level: 'info', text: t(`The button is held, but the gate is only ${volts(hs.f.vgs)} below the source. Wire the gate (G, the left pin) → button → −.`, `Tlačítko držíš, ale gate je jen ${volts(hs.f.vgs)} pod source. Zapoj gate (G, levý vývod) → tlačítko → −.`) };
+      return { level: 'good', text: t(`The gate is ${volts(hs.f.vgs)} below the source: fully on, ${formatAmps(Math.abs(hs.f.id))} to the motor with only ${volts(hs.f.vds)} lost. Now let go.`, `Gate je ${volts(hs.f.vgs)} pod source: úplně sepnutý, ${formatAmps(Math.abs(hs.f.id))} do motoru a ztratí se jen ${volts(hs.f.vds)}. Teď pusť.`) };
+    }
+    if (hs.speed > 0 && hs.f.floating) return { level: 'warn', text: t('It keeps running with the button released: the gate floats and keeps its charge. Fit the 10 kΩ pull-up from the gate to the source (+).', 'Běží dál i s puštěným tlačítkem: gate plave a drží si náboj. Dej pull-up 10 kΩ z gate na source (+).') };
+    return { level: 'info', text: t('Hold the button to run the motor, then let go.', 'Podrž tlačítko, ať motor běží, pak pusť.') };
+  },
+};
+
+// ---------------------------------------------------------------- FET-1 Logic-Level
+
+/**
+ * A "3.3 V pin": a divider 18 kΩ over 10 kΩ (column 7, about 3.2 V) wired to column 14. The
+ * motor's + lead is on +, its − lead wired to column 15; column 16 goes to −. A TO-220 MOSFET in
+ * f14–f16 (G D S) completes it.
+ */
+const LV_PARTS: Part[] = [
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['g3', 'g7'], ohms: 18000 },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j3', 'bp3'], color: '#C9281C' },
+  { id: 'r2', kind: 'resistor', label: 'R2', legs: ['h7', 'h11'], ohms: 10000 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j11', 'bn11'], color: '#1F1F1F' },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['i7', 'i14'], color: '#2856C4' },
+  { id: 'm1', kind: 'motor', label: 'M1', legs: ['g22', 'g19'] },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['j22', 'bp22'], color: '#C9281C' },
+  { id: 'w5', kind: 'wire', label: 'W5', legs: ['h19', 'h15'], color: '#E0A020' },
+  { id: 'w6', kind: 'wire', label: 'W6', legs: ['j16', 'bn16'], color: '#1F1F1F' },
+];
+/** A MOSFET of that model carrying the motor's current from its drain: where its gate is, how fast the motor runs. */
+function lvDrive(ctx: GoalCtx, model: FetModel): { q: Part; f: FetState; gate: 'pin' | 'plus' | 'other'; speed: number } | null {
+  const nl = ctx.sim.netlist;
+  const m = motors(ctx.circuit)[0];
+  if (!m) return null;
+  const pin = nl.netOfHole('h7');
+  const low = nl.netOfHole(m.legs[1]);
+  for (const q of fets(ctx.circuit, model)) {
+    const n = fetNets(ctx.sim, q);
+    const f = ctx.sim.fets.get(q.id);
+    if (!n || !f || n.d !== low || n.s !== nl.minus) continue;
+    return { q, f, gate: n.g === pin ? 'pin' : n.g === nl.plus ? 'plus' : 'other', speed: motorSpeed(ctx.sim.current.get(m.id) ?? 0) };
+  }
+  return null;
+}
+
+export const LV_PIN: ChallengeDef = {
+  id: 'lv-pin',
+  title: t('From a 3.3 V pin', 'Z pinu s 3.3 V'),
+  brief: t('The divider R1/R2 stands in for a 3.3 V microcontroller pin, already wired to column 14. Plug a MOSFET into f14–f16 (G D S) to run the motor: first the IRFZ44N, then the IRLZ44N. Then put the IRFZ44N back with its gate on 9 V: move the blue wire’s end from column 7 to the + rail.', 'Dělič R1/R2 zastupuje pin mikrokontroléru s 3.3 V, už vedený do sloupce 14. Zastrč MOSFET do f14–f16 (G D S), ať motor běží: nejdřív IRFZ44N, pak IRLZ44N. Pak vrať IRFZ44N s gate na 9 V: přesuň konec modrého drátu ze sloupce 7 na lištu +.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('Logic-Level', 'Logická úroveň'),
+    body: t('Two power MOSFETs, the same case, the same pins, the same 50 A rating; the names differ by one letter. Drive them both from a microcontroller pin and only one of them does anything. The datasheet says why, if you know which line to read.', 'Dva výkonové MOSFETy, stejné pouzdro, stejné vývody, stejných 50 A; názvy se liší jedním písmenem. Budi je oba z pinu mikrokontroléru a něco udělá jen jeden z nich. Katalogový list říká proč, když víš, který řádek číst.'),
+    tools: [t('IRFZ44N and IRLZ44N', 'IRFZ44N a IRLZ44N'), t('DC motor 9 V', 'Motor 9 V')],
+    knowledge: [t('Logic-level MOSFETs', 'MOSFETy pro logickou úroveň'), t('A gate takes nothing', 'Gate nic neodebírá')],
+  },
+  success: t('The IRFZ44N’s threshold sits above 3.2 V: from the pin it never woke up, from 9 V it was fully on. The IRLZ44N was fully on from the pin. Driving a MOSFET straight from a 3.3 V or 5 V microcontroller: pick a logic-level one, and check R DS(on) at your gate voltage.', 'Práh IRFZ44N leží nad 3.2 V: z pinu se vůbec neprobudil, z 9 V byl úplně sepnutý. IRLZ44N byl úplně sepnutý už z pinu. Budíš-li MOSFET přímo z mikrokontroléru s 3.3 V nebo 5 V: vyber typ pro logickou úroveň a zkontroluj R DS(on) pro své napětí gate.'),
+  battery: BATTERY,
+  initial: LV_PARTS,
+  toolbox: [{ kind: 'fet', fet: 'IRFZ44N' }, { kind: 'fet', fet: 'IRLZ44N' }],
+  goals: [
+    { id: 'std', label: t('IRFZ44N, gate on the pin: the motor does not even start', 'IRFZ44N, gate na pinu: motor se ani nerozběhne'), latch: true, met: (ctx) => { const d = lvDrive(ctx, 'IRFZ44N'); return Boolean(d && d.gate === 'pin' && d.speed === 0 && d.f.region === 'off'); } },
+    { id: 'logic', label: t('IRLZ44N, gate on the same pin: full speed', 'IRLZ44N, gate na stejném pinu: plné otáčky'), latch: true, met: (ctx) => { const d = lvDrive(ctx, 'IRLZ44N'); return Boolean(d && d.gate === 'pin' && d.speed >= 0.9 && d.f.region === 'ohmic'); } },
+    { id: 'tenv', label: t('IRFZ44N, gate on 9 V: full speed too', 'IRFZ44N, gate na 9 V: taky plné otáčky'), latch: true, met: (ctx) => { const d = lvDrive(ctx, 'IRFZ44N'); return Boolean(d && d.gate === 'plus' && d.speed >= 0.9 && d.f.region === 'ohmic'); } },
+    noBurnt,
+  ],
+  knowledge: [LOGIC_LEVEL_CARD, GATE_DIVIDER_CARD, THRESHOLD_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const l = ctx.latched ?? new Set<string>();
+    const d = lvDrive(ctx, 'IRLZ44N') ?? lvDrive(ctx, 'IRFZ44N');
+    if (!d) {
+      const q = fets(ctx.circuit)[0];
+      if (q && ctx.sim.fets.get(q.id)?.region === 'reversed') return { level: 'warn', text: t(`${q.label} is turned round: its source ended up on the motor. Select it and press Flip.`, `${q.label} je otočený: jeho source skončil u motoru. Vyber ho a stiskni Otočit.`) };
+      const next = !l.has('std') ? 'IRFZ44N' : !l.has('logic') ? 'IRLZ44N' : 'IRFZ44N';
+      return { level: 'info', text: t(`Plug the ${next} into f14, f15, f16: gate on column 14, drain on 15 (the motor), source on 16 (−).`, `Zastrč ${next} do f14, f15, f16: gate do sloupce 14, drain do 15 (motor), source do 16 (−).`) };
+    }
+    const name = fetModel(d.q);
+    const now = t(`${name}: gate ${volts(d.f.vgs)}, motor ${Math.round(d.speed * 100)} %.`, `${name}: gate ${volts(d.f.vgs)}, motor ${Math.round(d.speed * 100)} %.`);
+    if (d.gate === 'other') return { level: 'info', text: `${now} ${t('Its gate should be on the pin (column 7, the blue wire) or, for the last step, on +.', 'Jeho gate má být na pinu (sloupec 7, modrý drát), nebo v posledním kroku na +.')}` };
+    if (name === 'IRFZ44N' && d.gate === 'pin') return { level: 'good', text: `${now} ${t('Dead: 3.2 V does not reach its threshold (up to 4 V). Swap it for the IRLZ44N.', 'Mrtvo: 3.2 V nedosáhne jeho prahu (až 4 V). Vyměň ho za IRLZ44N.')}` };
+    if (name === 'IRLZ44N') {
+      const then = l.has('tenv') ? '' : ` ${t('Now the IRFZ44N again, its gate on + (move the blue wire’s end from column 7 to the + rail).', 'Teď zase IRFZ44N, s gate na + (přesuň konec modrého drátu ze sloupce 7 na lištu +).')}`;
+      return { level: 'good', text: `${now} ${t(`Fully on from the very same pin, ${volts(d.f.vds)} lost.`, `Úplně sepnutý z úplně stejného pinu, ztratí se ${volts(d.f.vds)}.`)}${then}` };
+    }
+    return { level: 'good', text: `${now} ${t('With 9 V on its gate the IRFZ44N is fully on too: it was only ever a question of gate voltage.', 'S 9 V na gate je úplně sepnutý i IRFZ44N: celé to byla jen otázka napětí gate.')}` };
+  },
+};
+
+// ---------------------------------------------------------------- FET-2 H-Bridge
+
+/**
+ * The left half-bridge, ready: Q1 IRF9540N (G D S at f2–f4, source on +), Q2 IRLZ44N (f6–f8, source
+ * on −), drains joined (output A, wired up to the motor's red lead in column 14), gates joined and
+ * fed by S1's COM (A to +, B to −). The motor's other lead (column 17) waits for output B.
+ */
+const HB_PARTS: Part[] = [
+  { id: 'q1', kind: 'fet', label: 'Q1', legs: ['f2', 'f4'], fet: 'IRF9540N' },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j4', 'bp4'], color: '#C9281C' },
+  { id: 'q2', kind: 'fet', label: 'Q2', legs: ['f6', 'f8'], fet: 'IRLZ44N' },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j8', 'bn8'], color: '#1F1F1F' },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['h3', 'h7'], color: '#E0A020' },
+  { id: 'w4', kind: 'wire', label: 'W4', legs: ['i2', 'i6'], color: '#2856C4' },
+  { id: 's1', kind: 'spdt', label: 'S1', legs: ['f10', 'f12'] },
+  { id: 'w5', kind: 'wire', label: 'W5', legs: ['j10', 'bp10'], color: '#C9281C' },
+  { id: 'w6', kind: 'wire', label: 'W6', legs: ['j12', 'bn12'], color: '#1F1F1F' },
+  { id: 'w7', kind: 'wire', label: 'W7', legs: ['g11', 'g6'], color: '#2856C4' },
+  { id: 'm1', kind: 'motor', label: 'M1', legs: ['b14', 'b17'] },
+  { id: 'w8', kind: 'wire', label: 'W8', legs: ['e14', 'g7'], color: '#E0A020' },
+];
+/** The bridge with its two change-over switches set: the motor's current (legs[0] → legs[1]) and the battery's. */
+function bridgeWith(ctx: GoalCtx, a: boolean | null, b: boolean | null): { motor: number; battery: number } | null {
+  const sw = spdts(ctx.circuit);
+  const m = motors(ctx.circuit)[0];
+  if (sw.length !== 2 || !m || fets(ctx.circuit).length < 4) return null;
+  const set = [a, b];
+  const sim = a === null ? ctx.sim : simulate({ ...ctx.circuit, parts: ctx.circuit.parts.map((p) => { const k = sw.indexOf(p); return k >= 0 ? { ...p, closed: set[k] ?? false } : p; }) });
+  return { motor: sim.current.get(m.id) ?? 0, battery: sim.batteryCurrent };
+}
+/** The motor runs at full speed one way (1) or the other (−1), all the battery's current through it; 0 otherwise. */
+function bridgeSpin(r: { motor: number; battery: number } | null): -1 | 0 | 1 {
+  if (!r || motorSpeed(r.motor) < 0.9 || Math.abs(r.battery - Math.abs(r.motor)) > Math.abs(r.motor) * 0.05) return 0;
+  return r.motor > 0 ? 1 : -1;
+}
+
+export const HB_SPIN: ChallengeDef = {
+  id: 'hb-spin',
+  title: t('Either way round', 'Na obě strany'),
+  brief: t('The left half of the bridge is built: Q1 (P-channel) from +, Q2 (N-channel) from −, drains joined to the motor’s red lead, gates joined and set by S1. Build the right half the same way, its output on the motor’s other lead (column 17, upper half), its own switch S2. Then make the motor spin one way, the other way, and stop.', 'Levá polovina můstku je hotová: Q1 (kanál P) od +, Q2 (kanál N) od −, drainy spojené s červeným vývodem motoru, gate spojené a nastavované S1. Postav pravou polovinu stejně, její výstup na druhý vývod motoru (sloupec 17, horní polovina), s vlastním přepínačem S2. Pak roztoč motor na jednu stranu, na druhou a zastav ho.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: t('H-Bridge', 'H-můstek'),
+    body: t('One transistor switches a motor on and off. To reverse it you must swap its leads, and four switches round the motor can do that: an H-bridge. Every robot wheel, every electric window and every drill’s reverse switch has one.', 'Jeden tranzistor motor zapne a vypne. Abys ho obrátil, musíš mu prohodit vývody, a to zvládnou čtyři spínače kolem motoru: H-můstek. Má ho každé kolo robota, každé elektrické okénko a přepínač směru u každé vrtačky.'),
+    tools: [t('IRF9540N P-channel and IRLZ44N N-channel MOSFETs', 'MOSFETy IRF9540N s kanálem P a IRLZ44N s kanálem N'), t('Two change-over switches', 'Dva přepínače')],
+    knowledge: [t('The H-bridge', 'H-můstek'), t('Shoot-through', 'Průstřel')],
+  },
+  success: t('Each half-bridge ties its output to + or to −, never both: one P-channel or one N-channel conducts. Outputs different: the motor runs, either way round. Outputs alike: it stops, and the battery gives nothing. A motor driver chip is exactly this, with a dead time so the two of one side never conduct at once.', 'Každý polomůstek připojí svůj výstup na +, nebo na −, nikdy na obojí: vede jeden kanál P, nebo jeden kanál N. Výstupy různé: motor běží, tak či onak. Výstupy stejné: stojí a baterie nedává nic. Čip budiče motoru je přesně tohle, s mrtvou dobou, aby oba jedné strany nikdy nevedly naráz.'),
+  battery: BATTERY,
+  initial: HB_PARTS,
+  toolbox: [{ kind: 'fet', fet: 'IRF9540N' }, { kind: 'fet', fet: 'IRLZ44N' }, { kind: 'spdt' }],
+  goals: [
+    { id: 'fwd', label: t('The motor spins one way, at full speed', 'Motor se točí na jednu stranu, na plné otáčky'), latch: true, met: (ctx) => bridgeSpin(bridgeWith(ctx, null, null)) === 1 },
+    { id: 'rev', label: t('Flip a switch: it spins the other way', 'Přepni: točí se na druhou stranu'), latch: true, met: (ctx) => bridgeSpin(bridgeWith(ctx, null, null)) === -1 },
+    {
+      id: 'stop',
+      label: t('Both switches alike: it stops, the battery gives nothing', 'Oba přepínače stejně: stojí, baterie nedává nic'),
+      met: (ctx) => [false, true].every((k) => { const r = bridgeWith(ctx, k, k); return Boolean(r && motorSpeed(r.motor) === 0 && r.battery < 0.001); }) && bridgeSpin(bridgeWith(ctx, true, false)) !== 0,
+    },
+    noBurnt,
+  ],
+  knowledge: [HBRIDGE_CARD, SHOOT_CARD, PMOS_CARD],
+  hint(ctx) {
+    const trouble = troubleHint(ctx);
+    if (trouble) return trouble;
+    const sw = spdts(ctx.circuit);
+    if (fets(ctx.circuit).length < 4) return { level: 'info', text: t('The right half: an IRF9540N with its source (S, right pin) on +, an IRLZ44N with its source (S, right pin) on −. Join their drains (D, middle pins), then join their drains to column 17 in the upper half, the motor’s other lead.', 'Pravá polovina: IRF9540N se source (S, pravý vývod) na +, IRLZ44N se source (S, pravý vývod) na −. Spoj jejich drainy (D, prostřední vývody) a pak drainy se sloupcem 17 v horní polovině, druhým vývodem motoru.') };
+    if (sw.length < 2) return { level: 'info', text: t('Now its switch: a change-over switch with A on +, B on −, and COM to both new gates (G, left pins), joined.', 'Teď jeho přepínač: přepínač s A na +, B na − a COM na obě nové gate (G, levé vývody), spojené.') };
+    const fl = fets(ctx.circuit).find((q) => ctx.sim.fets.get(q.id)?.floating);
+    if (fl) return { level: 'warn', text: t(`${fl.label}’s gate is connected to nothing: it keeps whatever charge it had. Wire it to its switch’s COM, together with its partner’s gate.`, `Gate ${fl.label} není nikam připojená: drží si náboj, jaký měla. Připoj ji ke COM svého přepínače, spolu s gate jeho partnera.`) };
+    const now = bridgeWith(ctx, null, null);
+    if (now && now.battery > 0.3) return { level: 'warn', text: t(`The battery gives ${formatAmps(now.battery)}, far more than the motor takes: both transistors of one side conduct, a short through them. Each side’s two gates must be joined, so only one can be on.`, `Baterie dává ${formatAmps(now.battery)}, mnohem víc, než bere motor: vedou oba tranzistory jedné strany, zkrat přes ně. Obě gate každé strany musí být spojené, aby mohl vést jen jeden.`) };
+    const spin = bridgeSpin(now);
+    const l = ctx.latched ?? new Set<string>();
+    if (spin === 0) {
+      if (now && motorSpeed(now.motor) === 0) return { level: 'info', text: t('Both outputs sit at the same voltage now, so the motor stands. Flip one switch.', 'Oba výstupy teď sedí na stejném napětí, takže motor stojí. Přepni jeden přepínač.') };
+      return { level: 'info', text: t('The motor turns, but not at full speed through the bridge. Check that each output reaches the motor straight from the joined drains.', 'Motor se točí, ale ne na plné otáčky přes můstek. Zkontroluj, že každý výstup vede k motoru přímo ze spojených drainů.') };
+    }
+    const other = spin === 1 ? !l.has('rev') : !l.has('fwd');
+    return { level: 'good', text: other ? t(`Spinning, ${formatAmps(Math.abs(now!.motor))} through the motor. Flip one switch to reverse it.`, `Točí se, motorem teče ${formatAmps(Math.abs(now!.motor))}. Přepni jeden přepínač a obrať ho.`) : t('Both ways done. Now set both switches alike: it stops, and the battery’s current drops to nothing.', 'Oba směry hotové. Teď dej oba přepínače stejně: zastaví se a proud z baterie klesne na nulu.') };
+  },
+};
+
+// ---------------------------------------------------------------- FET-3 JFET
+
+/** The JFET with a lit LED on its drain, and its nets. */
+function jfetLed(ctx: GoalCtx): { q: Part; f: FetState; n: { d: string; g: string; s: string } } | null {
+  for (const q of fets(ctx.circuit, '2N5457')) {
+    const n = fetNets(ctx.sim, q);
+    const f = ctx.sim.fets.get(q.id);
+    if (n && f && f.id > 0) return { q, f, n };
+  }
+  return null;
+}
+
+export const JF_ON: ChallengeDef = {
+  id: 'jf-on',
+  title: t('Normally on', 'Normálně otevřený'),
+  brief: t('Wire + → 470 Ω → LED → the 2N5457’s drain (D). Its pins: D S G. Source (S) to −, gate (G) to − as well: nothing drives the gate, and the LED lights anyway. Then lift the source off −: 10 kΩ from source to −, the gate staying on −.', 'Zapoj + → 470 Ω → LED → drain (D) 2N5457. Jeho vývody: D S G. Source (S) na −, gate (G) taky na −: gate nic nebudí, a LED stejně svítí. Pak zvedni source z −: 10 kΩ ze source na −, gate zůstane na −.'),
+  intro: {
+    kicker: t('Side hex', 'Vedlejší hex'),
+    headline: 'JFET',
+    body: t('The MOSFET is off until its gate opens a channel. The junction FET is the other way round: its channel is open from the start, and its gate can only squeeze it shut. That makes it the simplest current source there is.', 'MOSFET je zavřený, dokud mu gate neotevře kanál. Tranzistor JFET je to obráceně: kanál má otevřený od začátku a gate ho umí jen zaškrtit. Proto je to nejjednodušší zdroj proudu, jaký existuje.'),
+    tools: [t('N-channel JFET (2N5457)', 'JFET s kanálem N (2N5457)')],
+    knowledge: [t('The JFET', 'JFET'), t('A JFET current source', 'Zdroj proudu s JFETem')],
+  },
+  success: t('Gate on source: about 3 mA, the full I DSS, with no drive at all. With 10 kΩ under the source, the current lifts the source about 1.2 V above the gate, and the channel is pinched nearly shut: a tenth of a milliamp. The gate never conducts; it only ever sits below the source.', 'Gate na source: asi 3 mA, plný I DSS, bez jakéhokoli buzení. S 10 kΩ pod source proud zvedne source asi 1.2 V nad gate a kanál je skoro zaškrcený: desetina miliampéru. Gate nikdy nevede; vždycky jen sedí pod source.'),
+  battery: BATTERY,
+  toolbox: [{ kind: 'fet', fet: '2N5457' }, { kind: 'led' }, { kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 10000 }],
+  goals: [
+    { id: 'on', label: t('Gate and source both on −: the LED lights, nothing driving it', 'Gate i source na −: LED svítí, nic ji nebudí'), latch: true, met: (ctx) => { const j = jfetLed(ctx); return Boolean(j && j.n.g === j.n.s && j.n.s === ctx.sim.netlist.minus && j.f.id >= LED_MODEL.litA && ledLit(ctx)); } },
+    { id: 'pinch', label: t('10 kΩ under the source: the gate 1 V or more below it, the LED nearly dark', '10 kΩ pod source: gate 1 V a víc pod ní, LED skoro tmavá'), latch: true, met: (ctx) => { const j = jfetLed(ctx); return Boolean(j && j.n.g === ctx.sim.netlist.minus && j.n.s !== j.n.g && j.f.vgs < -1 && j.f.id < 3e-4); } },
+    noBurnt,
+  ],
+  knowledge: [JFET_CARD, FET_REGIONS_CARD],
+  hint(ctx) {
+    const h = fetHint(ctx, '2N5457');
+    if (h) return h;
+    const q = fets(ctx.circuit, '2N5457')[0];
+    const f = ctx.sim.fets.get(q.id)!;
+    const n = fetNets(ctx.sim, q);
+    const nl = ctx.sim.netlist;
+    const l = ctx.latched ?? new Set<string>();
+    if (!n || f.id < 1e-5) return { level: 'info', text: t('Give the drain a path from +: + → 470 Ω → LED (+ leg first) → drain (D, the left pin). Source (S, middle) and gate (G, right) to −.', 'Dej drainu cestu z +: + → 470 Ω → LED (nožičkou + napřed) → drain (D, levý vývod). Source (S, prostřední) a gate (G, pravý) na −.') };
+    if (n.g !== nl.minus) return { level: 'info', text: t(`${formatAmps(f.id)} flows. Wire the gate (G, the right pin) to −.`, `Teče ${formatAmps(f.id)}. Připoj gate (G, pravý vývod) na −.`) };
+    if (n.s === nl.minus) {
+      const then = l.has('pinch') ? '' : ` ${t('Now 10 kΩ from source to −, instead of the wire.', 'Teď 10 kΩ ze source na −, místo drátu.')}`;
+      return { level: 'good', text: `${t(`${formatAmps(f.id)} with the gate on the source: the channel is wide open by itself.`, `${formatAmps(f.id)} s gate na source: kanál je sám od sebe dokořán.`)}${then}` };
+    }
+    return { level: 'good', text: t(`The source sits ${volts(-f.vgs)} above the gate, and only ${formatAmps(f.id)} gets through: the gate pinches the channel. More resistor, less current.`, `Source sedí ${volts(-f.vgs)} nad gate a projde jen ${formatAmps(f.id)}: gate zaškrcuje kanál. Víc odporu, méně proudu.`) };
+  },
+};
+
+/** JFET D S G at f10–f12: gate on −, 220 Ω from source to −, an LED on the drain (cathode in column 10, anode in column 8). A resistor from + (column 3) to column 8 completes it. */
+const JF_STEADY_PARTS: Part[] = [
+  { id: 'q1', kind: 'fet', label: 'Q1', legs: ['f10', 'f12'], fet: '2N5457' },
+  { id: 'w1', kind: 'wire', label: 'W1', legs: ['j12', 'bn12'], color: '#1F1F1F' },
+  { id: 'r1', kind: 'resistor', label: 'R1', legs: ['h11', 'h15'], ohms: 220 },
+  { id: 'w2', kind: 'wire', label: 'W2', legs: ['j15', 'bn15'], color: '#1F1F1F' },
+  { id: 'd1', kind: 'led', label: 'D1', legs: ['g8', 'g10'] },
+  { id: 'w3', kind: 'wire', label: 'W3', legs: ['j3', 'bp3'], color: '#C9281C' },
+];
+/** The load resistor (any but R1) carrying the LED's current, the current, and the JFET's state. */
+function steadyLoad(ctx: GoalCtx): { r: Part; i: number; f: FetState } | null {
+  const q = fets(ctx.circuit, '2N5457')[0];
+  const f = q && ctx.sim.fets.get(q.id);
+  const i = ctx.sim.current.get('d1') ?? 0;
+  if (!f || i < LED_MODEL.litA) return null;
+  const r = resistors(ctx.circuit).find((x) => x.id !== 'r1' && Math.abs(Math.abs(ctx.sim.current.get(x.id) ?? 0) - i) < i * 0.02);
+  return r ? { r, i, f } : null;
+}
+/** What the JFET would pass with no load resistor at all (its own current, set by R1 alone). */
+function steadyIdeal(ctx: GoalCtx, load: Part): number {
+  const parts = ctx.circuit.parts.map((p) => (p.id === load.id ? { ...p, kind: 'wire' as const } : p));
+  return simulate({ ...ctx.circuit, parts }).current.get('d1') ?? 0;
+}
+const steadyWith = (ctx: GoalCtx, ohms: number): boolean => {
+  const s = steadyLoad(ctx);
+  return Boolean(s && s.r.ohms === ohms && s.f.region === 'saturation' && Math.abs(s.i - steadyIdeal(ctx, s.r)) < s.i * 0.05);
+};
+
+export const JF_STEADY: ChallengeDef = {
+  id: 'jf-steady',
+  title: t('A steady current', 'Stálý proud'),
+  brief: t('Q1’s gate is on −, R1 (220 Ω) sits under its source: it lets about 1.7 mA through. Put a resistor from column 3 (+) to column 8, the LED’s + leg: first 470 Ω, then 2.2 kΩ. The LED’s current hardly changes. Then try 4.7 kΩ.', 'Gate Q1 je na −, pod jeho source sedí R1 (220 Ω): pustí asi 1.7 mA. Dej rezistor ze sloupce 3 (+) do sloupce 8, k nožičce + LED: nejdřív 470 Ω, pak 2.2 kΩ. Proud LED se skoro nezmění. Pak zkus 4.7 kΩ.'),
+  success: t('470 Ω or 2.2 kΩ, the LED got the same 1.7 mA: the JFET took up whatever voltage the load left. With 4.7 kΩ the load wanted more than 9 V for that current; the JFET ran out of room (ohmic) and the current fell. Two parts, a steady current: LED strings, chargers and test gear use exactly this.', '470 Ω nebo 2.2 kΩ, LED dostala stejných 1.7 mA: JFET si vzal napětí, které zátěž nechala. Se 4.7 kΩ by zátěž pro ten proud chtěla víc než 9 V; JFETu došlo místo (odporová oblast) a proud klesl. Dvě součástky, stálý proud: přesně tohle používají řetězce LED, nabíječky i měřicí přístroje.'),
+  battery: BATTERY,
+  initial: JF_STEADY_PARTS,
+  toolbox: [{ kind: 'resistor', ohms: 470 }, { kind: 'resistor', ohms: 2200 }, { kind: 'resistor', ohms: 4700 }],
+  goals: [
+    { id: 'small', label: t('470 Ω in the load: the JFET sets the current', '470 Ω v zátěži: proud nastaví JFET'), latch: true, met: (ctx) => steadyWith(ctx, 470) },
+    { id: 'big', label: t('2.2 kΩ in the load: still the same current', '2.2 kΩ v zátěži: pořád stejný proud'), latch: true, met: (ctx) => steadyWith(ctx, 2200) },
+    { id: 'limit', label: t('4.7 kΩ: too much load, the current gives way', '4.7 kΩ: zátěže je moc, proud povolí'), latch: true, met: (ctx) => { const s = steadyLoad(ctx); return Boolean(s && s.r.ohms === 4700 && s.f.region === 'ohmic'); } },
+    noBurnt,
+  ],
+  knowledge: [CCS_CARD, JFET_CARD, FET_REGIONS_CARD],
+  hint(ctx) {
+    const h = fetHint(ctx, '2N5457');
+    if (h) return h;
+    const s = steadyLoad(ctx);
+    const l = ctx.latched ?? new Set<string>();
+    const next = !l.has('small') ? '470 Ω' : !l.has('big') ? '2.2 kΩ' : '4.7 kΩ';
+    if (!s) return { level: 'info', text: t(`Put the ${next} resistor from column 3 to column 8.`, `Dej rezistor ${next} ze sloupce 3 do sloupce 8.`) };
+    const now = t(`${formatOhms(s.r.ohms ?? 0)}: the LED gets ${formatAmps(s.i)}, Q1 keeps ${volts(s.f.vds)}.`, `${formatOhms(s.r.ohms ?? 0)}: LED dostane ${formatAmps(s.i)}, Q1 si nechá ${volts(s.f.vds)}.`);
+    if (s.f.region === 'ohmic') return { level: 'good', text: `${now} ${t('Too little left for Q1: it is fully open and can no longer hold the current. That is the current source’s limit.', 'Na Q1 zbylo příliš málo: je úplně otevřený a proud už neudrží. To je mez zdroje proudu.')}` };
+    const then = l.has('limit') ? '' : ` ${t(`Next: ${next}.`, `Další: ${next}.`)}`;
+    return { level: 'good', text: `${now} ${t('Q1 takes whatever the load leaves and keeps the current.', 'Q1 si vezme, co zátěž nechá, a proud udrží.')}${then}` };
+  },
+};
+
 // ====================================================================== Diodes: stack of drops
 
 /** Three or more diodes conducting the same current (in series), and the probes across all of them: their total drop and current. */
@@ -7033,6 +7597,13 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     HS_MOTOR,
     PP_SWING,
     CM_COPY,
+    FET_SWITCH,
+    FET_THRESHOLD,
+    FET_HIGH,
+    LV_PIN,
+    HB_SPIN,
+    JF_ON,
+    JF_STEADY,
     RLC_STORE,
     RLC_FADE,
     RLC_TAU,

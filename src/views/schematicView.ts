@@ -1,7 +1,7 @@
 import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
-import { REG_MODELS, regRoles } from '../sim/analyze';
+import { REG_MODELS, fetModel, fetRoles, fetSpec, regRoles } from '../sim/analyze';
 import { LAMP, LED_MODEL, LIGHT_NAMES, RELAY, ledChannels, motorSpeed } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
@@ -40,7 +40,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'xpri' | 'xsec' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'xpri' | 'xsec' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor' | 'fet';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -467,6 +467,25 @@ export class SchematicView {
           });
           return;
         }
+        if (p.kind === 'fet') {
+          // Drawn between drain and source; the gate reaches across to its own net, like a base.
+          const r = fetRoles(p);
+          if (!r) return;
+          col++;
+          items.push({
+            id: p.id,
+            simId: p.id,
+            kind: 'fet',
+            pnp: fetSpec(p).channel === 'p',
+            label: p.label,
+            value: p.burnt ? BURNT : fetModel(p),
+            nets: [nl.netOfHole(r.d), nl.netOfHole(r.s)],
+            baseNet: nl.netOfHole(r.g),
+            x: X0 + COL_GAP * ++col,
+            part: p,
+          });
+          return;
+        }
         if (p.kind === 'npn' || p.kind === 'pnp') {
           // Drawn between collector and emitter; the base reaches across to its own net.
           const pins = npnPins(p.legs);
@@ -777,6 +796,12 @@ function itemFlow(it: Item, state: BenchState): { i0: number; i1: number; ib?: n
       const sgn = it.pnp ? -1 : 1;
       return { i0: sgn * ts.ic, i1: -sgn * (ts.ic + ts.ib), ib: sgn * ts.ib };
     }
+    case 'fet': {
+      // Into the drain and the gate; out of the source.
+      const d = cur(it.simId);
+      const g = cur(`${it.simId}:g`);
+      return { i0: d, i1: -(d + g), ib: g };
+    }
     case 'pot': {
       const a = cur(it.simId);
       const b = cur(`${it.simId}:b`);
@@ -802,7 +827,7 @@ function itemKey(it: Item): string {
 
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
-  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'timer' && it.kind !== 'xpri' && it.kind !== 'xsec' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'fet' && it.kind !== 'timer' && it.kind !== 'xpri' && it.kind !== 'xsec' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
 }
 
 /** Half the length of a lying symbol, end to end. */
@@ -1055,6 +1080,46 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
         s('text', { class: 'sch-current', x: textX, y: ym + 40 }, `Ib ${formatAmps(t.ib)}`),
       );
     }
+    return;
+  } else if (it.kind === 'fet') {
+    // Drain on firstOnTop's side, source on the other. A MOSFET: the gate plate apart from a broken
+    // channel (enhancement: off until the gate makes it), the arrow on the body pointing in
+    // (N-channel) or out (P). A JFET: one solid channel, the arrow on the gate itself.
+    const dir = firstOnTop ? 1 : -1;
+    const f = sim.fets.get(it.id);
+    const jfet = it.part ? fetSpec(it.part).jfet : false;
+    const on = Boolean(f && (f.region === 'ohmic' || f.region === 'saturation'));
+    const yd = ym - 10 * dir;
+    const ys = ym + 10 * dir;
+    const cx = x - 8;
+    const arrow = (tipX: number, tipY: number, ux: number): SVGPathElement =>
+      s('path', { class: 'sch-arrowhead', d: `M${tipX} ${tipY} L${tipX - ux * 9} ${tipY - 4.5} L${tipX - ux * 9} ${tipY + 4.5} Z` });
+    g.append(
+      s('circle', { class: `sch-npn-ring${on ? ' on' : ''}`, cx: x - 4, cy: ym, r: 24 }),
+      line(yTop, yd),
+      line(ys, yBottom),
+      s('line', { class: 'sch-line', x1: cx, y1: yd, x2: x, y2: yd }),
+      s('line', { class: 'sch-line', x1: cx, y1: ys, x2: x, y2: ys }),
+    );
+    if (jfet) {
+      g.append(
+        s('line', { class: 'sch-line thick', x1: cx, y1: ym - 15, x2: cx, y2: ym + 15 }),
+        s('line', { class: 'sch-line', x1: x - 14, y1: ym, x2: cx, y2: ym }),
+        arrow(cx - 1, ym, 1),
+      );
+    } else {
+      g.append(
+        s('line', { class: 'sch-line thick', x1: x - 14, y1: ym - 13, x2: x - 14, y2: ym + 13 }),
+        ...[-1, 0, 1].map((k) => s('line', { class: 'sch-line thick', x1: cx, y1: ym + k * 10 - 4, x2: cx, y2: ym + k * 10 + 4 })),
+        s('line', { class: 'sch-line', x1: cx, y1: ym, x2: x, y2: ym }),
+        s('line', { class: 'sch-line', x1: x, y1: ym, x2: x, y2: ys }),
+        it.pnp ? arrow(x - 1, ym, 1) : arrow(cx + 1, ym, -1),
+      );
+    }
+    if (f?.region === 'burnt') g.append(s('path', { class: 'sch-burnt', d: `M${x - 20} ${ym - 14} l28 28 M${x + 8} ${ym - 14} l-28 28` }));
+    g.append(s('text', { class: 'sch-label', x: textX, y: ym - 6 }, it.label), s('text', { class: 'sch-value', x: textX, y: ym + 10 }, it.value));
+    if (f && Math.abs(f.id) >= 1e-5 && !state.hideCurrents) g.append(s('text', { class: 'sch-current', x: textX, y: ym + 26 }, `Id ${formatAmps(Math.abs(f.id))}`));
+    if (f?.floating && !it.part?.burnt) g.append(s('text', { class: 'sch-current', x: textX, y: ym + 40 }, t('gate floating', 'gate plave')));
     return;
   } else if (it.kind === 'capacitor' && it.part?.film) {
     // Non-polarised capacitor: two straight plates.

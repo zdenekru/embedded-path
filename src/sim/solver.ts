@@ -24,7 +24,49 @@ export type Elem =
    */
   | { kind: 'K'; a: number; b: number; cp: number; cn: number; gm: number; i0: number }
   /** A filament lamp between a and b: its resistance rises with the voltage on it (see lampCurrent). */
-  | { kind: 'T'; a: number; b: number; lamp: LampModel };
+  | { kind: 'T'; a: number; b: number; lamp: LampModel }
+  /**
+   * Field-effect transistor, drain d, gate g, source s (see fetCurrent): an enhancement MOSFET
+   * (vth > 0), or a JFET as its depletion twin (vth = the pinch-off voltage, below 0). With `p`, its
+   * P-channel mirror image. The gate takes no current here: its diodes or its charge are separate elements.
+   */
+  | ({ kind: 'M'; d: number; g: number; s: number; p?: boolean } & FetLaw);
+
+/**
+ * A FET's square law: drain current k/2 · (vgs − vth)² once the channel is pinched (vds above
+ * vgs − vth), k · ((vgs − vth) · vds − vds²/2) below that (ohmic, like a resistor), times 1 + λ·vds.
+ */
+export interface FetLaw {
+  vth: number;
+  k: number;
+  lambda: number;
+}
+
+/** How softly a FET turns on around its threshold, in volts (the knee of a softplus). */
+const FET_KNEE = 0.05;
+
+/**
+ * Drain current (into the drain, out of the source) of an N-channel FET, and its slopes by vgs (gm)
+ * and vds (gds). Symmetric: with vds below 0 drain and source swap roles. The overdrive vgs − vth
+ * is smoothed (a softplus) so the current fades out below the threshold instead of stopping dead.
+ */
+export function fetCurrent(vgs: number, vds: number, m: FetLaw): { id: number; gm: number; gds: number } {
+  if (vds < 0) {
+    // Drain and source swap: id(vgs, vds) = −f(vgd, −vds).
+    const r = fetCurrent(vgs - vds, -vds, m);
+    return { id: -r.id, gm: -r.gm, gds: r.gm + r.gds };
+  }
+  const x = (vgs - m.vth) / FET_KNEE;
+  const vov = x > 30 ? vgs - m.vth : FET_KNEE * Math.log1p(Math.exp(x));
+  const dvov = x > 30 ? 1 : 1 / (1 + Math.exp(-x));
+  const cl = 1 + m.lambda * vds;
+  if (vds < vov) {
+    const f = m.k * (vov * vds - (vds * vds) / 2);
+    return { id: f * cl, gm: m.k * vds * dvov * cl, gds: m.k * (vov - vds) * cl + f * m.lambda };
+  }
+  const f = (m.k / 2) * vov * vov;
+  return { id: f * cl, gm: m.k * vov * dvov * cl, gds: f * m.lambda };
+}
 
 /** A tungsten filament: R(V) = cold + (hot − cold)·(|V| / volts)^p. */
 export interface LampModel {
@@ -137,6 +179,23 @@ export function solveDC(n: number, elems: readonly Elem[], start?: Float64Array)
       } else if (e.kind === 'I') {
         inject(e.a, e.i);
         inject(e.b, -e.i);
+      } else if (e.kind === 'M') {
+        // A P-channel FET is an N-channel one with every voltage and current negated (as for a PNP).
+        const s = e.p ? -1 : 1;
+        const vs = nodeVoltage(v, e.s);
+        const vgs = s * (nodeVoltage(v, e.g) - vs);
+        const vds = s * (nodeVoltage(v, e.d) - vs);
+        const { id, gm, gds: g0 } = fetCurrent(vgs, vds, e);
+        const gds = g0 + GMIN;
+        // Current into the drain, linearised: s·id0 + gm·(vg − vs) + gds·(vd − vs) − s·(gm·vgs0 + gds·vds0).
+        const i0 = s * id - s * (gm * vgs + gds * vds);
+        for (const [node, sign] of [[e.d, 1], [e.s, -1]] as const) {
+          if (node < 0) continue;
+          stamp(node, e.g, sign * gm);
+          stamp(node, e.s, -sign * (gm + gds));
+          stamp(node, e.d, sign * gds);
+          inject(node, -sign * i0);
+        }
       } else if (e.kind === 'Q') {
         const vcrit = e.nvt * Math.log(e.nvt / (Math.SQRT2 * e.is));
         // A PNP is an NPN with every voltage and current negated: s flips them, and the Jacobian

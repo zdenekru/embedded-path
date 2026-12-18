@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, isCoil, ldrOhms, motorSpeed, rememberTimers, simulate } from '../sim/analyze';
+import { FET_MODELS, LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, fetModel, fetSpec, fetToolName, isCoil, ldrOhms, motorSpeed, rememberGates, rememberTimers, simulate } from '../sim/analyze';
 import { newTracer, tracerView, type TracerView } from '../sim/tracer';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepGen, stepIn, type ScopeSettings } from '../sim/scope';
 import { bodeGain, newBodeLog, recordBode } from '../sim/bode';
@@ -159,10 +159,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const actions: BenchActions = {
     addPart(spec, legs) {
       const { kind } = spec;
-      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', pnp: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M', transformer: 'T' } as const)[kind];
+      const prefix = ({ led: 'D', rgb: 'D', resistor: 'R', switch: 'S', spdt: 'S', button: 'PB', relay: 'K', npn: 'Q', pnp: 'Q', diode: 'D', zener: 'D', capacitor: 'C', inductor: 'L', timer: 'U', pot: 'RV', ldr: 'LDR', lamp: 'LA', reg: 'U', motor: 'M', transformer: 'T', fet: 'Q' } as const)[kind];
       const label = `${prefix}${++counters[prefix]}`;
       const part: Part = { id: `p${nextId++}`, kind, label, legs };
       if (kind === 'reg') part.model = spec.model ?? 'LM7805';
+      if (kind === 'fet') part.fet = spec.fet ?? '2N7000';
       if (kind === 'pot') {
         part.ohms = spec.ohms ?? POT.defaultOhms;
         part.pos = 0.5;
@@ -626,6 +627,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     }
     // Coils remember their current, so the next change can tell whether it was cut off.
     for (const p of circuit.parts) if (isCoil(p)) p.coilA = sim.current.get(coilKey(p)) ?? 0;
+    // MOSFET gates keep their charge.
+    rememberGates(circuit.parts, sim);
     for (const kick of sim.kicks.values()) {
       for (const id of kick.flash) bb.flashLed(id.split(':')[0]);
       if (kick.probe === null) continue;
@@ -761,6 +764,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
               ? `${part.label} · ${t('NPN transistor (E B C)', 'tranzistor NPN (E B C)')}${burnt}`
             : part.kind === 'pnp'
               ? `${part.label} · ${t('PNP transistor (E B C)', 'tranzistor PNP (E B C)')}${burnt}`
+            : part.kind === 'fet'
+              ? `${part.label} · ${fetName(part)}${burnt}`
             : part.kind === 'timer'
               ? `${part.label} · ${part.timer === 'high' ? t('NE555 timer, output high', 'časovač NE555, výstup ve vysoké úrovni') : part.timer === 'low' ? t('NE555 timer, output low', 'časovač NE555, výstup v nízké úrovni') : t('NE555 timer, output off (no supply)', 'časovač NE555, výstup vypnutý (bez napájení)')}${burnt}`
             : part.kind === 'diode'
@@ -796,6 +801,18 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       const k = motorSpeed(sim.current.get(p.id) ?? 0);
       return k === 0 ? t(', standing still', ', stojí') : t(`, running at ${Math.round(k * 100)} %`, `, běží na ${Math.round(k * 100)} %`);
     }
+    function fetName(p: Part): string {
+      const m = fetSpec(p);
+      const pins = m.pins.join(' ');
+      const what = m.jfet
+        ? t(`N-channel JFET (${pins})`, `JFET s kanálem N (${pins})`)
+        : m.channel === 'p'
+          ? t(`P-channel MOSFET (${pins})`, `MOSFET s kanálem P (${pins})`)
+          : t(`N-channel MOSFET (${pins})`, `MOSFET s kanálem N (${pins})`);
+      const f = sim.fets.get(p.id);
+      const gate = f && !m.jfet && f.floating ? t(', gate floating', ', gate plave') : '';
+      return `${fetModel(p)} ${what}${gate}`;
+    }
     function regName(p: Part): string {
       const model = p.model ?? 'LM7805';
       const pins = REG_MODELS[model].pins.join(' ');
@@ -825,11 +842,12 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     selectionKey = key;
     const items: HTMLElement[] = [h('span', { class: 'sel-name', title: name }, name)];
     if (part.kind === 'led') items.push(iconButton(ICONS.flip, t('Flip the LED around (F)', 'Otočit LED (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
-    const partNumber = PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
+    const partNumber = part.kind === 'fet' ? fetModel(part) : PART_NUMBERS[part.kind as keyof typeof PART_NUMBERS];
     if (partNumber) items.push(datasheetLink(partNumber, t(`${partNumber} datasheet`, `Katalogový list ${partNumber}`)));
     if (part.kind === 'capacitor' && !part.film) items.push(iconButton(ICONS.flip, t('Turn it around: swap + and − (F)', 'Otočit: prohodit + a − (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'diode' || part.kind === 'zener') items.push(iconButton(ICONS.flip, t('Turn it around: swap anode and cathode (F)', 'Otočit: prohodit anodu a katodu (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'npn' || part.kind === 'pnp') items.push(iconButton(ICONS.flip, t('Turn it around: swap emitter and collector (F)', 'Otočit: prohodit emitor a kolektor (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
+    if (part.kind === 'fet') items.push(iconButton(ICONS.flip, t('Turn it around: its pins in the other order (F)', 'Otočit: vývody v opačném pořadí (F)'), flipSelected, { text: t('Flip', 'Otočit'), cls: 'small' }));
     if (part.kind === 'switch') items.push(iconButton(ICONS.power, t('Flip the switch (Space)', 'Přepnout spínač (mezerník)'), () => actions.toggleSwitch(part.id), { text: part.closed ? t('Turn off', 'Vypnout') : t('Turn on', 'Zapnout'), cls: 'small' }));
     if (part.kind === 'pot') {
       const pct = Math.round((part.pos ?? 0.5) * 100);
@@ -904,7 +922,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   function flipSelected(): void {
     const part = circuit.parts.find((p) => p.id === selectedId);
-    if (!part || !['led', 'npn', 'pnp', 'diode', 'zener', 'capacitor'].includes(part.kind)) return;
+    if (!part || !['led', 'npn', 'pnp', 'fet', 'diode', 'zener', 'capacitor'].includes(part.kind)) return;
     part.legs = [part.legs[1], part.legs[0]];
     update();
   }
@@ -1171,6 +1189,8 @@ function buildToolbox(
             ? t('NPN transistor', 'Tranzistor NPN')
           : item.kind === 'pnp'
             ? t('PNP transistor', 'Tranzistor PNP')
+          : item.kind === 'fet'
+            ? fetToolName(item.fet)
           : item.kind === 'timer'
             ? t('555 timer', 'Časovač 555')
           : item.kind === 'diode'
@@ -1317,6 +1337,30 @@ function toolIcon(item: ToolItem): SVGSVGElement {
         s('path', { d: 'M15 15 V7 A11 7 0 0 1 37 7 V15 Z', fill: '#262626' }),
         s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: item.kind === 'pnp' ? '#E9B872' : '#BDBDBD' }, item.kind === 'pnp' ? 'PNP' : 'NPN'),
       );
+    case 'fet': {
+      const m = FET_MODELS[item.fet];
+      const mark = item.fet.replace(/^IR[FL]?/, '').replace(/^2N/, '');
+      if (!m.to220) {
+        // TO-92, like the small bipolar transistors, its number on the face.
+        return s(
+          'svg',
+          { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+          ...[18, 26, 34].map((x) => s('line', { x1: x, y1: 14, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+          s('path', { d: 'M15 15 V7 A11 7 0 0 1 37 7 V15 Z', fill: '#262626' }),
+          s('text', { x: 26, y: 13, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: m.jfet ? '#9FD3A0' : '#9EC3E6' }, mark),
+        );
+      }
+      // TO-220 power MOSFET: tab, body with the type, three legs.
+      return s(
+        'svg',
+        { width: 52, height: 26, viewBox: '0 0 52 26', 'aria-hidden': 'true' },
+        ...[19, 26, 33].map((x) => s('line', { x1: x, y1: 18, x2: x, y2: 26, stroke: '#9A9A9A', 'stroke-width': 1.6 })),
+        s('rect', { x: 14, y: 0, width: 24, height: 8, rx: 1, fill: '#C9CCD1' }),
+        s('circle', { cx: 26, cy: 4, r: 1.8, fill: '#8A8E95' }),
+        s('rect', { x: 13, y: 7, width: 26, height: 12, rx: 1, fill: '#232323' }),
+        s('text', { x: 26, y: 15.5, 'text-anchor': 'middle', 'font-size': 5.5, 'font-weight': 700, fill: m.channel === 'p' ? '#E9B872' : '#9EC3E6' }, mark),
+      );
+    }
     case 'spdt':
       // Three-pin slide switch: the knob joins the middle pin to one side.
       return s(

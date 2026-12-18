@@ -123,6 +123,31 @@ const NMOS: SymbolDef = {
   valueAt: [4.4, 1.6],
 };
 
+/** The 2N7000's symbol: the NMOS, its pads in the TO-92's order (S G D). */
+const NMOS_TO92: SymbolDef = { ...NMOS, pins: NMOS.pins.map((p) => ({ ...p, num: { G: '2', D: '3', S: '1' }[p.name!]! })) };
+
+/** P-channel MOSFET: the arrow on the body points out, away from the channel. */
+const PMOS: SymbolDef = { ...NMOS, gfx: [...NMOS.gfx.filter((g) => g.k !== 'poly'), { k: 'poly', pts: [[1.6, 0], [0.7, -0.5], [0.7, 0.5]], fill: true }] };
+
+/** N-channel JFET: one solid channel, the gate's arrow pointing in. Pads D S G (TO-92). */
+const JFET: SymbolDef = {
+  pins: [
+    { num: '3', x: -2 * G, y: 0, name: 'G' },
+    { num: '1', x: G, y: -2 * G, name: 'D' },
+    { num: '2', x: G, y: 2 * G, name: 'S' },
+  ],
+  gfx: [
+    L([-2 * G, 0], [-0.508, 0]),
+    { k: 'poly', pts: [[-0.6, 0], [-1.5, -0.5], [-1.5, 0.5]], fill: true },
+    L([-0.508, -1.905], [-0.508, 1.905]),
+    L([-0.508, -1.7], [G, -1.7], [G, -2 * G]),
+    L([-0.508, 1.7], [G, 1.7], [G, 2 * G]),
+    { k: 'circle', x: 0.5, y: 0, r: 3.1 },
+  ],
+  refAt: [4.4, -0.6],
+  valueAt: [4.4, 1.6],
+};
+
 /** An 8-pin chip: pins 1–4 down the left, 8–5 down the right, as on the package. */
 const CHIP8: SymbolDef = {
   pins: [1, 2, 3, 4, 5, 6, 7, 8].map((n): SymPin => ({ num: String(n), x: n <= 4 ? -4 * G : 4 * G, y: n <= 4 ? (n - 3) * G : (6 - n) * G })),
@@ -412,6 +437,9 @@ export const SYMBOLS: Record<string, SymbolDef> = {
   SW_SPDT: SPDT,
   TO92: NPN,
   TO92_PNP: PNP,
+  TO92_NMOS: NMOS_TO92,
+  TO92_JFET: JFET,
+  TO220_PMOS: PMOS,
   LED_RGB: RGB,
   RELAY_4P: RELAY,
   R_POT: POT,

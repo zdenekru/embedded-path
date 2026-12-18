@@ -17,7 +17,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, isChip, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, TRANSFORMER, motorSpeed, type SimResult } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, TRANSFORMER, fetModel, fetSpec, motorSpeed, type SimResult } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatFarads, formatOhms, formatTurns, formatWatts, resistorBands } from '../ui/format';
@@ -546,7 +546,7 @@ export class BreadboardView {
       else if (legOnly && kind === 'resistor') this.actions.notify(t('Resistor legs reach 3–8 holes apart, into free holes.', 'Nožičky rezistoru dosáhnou 3–8 otvorů od sebe, do volných otvorů.'));
       else if (kind === 'rgb') this.actions.notify(t('All four RGB LED pins need free holes in one straight row.', 'Všechny čtyři vývody RGB LED potřebují volné otvory v jedné rovné řadě.'));
       else if (kind === 'relay') this.actions.notify(t('All four relay pins need free holes in one straight row.', 'Všechny čtyři vývody relé potřebují volné otvory v jedné rovné řadě.'));
-      else if (kind === 'npn' || kind === 'pnp') this.actions.notify(t('All three transistor pins need free holes side by side in one row.', 'Všechny tři vývody tranzistoru potřebují volné otvory vedle sebe v jedné řadě.'));
+      else if (kind === 'npn' || kind === 'pnp' || kind === 'fet') this.actions.notify(t('All three transistor pins need free holes side by side in one row.', 'Všechny tři vývody tranzistoru potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (kind === 'spdt') this.actions.notify(t('All three switch pins need free holes side by side in one row.', 'Všechny tři vývody přepínače potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (kind === 'pot') this.actions.notify(t('All three pot pins need free holes side by side in one row.', 'Všechny tři vývody potenciometru potřebují volné otvory vedle sebe v jedné řadě.'));
       else if (legOnly && (kind === 'switch' || kind === 'button')) this.actions.notify(t('Its pins are stiff: keep them 1–3 holes apart, in free holes.', 'Vývody jsou tuhé: dej je 1–3 otvory od sebe, do volných otvorů.'));
@@ -587,8 +587,8 @@ export class BreadboardView {
     if (!state || !drag || !drag.moved) return null;
     if (drag.t === 'new') {
       if (!drag.legs) return null;
-      const { kind, ohms, unmarked, ledColor, smd, uf, ratedV, model } = drag.spec;
-      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV, model };
+      const { kind, ohms, unmarked, ledColor, smd, uf, ratedV, model, fet } = drag.spec;
+      const part: Part = { id: '__new', kind, label: '', legs: drag.legs, ohms, unmarked, ledColor, smd, uf, ratedV, model, fet };
       return { part, valid: legsValid(state.circuit, kind, drag.legs) };
     }
     if (drag.t === 'probe' || drag.t === 'cursor') return null;
@@ -627,7 +627,7 @@ export class BreadboardView {
         hovered: state.hoverId === part.id,
         ghost: Boolean(isDragged),
         invalid: Boolean(isDragged && !preview.valid),
-        hot: sim.hotResistors.has(part.id) || Boolean(sim.regs.get(part.id)?.hot) || sim.regs.get(part.id)?.mode === 'shutdown',
+        hot: sim.hotResistors.has(part.id) || Boolean(sim.regs.get(part.id)?.hot) || sim.regs.get(part.id)?.mode === 'shutdown' || fetHot(part, sim),
         ledCurrent: sim.current.get(part.id) ?? 0,
         glow: part.kind === 'lamp' ? lampGlow(sim.lamps.get(part.id)?.power ?? 0) : 0,
         spin: part.kind === 'motor' && !part.burnt ? Math.sign(sim.current.get(part.id) ?? 0) * motorSpeed(sim.current.get(part.id) ?? 0) : 0,
@@ -655,6 +655,15 @@ export class BreadboardView {
         if (tr && Math.abs(tr.ic) >= 1e-5 && !state.hideCurrents) {
           this.labelsLayer.append(tag(c.x, c.y - 48, `Ic ${formatAmps(tr.ic)} · Ib ${formatAmps(tr.ib)}`, tr.power > NPN.maxW ? 'warn' : ''));
         }
+      }
+      if (part.kind === 'fet' && !isDragged) {
+        const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
+        const f = sim.fets.get(part.id);
+        const m = fetSpec(part);
+        const warm = Boolean(f && (f.power > m.maxW || Math.abs(f.id) > m.maxA));
+        if (f && Math.abs(f.id) >= 1e-5 && !state.hideCurrents) this.labelsLayer.append(tag(c.x, c.y - 48, `Id ${formatAmps(Math.abs(f.id))}${warm ? t(` · hot, ${formatWatts(f.power)}`, ` · horký, ${formatWatts(f.power)}`) : ''}`, warm ? 'warn' : ''));
+        const floating = f?.floating && !part.burnt ? t(' · gate floating', ' · gate plave') : '';
+        this.labelsLayer.append(tag(c.x, c.y + (m.to220 ? 26 : 24), `${part.label} ${fetModel(part)}${floating}`, floating ? 'warn' : 'muted'));
       }
       if (part.kind === 'capacitor' && !isDragged) {
         const c = midpoint(holePos(part.legs[0]), holePos(part.legs[1]));
@@ -920,6 +929,12 @@ function lampGlow(power: number): number {
   return power < LAMP.glowW ? 0 : Math.min(1, (power - LAMP.glowW) / (LAMP.volts * LAMP.amps - LAMP.glowW));
 }
 
+/** A FET past its continuous rating: too hot to touch. */
+function fetHot(part: Part, sim: SimResult): boolean {
+  const f = part.kind === 'fet' ? sim.fets.get(part.id) : undefined;
+  return Boolean(f && (f.power > fetSpec(part).maxW || Math.abs(f.id) > fetSpec(part).maxA));
+}
+
 function drawPart(part: Part, o: DrawOpts): SVGGElement {
   const a = holePos(part.legs[0]);
   const b = holePos(part.legs[1]);
@@ -1081,8 +1096,8 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
-  } else if (part.kind === 'reg') {
-    // A TO-220 regulator standing up, seen from above: the black body, its metal tab behind, three legs in a row.
+  } else if (part.kind === 'reg' || (part.kind === 'fet' && fetSpec(part).to220)) {
+    // A TO-220 regulator (or power MOSFET) standing up, seen from above: the black body, its metal tab behind, three legs in a row.
     const pins = pinsOf(part).map(holePos);
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
     if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -31, y: part.heatsink ? -30 : -21, width: 62, height: part.heatsink ? 44 : 35, rx: 6 }));
@@ -1095,7 +1110,14 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
       s('rect', { class: o.burnt ? 'reg-case burnt' : `reg-case${o.hot ? ' hot' : ''}`, x: -25, y: -10, width: 50, height: 17, rx: 1.5, filter: o.ghost ? null : 'url(#bb-shadow)' }),
     );
     const flip = Math.abs(angle) > 90;
-    body.append(s('text', { class: 'reg-text', x: 0, y: 1.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 -1.5)' : null }, (part.model ?? 'LM7805') === 'LM317' ? 'LM317' : '7805'));
+    if (part.kind === 'fet') {
+      // Its type printed on the tab, its pin letters on the body under each pin.
+      body.append(s('text', { class: 'fet-tab-text', x: 0, y: -11, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 -13)' : null }, fetModel(part)));
+      fetSpec(part).pins.forEach((t, i) => {
+        const x = (i - 1) * 18;
+        body.append(s('text', { class: 'fet-pin', x: x + 5, y: 5.5, 'text-anchor': 'middle', transform: flip ? `rotate(180 ${x + 5} 3.5)` : null }, t));
+      });
+    } else body.append(s('text', { class: 'reg-text', x: 0, y: 1.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 -1.5)' : null }, (part.model ?? 'LM7805') === 'LM317' ? 'LM317' : '7805'));
     if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-14 -8 L-8 -2 L-11 5 M8 -9 L12 -3 L9 5' }));
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
@@ -1168,9 +1190,9 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));
     return g;
-  } else if (part.kind === 'npn' || part.kind === 'pnp') {
+  } else if (part.kind === 'npn' || part.kind === 'pnp' || part.kind === 'fet') {
     // TO-92 package seen from above: flat face towards the viewer, pins E, B, C left to right.
-    // A PNP has its type printed on the flat face, in amber.
+    // A PNP has its type printed on the flat face, in amber; a small FET its number and pins (S G D, D S G).
     const pins = pinsOf(part).map(holePos);
     const body = s('g', { class: 'part-body', transform: `translate(${m.x} ${m.y}) rotate(${angle})` });
     if (o.selected || o.hovered) body.append(s('rect', { class: 'sel-outline', x: -29, y: -18, width: 58, height: 32, rx: 8 }));
@@ -1180,11 +1202,12 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
     );
     // Pin letters, kept upright whichever way the part is turned.
     const flip = Math.abs(angle) > 90;
-    ['E', 'B', 'C'].forEach((t, i) => {
+    (part.kind === 'fet' ? fetSpec(part).pins : ['E', 'B', 'C']).forEach((t, i) => {
       const x = (i - 1) * 18;
       body.append(s('text', { class: 'npn-pin', x, y: -6, 'text-anchor': 'middle', transform: flip ? `rotate(180 ${x} -8.5)` : null }, t));
     });
     if (part.kind === 'pnp') body.append(s('text', { class: 'pnp-mark', x: 0, y: 6.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 4.5)' : null }, 'PNP'));
+    if (part.kind === 'fet') body.append(s('text', { class: fetSpec(part).jfet ? 'fet-mark jfet' : 'fet-mark', x: 0, y: 6.5, 'text-anchor': 'middle', transform: flip ? 'rotate(180 0 4.5)' : null }, fetModel(part).replace(/^2N/, '')));
     if (o.burnt) body.append(s('path', { class: 'led-crack', d: 'M-12 -8 L-6 -2 L-9 5 M6 -9 L10 -3 L7 5' }));
     g.append(body);
     for (const p of pins) g.append(s('circle', { class: 'pin', cx: p.x, cy: p.y, r: 2.4 }));

@@ -1766,6 +1766,86 @@ const PNP: QuestionGen[] = [
   },
 ];
 
+// ------------------------------------------------------------------ Unipolar Transistors
+
+const FET: QuestionGen[] = [
+  {
+    id: 'fet-gate',
+    make: (rng) =>
+      choice(rng, t('A MOSFET is switched on and stays on. How much current flows into its gate meanwhile?', 'MOSFET je sepnutý a zůstává sepnutý. Jaký proud mezitím teče do jeho gate?'), t('Practically none: the gate is insulated', 'Prakticky žádný: gate je izolovaná'), [t('The drain current divided by its gain', 'Proud drainu dělený zesílením'), t('About 0.7 mA, like a base', 'Asi 0.7 mA, jako do báze'), t('The same as the drain current', 'Stejný jako proud drainu')], t('The gate is a plate on a film of glass. Only while it charges or discharges does a little current flow; held steady, nothing does. A bipolar transistor needs a base current the whole time.', 'Gate je destička na vrstvičce skla. Jen když se nabíjí nebo vybíjí, teče trocha proudu; ustáleně neteče nic. Bipolární tranzistor potřebuje proud báze pořád.')),
+  },
+  {
+    id: 'fet-float',
+    make: (rng) =>
+      choice(rng, t('A MOSFET’s gate was charged to 9 V through a button, and nothing else is connected to it. The button is let go. What does the MOSFET do?', 'Gate MOSFETu se přes tlačítko nabila na 9 V a nic dalšího k ní nevede. Tlačítko se pustí. Co MOSFET udělá?'), t('It stays on: the gate keeps its charge', 'Zůstane sepnutý: gate si drží náboj'), [t('It switches off at once', 'Okamžitě se vypne'), t('It burns out', 'Spálí se'), t('It switches on and off quickly', 'Rychle se zapíná a vypíná')], t('The insulated gate is a small capacitor with nowhere to discharge. That is why a gate needs a pull-down resistor to its source (or something that always drives it).', 'Izolovaná gate je malý kondenzátor, který se nemá kam vybít. Proto gate potřebuje pull-down rezistor na source (nebo něco, co ji pořád budí).')),
+  },
+  {
+    id: 'fet-pins',
+    make: (rng) =>
+      choice(rng, t('A 2N7000 in its TO-92 case, flat face towards you, legs down. Which are its pins, from the left?', '2N7000 v pouzdře TO-92, plochou stranou k tobě, nožičkami dolů. Jaké má vývody zleva?'), 'S G D', ['E B C', 'G D S', 'D S G'], t('Source, gate, drain. E B C is the 2N3904’s, G D S a TO-220 power MOSFET’s, D S G the 2N5457 JFET’s. The case tells you nothing: read the datasheet.', 'Source, gate, drain. E B C má 2N3904, G D S výkonový MOSFET v TO-220, D S G JFET 2N5457. Pouzdro ti nic neřekne: čti katalogový list.')), // i18n-ignore (pin names)
+  },
+  {
+    id: 'fet-logic',
+    make: (rng) =>
+      choice(rng, t('A 3.3 V microcontroller pin must switch a 2 A load through a MOSFET, gate straight on the pin. Which one?', 'Pin mikrokontroléru s 3.3 V má přes MOSFET spínat zátěž 2 A, gate přímo na pinu. Který?'), t('IRLZ44N, a logic-level MOSFET', 'IRLZ44N, MOSFET pro logickou úroveň'), [t('IRFZ44N, rated fully on at 10 V', 'IRFZ44N, zaručeně sepnutý při 10 V'), t('Any MOSFET rated for more than 2 A', 'Jakýkoli MOSFET na víc než 2 A'), t('Either: a gate takes no current', 'Kterýkoli: gate nebere žádný proud')], t('A standard MOSFET’s threshold can be up to 4 V and its R DS(on) is given at 10 V. A logic-level one is given at 4–5 V. Check R DS(on) at the gate voltage you really have.', 'Práh standardního MOSFETu může být až 4 V a jeho R DS(on) je udaný pro 10 V. Typ pro logickou úroveň má údaje pro 4–5 V. Kontroluj R DS(on) pro napětí gate, které opravdu máš.')),
+  },
+  {
+    id: 'fet-heat',
+    make(rng) {
+      const a = pick(rng, [1, 2, 3, 5]);
+      const mohm = pick(rng, [10, 22, 40, 100]);
+      const w = a * a * mohm / 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A MOSFET fully on has R DS(on) = ${mohm} mΩ and carries ${a} A. How much heat does it make?`, `Sepnutý MOSFET má R DS(on) = ${mohm} mΩ a vede ${a} A. Kolik tepla vyrábí?`),
+        unit: 'W',
+        answer: w,
+        explain: t(`P = I² × R = ${a}² × ${mohm / 1000} Ω = ${nice(w)} W. Fully on, a MOSFET is a resistor; its heat grows with the square of the current.`, `P = I² × R = ${a}² × ${mohm / 1000} Ω = ${nice(w)} W. Sepnutý MOSFET je rezistor; jeho teplo roste s druhou mocninou proudu.`),
+      };
+    },
+  },
+  {
+    id: 'fet-drop',
+    make(rng) {
+      const ma = pick(rng, [50, 100, 150, 200]);
+      const r = pick(rng, [1.2, 1.8, 2.5, 5]);
+      const v = (ma / 1000) * r;
+      return {
+        kind: 'number',
+        prompt: t(`A 2N7000, fully on, shows ${nice(r)} Ω from drain to source and carries ${ma} mA. What voltage is left across it?`, `Sepnutý 2N7000 má mezi drainem a source ${nice(r)} Ω a vede ${ma} mA. Jaké napětí na něm zbude?`),
+        unit: 'V',
+        answer: v,
+        explain: t(`V = I × R = ${ma / 1000} A × ${nice(r)} Ω = ${nice(v)} V. A MOSFET has no fixed 0.2 V drop like a saturated bipolar transistor: it acts as a resistor.`, `V = I × R = ${ma / 1000} A × ${nice(r)} Ω = ${nice(v)} V. MOSFET nemá pevný úbytek 0.2 V jako saturovaný bipolární tranzistor: chová se jako rezistor.`),
+      };
+    },
+  },
+  {
+    id: 'fet-threshold',
+    make: (rng) =>
+      choice(rng, t('A datasheet gives V GS(th) = 2 V. What happens with exactly 2 V on the gate?', 'Katalogový list udává V GS(th) = 2 V. Co se stane s přesně 2 V na gate?'), t('It just begins to conduct, a fraction of a milliamp', 'Právě začíná vést, zlomek miliampéru'), [t('It is fully on', 'Je úplně sepnutý'), t('It burns out', 'Spálí se'), t('The gate starts to take current', 'Gate začne brát proud')], t('The threshold is where a tiny test current flows (often 250 µA or 1 mA). Fully on takes a few volts more: look for R DS(on) and the gate voltage it is given at.', 'Práh je tam, kde teče malinký zkušební proud (často 250 µA nebo 1 mA). Úplné sepnutí chce o pár voltů víc: hledej R DS(on) a napětí gate, pro které platí.')),
+  },
+  {
+    id: 'fet-pmos',
+    make: (rng) =>
+      choice(rng, t('A P-channel MOSFET switches a load from the + side. How is it wired?', 'MOSFET s kanálem P spíná zátěž ze strany +. Jak je zapojený?'), t('Source on +, load from the drain to −; pull the gate below the source to switch on', 'Source na +, zátěž z drainu na −; sepne, když gate stáhneš pod source'), [t('Drain on +, source to the load; raise the gate above + to switch on', 'Drain na +, source k zátěži; sepne, když gate zvedneš nad +'), t('Source on −, the load on its drain', 'Source na −, zátěž na drainu'), t('Gate on +, source to the load', 'Gate na +, source k zátěži')], t('The P-channel is the N-channel mirrored: source on +, on when the gate is a few volts below it. A pull-up from gate to source keeps it off.', 'Kanál P je zrcadlo kanálu N: source na +, sepnutý, když je gate o pár voltů pod ním. Pull-up z gate na source ho drží zavřený.')),
+  },
+  {
+    id: 'fet-bridge',
+    make: (rng) =>
+      choice(rng, t('In an H-bridge, what must never happen?', 'Co se v H-můstku nesmí nikdy stát?'), t('Both transistors of one side conducting at once', 'Že vedou oba tranzistory jedné strany naráz'), [t('Both outputs low at once', 'Že jsou oba výstupy dole naráz'), t('The motor turning backwards', 'Že se motor točí pozpátku'), t('The motor’s current flowing through a body diode', 'Že proud motoru teče vnitřní diodou')], t('One side’s two transistors on together short + to − (shoot-through), and they burn. Both outputs alike just stops (brakes) the motor, and the body diodes catch its kick.', 'Dva tranzistory jedné strany sepnuté spolu zkratují + a − (průstřel) a shoří. Oba výstupy stejně motor jen zastaví (zabrzdí) a vnitřní diody zachytí jeho kopanec.')),
+  },
+  {
+    id: 'fet-jfet',
+    make: (rng) =>
+      choice(rng, t('A JFET’s gate is wired straight to its source. What does it do?', 'Gate JFETu je spojená přímo se source. Co dělá?'), t('It conducts its full current, I DSS', 'Vede svůj plný proud, I DSS'), [t('Nothing: it is off', 'Nic: je zavřený'), t('It burns out', 'Spálí se'), t('It conducts only through its gate', 'Vede jen přes gate')], t('A JFET is normally on: its channel is open until the gate goes below the source and pinches it. Gate on source is as open as it gets.', 'JFET je normálně otevřený: kanál má otevřený, dokud gate nejde pod source a nezaškrtí ho. Gate na source je otevřený naplno.')),
+  },
+  {
+    id: 'fet-saturation',
+    make: (rng) =>
+      choice(rng, t('A MOSFET is “in saturation”. What does that mean?', 'MOSFET je „v saturaci“. Co to znamená?'), t('The channel is pinched at the drain: it sets the current itself and keeps a good part of the voltage', 'Kanál je u drainu zaškrcený: proud si nastaví sám a nechá si velkou část napětí'), [t('It is fully on, like a closed switch', 'Je úplně sepnutý, jako sepnutý spínač'), t('It is off', 'Je zavřený'), t('Its gate is overloaded', 'Jeho gate je přetížená')], t('The opposite of a bipolar transistor’s saturation. Fully on, a MOSFET is in its ohmic (linear) region, acting as a small resistor.', 'Opak saturace bipolárního tranzistoru. Úplně sepnutý MOSFET je v odporové (lineární) oblasti a chová se jako malý rezistor.')),
+  },
+];
+
 const TF: QuestionGen[] = [
   {
     id: 'tf-what',
@@ -1942,6 +2022,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   rlc: { hexId: 'rlc', ask: 5, questions: RLC },
   transistors: { hexId: 'transistors', ask: 5, questions: TR },
   pnp: { hexId: 'pnp', ask: 5, questions: PNP },
+  fet: { hexId: 'fet', ask: 5, questions: FET },
   filters: { hexId: 'filters', ask: 5, questions: FI },
   transformers: { hexId: 'transformers', ask: 5, questions: TF },
   'switch-logic': { hexId: 'switch-logic', ask: 4, questions: SL },

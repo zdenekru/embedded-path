@@ -13,6 +13,11 @@ export const DATASHEETS: Record<string, string> = {
   NE555: 'https://www.ti.com/lit/ds/symlink/ne555.pdf',
   LM7805: 'https://www.ti.com/lit/ds/symlink/lm7800.pdf',
   LM317: 'https://www.ti.com/lit/ds/symlink/lm317.pdf',
+  '2N7000': 'https://www.onsemi.com/pdf/datasheet/nds7002a-d.pdf',
+  IRLZ44N: 'https://www.infineon.com/dgdl/irlz44npbf.pdf',
+  IRFZ44N: 'https://www.infineon.com/dgdl/irfz44npbf.pdf',
+  IRF9540N: 'https://www.infineon.com/dgdl/irf9540npbf.pdf',
+  '2N5457': 'https://www.onsemi.com/pdf/datasheet/2n5457-d.pdf',
 };
 
 /** Parts in the bin that are modelled on a real part number. */

@@ -2535,6 +2535,28 @@ p.small {
   pointer-events: none;
 }
 
+.fet-mark {
+  font: 700 6.5px var(--mono);
+  fill: #9ec3e6;
+  pointer-events: none;
+}
+
+.fet-mark.jfet {
+  fill: #9fd3a0;
+}
+
+.fet-tab-text {
+  font: 700 5.5px var(--mono);
+  fill: #3a3d42;
+  pointer-events: none;
+}
+
+.fet-pin {
+  font: 700 6px var(--mono);
+  fill: #9ec3e6;
+  pointer-events: none;
+}
+
 .sch-npn-ring {
   fill: none;
   stroke: var(--sch-line);

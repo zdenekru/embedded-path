@@ -11,6 +11,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { pinsOf } from '../circuit/rules';
 import { PART_NUMBERS } from '../circuit/datasheets';
 import type { Circuit, Part } from '../circuit/types';
+import { fetModel, fetSpec } from '../sim/analyze';
 import { formatFarads, formatOhms, formatTurns } from '../ui/format';
 import { refPrefix } from './footprints';
 import { courtyard, followParts, type Board } from './model';
@@ -70,6 +71,12 @@ function partInfo(p: Part): { fp: string; value: string; pads: string[] } | null
       return { fp: 'TO92', value: PART_NUMBERS.npn ?? 'NPN', pads: ['1', '2', '3'] };
     case 'pnp':
       return { fp: 'TO92_PNP', value: PART_NUMBERS.pnp ?? 'PNP', pads: ['1', '2', '3'] };
+    // Pads in the order of its pins in the row (see FET_MODELS).
+    case 'fet': {
+      const m = fetSpec(p);
+      const fp = m.to220 ? (m.channel === 'p' ? 'TO220_PMOS' : 'TO220') : m.jfet ? 'TO92_JFET' : 'TO92_NMOS';
+      return { fp, value: fetModel(p), pads: ['1', '2', '3'] };
+    }
     // R, common cathode, G, B.
     case 'rgb':
       return { fp: 'LED_RGB', value: 'RGB', pads: ['1', '2', '3', '4'] };

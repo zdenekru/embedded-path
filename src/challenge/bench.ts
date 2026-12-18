@@ -1,6 +1,6 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterMode, MeterState, ProbePos } from '../circuit/meter';
-import type { Circuit, Component, LedColor, RegModel } from '../circuit/types';
+import type { Circuit, Component, FetModel, LedColor, RegModel } from '../circuit/types';
 import type { SimResult } from '../sim/analyze';
 import type { ScopeSettings } from '../sim/scope';
 import type { TracerView } from '../sim/tracer';
@@ -19,6 +19,7 @@ export interface PartSpec {
   smd?: boolean;
   ledColor?: LedColor;
   model?: RegModel;
+  fet?: FetModel;
 }
 
 /** What both circuit views draw. */
