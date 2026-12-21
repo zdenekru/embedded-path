@@ -6,6 +6,7 @@ import type { QuizBank } from '../quiz/quiz';
 
 // The game's data is built when its modules load, so switch to Czech first, then load them.
 let CHALLENGES: Record<string, ChallengeDef>;
+let CAB: Record<string, Pick<ChallengeDef, 'id' | 'title' | 'brief' | 'success' | 'intro' | 'knowledge'> & { goals: { label: string }[] }>;
 let HEXES: HexDef[];
 let REALMS: RealmDef[];
 let QUIZ_BANKS: Record<string, QuizBank>;
@@ -14,6 +15,7 @@ let seeded: (seed: number) => () => number;
 beforeAll(async () => {
   setLangForTests('cs');
   ({ CHALLENGES } = await import('../challenge/challenges'));
+  ({ CAB_CHALLENGES: CAB } = await import('../cabinet/rlyChallenges'));
   ({ HEXES, REALMS } = await import('../map/hexes'));
   ({ QUIZ_BANKS } = await import('../quiz/banks'));
   ({ seeded } = await import('../quiz/quiz'));
@@ -39,6 +41,14 @@ describe('the game in Czech', () => {
       const texts = [c.title, c.brief, c.success, ...(c.intro ? [c.intro.kicker, c.intro.headline, c.intro.body, ...c.intro.tools, ...c.intro.knowledge] : []), ...c.knowledge.flatMap((k) => [k.title, k.html])];
       for (const s of texts) expect(broken(s), `${c.id}: ${s}`).toBe(false);
     }
+  });
+
+  it('writes every cabinet challenge in Czech', () => {
+    for (const c of Object.values(CAB)) {
+      const texts = [c.title, c.brief, c.success, ...c.goals.map((g) => g.label), ...(c.intro ? [c.intro.kicker, c.intro.headline, c.intro.body, ...c.intro.tools, ...c.intro.knowledge] : []), ...c.knowledge.flatMap((k) => [k.title, k.html])];
+      for (const s of texts) expect(broken(s), `${c.id}: ${s}`).toBe(false);
+    }
+    expect(CAB['rly-first-rail'].title).toBe('První lišta');
   });
 
   it('asks every test question in Czech, with sound numbers', () => {

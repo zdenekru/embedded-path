@@ -133,3 +133,77 @@ export function playChime(): void {
     }
   });
 }
+
+/** The running motor's hum, while one is on: its nodes, to ramp down and stop. */
+let hum: { stop(): void; level(n: number): void } | null = null;
+
+/**
+ * A small motor (a pump) humming while it runs: the 100 Hz buzz of a mains motor, its 50 Hz
+ * body and some fan noise. It spins up when the first motor starts and runs down when the last
+ * stops; n is how many run.
+ */
+export function setMotorHum(n: number): void {
+  const ac = n > 0 ? audio() : ctx;
+  if (n <= 0 || !ac || !store.get().settings.sound) {
+    hum?.stop();
+    hum = null;
+    return;
+  }
+  if (hum) {
+    hum.level(n);
+    return;
+  }
+  const t = ac.currentTime + 0.01;
+  const out = ac.createGain();
+  out.gain.setValueAtTime(0.0001, t);
+  out.connect(ac.destination);
+  const lp = ac.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 420;
+  lp.connect(out);
+  const buzz = ac.createOscillator();
+  buzz.type = 'sawtooth';
+  buzz.frequency.setValueAtTime(30, t);
+  buzz.frequency.exponentialRampToValueAtTime(100, t + 0.7); // spins up
+  const buzzGain = ac.createGain();
+  buzzGain.gain.value = 0.5;
+  buzz.connect(buzzGain).connect(lp);
+  const body = ac.createOscillator();
+  body.type = 'sine';
+  body.frequency.setValueAtTime(15, t);
+  body.frequency.exponentialRampToValueAtTime(50, t + 0.7);
+  body.connect(lp);
+  const fan = ac.createBufferSource();
+  fan.buffer = noiseBuffer(ac);
+  fan.loop = true;
+  const bp = ac.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 900;
+  bp.Q.value = 0.8;
+  const fanGain = ac.createGain();
+  fanGain.gain.value = 0.25;
+  fan.connect(bp).connect(fanGain).connect(out);
+  const level = (k: number): void => {
+    const at = ac.currentTime + 0.01;
+    out.gain.cancelScheduledValues(at);
+    out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), at);
+    out.gain.exponentialRampToValueAtTime(Math.min(0.05 + 0.02 * (k - 1), 0.09), at + 0.6);
+  };
+  level(n);
+  buzz.start(t);
+  body.start(t);
+  fan.start(t);
+  hum = {
+    level,
+    stop() {
+      const at = ac.currentTime + 0.01;
+      out.gain.cancelScheduledValues(at);
+      out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), at);
+      out.gain.exponentialRampToValueAtTime(0.0001, at + 0.8); // runs down
+      buzz.frequency.cancelScheduledValues(at);
+      buzz.frequency.setValueAtTime(buzz.frequency.value, at);
+      buzz.frequency.exponentialRampToValueAtTime(30, at + 0.8);
+      for (const s of [buzz, body, fan]) s.stop(at + 0.85);
+    },
+  };
+}

@@ -2012,7 +2012,105 @@ const FI: QuestionGen[] = [
   },
 ];
 
+/** RLY-T: relay logic in the cabinet. Colours and why, ferrules, cross-sections, contacts, holding, interlocks. */
+const RLY: QuestionGen[] = [
+  {
+    id: 'rly-colour',
+    make(rng) {
+      const [what, ans, why] = pick(rng, [
+        [t('a 230 V AC control circuit (a coil fed through a push-button)', 'ovládací obvod 230 V AC (cívka napájená přes tlačítko)'), t('red', 'červená'), t('IEC 60204-1: red marks AC control circuits. Red says “this is still mains voltage” even though it is only a control wire.', 'IEC 60204-1: červená značí ovládací obvody AC. Červená říká „pořád je to síťové napětí“, i když jde jen o ovládací vodič.')],
+        [t('a 24 V DC control circuit', 'ovládací obvod 24 V DC'), t('dark blue', 'tmavě modrá'), t('IEC 60204-1: dark blue marks DC control circuits, safe extra-low voltage, so they are never mixed up with the red AC control.', 'IEC 60204-1: tmavě modrá značí ovládací obvody DC, bezpečné malé napětí, aby se nikdy nepletly s červeným ovládáním AC.')],
+        [t('the power circuit to a motor', 'silový obvod k motoru'), t('black', 'černá'), t('IEC 60204-1: power circuits, AC or DC, are black.', 'IEC 60204-1: silové obvody, AC i DC, jsou černé.')],
+        [t('the protective earth', 'ochranný vodič'), t('green-yellow', 'zelenožlutá'), t('Green-yellow is reserved for PE, everywhere and always: nothing else may ever wear it.', 'Zelenožlutá patří jen PE, všude a vždy: nic jiného ji nesmí nosit.')],
+        [t('the neutral N', 'střední vodič N'), t('light blue', 'světle modrá'), t('Light blue is the neutral (IEC 60445).', 'Světle modrá je střední vodič (IEC 60445).')],
+      ] as [string, string, string][]);
+      const all = [t('red', 'červená'), t('dark blue', 'tmavě modrá'), t('black', 'černá'), t('green-yellow', 'zelenožlutá'), t('light blue', 'světle modrá')];
+      return choice(rng, t(`Which wire colour does IEC 60204-1 give to ${what}?`, `Jakou barvu vodiče dává IEC 60204-1 pro ${what}?`), ans, all.filter((x) => x !== ans).slice(0, 3), why);
+    },
+  },
+  {
+    id: 'rly-ferrule',
+    make(rng) {
+      const [mm, ans] = pick(rng, [[0.5, t('white', 'bílá')], [0.75, t('grey', 'šedá')], [1, t('red', 'červená')], [1.5, t('black', 'černá')], [2.5, t('blue', 'modrá')]] as [number, string][]);
+      const all = [t('white', 'bílá'), t('grey', 'šedá'), t('red', 'červená'), t('black', 'černá'), t('blue', 'modrá')];
+      return choice(rng, t(`What colour is the ferrule for a ${mm} mm² wire (DIN 46228-4)?`, `Jakou barvu má dutinka pro vodič ${mm} mm² (DIN 46228-4)?`), ans, all.filter((x) => x !== ans).slice(0, 3), t('DIN 46228-4: 0.5 white, 0.75 grey, 1 red, 1.5 black, 2.5 blue. The colour tells the size at a glance, and the crimp tool must match it.', 'DIN 46228-4: 0.5 bílá, 0.75 šedá, 1 červená, 1.5 černá, 2.5 modrá. Barva prozradí průřez na první pohled a krimpovací kleště musí sedět.'));
+    },
+  },
+  {
+    id: 'rly-cs',
+    make(rng) {
+      const [rating, ans] = pick(rng, [[6, '0.75 mm²'], [10, '1 mm²'], [13, '1.5 mm²'], [16, '2.5 mm²'], [25, '4 mm²']] as [number, string][]);
+      const all = ['0.5 mm²', '0.75 mm²', '1 mm²', '1.5 mm²', '2.5 mm²', '4 mm²'];
+      return choice(rng, t(`A wire is protected by a ${rating} A circuit breaker. What is the thinnest cross-section it may have (in a duct, IEC 60204-1)?`, `Vodič jistí jistič ${rating} A. Jaký nejtenčí průřez smí mít (ve žlabu, IEC 60204-1)?`), ans, all.filter((x) => x !== ans).slice(0, 3), t(`The breaker lets ${rating} A through all day, so the wire must carry ${rating} A without overheating: 0.75 mm² carries 7.6 A, 1 mm² 10.4 A, 1.5 mm² 13.5 A, 2.5 mm² 18.3 A, 4 mm² 25 A.`, `Jistič pustí ${rating} A celý den, takže vodič musí ${rating} A unést bez přehřátí: 0.75 mm² snese 7.6 A, 1 mm² 10.4 A, 1.5 mm² 13.5 A, 2.5 mm² 18.3 A, 4 mm² 25 A.`));
+    },
+  },
+  {
+    id: 'rly-nonc',
+    make(rng) {
+      const nc = rng() < 0.5;
+      return choice(rng, nc ? t('Which contact of a contactor opens when its coil is energised?', 'Který kontakt stykače se rozepne, když jeho cívka dostane proud?') : t('Which contact of a contactor closes when its coil is energised?', 'Který kontakt stykače sepne, když jeho cívka dostane proud?'), nc ? '21-22' : '13-14', nc ? ['13-14', 'A1-A2', '1-2'] : ['21-22', 'A1-A2', '11-12'], t('The second digit tells the function: 1-2 opens (NC), 3-4 closes (NO). So 21-22 is a normally closed contact, 13-14 a normally open one. A1-A2 is the coil itself.', 'Druhá číslice prozradí funkci: 1-2 rozpíná (NC), 3-4 spíná (NO). 21-22 je tedy rozpínací kontakt, 13-14 spínací. A1-A2 je samotná cívka.'));
+    },
+  },
+  {
+    id: 'rly-letter',
+    make(rng) {
+      const [what, ans] = pick(rng, [[t('a contactor', 'stykač'), 'KM'], [t('a circuit breaker for a motor', 'motorový jistič'), 'Q'], [t('a pilot light', 'signálka'), 'H'], [t('a push-button', 'tlačítko'), 'S'], [t('a terminal strip', 'svorkovnice'), 'X']] as [string, string][]);
+      return choice(rng, t(`Which letter marks ${what} in a cabinet schematic?`, `Jakým písmenem se ve schématu rozvaděče značí ${what}?`), ans, ['KM', 'Q', 'H', 'S', 'X'].filter((x) => x !== ans).slice(0, 3), t('The device letters: KM contactor, K relay, Q switching a power circuit, F protection, S manual switch or button, H light, X terminal strip, M motor.', 'Písmena přístrojů: KM stykač, K relé, Q spínání silového obvodu, F ochrana, S ruční spínač nebo tlačítko, H signálka, X svorkovnice, M motor.'));
+    },
+  },
+  {
+    id: 'rly-3ph',
+    make(rng) {
+      const kw = pick(rng, [6, 9, 12, 15]);
+      const a = (kw * 1000) / (Math.sqrt(3) * 400);
+      return {
+        kind: 'number',
+        prompt: t(`A ${kw} kW heater runs on three phases, 400 V between phases. How much current does each phase carry?`, `Topení ${kw} kW běží na třech fázích, mezi fázemi 400 V. Jaký proud teče každou fází?`),
+        unit: 'A',
+        answer: Math.round(a * 10) / 10,
+        tolerance: 0.05,
+        explain: t(`I = P / (√3 × U) = ${kw * 1000} W / (1.732 × 400 V) ≈ ${nice(Math.round(a * 10) / 10)} A per phase.`, `I = P / (√3 × U) = ${kw * 1000} W / (1.732 × 400 V) ≈ ${nice(Math.round(a * 10) / 10)} A na fázi.`),
+      };
+    },
+  },
+  {
+    id: 'rly-1ph',
+    make(rng) {
+      const w = pick(rng, [460, 920, 1150, 1840, 2300]);
+      return {
+        kind: 'number',
+        prompt: t(`A ${w} W pump runs on 230 V. How much current does it draw?`, `Čerpadlo ${w} W běží na 230 V. Jaký proud odebírá?`),
+        unit: 'A',
+        answer: w / 230,
+        tolerance: 0.03,
+        explain: t(`I = P / U = ${w} W / 230 V = ${nice(w / 230)} A.`, `I = P / U = ${w} W / 230 V = ${nice(w / 230)} A.`),
+      };
+    },
+  },
+  {
+    id: 'rly-hold',
+    make: (rng) =>
+      choice(rng, t('In a start–stop circuit, what keeps the contactor in after START is released?', 'Co v zapojení start–stop drží stykač sepnutý, když pustíš START?'), t('Its own NO contact 13-14, wired in parallel with START', 'Jeho vlastní spínací kontakt 13-14, zapojený paralelně ke START'), [t('Its NC contact 21-22, wired in series with STOP', 'Jeho rozpínací kontakt 21-22, zapojený do série se STOP'), t('A magnet that keeps the push-button pressed', 'Magnet, který drží tlačítko stisknuté'), t('The circuit breaker, which remembers the last state', 'Jistič, který si pamatuje poslední stav')], t('Self-holding: once the coil pulls in, 13-14 closes and feeds the coil around the released START. STOP (NC, in series) breaks the hold; so does a power cut, and the machine then stays off.', 'Samodržení: jakmile cívka přitáhne, 13-14 sepne a napájí cívku kolem puštěného STARTu. STOP (rozpínací, v sérii) přidržení přeruší; stejně tak výpadek proudu, a stroj pak zůstane stát.')),
+  },
+  {
+    id: 'rly-lock',
+    make: (rng) =>
+      choice(rng, t('Two contactors must never be on together. How are they interlocked?', 'Dva stykače nesmí nikdy sepnout spolu. Jak se vzájemně zablokují?'), t('Each coil is fed through the other contactor’s NC contact', 'Každá cívka je napájená přes rozpínací kontakt druhého stykače'), [t('Each coil is fed through the other contactor’s NO contact', 'Každá cívka je napájená přes spínací kontakt druhého stykače'), t('Both coils share one push-button', 'Obě cívky sdílí jedno tlačítko'), t('Each gets its own, smaller breaker', 'Každý dostane vlastní, menší jistič')], t('The NC contact (21-22) of KM1 sits in KM2’s coil path and the other way round: whichever pulls in first opens the other’s path.', 'Rozpínací kontakt (21-22) KM1 je v cestě cívky KM2 a naopak: který sepne první, ten druhému cestu rozpojí.')),
+  },
+  {
+    id: 'rly-gland',
+    make: (rng) =>
+      choice(rng, t('What does a cable gland do where a cable enters the cabinet?', 'K čemu je kabelová průchodka tam, kde kabel vstupuje do rozvaděče?'), t('Seals the hole and takes the pull off the terminals', 'Utěsní otvor a vezme tah ze svorek'), [t('Earths the cable’s copper', 'Uzemní měď kabelu'), t('Protects the cable against overload', 'Chrání kabel proti přetížení'), t('Joins the cores to the terminals', 'Připojí žíly ke svorkám')], t('The gland grips the jacket: dust and water stay out, and a tug on the cable never reaches the terminals. Each size (M16, M20, M25…) takes a range of cable diameters.', 'Průchodka sevře plášť: prach a voda zůstanou venku a zatažení za kabel se nikdy nedostane ke svorkám. Každá velikost (M16, M20, M25…) bere určitý rozsah průměrů kabelu.')),
+  },
+  {
+    id: 'rly-24',
+    make: (rng) =>
+      choice(rng, t('A float switch sends 24 V DC. What turns it into a command that switches 230 V?', 'Plovák posílá 24 V DC. Co z toho udělá povel, který spíná 230 V?'), t('An interface relay with a 24 V DC coil', 'Vazební relé s cívkou 24 V DC'), [t('A relay with a 230 V AC coil', 'Relé s cívkou 230 V AC'), t('A thicker wire', 'Silnější vodič'), t('A circuit breaker', 'Jistič')], t('The 24 V coil pulls in on the signal; its contact, isolated from the coil, switches the 230 V side. A 230 V coil would not move on 24 V.', 'Cívka 24 V přitáhne na signál; její kontakt, oddělený od cívky, spíná stranu 230 V. Cívka 230 V by se na 24 V ani nehnula.')),
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
+  'relay-logic': { hexId: 'relay-logic', ask: 5, questions: RLY },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },

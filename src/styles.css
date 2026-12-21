@@ -595,6 +595,10 @@ p {
   grid-template-columns: 1.25fr 1.25fr 0.9fr;
   gap: 16px;
 }
+/* A sandbox has no goals card: the brief and the knowledge share the row. */
+.challenge-info.no-goals {
+  grid-template-columns: 1fr 1.6fr;
+}
 
 .card {
   background: var(--surface);
@@ -1307,14 +1311,6 @@ p {
   stroke-dasharray: 2 10;
   stroke-linecap: round;
 }
-.realm.locked .realm-tile {
-  fill: color-mix(in srgb, rgb(var(--realm)) 10%, var(--realm-base));
-  stroke: rgba(var(--realm), 0.55);
-  stroke-dasharray: 18 12;
-}
-.realm.locked .realm-inner {
-  stroke: rgba(var(--realm), 0.12);
-}
 .realm.selected .realm-tile {
   stroke: rgba(var(--realm), 1);
   stroke-width: 6;
@@ -1341,19 +1337,6 @@ p {
   font: 700 52px var(--font);
   letter-spacing: 0.04em;
   fill: rgba(255, 255, 255, 0.82);
-}
-.realm.locked .realm-code {
-  fill: rgba(var(--realm), 0.55);
-}
-.realm.locked .realm-title {
-  fill: rgba(255, 255, 255, 0.42);
-}
-.realm-lock {
-  color: rgba(255, 255, 255, 0.5);
-}
-.realm-sub {
-  font: 600 24px var(--font);
-  fill: rgba(255, 255, 255, 0.5);
 }
 
 .hex {
@@ -1881,7 +1864,8 @@ p {
     min-width: 72px;
   }
 
-  .challenge-info {
+  .challenge-info,
+  .challenge-info.no-goals {
     height: 158px;
     padding: 0 8px 8px;
     grid-template-columns: none;
@@ -4457,3 +4441,517 @@ body.col-resizing .maker-workbench .panel {
   font: 700 7px var(--mono);
   fill: #ffd9b0;
 }
+
+/* ===================================================================== cabinet (Automation) */
+
+.cab-bench {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, var(--cab-a, 1.05fr)) 8px minmax(0, var(--cab-b, 1fr));
+  column-gap: 6px;
+  row-gap: 12px;
+  padding: 12px;
+}
+.cab-split {
+  cursor: col-resize;
+  border-radius: 4px;
+  position: relative;
+  touch-action: none;
+}
+.cab-split::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 40%;
+  height: 20%;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border);
+}
+.cab-split:hover::after,
+.cab-split.on::after {
+  background: var(--accent);
+  top: 0;
+  height: 100%;
+}
+.cab-side > .cab-info {
+  flex: none;
+  max-height: 46%;
+  overflow: auto;
+  border-top: 2px solid var(--border);
+  background: var(--surface-2);
+}
+.cab-info-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.cab-side,
+.cab-panel {
+  background: var(--surface);
+}
+.cab-side .panel-head,
+.cab-panel .panel-head,
+.cab-goals-panel .panel-head {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+.cab-panel .panel-head {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 44px;
+  gap: 8px;
+}
+.cab-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.cab-sch-panel {
+  flex: 1;
+}
+.cab-goals-panel {
+  background: var(--surface);
+  flex: none;
+  max-height: 45%;
+}
+.cab-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.cab-stage {
+  background: #3b3f43;
+}
+.cab-svg,
+.cab-sch-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cab-sch-stage {
+  background: var(--sch-paper);
+}
+.cab-foot {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+.cab-h {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 10px 12px 4px;
+}
+.cab-bin-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.cab-bin-item:hover {
+  background: var(--surface-2);
+}
+.cab-bin-item svg {
+  flex: none;
+}
+.cab-bin-name {
+  font-size: 13px;
+  line-height: 1.2;
+}
+.cab-bin-spec {
+  font-size: 11px;
+  color: var(--muted);
+}
+.cab-tool,
+.cab-info {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.cab-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.cab-num {
+  font: 12px var(--mono);
+  background: #fbfbf7;
+  color: #111;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  padding: 1px 5px;
+}
+.cab-lbl {
+  margin-top: 8px;
+  color: var(--text-2);
+}
+.cab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 5px 0 2px;
+}
+.cab-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.cab-swatch.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.cab-cs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  font: 12px var(--font);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.cab-cs i {
+  width: 9px;
+  height: 13px;
+  border-radius: 2px;
+  display: inline-block;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.cab-cs.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.cab-why {
+  margin-top: 6px;
+  padding: 7px 9px;
+  border-left: 3px solid var(--realm, #d9822b);
+  background: var(--surface-2);
+  color: var(--text-2);
+  line-height: 1.4;
+  border-radius: 0 6px 6px 0;
+}
+.cab-info h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.cab-info table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.cab-info td {
+  padding: 2px 0;
+  vertical-align: top;
+}
+.cab-info td:first-child {
+  color: var(--muted);
+  width: 40%;
+  padding-right: 6px;
+}
+.cab-ok {
+  color: var(--good);
+  margin-top: 6px;
+}
+.cab-bad {
+  color: var(--bad);
+  margin-top: 6px;
+}
+.cab-feed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cab-blown {
+  color: var(--bad);
+  font-weight: 600;
+}
+.cab-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cab-switch.live {
+  border-color: var(--bad);
+}
+.cab-switch .knob {
+  flex: none;
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  background: #bbb;
+  position: relative;
+}
+.cab-switch .knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.15s;
+}
+.cab-switch.live {
+  color: var(--bad);
+}
+.cab-switch.live .knob {
+  background: var(--bad);
+}
+.cab-switch.live .knob::after {
+  left: 18px;
+}
+.cab-goals {
+  padding: 8px 12px 12px;
+  font-size: 12.5px;
+  overflow: auto;
+}
+.cab-brief {
+  margin: 0 0 6px;
+  color: var(--text-2);
+  line-height: 1.4;
+}
+.cab-goal {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+  align-items: flex-start;
+}
+.cab-goal .mk {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  margin-top: 1px;
+}
+.cab-goal.done .mk {
+  background: var(--good);
+  border-color: var(--good);
+  color: #fff;
+}
+
+/* cabinet drawing */
+.cab-mono {
+  font-family: var(--mono);
+}
+.cab-svg text {
+  font-family: var(--font);
+}
+.cab-svg .cab-mono {
+  font-family: var(--mono);
+}
+[data-term] {
+  cursor: crosshair;
+}
+[data-term]:hover .cab-screw {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+[data-act],
+[data-lock],
+.cab-wire {
+  cursor: pointer;
+}
+.cab-dev .cab-body {
+  cursor: grab;
+}
+.cab-dev.locked .cab-body {
+  cursor: default;
+}
+.cab-dev.selected .cab-outline,
+.cab-dev.cab-hl .cab-outline {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+/* cabinet schematic (QElectroTech-like sheet) */
+.cab-sch-svg .sch-paper {
+  fill: var(--sch-paper);
+}
+.cab-sch-svg line,
+.cab-sch-svg path,
+.cab-sch-svg rect,
+.cab-sch-svg circle {
+  stroke: var(--sch-line);
+  stroke-width: 1.2;
+  fill: none;
+}
+.cab-sch-svg text {
+  font-family: var(--font);
+  fill: var(--sch-text);
+  stroke: none;
+}
+.cab-sch-svg .frame {
+  stroke: var(--sch-muted);
+  stroke-width: 0.8;
+}
+.cab-sch-svg .ruler {
+  font-size: 8px;
+  fill: var(--sch-muted);
+}
+.cab-sch-svg .tb {
+  font-size: 8px;
+  fill: var(--sch-muted);
+}
+.cab-sch-svg .tn {
+  font-size: 7px;
+  fill: var(--sch-muted);
+}
+.cab-sch-svg .tl {
+  font-size: 8px;
+}
+.cab-sch-svg .nm {
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.cab-sch-svg .xref {
+  font-size: 6.5px;
+  font-family: var(--mono);
+  fill: var(--sch-volt);
+}
+.cab-sch-svg .wn {
+  font-size: 8px;
+  font-family: var(--mono);
+  fill: var(--sch-volt);
+}
+.cab-sch-svg circle.paper {
+  fill: var(--sch-paper);
+}
+.cab-sch-svg rect.on,
+.cab-sch-svg rect.hot {
+  fill: #ffb27a;
+}
+.cab-sch-svg rect.warm {
+  fill: #ffd7c2;
+}
+.cab-sch-svg circle.lit {
+  fill: #b6ffb0;
+}
+.cab-sch-svg .hit {
+  stroke: none;
+  fill: transparent;
+}
+.sch-piece {
+  cursor: move;
+}
+.sch-piece.selected .hit,
+.sch-piece.cab-hl .hit {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.sch-wire .ln {
+  stroke-width: 1.2;
+}
+.sch-wire.live .ln {
+  stroke: var(--sch-flow);
+  stroke-width: 1.8;
+}
+.sch-wire .seg {
+  stroke: transparent;
+  stroke-width: 8;
+}
+.sch-wire .seg.h {
+  cursor: ns-resize;
+}
+.sch-wire .seg.v {
+  cursor: ew-resize;
+}
+.sch-wire .dot {
+  fill: var(--sch-line);
+  stroke: none;
+}
+.sch-wire.selected .ln,
+.sch-wire.cab-hl .ln {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+
+@media (max-width: 1100px) {
+  .cab-bench {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .cab-split {
+    display: none;
+  }
+  .cab-right {
+    grid-column: 1 / -1;
+    min-height: 520px;
+  }
+}
+
+/* cabinet challenges: loads in the schematic, a running pump, the hint and the footer */
+.cab-sch-svg rect.load-box {
+  fill: none;
+  stroke: var(--sch-muted);
+  stroke-width: 1;
+}
+.cab-sch-svg rect.load-box.hot {
+  fill: rgba(230, 120, 40, 0.18);
+}
+.cab-sch-svg rect.load-box.warm {
+  fill: rgba(230, 180, 40, 0.14);
+}
+.cab-spin {
+  animation: cab-spin 0.6s linear infinite;
+}
+@keyframes cab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-spin {
+    animation-duration: 3s;
+  }
+}
+.cab-stage .hint {
+  right: 12px;
+  font-size: 13px;
+}
+.cab-screen .cab-bench {
+  padding-bottom: 0;
+}
+.cab-sch-svg .moved {
+  stroke: var(--sch-flow);
+  stroke-width: 1.8;
+}
+.cab-bin-pn {
+  font: 10.5px var(--mono);
+  color: var(--accent);
+  opacity: 0.85;
+}
+.cab-info a {
+  color: var(--accent);
+}
+
+/* Rotary knob of a cabinet switch: a quarter turn, with a little snap at the end (see knobStyle). */
+@keyframes cab-knob {
+  from { transform: rotate(var(--knob-from)); }
+  to { transform: rotate(var(--knob-to)); }
+}
+.cab-knob { cursor: pointer; }

@@ -6,21 +6,24 @@ import { applyLayoutToSource } from './src/map/layoutSource.ts';
 import type { MapLayout } from './src/map/mapEdit.ts';
 
 /**
- * The game's version: major.minor from package.json, then the number of commits since the one
- * that last changed that version (itself counted as 1), so a bump to 0.2.0 starts at 0.2.1 and
- * every commit after it gets the next patch number. The deploy checks out the full history.
+ * The game's version, e.g. "0.3.1 (108)": major.minor from package.json, then the number of
+ * commits since the one that last changed that version (itself counted as 1), so a bump to 0.3.0
+ * starts at 0.3.1 and every commit after it gets the next patch number; in brackets the number of
+ * all commits so far. The deploy checks out the full history.
  */
 function version(): string {
   const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
   const [major, minor] = pkg.version.split('.');
   let n = '0';
+  let all = '0';
   try {
     const bump = execSync('git log -1 --format=%H -G\'"version"\' -- package.json', { encoding: 'utf8' }).trim();
     n = execSync(bump ? `git rev-list --count ${bump}^..HEAD` : 'git rev-list --count HEAD', { encoding: 'utf8' }).trim();
+    all = execSync('git rev-list --count HEAD', { encoding: 'utf8' }).trim();
   } catch {
     // No git (a source archive): keep 0.
   }
-  return `${major}.${minor}.${n}`;
+  return `${major}.${minor}.${n} (${all})`;
 }
 
 /**

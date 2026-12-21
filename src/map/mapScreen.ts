@@ -1,5 +1,6 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { PCB_CHALLENGES } from '../pcb/pcbChallenges';
+import { CAB_CHALLENGES } from '../cabinet/rlyChallenges';
 import { CHALLENGES } from '../challenge/challenges';
 import { QUIZ_BANKS } from '../quiz/banks';
 import { DEV_MODE, devViewAll, setDevViewAll } from '../devMode';
@@ -10,9 +11,10 @@ import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
 import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
+import { cabinetSandboxBin } from '../cabinet/sandbox';
 import { addLine, anchorCenter, layoutProblems, lineKey, problemsIfMoved, type LayoutProblems, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
 import { csPlural, t } from '../i18n';
-import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, realmStatus, type RealmDef, type RealmStatus, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
+import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, type RealmDef, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
 
 export interface MapNav {
   toMenu(): void;
@@ -23,6 +25,8 @@ export interface MapNav {
   sandbox(): void;
   /** Open the PCB Maker (once First Lines is mastered). */
   pcbMaker(): void;
+  /** Open the Cabinet sandbox. */
+  cabinet(): void;
   /** Rebuild the map, e.g. after a dev-mode shortcut changed progress. */
   refresh(justMastered?: string, focusHex?: string): void;
 }
@@ -41,7 +45,6 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   }
   const viewAll = devViewAll() || edit;
   const statusOf = (hex: HexDef): HexStatus => hexStatus(hex, mastered, viewAll);
-  const realmStatusOf = (realm: RealmDef): RealmStatus => realmStatus(realm, mastered, viewAll);
   // Hexes that were not visible before the last mastery get a reveal animation.
   const before = (id: string): boolean => id !== justMastered && store.isMastered(id);
   const shown = (st: HexStatus): boolean => st === 'available' || st === 'soon' || st === 'locked';
@@ -73,7 +76,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
-  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : [])), legend(), detail);
+  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : []), cabinetButton(nav.cabinet)), legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: [t('Map', 'Mapa')], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
 
   const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
@@ -297,10 +300,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     const tiles = s('g');
     content.append(realms, traces, tiles, ghost);
 
-    for (const realm of REALMS) {
-      const st = realmStatusOf(realm);
-      if (st !== 'hidden') realms.append(drawRealm(realm, st, selectedRealm === realm));
-    }
+    for (const realm of REALMS) realms.append(drawRealm(realm, selectedRealm === realm));
 
     for (const hex of HEXES) {
       const st = statusOf(hex);
@@ -391,7 +391,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       } else if (playable(hex)) {
         const list = h('ol', { class: 'challenge-list' });
         hex.challenges.forEach((id) => {
-          const def = CHALLENGES[id] ?? PCB_CHALLENGES[id];
+          const def = CHALLENGES[id] ?? PCB_CHALLENGES[id] ?? CAB_CHALLENGES[id];
           const doneIt = store.isCompleted(id);
           const b = h('button', { class: `challenge-item${doneIt ? ' done' : ''}`, type: 'button' }, fragment(doneIt ? ICONS.check : ICONS.circle), h('span', { class: 'challenge-code' }, challengeCode(hex, id)), h('span', {}, def?.title ?? id));
           b.addEventListener('click', () => play(hex, id));
@@ -514,19 +514,14 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 
   function renderRealmDetail(realm: RealmDef): void {
     detail.hidden = false;
-    const st = realmStatusOf(realm);
     const mains = HEXES.filter((x) => !x.parent && realmOf(x) === realm);
     const built = mains.filter(hasContent);
-    const gate = HEXES.find((x) => x.id === realm.gate);
     const parts: Node[] = [
-      h('div', { class: `card-kicker ${st === 'open' ? 'available' : 'locked'}` }, st === 'open' ? t('World · Open', 'Svět · Otevřený') : t('World · Locked', 'Svět · Zamčený')),
+      h('div', { class: 'card-kicker available' }, t('World · Open', 'Svět · Otevřený')),
       h('h2', {}, h('span', { class: 'code-chip', title: t('World code', 'Kód světa') }, realm.code), realm.title),
       h('p', {}, realm.blurb),
     ];
-    if (st === 'locked' && gate) {
-      const via = gate.parent ? t(` (off ${HEXES.find((x) => x.id === gate.parent)!.title})`, ` (odbočka hexu ${HEXES.find((x) => x.id === gate.parent)!.title})`) : '';
-      parts.push(h('p', { class: 'muted' }, t(`Master ${gate.code} · ${gate.title}${via} to open it.`, `Zvládni ${gate.code} · ${gate.title}${via} a svět se otevře.`)));
-    } else if (built.length) {
+    if (built.length) {
       parts.push(h('p', { class: 'small' }, t(`${built.filter((x) => mastered(x.id)).length} of ${built.length} hexes mastered.`, `Zvládnuto ${built.filter((x) => mastered(x.id)).length} z ${built.length} ${built.length === 1 ? 'hexu' : 'hexů'}.`)));
     } else {
       parts.push(h('p', { class: 'muted' }, t('Its hexes are not built yet.', 'Jeho hexy ještě nejsou hotové.')));
@@ -553,26 +548,19 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
 }
 
 /** A world's big hex, under its hexes, with its title on its top edge. */
-function drawRealm(realm: RealmDef, st: RealmStatus, selected: boolean): SVGGElement {
+function drawRealm(realm: RealmDef, selected: boolean): SVGGElement {
   const c = realmCenter(realm);
   const R = realmRadius();
-  const gate = HEXES.find((x) => x.id === realm.gate);
-  const g = s('g', { class: `realm realm-${realm.id} ${st}${selected ? ' selected' : ''}`, transform: `translate(${c.x} ${c.y})` });
+  const g = s('g', { class: `realm realm-${realm.id} open${selected ? ' selected' : ''}`, transform: `translate(${c.x} ${c.y})` });
   g.append(s('polygon', { class: 'realm-tile', points: hexPoints(R) }), s('polygon', { class: 'realm-inner', points: hexPoints(R - 16) }));
   // The title sits just under the top corner; a tap on it opens the world's card.
   const y = -R + 160;
-  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': t(`World ${realm.code} ${realm.title}: ${st === 'open' ? 'open' : 'locked'}`, `Svět ${realm.code} ${realm.title}: ${st === 'open' ? 'otevřený' : 'zamčený'}`) });
+  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': t(`World ${realm.code} ${realm.title}`, `Svět ${realm.code} ${realm.title}`) });
   label.append(
-    s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: st === 'locked' ? 170 : 104, rx: 16 }),
+    s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: 104, rx: 16 }),
     s('text', { class: 'realm-code', y: y - 28, 'text-anchor': 'middle' }, realm.code),
     s('text', { class: 'realm-title', y: y + 22, 'text-anchor': 'middle' }, realm.title),
   );
-  if (st === 'locked') {
-    label.append(
-      s('g', { class: 'realm-lock', transform: `translate(-18 ${y + 40}) scale(1.8)` }, fragment(ICONS.lock)),
-      s('text', { class: 'realm-sub', y: y + 100, 'text-anchor': 'middle' }, t(`Master ${gate?.title ?? '?'} to open`, `Otevře se po zvládnutí: ${gate?.title ?? '?'}`)),
-    );
-  }
   g.append(label);
   return g;
 }
@@ -706,6 +694,24 @@ function pcbMakerButton(open: () => void): HTMLButtonElement {
     { class: 'map-sandbox map-pcb-maker', type: 'button', title: t('A free board editor: lay out any circuit you have met, with every PCB tool you have unlocked', 'Volný editor desek: navrhni jakýkoli obvod, který už znáš, se všemi nástroji pro DPS, které máš odemčené') },
     fragment(ICONS.route),
     h('span', {}, t('PCB Maker', 'Návrhář DPS')),
+  );
+  b.addEventListener('click', open);
+  return b;
+}
+
+/** The Cabinet sandbox: open once the player has finished a cabinet challenge. */
+function cabinetButton(open: () => void): HTMLButtonElement {
+  const unlocked = cabinetSandboxBin(store.isCompleted).length > 0;
+  const b = h(
+    'button',
+    {
+      class: 'map-sandbox map-cabinet',
+      type: 'button',
+      disabled: !unlocked,
+      title: unlocked ? t('A free electrical cabinet with every part you have met so far', 'Volná rozvodnice se všemi přístroji, které už znáš') : t('Finish a cabinet challenge (Automation) to open the Cabinet', 'Splň výzvu s rozvaděčem (Automatizace) a Rozvodnice se otevře'),
+    },
+    fragment(unlocked ? ICONS.cabinet : ICONS.lock),
+    h('span', {}, t('Cabinet', 'Rozvodnice')),
   );
   b.addEventListener('click', open);
   return b;

@@ -44,6 +44,8 @@ export const ICONS = {
   eye: icon('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   // A shovel in a pile of sand.
+  /** An electrical cabinet: two DIN rails with modules on them. */
+  cabinet: icon('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16"/><path d="M8 6.5v5M11 6.5v5M8.5 12.5v5M14 12.5v5M17 12.5v5"/>'),
   sandbox: icon('<path d="M3 20h18M5 20c1.5-4 4-6 7-6s5.5 2 7 6"/><path d="M15 15 19 4M17.5 3.5l3 1"/>'),
   // A floppy disk, and an open folder.
   save: icon('<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>'),

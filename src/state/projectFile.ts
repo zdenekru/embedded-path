@@ -1,5 +1,5 @@
 /**
- * Project files: the sandbox's breadboard or the PCB Maker's design, saved to the player's own disk
+ * Project files: the sandbox's breadboard, the PCB Maker's design or the Cabinet sandbox's build, saved to the player's own disk
  * and opened again later, in any language and in any later version of the game.
  *
  * The file is JSON: a small envelope (what it is, which format version) around the project's data.
@@ -21,7 +21,9 @@ export const PROJECT_FORMAT = 'embedded-path-project';
 /** The data format written now. */
 export const PROJECT_VERSION = 1;
 
-export type ProjectKind = 'sandbox' | 'pcb-maker';
+export type ProjectKind = 'sandbox' | 'pcb-maker' | 'cabinet';
+/** Every kind a file may be: adding a ProjectKind fails to compile until it is listed here. */
+const KINDS: Record<ProjectKind, true> = { sandbox: true, 'pcb-maker': true, cabinet: true };
 
 interface Envelope {
   format: typeof PROJECT_FORMAT;
@@ -58,10 +60,10 @@ export function readProject(text: string): ProjectRead {
     return { ok: false, error: 'not-json' };
   }
   if (!isObj(env) || env.format !== PROJECT_FORMAT || typeof env.version !== 'number' || !isObj(env.data)) return { ok: false, error: 'not-project' };
-  if (env.kind !== 'sandbox' && env.kind !== 'pcb-maker') return { ok: false, error: 'unknown-kind' };
+  if (typeof env.kind !== 'string' || !Object.hasOwn(KINDS, env.kind)) return { ok: false, error: 'unknown-kind' };
   let data: unknown = env.data;
   for (let v = Math.max(1, Math.floor(env.version)); v < PROJECT_VERSION; v++) data = MIGRATIONS[v]?.(env.kind, data) ?? data;
-  return { ok: true, kind: env.kind, data, newer: env.version > PROJECT_VERSION };
+  return { ok: true, kind: env.kind as ProjectKind, data, newer: env.version > PROJECT_VERSION };
 }
 
 /** A file name such as "sandbox-2026-12-15-1430.json". */

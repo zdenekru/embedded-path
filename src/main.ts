@@ -14,6 +14,9 @@ import { makerFromBreadboard } from './pcb/fromBreadboard';
 import { PCB_MAKER_GATE, loadMaker, makerKit, saveMaker } from './pcb/pcbMaker';
 import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
+import { cabinetScreen } from './cabinet/cabinetScreen';
+import { cabinetSandbox, cabinetSandboxBin } from './cabinet/sandbox';
+import { CAB_CHALLENGES } from './cabinet/rlyChallenges';
 import { applyTheme } from './ui/theme';
 import { lang } from './i18n';
 
@@ -33,7 +36,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, pcbMaker: toPcbMaker, refresh: toMap }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, pcbMaker: toPcbMaker, cabinet: toCabinet, refresh: toMap }, justMastered, focusHex));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
@@ -41,6 +44,11 @@ function toChallenge(hexId: string, challengeId: string): void {
   const board = PCB_CHALLENGES[challengeId];
   if (hex && board) {
     show(pcbScreen(board, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+    return;
+  }
+  const cab = CAB_CHALLENGES[challengeId];
+  if (hex && cab) {
+    show(cabinetScreen(cab, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
     return;
   }
   const def = CHALLENGES[challengeId];
@@ -71,6 +79,13 @@ function toSandbox(): void {
           toSandbox();
         },
       }));
+}
+
+/** The free cabinet (Rozvodnice): every cabinet part met so far. */
+function toCabinet(): void {
+  const bin = cabinetSandboxBin(store.isCompleted);
+  if (!bin.length) return;
+  show(cabinetScreen(cabinetSandbox(bin), null, { toMenu, toMap: () => toMap(), toChallenge }));
 }
 
 /** The free board editor: every circuit and PCB tool met so far. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEXES, REALMS, challengeCode, hasContent, hexCenter, hexRadius, hexStatus, realmCenter, realmOf, realmRadius, realmStatus } from './hexes';
+import { HEXES, REALMS, challengeCode, hasContent, hexCenter, hexRadius, hexStatus, realmCenter, realmOf, realmRadius } from './hexes';
 import { QUIZ_BANKS } from '../quiz/banks';
 
 const main = HEXES.filter((x) => !x.parent);
@@ -35,10 +35,11 @@ describe('hex map layout', () => {
     expect(challengeCode(HEXES.find((x) => x.id === 'transistors')!, 'tr-gain')).toBe('TR-0-3');
   });
 
-  it('lists only challenges that exist (breadboard or PCB)', async () => {
+  it('lists only challenges that exist (breadboard, PCB or cabinet)', async () => {
     const { CHALLENGES } = await import('../challenge/challenges');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
-    for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
+    const { CAB_CHALLENGES } = await import('../cabinet/rlyChallenges');
+    for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c] ?? CAB_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
   });
 
   it('gives every main hex with challenges exactly one test diamond, with a question bank', () => {
@@ -70,7 +71,6 @@ describe('hex map layout', () => {
     for (const s of [...sides, ...quizzes]) {
       for (const m of main) {
         for (const req of m.requires) {
-          if (req === s.id) continue; // a gate's own trace into its world
           const d = segmentDistance(hexCenter(s), hexCenter(m), hexCenter(HEXES.find((x) => x.id === req)!));
           expect(d, `${s.id} on ${m.id}–${req}`).toBeGreaterThan(hexRadius(s) + 6);
         }
@@ -103,16 +103,14 @@ describe('hex map layout', () => {
     expect(st('light-sensor')).toBe('locked'); // has challenges; parent Voltage Divider revealed but not mastered
     expect(st('lamp-curve')).toBe('locked'); // has challenges; parent V-A Curves revealed but not mastered
     expect(st('zener')).toBe('hidden'); // Diodes not revealed yet
-    // Only a world's gate may be a side hex (Relays opens Automation).
-    const gates = new Set(REALMS.map((r) => r.gate));
-    for (const m of main) for (const r of m.requires) if (sides.some((s) => s.id === r)) expect(gates.has(r), `${m.id} needs side hex ${r}`).toBe(true);
+    // No main hex ever waits for a side hex.
+    for (const m of main) for (const r of m.requires) expect(sides.some((s) => s.id === r), `${m.id} needs side hex ${r}`).toBe(false);
   });
 });
 
 describe('dev mode: View All', () => {
   it('shows every world and hex: playable ones as they are, the rest locked or soon', () => {
     const none = (): boolean => false;
-    for (const r of REALMS) expect(realmStatus(r, none, true), r.id).toBe('open');
     for (const x of HEXES) expect(hexStatus(x, none, true), x.id).not.toMatch(/hidden|fog/);
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, none, true);
     expect(st('first-light')).toBe('available');
@@ -125,14 +123,23 @@ describe('dev mode: View All', () => {
 });
 
 describe('worlds (big hexes)', () => {
-  const realm = (id: string) => REALMS.find((r) => r.id === id)!;
 
-  it('have codes unique among all hex codes, and gates in Basic Electronics', () => {
+  it('have codes unique among all hex codes', () => {
     const codes = [...HEXES.map((x) => x.code), ...REALMS.map((r) => r.code)];
     expect(new Set(codes).size).toBe(codes.length);
     for (const r of REALMS) expect(r.code).toMatch(/^[A-Z]{2,3}$/);
-    for (const r of REALMS.filter((x) => x.gate)) expect(realmOf(HEXES.find((x) => x.id === r.gate)!).id).toBe('basic');
     expect(new Set(REALMS.map((r) => r.dir)).size).toBe(REALMS.length);
+  });
+
+  it('each have one first hex, in the middle of the big hex, open from the start', () => {
+    for (const r of REALMS) {
+      const mine = main.filter((x) => realmOf(x) === r);
+      const first = mine.filter((x) => x.requires.length === 0);
+      expect(first.map((x) => x.id), r.id).toHaveLength(1);
+      expect([first[0].q, first[0].r], first[0].id).toEqual([0, 0]);
+      expect(hexCenter(first[0])).toEqual(realmCenter(r));
+      expect(hexStatus(first[0], () => false), first[0].id).toMatch(/available|soon/);
+    }
   });
 
   it('hold all their hexes inside their big hex, apart from the others', () => {
@@ -151,41 +158,23 @@ describe('worlds (big hexes)', () => {
     }
   });
 
-  it('run the trace from a gate into its world clear of every other hex', () => {
-    for (const m of main) {
-      for (const req of m.requires) {
-        const from = HEXES.find((x) => x.id === req)!;
-        if (realmOf(from) === realmOf(m)) continue;
-        for (const o of HEXES) {
-          if (o === m || o === from) continue;
-          const d = segmentDistance(hexCenter(o), hexCenter(m), hexCenter(from));
-          expect(d, `${o.id} on ${req}–${m.id}`).toBeGreaterThan(hexRadius(o) + 6);
-        }
-      }
-    }
+  it('stand on their own: no hex needs a hex of another world', () => {
+    for (const m of main) for (const req of m.requires) expect(realmOf(HEXES.find((x) => x.id === req)!), `${m.id} needs ${req}`).toBe(realmOf(m));
   });
 
-  it('open with their gate: hidden, then waiting, then open', () => {
-    const mastered = new Set<string>();
-    const is = (h: string): boolean => mastered.has(h);
-    const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, is);
-    expect(realmStatus(realm('automation'), is)).toBe('hidden');
-    mastered.add('first-light');
-    expect(realmStatus(realm('automation'), is)).toBe('locked'); // Relays shows with Switches
-    expect(st('relay-logic')).toBe('hidden');
-    mastered.add('switches');
-    expect(st('relay-logic')).toBe('hidden');
-    mastered.add('relays');
-    expect(realmStatus(realm('automation'), is)).toBe('open');
-    expect(st('relay-logic')).toBe('soon');
+  it('can be started in any order: Relay Logic is playable with nothing mastered', () => {
+    const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, () => false);
+    expect(st('first-light')).toBe('available');
+    expect(st('relay-logic')).toBe('available');
+    expect(st('first-lines')).toBe('available');
     expect(st('plc')).toBe('fog');
-    expect(realmStatus(realm('basic'), is)).toBe('open');
+    expect(st('relay-logic-test')).toBe('locked');
   });
 
   it('never fog a hex across a world border', () => {
-    // Everything in Basic Electronics mastered, no gate opened: no hex of another world shows.
-    const basic = new Set(HEXES.filter((x) => realmOf(x).id === 'basic' && !REALMS.some((r) => r.gate === x.id)).map((x) => x.id));
-    for (const x of HEXES.filter((h) => realmOf(h).id !== 'basic')) expect(hexStatus(x, (id) => basic.has(id)), x.id).toBe('hidden');
+    // Everything in Basic Electronics mastered: the other worlds look just as they did before.
+    const basic = new Set(HEXES.filter((x) => realmOf(x).id === 'basic').map((x) => x.id));
+    for (const x of HEXES.filter((h) => realmOf(h).id !== 'basic')) expect(hexStatus(x, (id) => basic.has(id)), x.id).toBe(hexStatus(x, () => false));
   });
 });
 

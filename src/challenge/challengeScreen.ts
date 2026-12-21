@@ -14,7 +14,7 @@ import { DEV_MODE } from '../devMode';
 import { store } from '../state/store';
 import { calculatorButton } from '../ui/calculator';
 import { datasheetLink, linkPartNumbers } from '../ui/datasheet';
-import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
+import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../ui/chrome';
 import { fragment, h, s } from '../ui/dom';
 import { formatFarads, formatOhms, formatTurns, formatWatts, resistorBands } from '../ui/format';
 import { ICONS } from '../ui/icons';
@@ -986,7 +986,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         h('p', {}, def.success),
       ];
       if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
-      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: () => undefined }];
+      const keep = (): void => {
+        if (next && !justMastered) addNextButton(mapBtn, () => nav.toChallenge(hex.id, next));
+      };
+      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: keep }];
       if (next && !justMastered) {
         buttons.push(
           { label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() },
@@ -995,7 +998,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       } else {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }
-      modal(body, buttons);
+      modal(body, buttons, { onDismiss: keep });
     }, 900);
   }
 

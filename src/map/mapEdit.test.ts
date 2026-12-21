@@ -104,7 +104,7 @@ describe('dev mode: writing the layout into hexes.ts', () => {
     layout.offshoots.find((o) => o.id === 'first-light-test')!.edge = 0;
     const out = applyLayoutToSource(src, layout);
     expect(out).toMatch(/id: 'first-light',\s+code: 'FL', realm: 'iot',\s+q: 5,\s+r: -2,[\s\S]*?requires: \['logic'\]/);
-    expect(out).toMatch(/\{ id: 'first-lines', code: 'FLN', q: -4, r: 2,/);
+    expect(out).toMatch(/\{ id: 'first-lines', code: 'FLN', q: 0, r: 0,/);
     expect(out).toContain("['first-light', 4, 'rgb-led', 'FL-2',");
     expect(out).toContain("['first-light', 0],");
     // Nothing else changed: only those lines differ.

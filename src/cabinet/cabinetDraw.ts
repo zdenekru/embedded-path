@@ -1,0 +1,504 @@
+/**
+ * Draws the cabinet: mounting plate, DIN rails, wire ducts, the parts, wires with ferrules and
+ * numbered heat-shrink markers, and the cables that come in and go out through cable glands.
+ * Markup strings, put into the cabinet's <svg> by the screen.
+ */
+
+import { t } from '../i18n';
+import { COLOR, PARTS, clampRange, size, type PartType } from './parts';
+import { RAIL_MM, TERM_W, devName, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
+
+export const SC = 2.6; // px per mm
+export const RX0 = 82;
+const RAIL_Y = [175, 375, 575];
+const DUCT_Y = [72, 275, 475, 672];
+const DH = 50;
+const SIDE_X = 42;
+const TY = 40;
+export const WALL_TOP = 12;
+/** The rails and ducts of the cabinet on screen (one, two or three rows: see useRails). */
+export let RAILS = RAIL_Y;
+export let DUCTS = DUCT_Y;
+/** Bottom of the mounting plate. */
+export let WALL_BOT = 720;
+/** World rectangle to fit the view to. */
+export let BOUNDS = { x: -10, y: -90, w: 700, h: 960 };
+
+/** Sizes the cabinet for n rails: a first challenge gets a small one-row cabinet. */
+export function useRails(n: number): void {
+  RAILS = RAIL_Y.slice(0, n);
+  DUCTS = DUCT_Y.slice(0, n + 1);
+  WALL_BOT = DUCTS[n] + 48;
+  BOUNDS = { x: -10, y: -90, w: 700, h: WALL_BOT + 240 };
+}
+const lastDuct = (): number => DUCTS[DUCTS.length - 1];
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+export interface Term {
+  d: Device;
+  term: string;
+  key: string;
+  /** -1 on top of the part, 1 underneath. */
+  side: -1 | 1;
+  x: number;
+  y: number;
+}
+
+/** A part being dragged: drawn at the pointer instead of on its rail. */
+export interface Floating {
+  id: string;
+  x: number;
+  y: number;
+}
+
+export function geom(d: Device, float?: Floating | null): { x0: number; y: number; w: number } {
+  const w = PARTS[d.type].w * SC;
+  if (float && float.id === d.id) return { x0: float.x - w / 2, y: float.y, w };
+  return { x0: RX0 + d.x * SC, y: RAILS[d.rail], w };
+}
+
+export function termsOf(d: Device, float?: Floating | null): Term[] {
+  const p = PARTS[d.type];
+  const g = geom(d, float);
+  return [
+    ...p.top.map((term, i) => ({ d, term, key: `${d.id}.${term}`, side: -1 as const, x: g.x0 + (g.w * (i + 0.5)) / p.top.length, y: g.y - TY })),
+    ...p.bot.map((term, i) => ({ d, term, key: `${d.id}.${term}`, side: 1 as const, x: g.x0 + (g.w * (i + 0.5)) / p.bot.length, y: g.y + TY })),
+  ];
+}
+
+export function termMap(st: CabinetState, float?: Floating | null): Record<string, Term> {
+  const m: Record<string, Term> = {};
+  for (const d of st.devs) for (const tm of termsOf(d, float)) m[tm.key] = tm;
+  return m;
+}
+
+const isExt = (tm: Term): boolean => (tm.d.ext === 'top' && tm.side < 0) || (tm.d.ext === 'bot' && tm.side > 0);
+
+function ductOf(tm: { y: number; side: number }): number {
+  if (tm.side < 0) {
+    for (let i = DUCTS.length - 1; i >= 0; i--) if (DUCTS[i] < tm.y) return i;
+    return 0;
+  }
+  for (let i = 0; i < DUCTS.length; i++) if (DUCTS[i] > tm.y) return i;
+  return DUCTS.length - 1;
+}
+
+const lane = (num: number): number => ((num % 7) - 3) * 5;
+
+/** A wire's way through the ducts: up or down into the nearest duct, along it, via the riser if needed. */
+export function route(a: Term, b: Term, num: number): Pt[] {
+  const off = lane(num);
+  const da = ductOf(a);
+  const db = ductOf(b);
+  const ya = DUCTS[da] + off;
+  const yb = DUCTS[db] + off;
+  if (da === db) return [a, { x: a.x, y: ya }, { x: b.x, y: ya }, b];
+  const sx = SIDE_X + off;
+  return [a, { x: a.x, y: ya }, { x: sx, y: ya }, { x: sx, y: yb }, { x: b.x, y: yb }, b];
+}
+
+/** A polyline with bent corners, the way a real wire bends (radius grows with the cross-section). */
+export function bentPath(pts: Pt[], radius: number): string {
+  const f = (n: number): string => n.toFixed(1);
+  let d = `M${f(pts[0].x)} ${f(pts[0].y)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i - 1];
+    const c = pts[i];
+    const n = pts[i + 1];
+    const l1 = Math.hypot(c.x - p.x, c.y - p.y);
+    const l2 = Math.hypot(n.x - c.x, n.y - c.y);
+    const r = Math.min(radius, l1 / 2, l2 / 2);
+    if (r < 0.5) {
+      d += ` L${f(c.x)} ${f(c.y)}`;
+      continue;
+    }
+    const a = { x: c.x - ((c.x - p.x) / l1) * r, y: c.y - ((c.y - p.y) / l1) * r };
+    const b = { x: c.x + ((n.x - c.x) / l2) * r, y: c.y + ((n.y - c.y) / l2) * r };
+    d += ` L${f(a.x)} ${f(a.y)} Q${f(c.x)} ${f(c.y)} ${f(b.x)} ${f(b.y)}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${f(last.x)} ${f(last.y)}`;
+}
+
+export const wireW = (mm: number): number => 1.6 + Math.sqrt(mm) * 1.4;
+const bend = (mm: number): number => 7 + mm * 2.2;
+export const pad = (n: number): string => String(n).padStart(2, '0');
+
+/* ------------------------------------------------------------- plate */
+
+function plate(): string {
+  let s = `<defs>
+    <linearGradient id="cab-plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4d7d9"/><stop offset="1" stop-color="#bfc3c6"/></linearGradient>
+    <linearGradient id="cab-rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f1"/><stop offset=".5" stop-color="#b9bec2"/><stop offset="1" stop-color="#e3e6e8"/></linearGradient>
+    <linearGradient id="cab-gland" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3a3d40"/><stop offset=".45" stop-color="#6b7075"/><stop offset="1" stop-color="#2c2f32"/></linearGradient>
+    <pattern id="cab-gy" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#2e9e3e"/><rect width="4" height="8" fill="#f2d21b"/></pattern>
+    <filter id="cab-glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="4"/></filter>
+    <radialGradient id="cab-knob" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#5b6066"/><stop offset=".55" stop-color="#2a2d30"/><stop offset="1" stop-color="#141617"/></radialGradient>
+  </defs>`;
+  s += `<rect x="-2" y="0" width="684" height="${WALL_BOT + 12}" rx="10" fill="#6a6f74"/>`;
+  s += `<rect x="12" y="${WALL_TOP}" width="656" height="${WALL_BOT - WALL_TOP}" rx="4" fill="url(#cab-plate)"/>`;
+  for (const [x, y] of [[24, 24], [656, 24], [24, WALL_BOT - 12], [656, WALL_BOT - 12]]) s += `<circle cx="${x}" cy="${y}" r="4" fill="#8d9296"/>`;
+  for (const y of RAILS) {
+    s += `<rect x="${RX0 - 8}" y="${y - 18}" width="${RAIL_MM * SC + 16}" height="36" fill="url(#cab-rail)" stroke="#8f959a" stroke-width=".8"/>`;
+    for (let x = RX0; x < RX0 + RAIL_MM * SC; x += 26) s += `<rect x="${x}" y="${y - 3}" width="14" height="6" rx="3" fill="#8f959a"/>`;
+  }
+  for (const y of DUCTS) s += `<rect x="20" y="${y - DH / 2}" width="642" height="${DH}" fill="#9fa5aa"/><rect x="22" y="${y - DH / 2 + 3}" width="638" height="${DH - 6}" fill="#8a9095"/>`;
+  const top = DUCTS[0] - DH / 2;
+  const hgt = lastDuct() - DUCTS[0] + DH;
+  s += `<rect x="20" y="${top}" width="44" height="${hgt}" fill="#9fa5aa"/><rect x="23" y="${top}" width="38" height="${hgt}" fill="#8a9095"/>`;
+  return s;
+}
+
+function ductFingers(): string {
+  let s = '';
+  for (const y of DUCTS) for (let x = 66; x < 660; x += 11) s += `<rect x="${x}" y="${y - DH / 2}" width="6" height="7" fill="#b3b8bc"/><rect x="${x}" y="${y + DH / 2 - 7}" width="6" height="7" fill="#b3b8bc"/>`;
+  for (let y = DUCTS[0] - DH / 2; y < lastDuct() + DH / 2; y += 11) s += `<rect x="57" y="${y}" width="7" height="6" fill="#b3b8bc"/>`;
+  return s;
+}
+
+/* ------------------------------------------------------------- parts */
+
+function lockIcon(d: Device, g: { x0: number; y: number; w: number }): string {
+  const x = g.x0 + g.w / 2;
+  const y = g.y + 21;
+  const c = d.locked ? '#2a2622' : '#9a9a9a';
+  const shackle = d.locked ? `M${x - 3} ${y - 1}v-3a3 3 0 0 1 6 0v3` : `M${x - 3} ${y - 1}v-3a3 3 0 0 1 6 0v-1`;
+  const title = d.locked ? t('Locked on the rail: tap to unlock', 'Zamčeno na liště: klepnutím odemkneš') : t('Loose: tap to lock it on the rail', 'Volně: klepnutím zamkneš na liště');
+  return `<g data-lock="${d.id}"><title>${title}</title><rect x="${x - 7}" y="${y - 9}" width="14" height="15" fill="transparent"/><path d="${shackle}" fill="none" stroke="${c}" stroke-width="1.4"/><rect x="${x - 4.5}" y="${y - 1}" width="9" height="6" rx="1" fill="${c}"/></g>`;
+}
+
+function termNumbers(type: PartType, x0: number, y: number, w: number, fill: string, top = y - 27, bot = y + 33): string {
+  const p = PARTS[type];
+  return p.top.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.top.length}" y="${top}" font-size="6.5" text-anchor="middle" fill="${fill}">${n}</text>`).join('')
+    + p.bot.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.bot.length}" y="${bot}" font-size="6.5" text-anchor="middle" fill="${fill}">${n}</text>`).join('');
+}
+
+/** Each rotary knob's last position, so a turn animates even though the whole cabinet is redrawn. */
+const knobTurns = new Map<string, { on: boolean; from: number; t0: number }>();
+const KNOB_MS = 300;
+
+/**
+ * Style of a knob turned to 0 (−45°) or I (+45°). Right after a turn it animates from where it was;
+ * a redraw mid-turn picks the animation up where it is (a negative delay), so it never restarts.
+ */
+function knobStyle(id: string, on: boolean, cx: number, cy: number): string {
+  const to = on ? 45 : -45;
+  const now = typeof performance === 'undefined' ? 0 : performance.now();
+  const k = knobTurns.get(id);
+  if (!k) knobTurns.set(id, { on, from: to, t0: -Infinity });
+  else if (k.on !== on) Object.assign(k, { on, from: -to, t0: now });
+  const since = now - (knobTurns.get(id)!.t0);
+  const origin = `transform-origin:${cx}px ${cy}px;`;
+  if (since < KNOB_MS) return `${origin}--knob-from:${-to}deg;--knob-to:${to}deg;animation:cab-knob ${KNOB_MS}ms cubic-bezier(.3,1.5,.55,1) ${-since.toFixed(0)}ms both`;
+  return `${origin}transform:rotate(${to}deg)`;
+}
+
+function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
+  const { x0, y, w } = g;
+  const cx = x0 + w / 2;
+  const st = d.st;
+  const body = (fill: string, stroke = '#6d7378'): string => `<rect class="cab-outline" x="${x0 + 0.6}" y="${y - 52}" width="${w - 1.2}" height="104" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
+  const tag = (txt: string, yy: number): string => `<rect x="${cx - Math.min(w / 2 - 3, 16)}" y="${yy - 7}" width="${Math.min(w - 6, 32)}" height="11" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${cx}" y="${yy + 1.5}" font-size="8" text-anchor="middle" class="cab-mono" fill="#222">${txt}</text>`;
+  switch (d.type) {
+    case 'term':
+    case 'termN':
+    case 'termPE': {
+      const fill = d.type === 'term' ? '#a9adb1' : d.type === 'termN' ? '#3f7fc4' : 'url(#cab-gy)';
+      return body(fill, '#5d6266') + `<rect x="${x0 + 3}" y="${y - 14}" width="${w - 6}" height="26" rx="1" fill="#fff" stroke="#999" stroke-width=".4"/>`
+        + `<text x="${cx}" y="${y - 1}" font-size="6.5" text-anchor="middle" font-weight="700" fill="#222" transform="rotate(-90 ${cx} ${y - 1})" dominant-baseline="middle">${d.label ?? ''}</text>`;
+    }
+    case 'mcb3':
+    case 'mcb1': {
+      const on = Boolean(st.on);
+      const lw = d.type === 'mcb3' ? w - 22 : 14;
+      const p = PARTS[d.type];
+      return body('#f3f2ee', '#8f8f8a') + `<rect x="${x0 + 4}" y="${y - 30}" width="${w - 8}" height="52" rx="2" fill="#e7e6e1"/>`
+        + termNumbers(d.type, x0, y, w, '#333') + tag(d.name, y - 40)
+        + `<text x="${x0 + 6}" y="${y + 18}" font-size="8" font-weight="700" fill="#333">${p.curve}${p.rating}</text>`
+        + `<g data-act="${d.id}"><title>${on ? t('Switch off', 'Vypnout') : t('Switch on', 'Zapnout')}</title><rect x="${cx - lw / 2}" y="${y - 20}" width="${lw}" height="30" rx="2" fill="#cfcfca"/>`
+        + `<rect x="${cx - lw / 2 + 1}" y="${on ? y - 19 : y - 5}" width="${lw - 2}" height="14" rx="2" fill="#2f3337"/>`
+        + `<text x="${cx}" y="${on ? y - 9 : y + 5}" font-size="8" text-anchor="middle" fill="#fff">${on ? 'I' : 'O'}</text></g>`
+        + `<rect x="${x0 + w - 12}" y="${y + 12}" width="7" height="7" fill="${on ? '#d32f2f' : '#2e9e3e'}"/>`
+        + (st.tripped ? `<text x="${cx}" y="${y + 31}" font-size="7" text-anchor="middle" fill="#c62828" font-weight="700">${t('TRIP', 'VYPADL')}</text>` : '');
+    }
+    case 'km': {
+      const on = Boolean(st.coil);
+      return body('#e1e2e3', '#7a7f84') + `<rect x="${x0 + 2}" y="${y - 50}" width="${w - 4}" height="18" fill="#4b4f53"/><rect x="${x0 + 2}" y="${y + 32}" width="${w - 4}" height="18" fill="#4b4f53"/>`
+        + termNumbers('km', x0, y, w, '#333', y - 25, y + 30)
+        + `<rect x="${cx - 14}" y="${y - 14}" width="28" height="18" rx="2" fill="#2f3337"/><rect x="${cx - 9}" y="${y - 10}" width="18" height="10" fill="${on ? '#f6c344' : '#f2f2f2'}"/>`
+        + `<text x="${cx}" y="${y - 2.5}" font-size="7" text-anchor="middle" font-weight="700" fill="#333">${on ? 'I' : 'O'}</text>`
+        + tag(d.name, y + 12) + (st.burnt ? `<text x="${cx}" y="${y - 18}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
+    }
+    case 'relay': {
+      const on = Boolean(st.coil);
+      return body('#2f3337', '#1b1e20') + `<rect x="${x0 + 3}" y="${y - 22}" width="${w - 6}" height="38" rx="2" fill="#bcd6e6" opacity=".9"/>`
+        + termNumbers('relay', x0, y, w, '#ddd') + `<circle cx="${cx}" cy="${y - 14}" r="3" fill="${on ? '#ff3b30' : '#5a2a2a'}"/>`
+        + (on ? `<circle cx="${cx}" cy="${y - 14}" r="6" fill="#ff3b30" opacity=".5" filter="url(#cab-glow)"/>` : '')
+        + `<text x="${cx}" y="${y + 6}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#123">${d.name}</text>`;
+    }
+    case 'sel': {
+      // Schrack M10 cam switch: a square plate marked 0 and I, a black lever knob turned a quarter.
+      const on = Boolean(st.on);
+      const ky = y - 4;
+      const mark = (deg: number, txt: string): string => {
+        const r = (Math.PI / 180) * (deg - 90);
+        return `<line x1="${cx + 12 * Math.cos(r)}" y1="${ky + 12 * Math.sin(r)}" x2="${cx + 15 * Math.cos(r)}" y2="${ky + 15 * Math.sin(r)}" stroke="#333" stroke-width="1"/>`
+          + `<text x="${cx + 21 * Math.cos(r)}" y="${ky + 21 * Math.sin(r) + 2.5}" font-size="7" font-weight="700" text-anchor="middle" fill="#222">${txt}</text>`;
+      };
+      return body('#ecebe6', '#8f8f8a') + termNumbers('sel', x0, y, w, '#333')
+        + `<rect x="${cx - 21}" y="${ky - 19}" width="42" height="36" rx="3" fill="#dcdbd5" stroke="#b5b4ae" stroke-width=".8"/>`
+        + mark(-45, '0') + mark(45, 'I')
+        + `<g data-act="${d.id}" class="cab-knob"><title>${on ? t('Turn to 0', 'Otočit na 0') : t('Turn to I', 'Otočit na I')}</title><circle cx="${cx}" cy="${ky}" r="17" fill="transparent"/>`
+        + `<circle cx="${cx}" cy="${ky + 1}" r="11" fill="#000" opacity=".18"/>`
+        + `<g style="${knobStyle(d.id, on, cx, ky)}"><circle cx="${cx}" cy="${ky}" r="10" fill="url(#cab-knob)" stroke="#0d0e0f" stroke-width=".8"/>`
+        + `<rect x="${cx - 3.6}" y="${ky - 15}" width="7.2" height="30" rx="3.6" fill="#24272a" stroke="#0d0e0f" stroke-width=".8"/>`
+        + `<rect x="${cx - 2.4}" y="${ky - 13.5}" width="4.8" height="9" rx="2.4" fill="#3a3e42"/><line x1="${cx}" y1="${ky - 13}" x2="${cx}" y2="${ky - 6}" stroke="#f2f2f2" stroke-width="1.6" stroke-linecap="round"/></g></g>`
+        // The name sits left: the lock takes the middle under the plate.
+        + `<rect x="${x0 + 3}" y="${y + 16}" width="16" height="11" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${x0 + 11}" y="${y + 24.5}" font-size="8" text-anchor="middle" class="cab-mono" fill="#222">${d.name}</text>`;
+    }
+    case 'psu': {
+      const ok = Boolean(st.lit);
+      return body('#e4e4df', '#8f8f8a') + termNumbers('psu', x0, y, w, '#333')
+        + `<rect x="${x0 + 4}" y="${y - 22}" width="${w - 8}" height="40" rx="2" fill="#d6d6d0"/>`
+        + `<text x="${cx}" y="${y - 8}" font-size="9" text-anchor="middle" font-weight="700" fill="#333">24 V DC</text>`
+        + `<circle cx="${x0 + 12}" cy="${y + 6}" r="3" fill="${ok ? '#4cff4c' : '#2d4a2d'}"/>` + (ok ? `<circle cx="${x0 + 12}" cy="${y + 6}" r="6" fill="#4cff4c" opacity=".5" filter="url(#cab-glow)"/>` : '')
+        + `<text x="${x0 + 18}" y="${y + 9}" font-size="6.5" fill="#333">DC OK</text>` + tag(d.name, y + 30)
+        + (st.burnt ? `<text x="${cx}" y="${y - 30}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
+    }
+    default: {
+      let face = '';
+      if (d.type === 'start' || d.type === 'stop') {
+        const c = d.type === 'start' ? '#2e9e3e' : '#d32f2f';
+        const p = st.pressed;
+        face = `<g data-act="${d.id}"><title>${t('Hold to press', 'Podrž pro stisk')}</title><circle cx="${cx}" cy="${y - 4}" r="13" fill="#1f2224"/><circle cx="${cx}" cy="${y - 4}" r="${p ? 9 : 10.5}" fill="${c}" stroke="${p ? '#000' : '#fff'}" stroke-opacity=".35"/><text x="${cx}" y="${y - 1}" font-size="8" text-anchor="middle" fill="#fff" font-weight="700">${d.type === 'start' ? 'I' : 'O'}</text></g>`;
+      }
+      if (d.type === 'lamp' || d.type === 'lampRed') {
+        const [glow, on, off] = d.type === 'lamp' ? ['#7dff7d', '#9dff9d', '#2d6a35'] : ['#ff5a4a', '#ff9a8a', '#7a2a24'];
+        face = (st.lit ? `<circle cx="${cx}" cy="${y - 4}" r="16" fill="${glow}" opacity=".65" filter="url(#cab-glow)"/>` : '')
+          + `<circle cx="${cx}" cy="${y - 4}" r="11" fill="${st.lit ? on : st.burnt ? '#333' : off}" stroke="#111"/>`;
+      }
+      return body('#3a3d40', '#222') + termNumbers(d.type, x0, y, w, '#ddd') + face
+        + `<text x="${cx}" y="${y + 15}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#eee">${d.name}</text>`;
+    }
+  }
+}
+
+function partSvg(d: Device, float: Floating | null, ghost = false, selected = false): string {
+  const g = geom(d, float);
+  const dragging = Boolean(float && float.id === d.id);
+  let s = `<g class="cab-dev${d.locked ? ' locked' : ''}${selected ? ' selected' : ''}" data-dev="${d.id}"${ghost || dragging ? ' opacity=".7"' : ''}>`;
+  if (d.locked && !dragging) for (const x of [g.x0 - 3, g.x0 + g.w]) s += `<rect x="${x}" y="${g.y - 22}" width="3" height="44" fill="#4b4f53"/>`;
+  s += `<g class="cab-body">${partArt(d, g)}</g>`;
+  if (!ghost && !d.fixed) s += lockIcon(d, g);
+  return `${s}</g>`;
+}
+
+function terminalSvg(tm: Term): string {
+  if (isExt(tm)) return `<circle cx="${tm.x}" cy="${tm.y}" r="4.2" fill="#cfd3d6" stroke="#555" stroke-width=".8"/>`;
+  const [lo, hi] = clampRange(tm.d.type, tm.term);
+  return `<g data-term="${tm.key}"><title>${devName(tm.d)} · ${tm.term} · ${t(`clamps ${lo}–${hi} mm²`, `svírá ${lo}–${hi} mm²`)}</title><circle cx="${tm.x}" cy="${tm.y}" r="7" fill="transparent"/><circle class="cab-screw" cx="${tm.x}" cy="${tm.y}" r="4.6" fill="#d8dcdf" stroke="#555" stroke-width=".9"/><path d="M${tm.x - 2.6} ${tm.y + 1.2}L${tm.x + 2.6} ${tm.y - 1.2}" stroke="#555" stroke-width="1"/></g>`;
+}
+
+/* ------------------------------------------------------------- wires */
+
+/** A ferrule and a numbered marker where a wire meets a terminal. */
+function wireEnd(x: number, tm: Term, cs: number, num: number, wireId: string | null): string {
+  const ww = wireW(cs);
+  const dir = tm.side;
+  const fy = dir < 0 ? tm.y - 15 : tm.y + 4;
+  let s = `<rect x="${x - ww / 2 - 1.3}" y="${fy}" width="${ww + 2.6}" height="11" rx="1" fill="${size(cs).fer}" stroke="#333" stroke-width=".5"/>`
+    + `<rect x="${x - ww / 2 - 0.4}" y="${dir < 0 ? tm.y - 6 : tm.y + 1}" width="${ww + 0.8}" height="5" fill="#d9b46a" stroke="#8a6d2e" stroke-width=".4"/>`;
+  const my = dir < 0 ? tm.y - 33 : tm.y + 17;
+  s += `<g${wireId ? ` data-wire="${wireId}" class="cab-wire"` : ''}><rect x="${x - 6}" y="${my}" width="12" height="16" rx="2" fill="#fbfbf7" stroke="#999" stroke-width=".5"/>`
+    + `<text x="${x}" y="${my + 8}" font-size="7.5" text-anchor="middle" dominant-baseline="central" class="cab-mono" font-weight="600" fill="#111" transform="rotate(-90 ${x} ${my + 8})">${pad(num)}</text></g>`;
+  return s;
+}
+
+function strand(d: string, color: Wire['color'], cs: number, extra = ''): string {
+  const ww = wireW(cs);
+  let s = `<path d="${d}" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="${ww + 1.2}" stroke-linecap="round"/>`;
+  s += `<path d="${d}" fill="none" stroke="${COLOR[color].hex}" stroke-width="${ww}" stroke-linecap="round"${extra}/>`;
+  if (color === 'gy') s += `<path d="${d}" fill="none" stroke="#f2d21b" stroke-width="${ww}" stroke-dasharray="6 6"/>`;
+  return s;
+}
+
+/** Two wires in one clamp sit side by side (a twin ferrule). */
+function shifts(st: CabinetState): Record<string, number> {
+  const by: Record<string, string[]> = {};
+  for (const w of st.wires) for (const k of [w.a, w.b]) (by[k] ??= []).push(w.id);
+  for (const c of st.cores) (by[c.term] ??= []).push(`core${c.num}`);
+  const out: Record<string, number> = {};
+  for (const k in by) if (by[k].length > 1) by[k].forEach((id, i) => (out[id + k] = i ? 3.2 : -3.2));
+  return out;
+}
+
+/** Where a strip's cable gland sits: above or below the middle of the strip. */
+export function glandX(strip: StripDef): number {
+  return RX0 + (strip.x + (strip.terms.length * TERM_W) / 2) * SC;
+}
+
+function corePoints(c: Core, strip: StripDef, tm: Term, i: number, n: number): Pt[] {
+  const gx = glandX(strip);
+  const spread = (i - (n - 1) / 2) * 4;
+  const off = lane(c.num + 3);
+  if (strip.ext === 'top') {
+    const y = DUCTS[0] + off;
+    return [{ x: gx + spread, y: 40 }, { x: gx + spread, y }, { x: tm.x, y }, tm];
+  }
+  const y = lastDuct() + off;
+  return [tm, { x: tm.x, y }, { x: gx + spread, y }, { x: gx + spread, y: WALL_BOT - 20 }];
+}
+
+/** A cable gland on the enclosure's wall: the body and dome nut outside. */
+function gland(x: number, wallY: number, dir: -1 | 1, label: string, title: string): string {
+  const nutY = dir < 0 ? wallY - 10 : wallY;
+  const domeY = dir < 0 ? wallY - 24 : wallY + 8;
+  return `<g><title>${title}</title><rect x="${x - 19}" y="${nutY}" width="38" height="10" rx="1.5" fill="url(#cab-gland)"/>`
+    + `<rect x="${x - 14}" y="${domeY}" width="28" height="16" rx="7" fill="url(#cab-gland)"/>`
+    + `<text x="${x + 22}" y="${nutY + (dir < 0 ? 0 : 18)}" font-size="9" fill="#ddd" class="cab-mono">${label}</text></g>`;
+}
+
+function cables(st: CabinetState, tm: Record<string, Term>, sh: Record<string, number>): string {
+  let s = '';
+  for (const strip of st.setup.strips) {
+    const gx = glandX(strip);
+    const cores = st.cores.filter((c) => c.strip === strip.name);
+    // The jacket: from outside through the gland into the duct, where the cores fan out.
+    s += strip.ext === 'top'
+      ? `<path d="M${gx} -90 L${gx} 46" stroke="#55595d" stroke-width="16" stroke-linecap="round"/>`
+      : `<path d="M${gx} ${WALL_BOT - 26} L${gx} ${WALL_BOT + 28}" stroke="#55595d" stroke-width="13" stroke-linecap="round"/>`;
+    cores.forEach((c, i) => {
+      const t0 = tm[c.term];
+      if (!t0) return;
+      const end = { ...t0, x: t0.x + (sh[`core${c.num}${c.term}`] ?? 0) };
+      s += strand(bentPath(corePoints(c, strip, end, i, cores.length), bend(c.cs)), c.color, c.cs);
+    });
+    const title = t(`Cable gland ${strip.cable.gland} for the ${strip.cable.type} cable (Ø ${strip.cable.dia} mm)`, `Kabelová průchodka ${strip.cable.gland} pro kabel ${strip.cable.type} (Ø ${strip.cable.dia} mm)`);
+    s += strip.ext === 'top' ? gland(gx, 0, -1, strip.cable.gland, title) : gland(gx, WALL_BOT + 12, 1, strip.cable.gland, title);
+    if (strip.ext === 'top' && strip.terms.some((x) => x.src && x.src !== 'P24' && x.src !== 'M0')) {
+      s += `<text x="${gx + 16}" y="-62" font-size="10" fill="#cfd3d6">${t('feed', 'přívod')} ${st.setup.feedText} · ${t('fuse', 'pojistka')} ${st.setup.fuseA} A gG · ${strip.cable.type}</text>`;
+    }
+  }
+  return s;
+}
+
+function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
+  const on = st.out[l.id] === 'on';
+  const part = st.out[l.id] === 'part';
+  let s = `<rect x="${x}" y="${y}" width="110" height="56" rx="6" fill="#44494e" stroke="#222"/>`;
+  const cx = x + 55;
+  const cy = y + 28;
+  if (l.kind === 'heater3') {
+    const hot = on ? '#ff6a1a' : part ? '#c25a20' : '#5a5f63';
+    if (on || part) s += `<rect x="${x + 6}" y="${y + 6}" width="98" height="44" rx="4" fill="${hot}" opacity=".55" filter="url(#cab-glow)"/>`;
+    for (let i = 0; i < 3; i++) s += `<path d="M${x + 22 + i * 30} ${y + 8} ${[0, 1, 2, 3, 4].map((k) => `L${x + (k % 2 ? 34 : 24) + i * 30} ${y + 14 + k * 8}`).join(' ')}" fill="none" stroke="${hot}" stroke-width="3" stroke-linejoin="round"/>`;
+  } else if (l.kind === 'pump1') {
+    s += `<circle cx="${cx}" cy="${cy}" r="20" fill="#2f3337" stroke="#888"/><g class="${on ? 'cab-spin' : ''}" style="transform-origin:${cx}px ${cy}px">`
+      + [0, 120, 240].map((a) => `<path d="M${cx} ${cy} L${cx + 15} ${cy - 5} L${cx + 15} ${cy + 5} Z" fill="${on ? '#7fd1ff' : '#777'}" transform="rotate(${a} ${cx} ${cy})"/>`).join('') + '</g>'
+      + `<text x="${cx}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">M</text>`;
+  } else if (l.kind === 'coil') {
+    s += `<rect x="${cx - 30}" y="${cy - 14}" width="60" height="28" rx="3" fill="#2f3337"/><circle cx="${cx}" cy="${cy}" r="8" fill="${on ? '#9dff9d' : '#2d6a35'}"/>`
+      + (on ? `<circle cx="${cx}" cy="${cy}" r="12" fill="#7dff7d" opacity=".55" filter="url(#cab-glow)"/>` : '');
+  } else {
+    const up = Boolean(l.input && st.inputs[l.input]);
+    s += `<g data-input="${l.input}"><title>${up ? t('Let the water out: the float drops', 'Vypustit vodu: plovák klesne') : t('Fill the tank: the float rises', 'Napustit nádrž: plovák stoupne')}</title>`
+      + `<rect x="${x + 10}" y="${y + 6}" width="90" height="44" rx="3" fill="#1d2a33" stroke="#7a8a96"/>`
+      + `<rect x="${x + 11}" y="${up ? y + 14 : y + 36}" width="88" height="${up ? 35 : 13}" fill="#2f74b5" opacity=".75"/>`
+      + `<line x1="${x + 30}" y1="${y + 6}" x2="${x + 30}" y2="${up ? y + 16 : y + 36}" stroke="#ddd" stroke-width="1.5"/>`
+      + `<ellipse cx="${x + 30}" cy="${up ? y + 16 : y + 38}" rx="9" ry="5" fill="#f2c200"/>`
+      + `<text x="${x + 68}" y="${y + 30}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">${up ? t('UP', 'NAHOŘE') : t('DOWN', 'DOLE')}</text></g>`;
+  }
+  const state = l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : on ? t('running', 'běží') : part ? t('one phase missing: weak', 'chybí fáze: slabě') : t('off', 'stojí');
+  s += `<text x="${cx}" y="${y + 70}" font-size="10" text-anchor="middle" fill="#eee" font-weight="600">${l.name} · ${l.desc}</text>`;
+  s += `<text x="${cx}" y="${y + 83}" font-size="9.5" text-anchor="middle" fill="${on ? '#ffb27a' : '#aaa'}">${state}</text>`;
+  return s;
+}
+
+function field(st: CabinetState): string {
+  const b = WALL_BOT;
+  let s = `<text x="16" y="${b + 48}" font-size="10" fill="#aab" letter-spacing=".08em">${t('OUTSIDE THE CABINET', 'MIMO ROZVADĚČ')}</text>`;
+  for (const strip of st.setup.strips) {
+    if (strip.ext !== 'bot') continue;
+    const ids = new Set(strip.terms.map((x) => x.id));
+    const loads = st.setup.loads.filter((l) => l.pins.some((k) => ids.has(k.split('.')[0])));
+    const gx = glandX(strip);
+    // Side by side under their gland; near the cabinet's edge the whole row moves in.
+    const span = 136;
+    const total = (loads.length - 1) * span + 110;
+    const start = Math.max(4, Math.min(676 - total, gx - total / 2));
+    loads.forEach((l, i) => {
+      const bx = start + i * span;
+      s += `<path d="M${gx} ${b + 28} L${gx} ${b + 32} Q${gx} ${b + 38} ${bx + 55} ${b + 38} L${bx + 55} ${b + 42}" fill="none" stroke="#55595d" stroke-width="7"/>`;
+      s += loadArt(st, l, bx, b + 42);
+    });
+  }
+  return s;
+}
+
+export interface CabinetDrawOpts {
+  float: Floating | null;
+  /** A part dragged in from the bin. */
+  ghost: { d: Device; at: Floating } | null;
+  /** The wire being drawn: from a terminal to the pointer. */
+  rubber: { from: string; x: number; y: number; color: Wire['color']; cs: number } | null;
+  selWire: string | null;
+  selDev: string | null;
+}
+
+export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
+  useRails(st.setup.rails ?? RAIL_Y.length);
+  const tm = termMap(st, o.float);
+  const sh = shifts(st);
+  let s = plate();
+  for (const w of st.wires) {
+    const a = tm[w.a];
+    const b = tm[w.b];
+    if (!a || !b) continue;
+    const pts = route({ ...a, x: a.x + (sh[w.id + w.a] ?? 0) }, { ...b, x: b.x + (sh[w.id + w.b] ?? 0) }, w.num);
+    const d = bentPath(pts, bend(w.cs));
+    s += `<g data-wire="${w.id}" class="cab-wire"><path d="${d}" fill="none" stroke="transparent" stroke-width="10"/>`;
+    if (o.selWire === w.id) s += `<path d="${d}" fill="none" stroke="#5b9bff" stroke-width="${wireW(w.cs) + 5}" opacity=".8"/>`;
+    s += `${strand(d, w.color, w.cs)}</g>`;
+  }
+  s += ductFingers();
+  s += cables(st, tm, sh);
+  for (const d of st.devs) if (!(o.float && o.float.id === d.id)) s += partSvg(d, o.float, false, o.selDev === d.id);
+  for (const w of st.wires) {
+    for (const k of [w.a, w.b]) {
+      const tmk = tm[k];
+      if (tmk) s += wireEnd(tmk.x + (sh[w.id + k] ?? 0), tmk, w.cs, w.num, w.id);
+    }
+  }
+  for (const c of st.cores) {
+    const tmk = tm[c.term];
+    if (tmk) s += wireEnd(tmk.x + (sh[`core${c.num}${c.term}`] ?? 0), tmk, c.cs, c.num, null);
+  }
+  for (const d of st.devs) if (!(o.float && o.float.id === d.id)) for (const tmk of termsOf(d, o.float)) s += terminalSvg(tmk);
+  const floating = o.float ? st.devs.find((d) => d.id === o.float!.id) : null;
+  if (floating) s += partSvg(floating, o.float) + termsOf(floating, o.float).map(terminalSvg).join('');
+  if (o.ghost) s += partSvg(o.ghost.d, o.ghost.at, true);
+  if (o.rubber) {
+    const a = tm[o.rubber.from];
+    if (a) s += `<path d="M${a.x} ${a.y}L${o.rubber.x} ${o.rubber.y}" stroke="${COLOR[o.rubber.color].hex}" stroke-width="${wireW(o.rubber.cs)}" stroke-dasharray="5 4" fill="none" pointer-events="none"/>`;
+  }
+  s += field(st);
+  return s;
+}
+
+/** Where a part dropped at (cx, cy) would clip on: rail and mm, or null. */
+export function railAt(cy: number, cx: number): number | null {
+  let rail = -1;
+  let dist = Infinity;
+  RAILS.forEach((y, i) => {
+    if (Math.abs(cy - y) < dist) {
+      dist = Math.abs(cy - y);
+      rail = i;
+    }
+  });
+  return dist > 95 || cx < 10 || cx > 670 ? null : rail;
+}
+

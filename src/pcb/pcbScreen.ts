@@ -4,7 +4,7 @@ import { DEV_MODE } from '../devMode';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
 import { store } from '../state/store';
 import { calculatorButton } from '../ui/calculator';
-import { iconButton, modal, topbar, type ModalAction } from '../ui/chrome';
+import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../ui/chrome';
 import { linkPartNumbers } from '../ui/datasheet';
 import { fragment, h } from '../ui/dom';
 import { ICONS } from '../ui/icons';
@@ -113,13 +113,16 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     window.setTimeout(() => {
       const body = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
       if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
-      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: () => undefined }];
+      const keep = (): void => {
+        if (next && !justMastered) addNextButton(mapBtn, () => nav.toChallenge(hex.id, next));
+      };
+      const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: keep }];
       if (next && !justMastered) {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
       } else {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }
-      modal(body, buttons);
+      modal(body, buttons, { onDismiss: keep });
     }, 700);
   }
 

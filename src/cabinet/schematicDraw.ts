@@ -1,0 +1,406 @@
+/**
+ * The cabinet's schematic, drawn like a sheet in QElectroTech: a frame with lettered columns and
+ * numbered rows, EN 60617 symbols, the power circuit on the left and the control circuit's current
+ * paths on the right. A contactor shows up in pieces (coil, main contacts, auxiliary contact), each
+ * named KM1, and its coil lists where its contacts are on the sheet. Symbols and wires can be
+ * dragged; the rest follows.
+ */
+
+import { t } from '../i18n';
+import { PARTS, isTerminal } from './parts';
+import { devName, type CabinetState, type Device, type Wire } from './model';
+import type { SimResult } from './sim';
+import { pad, type Pt } from './cabinetDraw';
+
+export const SHEET = { x: 6, y: 6, w: 548, h: 548 };
+const BAND = 13;
+const COLS = 10;
+const ROWS = 8;
+const COL_W = (SHEET.w - BAND) / COLS;
+const ROW_H = (SHEET.h - BAND) / ROWS;
+export const SNAP = 5;
+
+/** Sheet reference of a point: column letter, row number (C4). */
+export function sheetRef(x: number, y: number): string {
+  const c = Math.max(0, Math.min(COLS - 1, Math.floor((x - SHEET.x - BAND) / COL_W)));
+  const r = Math.max(0, Math.min(ROWS - 1, Math.floor((y - SHEET.y - BAND) / ROW_H)));
+  return `${String.fromCharCode(65 + c)}${r + 1}`;
+}
+
+export interface SchPin extends Pt {
+  /** -1 the wire leaves upwards (leftwards when h), 1 downwards (rightwards). */
+  dir: -1 | 1;
+  /** The wire leaves sideways: the symbol was turned a quarter. */
+  h?: boolean;
+}
+
+/** Turns a pin a number of quarter turns clockwise about (cx, cy). */
+export function turnPin(p: SchPin, cx: number, cy: number, quarters: number): SchPin {
+  let dx = p.x - cx;
+  let dy = p.y - cy;
+  let vx = p.h ? p.dir : 0;
+  let vy = p.h ? 0 : p.dir;
+  for (let i = 0; i < ((quarters % 4) + 4) % 4; i++) {
+    [dx, dy] = [-dy, dx];
+    [vx, vy] = [-vy, vx];
+  }
+  const h = vx !== 0;
+  return { x: cx + dx, y: cy + dy, dir: (h ? vx : vy) as -1 | 1, ...(h ? { h: true } : {}) };
+}
+
+/** A challenge's sheet: where its fixed terminals, the starting slots of new parts and the loads go. */
+export interface SchLayout {
+  /** Title block text. */
+  title: string;
+  /** Fixed terminals (by device id). */
+  fixed: Record<string, SchPin>;
+  /** Slots by piece group (mcb3, mcb1, mcb1c, km:main, km:coil, km:aux, km:aux2, relay:coil, relay:con, sw, stop, lamp), in order of arrival. */
+  slots: Record<string, Pt[]>;
+  /** Things outside the cabinet: a dashed box, and the lines from the strip terminals into it. */
+  loads: Record<string, { box: { x: number; y: number; w: number; h: number }; lines: [number, number][][] }>;
+}
+
+export interface Piece {
+  key: string;
+  dev: Device;
+  part: string;
+  x: number;
+  y: number;
+}
+
+const L = (x1: number, y1: number, x2: number, y2: number, ex = ''): string => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"${ex ? ` ${ex}` : ''}/>`;
+const T = (x: number, y: number, txt: string, cls: string): string => `<text x="${x}" y="${y}" class="${cls}">${txt}</text>`;
+const DASH = 'stroke-dasharray="2 2"';
+
+/** A moved blade (a contact away from its rest position) is drawn in the live colour. */
+const MOVED = 'class="moved"';
+
+function sNO(x: number, y: number, o: { cross?: boolean; km?: boolean; btn?: boolean; sel?: boolean; n?: [string, string]; closed?: boolean } = {}): string {
+  // Open: the blade leans away. Closed (pressed, switched, pulled in): it lies on the contact.
+  const c = o.closed;
+  let s = L(x, y - 20, x, y - 8) + L(x, y + 8, x, y + 20) + (c ? L(x, y + 8, x - 1.5, y - 8, MOVED) : L(x, y + 8, x - 8, y - 9));
+  if (o.cross) s += L(x - 3, y - 11, x + 3, y - 5) + L(x - 3, y - 5, x + 3, y - 11);
+  if (o.km) s += `<path d="M${x - 3.5} ${y - 8} a3.5 3.5 0 0 0 7 0" fill="none"/>`;
+  // The actuator moves with the blade: a pressed button or a turned selector sits 4 further in.
+  const a = c ? 4 : 0;
+  if (o.btn) s += L(x - 4 + a / 2, y, x - 18 + a, y, DASH) + `<path d="M${x - 18 + a} ${y - 5}v10M${x - 18 + a} ${y - 5}h-4M${x - 18 + a} ${y + 5}h-4" fill="none"${c ? ` ${MOVED}` : ''}/>`;
+  if (o.sel) s += L(x - 4 + a / 2, y, x - 18 + a, y, DASH) + `<path d="M${x - 22 + a} ${y - 5}h4v10h-4" fill="none"${c ? ` ${MOVED}` : ''}/>`;
+  if (o.n) s += T(x + 4, y - 13, o.n[0], 'tn') + T(x + 4, y + 19, o.n[1], 'tn');
+  return s;
+}
+
+function sNC(x: number, y: number, n: [string, string], open = false): string {
+  // At rest the blade rests on the contact; pressed, it is pushed away and the circuit opens.
+  const a = open ? 4 : 0;
+  return L(x, y - 20, x, y - 8) + L(x, y - 8, x + 7, y - 8) + L(x, y + 8, x, y + 20) + (open ? L(x, y + 8, x - 6, y - 9, MOVED) : L(x, y + 8, x + 9, y - 11))
+    + L(x + 4 - a, y, x - 14 + a, y, DASH) + `<path d="M${x - 14 + a} ${y - 5}v10M${x - 14 + a} ${y - 5}h-4M${x - 14 + a} ${y + 5}h-4" fill="none"${open ? ` ${MOVED}` : ''}/>`
+    + T(x + 10, y - 13, n[0], 'tn') + T(x + 4, y + 19, n[1], 'tn');
+}
+
+/** A plain NC contact (an auxiliary contact, no button). */
+function sNCplain(x: number, y: number, n: [string, string], open = false): string {
+  return L(x, y - 20, x, y - 8) + L(x, y - 8, x + 7, y - 8) + L(x, y + 8, x, y + 20) + (open ? L(x, y + 8, x - 6, y - 9, MOVED) : L(x, y + 8, x + 9, y - 11)) + T(x + 10, y - 13, n[0], 'tn') + T(x + 4, y + 19, n[1], 'tn');
+}
+
+function sCoil(x: number, y: number, on: boolean): string {
+  return L(x, y - 20, x, y - 7) + L(x, y + 7, x, y + 20) + `<rect x="${x - 10}" y="${y - 7}" width="20" height="14" class="${on ? 'on' : ''}"/>`
+    + T(x + 4, y - 11, 'A1', 'tn') + T(x + 4, y + 18, 'A2', 'tn');
+}
+
+function sLamp(x: number, y: number, lit: boolean): string {
+  return L(x, y - 20, x, y - 8) + L(x, y + 8, x, y + 20) + `<circle cx="${x}" cy="${y}" r="8" class="${lit ? 'lit' : ''}"/>`
+    + L(x - 5.6, y - 5.6, x + 5.6, y + 5.6) + L(x - 5.6, y + 5.6, x + 5.6, y - 5.6) + T(x + 4, y - 11, 'X1', 'tn') + T(x + 4, y + 18, 'X2', 'tn');
+}
+
+const sTerm = (x: number, y: number, label: string): string => `<circle cx="${x}" cy="${y}" r="3.4" class="paper"/>` + L(x - 2.4, y + 2.4, x + 2.4, y - 2.4) + T(x + 5, y + 3, label, 'tl');
+
+/** Every piece of every part, where it is drawn (default slot, or where the player put it). */
+export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
+  const used: Record<string, number> = {};
+  let over = 0;
+  const take = (slot: string): Pt => {
+    const i = (used[slot] = (used[slot] ?? 0) + 1) - 1;
+    const p = layout.slots[slot]?.[i];
+    if (p) return p;
+    const k = over++;
+    return { x: 40 + (k % 7) * 50, y: 520 - Math.floor(k / 7) * 50 };
+  };
+  const out: Piece[] = [];
+  const add = (d: Device, part: string, slot: string | Pt): void => {
+    const key = `${d.id}:${part}`;
+    const p = st.schPos[key] ?? (typeof slot === 'string' ? take(slot) : slot);
+    if (st.schPos[key] && typeof slot === 'string') take(slot);
+    out.push({ key, dev: d, part, x: p.x, y: p.y });
+  };
+  for (const d of st.devs) {
+    if (d.fixed) add(d, 'sym', layout.fixed[d.id] ?? { x: 500, y: 40 });
+    else if (isTerminal(d.type)) add(d, 'sym', 'overflow');
+    else if (d.type === 'km') {
+      add(d, 'main', 'km:main');
+      add(d, 'coil', 'km:coil');
+      add(d, 'aux', 'km:aux');
+      add(d, 'aux2', 'km:aux2');
+    } else if (d.type === 'relay' || d.type === 'relay24') {
+      add(d, 'coil', 'relay:coil');
+      add(d, 'con', 'relay:con');
+    } else add(d, 'sym', d.type === 'sel' || d.type === 'start' ? 'sw' : d.type === 'lampRed' ? 'lamp' : d.type);
+  }
+  return out;
+}
+
+/** The contact mirror beside a coil, right-aligned so it ends before the coil. */
+const xrefs = (x: number, y: number, list: string[]): string => list.map((r, i) => `<text x="${x - 14}" y="${y + 14 + i * 8}" class="xref" text-anchor="end">${r}</text>`).join('');
+
+/** Each piece's symbol, and where its terminals are. */
+function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, refs: Record<string, string[]>): string {
+  const { dev: d, x, y } = pc;
+  const P = (term: string, px: number, py: number, dir: -1 | 1): void => void (pins[`${d.id}.${term}`] = { x: px, y: py, dir });
+  const nm = (nx: number, ny: number): string => T(nx, ny, d.name, 'nm');
+  if (pc.part === 'sym' && isTerminal(d.type)) {
+    const f = d.fixed ? layout.fixed[d.id] : null;
+    const dir = f?.dir ?? 1;
+    P('t', x, y, d.fixed ? dir : -1);
+    P('b', x, y, dir);
+    let s = sTerm(x, y, devName(d));
+    // The feed comes in from outside: a stub away from where the wires go.
+    if (d.fixed && d.ext === 'top' && d.src && d.src !== 'P24' && d.src !== 'M0') {
+      s += dir > 0 ? L(x, y - 3.4, x, y - 22) : L(x - 3.4, y, x - 38, y) + T(x - 50, y + 3, d.label ?? '', 'tl');
+    }
+    return s;
+  }
+  switch (d.type) {
+    case 'mcb3': {
+      let s = '';
+      [0, 40, 80].forEach((dx, i) => {
+        s += sNO(x + dx, y, { cross: true, n: [PARTS.mcb3.top[i], PARTS.mcb3.bot[i]], closed: Boolean(d.st.on) });
+        P(PARTS.mcb3.top[i], x + dx, y - 20, -1);
+        P(PARTS.mcb3.bot[i], x + dx, y + 20, 1);
+      });
+      return s + L(x - 4, y, x + 76, y, DASH) + nm(x - 40, y + 3) + T(x - 40, y + 13, 'C16', 'tn');
+    }
+    case 'mcb1':
+    case 'mcb1c':
+      P('1', x, y - 20, -1);
+      P('2', x, y + 20, 1);
+      return sNO(x, y, { cross: true, n: ['1', '2'], closed: Boolean(d.st.on) }) + nm(x - 36, y + 3) + T(x - 36, y + 13, `${PARTS[d.type].curve}${PARTS[d.type].rating}`, 'tn');
+    case 'km': {
+      if (pc.part === 'main') {
+        let s = '';
+        [0, 40, 80].forEach((dx, i) => {
+          const [a, b] = [['1', '3', '5'][i], ['2', '4', '6'][i]];
+          s += sNO(x + dx, y, { km: true, n: [a, b], closed: Boolean(d.st.coil) });
+          P(a, x + dx, y - 20, -1);
+          P(b, x + dx, y + 20, 1);
+        });
+        return s + L(x - 4, y, x + 76, y, DASH) + nm(x - 40, y + 3);
+      }
+      if (pc.part === 'aux') {
+        P('13', x, y - 20, -1);
+        P('14', x, y + 20, 1);
+        return sNO(x, y, { n: ['13', '14'], closed: Boolean(d.st.coil) }) + nm(x + 10, y + 3);
+      }
+      if (pc.part === 'aux2') {
+        P('21', x, y - 20, -1);
+        P('22', x, y + 20, 1);
+        return sNCplain(x, y, ['21', '22'], Boolean(d.st.coil)) + nm(x + 12, y + 3);
+      }
+      P('A1', x, y - 20, -1);
+      P('A2', x, y + 20, 1);
+      // The contact mirror under the coil: where this contactor's contacts are on the sheet.
+      const list = refs[d.id] ?? [];
+      return sCoil(x, y, Boolean(d.st.coil)) + nm(x - 38, y + 3) + xrefs(x, y, list);
+    }
+    case 'relay':
+    case 'relay24': {
+      if (pc.part === 'coil') {
+        P('A1', x, y - 20, -1);
+        P('A2', x, y + 20, 1);
+        return sCoil(x, y, Boolean(d.st.coil)) + nm(x - 36, y + 3) + xrefs(x, y, refs[d.id] ?? []);
+      }
+      P('11', x, y - 20, -1);
+      P('12', x - 8, y + 20, 1);
+      P('14', x + 8, y + 20, 1);
+      // The change-over blade: on 12 at rest, over on 14 while the coil pulls.
+      return L(x, y - 20, x, y - 6) + (d.st.coil ? L(x, y - 6, x + 7, y + 6, MOVED) : L(x, y - 6, x - 7, y + 8)) + L(x - 8, y + 20, x - 8, y + 8) + L(x + 8, y + 20, x + 8, y + 6) + L(x + 8, y + 6, x + 3, y + 6)
+        + T(x + 4, y - 13, '11', 'tn') + T(x - 18, y + 19, '12', 'tn') + T(x + 11, y + 19, '14', 'tn') + nm(x - 36, y + 3);
+    }
+    case 'sel':
+    case 'start':
+      P('13', x, y - 20, -1);
+      P('14', x, y + 20, 1);
+      return sNO(x, y, { btn: d.type === 'start', sel: d.type === 'sel', n: ['13', '14'], closed: Boolean(d.type === 'sel' ? d.st.on : d.st.pressed) }) + nm(x - 46, y + 3);
+    case 'stop':
+      P('11', x, y - 20, -1);
+      P('12', x, y + 20, 1);
+      return sNC(x, y, ['11', '12'], Boolean(d.st.pressed)) + nm(x - 46, y + 3);
+    case 'psu':
+      P('L', x - 12, y - 20, -1);
+      P('N', x + 12, y - 20, -1);
+      P('+', x - 12, y + 20, 1);
+      P('-', x + 12, y + 20, 1);
+      // EN 60617: a box with a diagonal, AC in on top, DC out below.
+      return L(x - 12, y - 20, x - 12, y - 13) + L(x + 12, y - 20, x + 12, y - 13) + L(x - 12, y + 13, x - 12, y + 20) + L(x + 12, y + 13, x + 12, y + 20)
+        + `<rect x="${x - 25}" y="${y - 13}" width="50" height="26" class="${d.st.lit ? 'on' : ''}"/>` + L(x - 25, y + 13, x + 25, y - 13)
+        + T(x - 20, y - 2, '~', 'tn') + T(x + 10, y + 10, '=', 'tn') + T(x - 22, y - 15, 'L', 'tn') + T(x + 15, y - 15, 'N', 'tn') + T(x - 22, y + 21, '+', 'tn') + T(x + 15, y + 21, '−', 'tn')
+        + nm(x - 54, y + 3) + T(x - 54, y + 13, '24 V', 'tn');
+    case 'lamp':
+    case 'lampRed':
+      P('X1', x, y - 20, -1);
+      P('X2', x, y + 20, 1);
+      return sLamp(x, y, Boolean(d.st.lit)) + nm(x + 12, y + 3);
+    default:
+      return '';
+  }
+}
+
+/** A wire's lines on the sheet: straight when it can, else one bend (moved by the player if they did). */
+export function schRoute(a: SchPin, b: SchPin, bend?: Wire['sch']): Pt[] {
+  let pts: Pt[];
+  if (a.h || b.h) {
+    // A turned symbol: out of each pin a short stub its own way, then one corner between the stubs.
+    const stub = (p: SchPin): Pt => (p.h ? { x: p.x + p.dir * 10, y: p.y } : { x: p.x, y: p.y + p.dir * 10 });
+    const sa = stub(a);
+    const sb = stub(b);
+    let mid: Pt[];
+    if (bend?.bx !== undefined) mid = [{ x: bend.bx, y: sa.y }, { x: bend.bx, y: sb.y }];
+    else if (bend?.by !== undefined) mid = [{ x: sa.x, y: bend.by }, { x: sb.x, y: bend.by }];
+    else mid = a.h ? [{ x: sb.x, y: sa.y }] : [{ x: sa.x, y: sb.y }];
+    pts = [a, sa, ...mid, sb, b];
+  } else if (bend?.bx !== undefined) {
+    const ya = a.y + a.dir * 10;
+    const yb = b.y + b.dir * 10;
+    pts = [a, { x: a.x, y: ya }, { x: bend.bx, y: ya }, { x: bend.bx, y: yb }, { x: b.x, y: yb }, b];
+  } else if (bend?.by !== undefined) pts = [a, { x: a.x, y: bend.by }, { x: b.x, y: bend.by }, b];
+  else if (Math.abs(a.x - b.x) < 0.5 || (Math.abs(a.y - b.y) < 0.5 && a.dir !== b.dir)) pts = [a, b];
+  else {
+    let by: number;
+    if (a.dir < 0 && b.dir < 0) by = Math.min(a.y, b.y) - 12;
+    else if (a.dir > 0 && b.dir > 0) by = Math.max(a.y, b.y) + 12;
+    else {
+      const lo = a.dir > 0 ? a : b;
+      const hi = a.dir > 0 ? b : a;
+      by = hi.y > lo.y ? (lo.y + hi.y) / 2 : lo.y + 12;
+    }
+    pts = [a, { x: a.x, y: by }, { x: b.x, y: by }, b];
+  }
+  // Drop points that add nothing (zero-length or straight on).
+  const out: Pt[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    const q = out[out.length - 1];
+    if (Math.abs(p.x - q.x) < 0.01 && Math.abs(p.y - q.y) < 0.01) continue;
+    const r = out[out.length - 2];
+    if (r && ((Math.abs(r.x - q.x) < 0.01 && Math.abs(q.x - p.x) < 0.01) || (Math.abs(r.y - q.y) < 0.01 && Math.abs(q.y - p.y) < 0.01))) out[out.length - 1] = p;
+    else out.push(p);
+  }
+  return out;
+}
+
+const pathD = (pts: Pt[]): string => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+
+function frame(title: string): string {
+  const { x, y, w, h } = SHEET;
+  let s = `<rect class="frame" x="${x}" y="${y}" width="${w}" height="${h}"/><line class="frame" x1="${x}" y1="${y + BAND}" x2="${x + w}" y2="${y + BAND}"/><line class="frame" x1="${x + BAND}" y1="${y}" x2="${x + BAND}" y2="${y + h}"/>`;
+  for (let i = 0; i < COLS; i++) {
+    const cx = x + BAND + COL_W * i;
+    s += `<text class="ruler" x="${cx + COL_W / 2}" y="${y + 9.5}" text-anchor="middle">${String.fromCharCode(65 + i)}</text>`;
+    if (i) s += `<line class="frame" x1="${cx}" y1="${y}" x2="${cx}" y2="${y + BAND}"/>`;
+  }
+  for (let i = 0; i < ROWS; i++) {
+    const cy = y + BAND + ROW_H * i;
+    s += `<text class="ruler" x="${x + BAND / 2}" y="${cy + ROW_H / 2 + 3}" text-anchor="middle">${i + 1}</text>`;
+    if (i) s += `<line class="frame" x1="${x}" y1="${cy}" x2="${x + BAND}" y2="${cy}"/>`;
+  }
+  s += `<rect class="frame" x="404" y="520" width="150" height="34"/><text x="410" y="533" class="tb">${title}</text><text x="410" y="546" class="tb">${t('sheet 1/1 · power | control', 'list 1/1 · silová | ovládací část')}</text>`;
+  return s;
+}
+
+/** The loads outside, as dashed boxes with their symbol inside. */
+function loads(st: CabinetState, layout: SchLayout): string {
+  let s = '';
+  for (const l of st.setup.loads) {
+    const g = layout.loads[l.id];
+    if (!g) continue;
+    const { x, y, w, h } = g.box;
+    const on = l.kind === 'float' ? Boolean(l.input && st.inputs[l.input]) : st.out[l.id] === 'on';
+    const cls = on ? 'hot' : st.out[l.id] === 'part' ? 'warm' : '';
+    s += `<g class="sch-load">${g.lines.map((pts) => `<path d="${pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join(' ')}"/>`).join('')}`;
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="load-box ${cls}" stroke-dasharray="4 3"/>`;
+    const cx = x + w / 2;
+    const cy = y + h / 2 - 4;
+    if (l.kind === 'heater3') s += [0, 1, 2].map((i) => `<rect x="${cx - 26 + i * 22}" y="${cy - 9}" width="8" height="18"/>`).join('');
+    else if (l.kind === 'pump1') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, '1~', 'tn');
+    else if (l.kind === 'coil') s += `<rect x="${cx - 9}" y="${cy - 6}" width="18" height="12"/>`;
+    else s += on ? L(cx, cy - 20, cx, cy + 20) + L(cx - 3, cy - 8, cx + 3, cy - 8) : sNO(cx, cy, {});
+    s += `<text x="${x + 4}" y="${y + h - 4}" class="tn">${l.name} · ${l.desc}</text></g>`;
+  }
+  return s;
+}
+
+export interface SchDraw {
+  svg: string;
+  pieces: Piece[];
+  /** Each wire's points, for dragging its segments. */
+  routes: Record<string, Pt[]>;
+}
+
+export function drawSchematic(st: CabinetState, layout: SchLayout, sim: SimResult, sel: { wire: string | null; dev: string | null }): SchDraw {
+  const pcs = pieces(st, layout);
+  // Cross references first: where each contactor's and relay's contacts sit.
+  const refs: Record<string, string[]> = {};
+  for (const pc of pcs) {
+    if (pc.dev.type === 'km' && pc.part === 'main') (refs[pc.dev.id] ??= []).push(`1-2 3-4 5-6 ▸ ${sheetRef(pc.x + 40, pc.y)}`);
+    if (pc.dev.type === 'km' && pc.part === 'aux') (refs[pc.dev.id] ??= []).push(`13-14 ▸ ${sheetRef(pc.x, pc.y)}`);
+    if (pc.dev.type === 'km' && pc.part === 'aux2') (refs[pc.dev.id] ??= []).push(`21-22 ▸ ${sheetRef(pc.x, pc.y)}`);
+    if ((pc.dev.type === 'relay' || pc.dev.type === 'relay24') && pc.part === 'con') (refs[pc.dev.id] ??= []).push(`11-12-14 ▸ ${sheetRef(pc.x, pc.y)}`);
+  }
+  const pins: Record<string, SchPin> = {};
+  let syms = '';
+  for (const pc of pcs) {
+    const own: Record<string, SchPin> = {};
+    let body = `<rect class="hit" x="${pc.x - 26}" y="${pc.y - 22}" width="${pc.dev.type === 'mcb3' || pc.part === 'main' ? 132 : 52}" height="44"/>` + drawPiece(pc, layout, own, refs);
+    const q = pc.dev.fixed ? 0 : (((st.schRot?.[pc.key] ?? 0) % 4) + 4) % 4;
+    for (const k in own) pins[k] = q ? turnPin(own[k], pc.x, pc.y, q) : own[k];
+    if (q) {
+      // Turned with the symbol, but every text stays upright where it landed.
+      const deg = q * 90;
+      body = `<g transform="rotate(${deg} ${pc.x} ${pc.y})">${body.replace(/<text x="([-\d.]+)" y="([-\d.]+)"/g, (_m, tx: string, ty: string) => `<text x="${tx}" y="${ty}" transform="rotate(${-deg} ${tx} ${ty})"`)}</g>`;
+    }
+    syms += `<g class="sch-piece${sel.dev === pc.dev.id ? ' selected' : ''}" data-piece="${pc.key}" data-dev="${pc.dev.id}">${body}</g>`;
+  }
+  const routes: Record<string, Pt[]> = {};
+  let wires = '';
+  for (const w of st.wires) {
+    const a = pins[w.a];
+    const b = pins[w.b];
+    if (!a || !b) continue;
+    const pts = schRoute(a, b, w.sch);
+    routes[w.id] = pts;
+    const live = sim.live.has(sim.uf.f(w.a));
+    let segs = '';
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1];
+      const q = pts[i];
+      const dir = Math.abs(p.x - q.x) < 0.01 ? 'v' : 'h';
+      segs += `<line class="seg ${dir}" data-seg="${dir}" x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`;
+    }
+    let best = 0;
+    let bi = 1;
+    for (let i = 1; i < pts.length; i++) {
+      const l = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (l > best) {
+        best = l;
+        bi = i;
+      }
+    }
+    const p = pts[bi - 1];
+    const q = pts[bi];
+    const mx = (p.x + q.x) / 2;
+    const my = (p.y + q.y) / 2;
+    const label = Math.abs(p.x - q.x) < 0.01 ? T(mx + 3, my + 3, pad(w.num), 'wn') : T(mx - 5, my - 3, pad(w.num), 'wn');
+    wires += `<g class="sch-wire${live ? ' live' : ''}${sel.wire === w.id ? ' selected' : ''}" data-wire="${w.id}"><path class="ln" d="${pathD(pts)}"/>${segs}${label}`
+      + [a, b].map((e) => `<circle class="dot" cx="${e.x}" cy="${e.y}" r="1.6"/>`).join('') + '</g>';
+  }
+  const head = `<text x="24" y="31" class="tb">${st.setup.feedText}</text>`;
+  return { svg: frame(layout.title) + head + loads(st, layout) + wires + syms, pieces: pcs, routes };
+}

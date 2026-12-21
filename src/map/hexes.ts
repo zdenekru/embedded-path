@@ -1,8 +1,9 @@
 /**
  * The progress map. Main hexes sit on an axial hex grid (q, r), pointy-top, spread apart so that
  * small optional side hexes fit in the triangular gaps between them. Under them lie a few **big
- * hexes**, the worlds of the game (realms): Basic Electronics in the middle, the others around it,
- * each opened by mastering one hex of Basic Electronics.
+ * hexes**, the worlds of the game (realms): Basic Electronics in the middle, the others around it.
+ * Every world stands on its own: its first hex sits in its middle, open from the start, so a player
+ * can begin with whichever world they like.
  */
 
 import { t } from '../i18n';
@@ -14,19 +15,17 @@ export interface RealmDef {
   code: string;
   title: string;
   blurb: string;
-  /** The hex whose mastery opens this world. None: open from the start. */
-  gate?: string;
   /** Which side of Basic Electronics it lies on, 0–5 clockwise from the right. */
   dir?: number;
 }
 
 export const REALMS: RealmDef[] = [
   { id: 'basic', code: 'BE', title: t('Basic Electronics', 'Základy elektroniky'), blurb: t('From one LED to transistors and logic gates: the parts, the laws and the instruments everything else is built on.', 'Od jedné LED po tranzistory a logická hradla: součástky, zákony a přístroje, na kterých stojí všechno ostatní.') },
-  { id: 'automation', code: 'AUT', title: t('Automation', 'Automatizace'), blurb: t('Machines that run themselves: control with relay logic, then with programmable logic controllers.', 'Stroje, které běží samy: řízení reléovou logikou, pak programovatelnými automaty.'), gate: 'relays', dir: 3 },
-  { id: 'analog', code: 'AN', title: t('Analog Devices', 'Analogové obvody'), blurb: t('Amplify, compare, filter and shape signals: op-amps and their friends.', 'Zesiluj, porovnávej, filtruj a tvaruj signály: operační zesilovače a jejich přátelé.'), gate: 'transistors', dir: 2 },
-  { id: 'pcb', code: 'PCB', title: 'PCB', blurb: t('From the breadboard to a real board: lay out your schematic as copper tracks on a printed circuit board, then solder it together.', 'Z nepájivého pole na skutečnou desku: převeď schéma na měděné spoje na desce plošných spojů a pak ji zapájej.'), gate: 'measuring', dir: 5 },
-  { id: 'radio', code: 'RF', title: t('Radio & Electromagnetism', 'Rádio a elektromagnetismus'), blurb: t('Magnets, coils and waves: electromagnets and motors, then a radio that picks one station out of the air.', 'Magnety, cívky a vlny: elektromagnety a motory, pak rádio, které ze vzduchu vybere jednu stanici.'), gate: 'oscilloscope', dir: 0 },
-  { id: 'iot', code: 'IOT', title: 'IoT', blurb: t('Chips that run your code and boards that sense, decide and talk: a microcontroller, Arduino, then the Wi-Fi ESP32.', 'Čipy, které spouštějí tvůj kód, a desky, které snímají, rozhodují a komunikují: mikrokontrolér, Arduino a pak ESP32 s Wi-Fi.'), gate: 'logic', dir: 1 },
+  { id: 'automation', code: 'AUT', title: t('Automation', 'Automatizace'), blurb: t('Machines that run themselves: control with relay logic, then with programmable logic controllers.', 'Stroje, které běží samy: řízení reléovou logikou, pak programovatelnými automaty.'), dir: 3 },
+  { id: 'analog', code: 'AN', title: t('Analog Devices', 'Analogové obvody'), blurb: t('Amplify, compare, filter and shape signals: op-amps and their friends.', 'Zesiluj, porovnávej, filtruj a tvaruj signály: operační zesilovače a jejich přátelé.'), dir: 2 },
+  { id: 'pcb', code: 'PCB', title: 'PCB', blurb: t('From the breadboard to a real board: lay out your schematic as copper tracks on a printed circuit board, then solder it together.', 'Z nepájivého pole na skutečnou desku: převeď schéma na měděné spoje na desce plošných spojů a pak ji zapájej.'), dir: 5 },
+  { id: 'radio', code: 'RF', title: t('Radio & Electromagnetism', 'Rádio a elektromagnetismus'), blurb: t('Magnets, coils and waves: electromagnets and motors, then a radio that picks one station out of the air.', 'Magnety, cívky a vlny: elektromagnety a motory, pak rádio, které ze vzduchu vybere jednu stanici.'), dir: 0 },
+  { id: 'iot', code: 'IOT', title: 'IoT', blurb: t('Chips that run your code and boards that sense, decide and talk: a microcontroller, Arduino, then the Wi-Fi ESP32.', 'Čipy, které spouštějí tvůj kód, a desky, které snímají, rozhodují a komunikují: mikrokontrolér, Arduino a pak ESP32 s Wi-Fi.'), dir: 1 },
 ];
 
 export interface HexDef {
@@ -79,150 +78,149 @@ const MAIN: HexDef[] = [
     phase: 1,
     challenges: ['first-light-led'],
   },
-  { id: 'measuring', code: 'ME', q: 1, r: -1, title: t('Measuring', 'Měření'), blurb: t('Meet the multimeter: read voltage and current anywhere in a circuit.', 'Seznam se s multimetrem: změř napětí a proud kdekoli v obvodu.'), requires: ['first-light'], phase: 1, challenges: ['measure-battery', 'measure-drops', 'measure-current', 'mystery-resistors'] },
-  { id: 'series-parallel', code: 'SP', q: 0, r: 1, title: t('Series & Parallel', 'Sériově a paralelně'), blurb: t('Several resistors and LEDs: predict how voltage and current split.', 'Víc rezistorů a LED: předpověz, jak se rozdělí napětí a proud.'), requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
-  { id: 'switches', code: 'SW', q: -1, r: 1, title: t('Switches', 'Spínače'), blurb: t('Take control with switches and push buttons.', 'Převezmi řízení se spínači a tlačítky.'), requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
-  { id: 'divider', code: 'VD', q: 2, r: 0, title: t('Voltage Divider', 'Dělič napětí'), blurb: t('Two resistors make any voltage you need. Then a potentiometer.', 'Dva rezistory vyrobí jakékoli napětí, které potřebuješ. Pak potenciometr.'), requires: ['measuring', 'series-parallel'], phase: 2, challenges: ['vd-half', 'vd-five', 'vd-pot'] },
-  { id: 'oscilloscope', code: 'OSC', q: 3, r: -1, title: t('Oscilloscope', 'Osciloskop'), blurb: t('See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', 'Uvidíš, jak se napětí mění v čase: časová základna, volty na dílek a spouštění, pak změříš periodu, kmitočet a špičky skutečných signálů.'), requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
-  { id: 'va-curves', code: 'VA', q: 0, r: -1, title: t('V-A Curves', 'V-A charakteristiky'), blurb: t('V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', 'V-A charakteristiky: vykresli proud v závislosti na napětí charakterografem. Proč je rezistor přímka a dioda se ohýbá.'), requires: ['measuring'], phase: 3, challenges: ['va-line', 'va-knee', 'va-add'] },
-  { id: 'rlc', code: 'RLC', q: 1, r: 1, title: t('RLC Passives', 'Pasivní součástky RLC'), blurb: t('Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', 'Rezistory, kondenzátory a cívky: čemu se která brání nebo co uchovává a jak náboj časem odtéká.'), requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
-  { id: 'filters', code: 'FI', q: 2, r: 1, title: t('Filters', 'Filtry'), blurb: t('RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', 'Dolní a horní propusti RC a RL, mezní kmitočet, pak rezonance RLC.'), requires: ['rlc', 'divider'], phase: 3, challenges: ['fi-lowpass', 'fi-cutoff', 'fi-highpass', 'fi-rl'] },
+  { id: 'measuring', code: 'ME', q: -1, r: 1, title: t('Measuring', 'Měření'), blurb: t('Meet the multimeter: read voltage and current anywhere in a circuit.', 'Seznam se s multimetrem: změř napětí a proud kdekoli v obvodu.'), requires: ['first-light'], phase: 1, challenges: ['measure-battery', 'measure-drops', 'measure-current', 'mystery-resistors'] },
+  { id: 'series-parallel', code: 'SP', q: 1, r: 0, title: t('Series & Parallel', 'Sériově a paralelně'), blurb: t('Several resistors and LEDs: predict how voltage and current split.', 'Víc rezistorů a LED: předpověz, jak se rozdělí napětí a proud.'), requires: ['first-light'], phase: 2, challenges: ['sp-series', 'sp-parallel', 'sp-led-chain', 'sp-three-leds'] },
+  { id: 'switches', code: 'SW', q: 0, r: -1, title: t('Switches', 'Spínače'), blurb: t('Take control with switches and push buttons.', 'Převezmi řízení se spínači a tlačítky.'), requires: ['first-light'], phase: 2, challenges: ['sw-light', 'sw-doorbell', 'sw-either', 'sw-armed'] },
+  { id: 'divider', code: 'VD', q: 0, r: 1, title: t('Voltage Divider', 'Dělič napětí'), blurb: t('Two resistors make any voltage you need. Then a potentiometer.', 'Dva rezistory vyrobí jakékoli napětí, které potřebuješ. Pak potenciometr.'), requires: ['measuring', 'series-parallel'], phase: 2, challenges: ['vd-half', 'vd-five', 'vd-pot'] },
+  { id: 'oscilloscope', code: 'OSC', q: -1, r: 0, title: t('Oscilloscope', 'Osciloskop'), blurb: t('See voltage change in time: timebase, volts per division and the trigger, then measure period, frequency and peaks of real signals.', 'Uvidíš, jak se napětí mění v čase: časová základna, volty na dílek a spouštění, pak změříš periodu, kmitočet a špičky skutečných signálů.'), requires: ['measuring'], phase: 3, challenges: ['osc-first', 'osc-knobs', 'osc-measure'] },
+  { id: 'va-curves', code: 'VA', q: -1, r: 2, title: t('V-A Curves', 'V-A charakteristiky'), blurb: t('V-A characteristics: plot current against voltage with a curve tracer. Why a resistor is a straight line and a diode bends.', 'V-A charakteristiky: vykresli proud v závislosti na napětí charakterografem. Proč je rezistor přímka a dioda se ohýbá.'), requires: ['measuring'], phase: 3, challenges: ['va-line', 'va-knee', 'va-add'] },
+  { id: 'rlc', code: 'RLC', q: 0, r: 2, title: t('RLC Passives', 'Pasivní součástky RLC'), blurb: t('Resistors, capacitors and inductors: what each one resists or stores, and how charge drains away over time.', 'Rezistory, kondenzátory a cívky: čemu se která brání nebo co uchovává a jak náboj časem odtéká.'), requires: ['measuring', 'series-parallel'], phase: 3, challenges: ['rlc-store', 'rlc-fade', 'rlc-tau'] },
+  { id: 'filters', code: 'FI', q: 1, r: 1, title: t('Filters', 'Filtry'), blurb: t('RC and RL low-pass and high-pass filters, cut-off frequency, then RLC resonance.', 'Dolní a horní propusti RC a RL, mezní kmitočet, pak rezonance RLC.'), requires: ['rlc', 'divider'], phase: 3, challenges: ['fi-lowpass', 'fi-cutoff', 'fi-highpass', 'fi-rl'] },
   { id: 'transformers', code: 'TF', q: 1, r: 2, title: t('Transformers', 'Transformátory'), blurb: t('Two coils on one iron core: AC in on one side, more or fewer volts out on the other, with no wire between them.', 'Dvě cívky na jednom železném jádru: na jedné straně střídavé napětí dovnitř, na druhé víc nebo míň voltů ven, a mezi nimi žádný drát.'), requires: ['rlc'], phase: 3, challenges: ['tf-down', 'tf-up', 'tf-phase', 'tf-dc'] },
-  { id: 'switch-logic', code: 'SL', q: 0, r: 2, title: t('Switch Logic', 'Logika se spínači'), blurb: t('Logic before transistors: AND, OR and NOT from plain switches, wired in series, in parallel and as change-overs, with their truth tables.', 'Logika před tranzistory: AND, OR a NOT z obyčejných spínačů zapojených sériově, paralelně a jako přepínače, i s pravdivostními tabulkami.'), requires: ['switches'], phase: 2, challenges: ['sl-not', 'sl-nand', 'sl-combo'] },
-  { id: 'diodes', code: 'DI', q: -1, r: 2, title: t('Diodes', 'Diody'), blurb: t('One-way valves for current: polarity, the forward drop, steering current and diode logic.', 'Jednosměrné ventily pro proud: polarita, úbytek v propustném směru, směrování proudu a diodová logika.'), requires: ['switches'], phase: 3, challenges: ['di-oneway', 'di-drop', 'di-steering', 'di-stack'] },
-  { id: 'rectifiers', code: 'RE', q: -2, r: 2, title: t('Rectifiers', 'Usměrňovače'), blurb: t('Turn AC into DC: one diode, then four, then a capacitor to fill the gaps. Meet the oscilloscope.', 'Udělej ze střídavého stejnosměrné: jedna dioda, pak čtyři, pak kondenzátor, který vyplní mezery. Seznam se s osciloskopem.'), requires: ['diodes'], phase: 3, challenges: ['re-halfwave', 're-smooth', 're-load'] },
-  { id: 'regulators', code: 'REG', q: -3, r: 3, title: t('Regulators', 'Stabilizátory'), blurb: t('A chip that holds 5 V whatever comes in: the LM7805, its headroom, and a real power supply from AC.', 'Čip, který drží 5 V, ať přijde cokoli: LM7805, jeho rezerva napětí a skutečný napájecí zdroj ze střídavého napětí.'), requires: ['rectifiers'], phase: 3, challenges: ['rg-five', 'rg-dropout', 'rg-mains'] },
-  { id: 'transistors', code: 'TR', q: -1, r: 3, title: t('Transistors', 'Tranzistory'), blurb: t('A tiny current switches a big one.', 'Malinký proud spíná velký.'), requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
-  { id: 'pnp', code: 'PNP', q: -2, r: 4, title: t('PNP Transistors', 'Tranzistory PNP'), blurb: t('The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', 'Zrcadlový obraz NPN: spíná plusovou stranu zátěže a tvoří pár s NPN.'), requires: ['transistors'], phase: 4, challenges: ['pnp-switch', 'pnp-volts', 'pnp-pair'] },
-  { id: 'fet', code: 'FET', q: -1, r: 4, title: t('Unipolar Transistors', 'Unipolární tranzistory'), blurb: t('MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', 'MOSFETy a JFETy: spíná je napětí na gate místo proudu, takže gate neodebírá skoro nic.'), requires: ['transistors'], phase: 4, challenges: ['fet-switch', 'fet-threshold', 'fet-high'] },
-  { id: 'logic', code: 'LG', q: 0, r: 3, title: t('Logic Gates', 'Logická hradla'), blurb: t('AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', 'AND, OR, NAND a NOR z tranzistorů: vstupy, které odeberou jen kapku, a výstup, který utáhne zátěž.'), requires: ['transistors', 'switch-logic'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
-  // Other worlds: each one's first hex sits near the gate it is opened by, placed so the trace
-  // from the gate passes clear of every hex of Basic Electronics (a test checks).
+  { id: 'switch-logic', code: 'SL', q: 1, r: -1, title: t('Switch Logic', 'Logika se spínači'), blurb: t('Logic before transistors: AND, OR and NOT from plain switches, wired in series, in parallel and as change-overs, with their truth tables.', 'Logika před tranzistory: AND, OR a NOT z obyčejných spínačů zapojených sériově, paralelně a jako přepínače, i s pravdivostními tabulkami.'), requires: ['switches'], phase: 2, challenges: ['sl-not', 'sl-nand', 'sl-combo'] },
+  { id: 'diodes', code: 'DI', q: -1, r: -1, title: t('Diodes', 'Diody'), blurb: t('One-way valves for current: polarity, the forward drop, steering current and diode logic.', 'Jednosměrné ventily pro proud: polarita, úbytek v propustném směru, směrování proudu a diodová logika.'), requires: ['switches'], phase: 3, challenges: ['di-oneway', 'di-drop', 'di-steering', 'di-stack'] },
+  { id: 'rectifiers', code: 'RE', q: -2, r: 0, title: t('Rectifiers', 'Usměrňovače'), blurb: t('Turn AC into DC: one diode, then four, then a capacitor to fill the gaps. Meet the oscilloscope.', 'Udělej ze střídavého stejnosměrné: jedna dioda, pak čtyři, pak kondenzátor, který vyplní mezery. Seznam se s osciloskopem.'), requires: ['diodes'], phase: 3, challenges: ['re-halfwave', 're-smooth', 're-load'] },
+  { id: 'regulators', code: 'REG', q: -2, r: 1, title: t('Regulators', 'Stabilizátory'), blurb: t('A chip that holds 5 V whatever comes in: the LM7805, its headroom, and a real power supply from AC.', 'Čip, který drží 5 V, ať přijde cokoli: LM7805, jeho rezerva napětí a skutečný napájecí zdroj ze střídavého napětí.'), requires: ['rectifiers'], phase: 3, challenges: ['rg-five', 'rg-dropout', 'rg-mains'] },
+  { id: 'transistors', code: 'TR', q: 0, r: -2, title: t('Transistors', 'Tranzistory'), blurb: t('A tiny current switches a big one.', 'Malinký proud spíná velký.'), requires: ['diodes'], phase: 4, challenges: ['tr-switch', 'tr-base', 'tr-gain', 'tr-not'] },
+  { id: 'pnp', code: 'PNP', q: 1, r: -3, title: t('PNP Transistors', 'Tranzistory PNP'), blurb: t('The NPN’s mirror image: it switches the + side of a load, and pairs up with an NPN.', 'Zrcadlový obraz NPN: spíná plusovou stranu zátěže a tvoří pár s NPN.'), requires: ['transistors'], phase: 4, challenges: ['pnp-switch', 'pnp-volts', 'pnp-pair'] },
+  { id: 'fet', code: 'FET', q: -1, r: -2, title: t('Unipolar Transistors', 'Unipolární tranzistory'), blurb: t('MOSFETs and JFETs: switched by a voltage on the gate instead of a current, so the gate takes almost nothing.', 'MOSFETy a JFETy: spíná je napětí na gate místo proudu, takže gate neodebírá skoro nic.'), requires: ['transistors'], phase: 4, challenges: ['fet-switch', 'fet-threshold', 'fet-high'] },
+  { id: 'logic', code: 'LG', q: 1, r: -2, title: t('Logic Gates', 'Logická hradla'), blurb: t('AND, OR, NAND and NOR, built from transistors: inputs that take a trickle, an output that drives a load.', 'AND, OR, NAND a NOR z tranzistorů: vstupy, které odeberou jen kapku, a výstup, který utáhne zátěž.'), requires: ['transistors', 'switch-logic'], phase: 4, challenges: ['lg-and', 'lg-or', 'lg-nand', 'lg-nor'] },
+  // Other worlds: each one's first hex sits in its middle (q = r = 0), open from the start.
   // Automation, opened by Relays.
-  { id: 'relay-logic', code: 'RLY', realm: 'automation', q: 3, r: -1, title: t('Relay Logic', 'Reléová logika'), blurb: t('Relay logic control: contacts and coils wired into interlocks, self-holding circuits and sequences, the way machines were run before chips.', 'Řízení reléovou logikou: kontakty a cívky zapojené do blokování, samodržných obvodů a sekvencí, tak jak se stroje řídily před čipy.'), requires: ['relays'], phase: 7, challenges: [] },
-  { id: 'plc', code: 'PLC', realm: 'automation', q: 2, r: -1, title: 'PLC', blurb: t('Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', 'Programovatelné řízení: stejná logika jako program v žebříčkových diagramech na průmyslovém automatu.'), requires: ['relay-logic'], phase: 7, challenges: [] },
-  { id: 'sensors', code: 'SNS', realm: 'automation', q: 2, r: 0, title: t('Sensors', 'Snímače'), blurb: t('How a machine knows where things are: limit switches, proximity and light-barrier sensors, and the signal each one gives.', 'Jak stroj ví, kde co je: koncové spínače, přibližovací snímače a světelné závory a signál, který každý z nich dává.'), requires: ['relay-logic'], phase: 7, challenges: [] },
-  { id: 'motor-control', code: 'MTR', realm: 'automation', q: 3, r: -2, title: t('Motor Control', 'Řízení motorů'), blurb: t('Start, stop and protect a motor: contactors, overload relays and the classic start–stop circuit.', 'Rozběhni, zastav a ochraň motor: stykače, nadproudová relé a klasické zapojení start–stop.'), requires: ['plc'], phase: 7, challenges: [] },
-  { id: 'pneumatics', code: 'PNU', realm: 'automation', q: 1, r: -1, title: t('Pneumatics', 'Pneumatika'), blurb: t('Compressed air does the pushing: valves switch it, cylinders move, and end-position sensors report back.', 'Práci odvede stlačený vzduch: ventily ho přepínají, válce se pohybují a snímače koncových poloh hlásí zpět.'), requires: ['plc'], phase: 7, challenges: [] },
-  { id: 'safety', code: 'SAF', realm: 'automation', q: 2, r: -2, title: t('Machine Safety', 'Bezpečnost strojů'), blurb: t('Machines that stop when they must: emergency stops, guard doors and circuits that fail safe.', 'Stroje, které se zastaví, když musí: nouzové zastavení, ochranné kryty a obvody, které při poruše přejdou do bezpečného stavu.'), requires: ['motor-control'], phase: 7, challenges: [] },
+  { id: 'relay-logic', code: 'RLY', realm: 'automation', q: 0, r: 0, title: t('Relay Logic', 'Reléová logika'), blurb: t('Relay logic control: contacts and coils wired into interlocks, self-holding circuits and sequences, the way machines were run before chips.', 'Řízení reléovou logikou: kontakty a cívky zapojené do blokování, samodržných obvodů a sekvencí, tak jak se stroje řídily před čipy.'), requires: [], phase: 7, challenges: ['rly-first-rail', 'rly-coil-contact', 'rly-signal-in', 'rly-three-phases'] },
+  { id: 'plc', code: 'PLC', realm: 'automation', q: 1, r: 0, title: 'PLC', blurb: t('Programmable logic control: the same logic as a program, in ladder diagrams, on an industrial controller.', 'Programovatelné řízení: stejná logika jako program v žebříčkových diagramech na průmyslovém automatu.'), requires: ['relay-logic'], phase: 7, challenges: [] },
+  { id: 'sensors', code: 'SNS', realm: 'automation', q: -1, r: 1, title: t('Sensors', 'Snímače'), blurb: t('How a machine knows where things are: limit switches, proximity and light-barrier sensors, and the signal each one gives.', 'Jak stroj ví, kde co je: koncové spínače, přibližovací snímače a světelné závory a signál, který každý z nich dává.'), requires: ['relay-logic'], phase: 7, challenges: [] },
+  { id: 'motor-control', code: 'MTR', realm: 'automation', q: 1, r: -1, title: t('Motor Control', 'Řízení motorů'), blurb: t('Start, stop and protect a motor: contactors, overload relays and the classic start–stop circuit.', 'Rozběhni, zastav a ochraň motor: stykače, nadproudová relé a klasické zapojení start–stop.'), requires: ['plc'], phase: 7, challenges: [] },
+  { id: 'pneumatics', code: 'PNU', realm: 'automation', q: 0, r: 1, title: t('Pneumatics', 'Pneumatika'), blurb: t('Compressed air does the pushing: valves switch it, cylinders move, and end-position sensors report back.', 'Práci odvede stlačený vzduch: ventily ho přepínají, válce se pohybují a snímače koncových poloh hlásí zpět.'), requires: ['plc'], phase: 7, challenges: [] },
+  { id: 'safety', code: 'SAF', realm: 'automation', q: 0, r: -1, title: t('Machine Safety', 'Bezpečnost strojů'), blurb: t('Machines that stop when they must: emergency stops, guard doors and circuits that fail safe.', 'Stroje, které se zastaví, když musí: nouzové zastavení, ochranné kryty a obvody, které při poruše přejdou do bezpečného stavu.'), requires: ['motor-control'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
-  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 1, r: -3, title: t('Op-Amps', 'Operační zesilovače'), blurb: t('The operational amplifier: two inputs, one output, a huge gain. Supplies, the output that cannot pass the rails, and the two golden rules.', 'Operační zesilovač: dva vstupy, jeden výstup, obrovské zesílení. Napájení, výstup, který nepřekročí napájecí napětí, a dvě zlatá pravidla.'), requires: ['transistors'], phase: 7, challenges: [] },
-  { id: 'comparators', code: 'CMP', realm: 'analog', q: 1, r: -2, title: t('Comparators', 'Komparátory'), blurb: t('An op-amp with no feedback: its output slams to one rail or the other as one input passes the other. Thresholds, light and temperature switches.', 'Operační zesilovač bez zpětné vazby: jeho výstup skočí k jednomu nebo druhému napájení, jakmile jeden vstup přeroste druhý. Prahy, spínače podle světla a teploty.'), requires: ['op-amps'], phase: 7, challenges: [] },
-  { id: 'amplifiers', code: 'AMP', realm: 'analog', q: 0, r: -2, title: t('Amplifiers', 'Zesilovače'), blurb: t('Negative feedback tames the gain: inverting and non-inverting amplifiers, the gain set by two resistors.', 'Záporná zpětná vazba zkrotí zesílení: invertující a neinvertující zesilovače, zesílení nastavené dvěma rezistory.'), requires: ['op-amps'], phase: 7, challenges: [] },
-  { id: 'op-amp-maths', code: 'MTH', realm: 'analog', q: -1, r: -1, title: t('Op-Amp Maths', 'Počítání s OZ'), blurb: t('Circuits that calculate: add voltages, subtract them, and integrate over time.', 'Obvody, které počítají: sčítají napětí, odčítají je a integrují v čase.'), requires: ['amplifiers'], phase: 7, challenges: [] },
-  { id: 'active-filters', code: 'AF', realm: 'analog', q: 0, r: -1, title: t('Active Filters', 'Aktivní filtry'), blurb: t('Filters with gain and a sharp edge: an op-amp with resistors and capacitors, no coils needed.', 'Filtry se zesílením a ostrou hranou: operační zesilovač s rezistory a kondenzátory, cívky nejsou potřeba.'), requires: ['amplifiers'], phase: 7, challenges: [] },
-  { id: 'oscillators', code: 'WAV', realm: 'analog', q: 1, r: -1, title: t('Oscillators', 'Oscilátory'), blurb: t('Feedback that never settles: square, triangle and sine waves from an op-amp, two resistors and a capacitor.', 'Zpětná vazba, která se nikdy neuklidní: obdélník, trojúhelník a sinus z operačního zesilovače, dvou rezistorů a kondenzátoru.'), requires: ['comparators'], phase: 7, challenges: [] },
+  { id: 'op-amps', code: 'OPA', realm: 'analog', q: 0, r: 0, title: t('Op-Amps', 'Operační zesilovače'), blurb: t('The operational amplifier: two inputs, one output, a huge gain. Supplies, the output that cannot pass the rails, and the two golden rules.', 'Operační zesilovač: dva vstupy, jeden výstup, obrovské zesílení. Napájení, výstup, který nepřekročí napájecí napětí, a dvě zlatá pravidla.'), requires: [], phase: 7, challenges: [] },
+  { id: 'comparators', code: 'CMP', realm: 'analog', q: -1, r: 0, title: t('Comparators', 'Komparátory'), blurb: t('An op-amp with no feedback: its output slams to one rail or the other as one input passes the other. Thresholds, light and temperature switches.', 'Operační zesilovač bez zpětné vazby: jeho výstup skočí k jednomu nebo druhému napájení, jakmile jeden vstup přeroste druhý. Prahy, spínače podle světla a teploty.'), requires: ['op-amps'], phase: 7, challenges: [] },
+  { id: 'amplifiers', code: 'AMP', realm: 'analog', q: 1, r: 0, title: t('Amplifiers', 'Zesilovače'), blurb: t('Negative feedback tames the gain: inverting and non-inverting amplifiers, the gain set by two resistors.', 'Záporná zpětná vazba zkrotí zesílení: invertující a neinvertující zesilovače, zesílení nastavené dvěma rezistory.'), requires: ['op-amps'], phase: 7, challenges: [] },
+  { id: 'op-amp-maths', code: 'MTH', realm: 'analog', q: 0, r: 1, title: t('Op-Amp Maths', 'Počítání s OZ'), blurb: t('Circuits that calculate: add voltages, subtract them, and integrate over time.', 'Obvody, které počítají: sčítají napětí, odčítají je a integrují v čase.'), requires: ['amplifiers'], phase: 7, challenges: [] },
+  { id: 'active-filters', code: 'AF', realm: 'analog', q: 1, r: -1, title: t('Active Filters', 'Aktivní filtry'), blurb: t('Filters with gain and a sharp edge: an op-amp with resistors and capacitors, no coils needed.', 'Filtry se zesílením a ostrou hranou: operační zesilovač s rezistory a kondenzátory, cívky nejsou potřeba.'), requires: ['amplifiers'], phase: 7, challenges: [] },
+  { id: 'oscillators', code: 'WAV', realm: 'analog', q: -1, r: 1, title: t('Oscillators', 'Oscilátory'), blurb: t('Feedback that never settles: square, triangle and sine waves from an op-amp, two resistors and a capacitor.', 'Zpětná vazba, která se nikdy neuklidní: obdélník, trojúhelník a sinus z operačního zesilovače, dvou rezistorů a kondenzátoru.'), requires: ['comparators'], phase: 7, challenges: [] },
   // PCB, opened by Measuring: the circuit leaves the breadboard.
-  { id: 'first-lines', code: 'FLN', realm: 'pcb', q: -4, r: 2, title: t('First Lines', 'První spoje'), blurb: t('Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', 'Tvoje první deska plošných spojů v malém editoru podobném KiCadu: veď měděné spoje mezi ploškami, rozmísti součástky sám, seznam se se součástkami SMD a spodní vrstvou.'), requires: ['measuring'], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
-  { id: 'zones', code: 'ZON', realm: 'pcb', q: -3, r: 2, title: t('Zones', 'Zóny'), blurb: t('Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', 'Rozlitá měď: vyplň zónu zemí, drž ji stranou od ostatních sítí a nikdy nerozřízni plochu na dvě.'), requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
-  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -2, r: 2, title: t('PCB Layout', 'Návrh DPS'), blurb: t('Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, a chip and its decoupling capacitor.', 'Převeď celé schéma na desku: pouzdra z netlistu, rozmístění, šířky spojů podle proudu, čip a jeho blokovací kondenzátor.'), requires: ['zones'], phase: 6, challenges: ['lay-wide', 'lay-fan', 'lay-blink'] },
-  { id: 'adv-zones', code: 'AZ', realm: 'pcb', q: -2, r: 3, title: t('Advanced Zones', 'Pokročilé zóny'), blurb: t('Pours the way KiCad does them: refill by hand before a stale pour shorts a track, several zones on one layer instead of power tracks, copper kept off the board edge, and ground on both sides.', 'Rozlitá měď tak, jak ji dělá KiCad: přelij ručně, než zastaralá zóna zkratuje spoj, několik zón v jedné vrstvě místo napájecích spojů, měď v bezpečné vzdálenosti od okraje desky a zem na obou stranách.'), requires: ['pcb-layout'], phase: 6, challenges: ['az-refill', 'az-planes', 'az-edge', 'az-both'] },
-  { id: 'soldering', code: 'SLD', realm: 'pcb', q: -1, r: 2, title: t('Soldering', 'Pájení'), blurb: t('Build the board for real: a hot iron, solder that flows, and joints that hold.', 'Postav desku doopravdy: horká páječka, pájka, která teče, a spoje, které drží.'), requires: ['pcb-layout'], phase: 7, challenges: [] },
+  { id: 'first-lines', code: 'FLN', realm: 'pcb', q: 0, r: 0, title: t('First Lines', 'První spoje'), blurb: t('Your first printed circuit board, in a small KiCad-like editor: route copper tracks between pads, place parts yourself, meet surface-mount parts and the bottom layer.', 'Tvoje první deska plošných spojů v malém editoru podobném KiCadu: veď měděné spoje mezi ploškami, rozmísti součástky sám, seznam se se součástkami SMD a spodní vrstvou.'), requires: [], phase: 6, challenges: ['fln-first', 'fln-place', 'fln-smd', 'fln-sides'] },
+  { id: 'zones', code: 'ZON', realm: 'pcb', q: 0, r: 1, title: t('Zones', 'Zóny'), blurb: t('Copper pours: fill a zone with ground, keep it clear of other nets, and never cut the plane in two.', 'Rozlitá měď: vyplň zónu zemí, drž ji stranou od ostatních sítí a nikdy nerozřízni plochu na dvě.'), requires: ['first-lines'], phase: 6, challenges: ['zon-pour', 'zon-below', 'zon-slot'] },
+  { id: 'pcb-layout', code: 'LAY', realm: 'pcb', q: -1, r: 1, title: t('PCB Layout', 'Návrh DPS'), blurb: t('Turn a whole schematic into a board: footprints from the netlist, placement, track widths for the current, a chip and its decoupling capacitor.', 'Převeď celé schéma na desku: pouzdra z netlistu, rozmístění, šířky spojů podle proudu, čip a jeho blokovací kondenzátor.'), requires: ['zones'], phase: 6, challenges: ['lay-wide', 'lay-fan', 'lay-blink'] },
+  { id: 'adv-zones', code: 'AZ', realm: 'pcb', q: -1, r: 0, title: t('Advanced Zones', 'Pokročilé zóny'), blurb: t('Pours the way KiCad does them: refill by hand before a stale pour shorts a track, several zones on one layer instead of power tracks, copper kept off the board edge, and ground on both sides.', 'Rozlitá měď tak, jak ji dělá KiCad: přelij ručně, než zastaralá zóna zkratuje spoj, několik zón v jedné vrstvě místo napájecích spojů, měď v bezpečné vzdálenosti od okraje desky a zem na obou stranách.'), requires: ['pcb-layout'], phase: 6, challenges: ['az-refill', 'az-planes', 'az-edge', 'az-both'] },
+  { id: 'soldering', code: 'SLD', realm: 'pcb', q: 1, r: 0, title: t('Soldering', 'Pájení'), blurb: t('Build the board for real: a hot iron, solder that flows, and joints that hold.', 'Postav desku doopravdy: horká páječka, pájka, která teče, a spoje, které drží.'), requires: ['pcb-layout'], phase: 7, challenges: [] },
   // Radio & Electromagnetism, opened by Oscilloscope.
-  { id: 'electromagnets', code: 'EM', realm: 'radio', q: -3, r: 0, title: t('Electromagnets', 'Elektromagnety'), blurb: t('A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', 'Proud vyrobí magnet: cívky, které přitahují, motory, které se točí, a generátory, které to obrátí.'), requires: ['oscilloscope'], phase: 7, challenges: [] },
-  { id: 'am-radio', code: 'RAD', realm: 'radio', q: -2, r: 0, title: t('Radio', 'Rádio'), blurb: t('An antenna, a tuned circuit and a diode: hear a station from thin air.', 'Anténa, laděný obvod a dioda: uslyš stanici ze vzduchu.'), requires: ['electromagnets'], phase: 7, challenges: [] },
-  { id: 'motors', code: 'MG', realm: 'radio', q: -3, r: 1, title: t('Motors & Generators', 'Motory a generátory'), blurb: t('A magnet and a coil make things spin, and spinning makes current: brushed motors, generators and the back-EMF between them.', 'Magnet a cívka roztočí hřídel a otáčení zase vyrobí proud: kartáčové motory, generátory a indukované napětí mezi nimi.'), requires: ['electromagnets'], phase: 7, challenges: [] },
-  { id: 'antennas', code: 'ANT', realm: 'radio', q: -1, r: 0, title: t('Antennas', 'Antény'), blurb: t('A wire sized to the wave: wavelength, how long an antenna must be, and why it matters which way it points.', 'Drát šitý na míru vlně: vlnová délka, jak dlouhá musí anténa být a proč záleží na tom, kam míří.'), requires: ['am-radio'], phase: 7, challenges: [] },
-  { id: 'modulation', code: 'MOD', realm: 'radio', q: -1, r: -1, title: t('Modulation', 'Modulace'), blurb: t('Put sound onto a carrier: change its strength (AM) or its frequency (FM), and get it back out.', 'Přenes zvuk na nosnou vlnu: měň její sílu (AM) nebo kmitočet (FM) a pak ho zase získej zpět.'), requires: ['am-radio'], phase: 7, challenges: [] },
-  { id: 'transmitters', code: 'TX', realm: 'radio', q: 0, r: -1, title: t('Transmitters', 'Vysílače'), blurb: t('The other end of the link: an oscillator, a modulator and an antenna send your own signal out.', 'Druhý konec spojení: oscilátor, modulátor a anténa vyšlou do éteru tvůj vlastní signál.'), requires: ['modulation', 'antennas'], phase: 7, challenges: [] },
+  { id: 'electromagnets', code: 'EM', realm: 'radio', q: 0, r: 0, title: t('Electromagnets', 'Elektromagnety'), blurb: t('A current makes a magnet: coils that pull, motors that spin, and generators that turn it around.', 'Proud vyrobí magnet: cívky, které přitahují, motory, které se točí, a generátory, které to obrátí.'), requires: [], phase: 7, challenges: [] },
+  { id: 'am-radio', code: 'RAD', realm: 'radio', q: 1, r: -1, title: t('Radio', 'Rádio'), blurb: t('An antenna, a tuned circuit and a diode: hear a station from thin air.', 'Anténa, laděný obvod a dioda: uslyš stanici ze vzduchu.'), requires: ['electromagnets'], phase: 7, challenges: [] },
+  { id: 'motors', code: 'MG', realm: 'radio', q: 1, r: 0, title: t('Motors & Generators', 'Motory a generátory'), blurb: t('A magnet and a coil make things spin, and spinning makes current: brushed motors, generators and the back-EMF between them.', 'Magnet a cívka roztočí hřídel a otáčení zase vyrobí proud: kartáčové motory, generátory a indukované napětí mezi nimi.'), requires: ['electromagnets'], phase: 7, challenges: [] },
+  { id: 'antennas', code: 'ANT', realm: 'radio', q: 0, r: -1, title: t('Antennas', 'Antény'), blurb: t('A wire sized to the wave: wavelength, how long an antenna must be, and why it matters which way it points.', 'Drát šitý na míru vlně: vlnová délka, jak dlouhá musí anténa být a proč záleží na tom, kam míří.'), requires: ['am-radio'], phase: 7, challenges: [] },
+  { id: 'modulation', code: 'MOD', realm: 'radio', q: -1, r: 0, title: t('Modulation', 'Modulace'), blurb: t('Put sound onto a carrier: change its strength (AM) or its frequency (FM), and get it back out.', 'Přenes zvuk na nosnou vlnu: měň její sílu (AM) nebo kmitočet (FM) a pak ho zase získej zpět.'), requires: ['am-radio'], phase: 7, challenges: [] },
+  { id: 'transmitters', code: 'TX', realm: 'radio', q: -1, r: 1, title: t('Transmitters', 'Vysílače'), blurb: t('The other end of the link: an oscillator, a modulator and an antenna send your own signal out.', 'Druhý konec spojení: oscilátor, modulátor a anténa vyšlou do éteru tvůj vlastní signál.'), requires: ['modulation', 'antennas'], phase: 7, challenges: [] },
   // IoT, opened by Logic Gates: first a bare microcontroller, then boards built around one.
-  { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: -3, title: t('Microcontroller', 'Mikrokontrolér'), blurb: t('Write code that blinks an LED.', 'Napiš kód, který bliká LED.'), requires: ['logic'], phase: 5, challenges: [] },
-  { id: 'arduino', code: 'ARD', realm: 'iot', q: 0, r: -2, title: t('Arduino', 'Arduino'), blurb: t('An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', 'Emulované Arduino: piš kód, blikej LED, čti tlačítka, stmívej pomocí PWM, komunikuj po sériové lince.'), requires: ['microcontroller'], phase: 7, challenges: [] },
-  { id: 'esp32', code: 'ESP', realm: 'iot', q: -1, r: -1, title: 'ESP32', blurb: t('A faster board with Wi-Fi and Bluetooth: put your circuit on the network.', 'Rychlejší deska s Wi-Fi a Bluetooth: připoj svůj obvod do sítě.'), requires: ['arduino'], phase: 7, challenges: [] },
-  { id: 'buses', code: 'BUS', realm: 'iot', q: 1, r: -2, title: t('Buses', 'Sběrnice'), blurb: t('Chips talking to chips over a few shared wires: I²C with addresses, SPI with a select line for each.', 'Čipy, které si povídají po několika společných vodičích: I²C s adresami, SPI se samostatným výběrovým vodičem pro každý čip.'), requires: ['arduino'], phase: 7, challenges: [] },
-  { id: 'displays', code: 'DSP', realm: 'iot', q: 1, r: -1, title: t('Displays', 'Displeje'), blurb: t('Show what your code knows: segment displays, character LCDs and small graphic screens.', 'Ukaž, co tvůj kód ví: segmentovky, znakové LCD a malé grafické displeje.'), requires: ['buses'], phase: 7, challenges: [] },
-  { id: 'networking', code: 'NET', realm: 'iot', q: -2, r: 0, title: t('Networking', 'Sítě'), blurb: t('From one board to the internet: Wi-Fi, HTTP and MQTT, so devices report data and take commands.', 'Z jedné desky až do internetu: Wi-Fi, HTTP a MQTT, aby zařízení posílala data a přijímala příkazy.'), requires: ['esp32'], phase: 7, challenges: [] },
+  { id: 'microcontroller', code: 'MCU', realm: 'iot', q: 0, r: 0, title: t('Microcontroller', 'Mikrokontrolér'), blurb: t('Write code that blinks an LED.', 'Napiš kód, který bliká LED.'), requires: [], phase: 5, challenges: [] },
+  { id: 'arduino', code: 'ARD', realm: 'iot', q: 1, r: 0, title: t('Arduino', 'Arduino'), blurb: t('An emulated Arduino: write code, blink an LED, read buttons, dim with PWM, talk over serial.', 'Emulované Arduino: piš kód, blikej LED, čti tlačítka, stmívej pomocí PWM, komunikuj po sériové lince.'), requires: ['microcontroller'], phase: 7, challenges: [] },
+  { id: 'esp32', code: 'ESP', realm: 'iot', q: 0, r: 1, title: 'ESP32', blurb: t('A faster board with Wi-Fi and Bluetooth: put your circuit on the network.', 'Rychlejší deska s Wi-Fi a Bluetooth: připoj svůj obvod do sítě.'), requires: ['arduino'], phase: 7, challenges: [] },
+  { id: 'buses', code: 'BUS', realm: 'iot', q: 1, r: -1, title: t('Buses', 'Sběrnice'), blurb: t('Chips talking to chips over a few shared wires: I²C with addresses, SPI with a select line for each.', 'Čipy, které si povídají po několika společných vodičích: I²C s adresami, SPI se samostatným výběrovým vodičem pro každý čip.'), requires: ['arduino'], phase: 7, challenges: [] },
+  { id: 'displays', code: 'DSP', realm: 'iot', q: 0, r: -1, title: t('Displays', 'Displeje'), blurb: t('Show what your code knows: segment displays, character LCDs and small graphic screens.', 'Ukaž, co tvůj kód ví: segmentovky, znakové LCD a malé grafické displeje.'), requires: ['buses'], phase: 7, challenges: [] },
+  { id: 'networking', code: 'NET', realm: 'iot', q: -1, r: 1, title: t('Networking', 'Sítě'), blurb: t('From one board to the internet: Wi-Fi, HTTP and MQTT, so devices report data and take commands.', 'Z jedné desky až do internetu: Wi-Fi, HTTP a MQTT, aby zařízení posílala data a přijímala příkazy.'), requires: ['esp32'], phase: 7, challenges: [] },
 ];
 
 /** Side hexes: [parent, slot, id, code, title, blurb, challenges]. Slots are chosen so no two share a gap or sit on a trace. */
 const SIDES: [string, number, string, string, string, string, string[]?][] = [
-  ['first-light', 1, 'led-colours', 'FL-1', t('LED Colours', 'Barvy LED'), t('Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', 'Červená, žlutá, zelená a modrá LED potřebují různá napětí: na 5 V vyber rezistor pro každou.'), ['lc-rainbow', 'lc-traffic']],
-  ['first-light', 2, 'rgb-led', 'FL-2', 'RGB LED', t('Three LEDs in one package: mix any colour.', 'Tři LED v jednom pouzdře: namíchej jakoukoli barvu.'), ['rgb-white', 'rgb-mix']],
-  ['measuring', 1, 'continuity', 'ME-1', t('Continuity', 'Prozvánění'), t('Beep out broken wires and find hidden shorts.', 'Prozvoň přerušené dráty a najdi skryté zkraty.'), ['ct-broken-wire', 'ct-hidden-short']],
-  ['measuring', 3, 'power', 'ME-2', t('Power', 'Výkon'), t('Volts times amps: how many watts does each part turn into heat?', 'Volty krát ampéry: kolik wattů promění každá součástka v teplo?'), ['pw-heat', 'pw-share']],
-  ['series-parallel', 0, 'kirchhoff', 'SP-1', t('Kirchhoff', 'Kirchhoffovy zákony'), t('Currents into a node equal currents out; voltages round a loop add to zero.', 'Proudy do uzlu se rovnají proudům z uzlu; napětí ve smyčce dají v součtu nulu.'), ['kc-node', 'kc-loop']],
+  ['first-light', 2, 'led-colours', 'FL-1', t('LED Colours', 'Barvy LED'), t('Red, yellow, green and blue LEDs need different voltages: on 5 V, pick a resistor for each.', 'Červená, žlutá, zelená a modrá LED potřebují různá napětí: na 5 V vyber rezistor pro každou.'), ['lc-rainbow', 'lc-traffic']],
+  ['first-light', 3, 'rgb-led', 'FL-2', 'RGB LED', t('Three LEDs in one package: mix any colour.', 'Tři LED v jednom pouzdře: namíchej jakoukoli barvu.'), ['rgb-white', 'rgb-mix']],
+  ['measuring', 3, 'continuity', 'ME-1', t('Continuity', 'Prozvánění'), t('Beep out broken wires and find hidden shorts.', 'Prozvoň přerušené dráty a najdi skryté zkraty.'), ['ct-broken-wire', 'ct-hidden-short']],
+  ['measuring', 1, 'power', 'ME-2', t('Power', 'Výkon'), t('Volts times amps: how many watts does each part turn into heat?', 'Volty krát ampéry: kolik wattů promění každá součástka v teplo?'), ['pw-heat', 'pw-share']],
+  ['series-parallel', 3, 'kirchhoff', 'SP-1', t('Kirchhoff', 'Kirchhoffovy zákony'), t('Currents into a node equal currents out; voltages round a loop add to zero.', 'Proudy do uzlu se rovnají proudům z uzlu; napětí ve smyčce dají v součtu nulu.'), ['kc-node', 'kc-loop']],
   ['series-parallel', 4, 'e-series', 'SP-2', t('E-Series', 'Řady E'), t('Why resistors come in 10, 12, 15, 18, 22… and how to build the values in between.', 'Proč se rezistory vyrábějí v hodnotách 10, 12, 15, 18, 22… a jak poskládat hodnoty mezi nimi.'), ['es-build', 'es-led']],
-  ['switches', 1, 'changeover', 'SW-1', t('Change-over', 'Přepínač'), t('Switches with three legs: choose between two circuits, or a two-way staircase light.', 'Spínače se třemi vývody: vyber mezi dvěma obvody nebo zapoj schodišťové světlo ovládané ze dvou míst.'), ['co-choose', 'co-stairs']],
+  ['switches', 0, 'changeover', 'SW-1', t('Change-over', 'Přepínač'), t('Switches with three legs: choose between two circuits, or a two-way staircase light.', 'Spínače se třemi vývody: vyber mezi dvěma obvody nebo zapoj schodišťové světlo ovládané ze dvou míst.'), ['co-choose', 'co-stairs']],
   ['switches', 2, 'relays', 'SW-2', t('Relays', 'Relé'), t('A switch flipped by an electromagnet: click, then make it hold itself.', 'Spínač přepínaný elektromagnetem: cvak, a pak ať se drží sám.'), ['rl-click', 'rl-latch']],
-  ['divider', 0, 'light-sensor', 'VD-1', t('Light Sensor', 'Senzor světla'), t('A light-dependent resistor in a divider: voltage that follows the light.', 'Fotorezistor v děliči: napětí, které sleduje světlo.'), ['ls-dark', 'ls-dusk']],
+  ['divider', 3, 'light-sensor', 'VD-1', t('Light Sensor', 'Senzor světla'), t('A light-dependent resistor in a divider: voltage that follows the light.', 'Fotorezistor v děliči: napětí, které sleduje světlo.'), ['ls-dark', 'ls-dusk']],
   ['divider', 4, 'loading', 'VD-2', t('Loading', 'Zatížení'), t('Why a divider’s voltage sags when you connect something to it.', 'Proč napětí děliče klesne, když k němu něco připojíš.'), ['ld-sag', 'ld-stiff']],
   ['va-curves', 0, 'lamp-curve', 'VA-1', t('Lamp Curve', 'Charakteristika žárovky'), t('A light bulb is not a resistor: its resistance rises as it heats up.', 'Žárovka není rezistor: její odpor roste, jak se zahřívá.'), ['lp-curve', 'lp-pair']],
-  ['va-curves', 2, 'load-line', 'VA-2', t('Load Line', 'Zatěžovací přímka'), t('Find the operating point where a part’s curve meets the circuit’s line.', 'Najdi pracovní bod, kde se charakteristika součástky potká s přímkou obvodu.'), ['ll-meet', 'll-pick']],
-  ['diodes', 0, 'zener', 'DI-1', t('Zener', 'Zenerova dioda'), t('A diode that breaks down on purpose: a simple voltage regulator.', 'Dioda, která se schválně prorazí: jednoduchý stabilizátor napětí.'), ['zn-reg', 'zn-load']],
-  ['diodes', 1, 'diode-logic', 'DI-2', t('Diode Logic', 'Diodová logika'), t('Gates without transistors: diodes and a resistor make AND.', 'Hradla bez tranzistorů: diody a rezistor udělají AND.'), ['dl-and']],
-  ['rectifiers', 1, 'bridge', 'RE-1', t('Bridge', 'Můstek'), t('Four diodes turn both halves of AC into DC, and any battery the right way round.', 'Čtyři diody udělají z obou půlvln střídavého napětí stejnosměrné a jakoukoli baterii otočí správně.'), ['br-full', 'br-polarity']],
-  ['rectifiers', 2, 'bench-supply', 'RE-2', t('Bench Supply', 'Laboratorní zdroj'), t('Bridge, capacitor and zener: a steady 5.1 V from AC.', 'Můstek, kondenzátor a Zenerova dioda: stálých 5.1 V ze střídavého napětí.'), ['bs-five']],
+  ['va-curves', 1, 'load-line', 'VA-2', t('Load Line', 'Zatěžovací přímka'), t('Find the operating point where a part’s curve meets the circuit’s line.', 'Najdi pracovní bod, kde se charakteristika součástky potká s přímkou obvodu.'), ['ll-meet', 'll-pick']],
+  ['diodes', 1, 'zener', 'DI-1', t('Zener', 'Zenerova dioda'), t('A diode that breaks down on purpose: a simple voltage regulator.', 'Dioda, která se schválně prorazí: jednoduchý stabilizátor napětí.'), ['zn-reg', 'zn-load']],
+  ['diodes', 5, 'diode-logic', 'DI-2', t('Diode Logic', 'Diodová logika'), t('Gates without transistors: diodes and a resistor make AND.', 'Hradla bez tranzistorů: diody a rezistor udělají AND.'), ['dl-and']],
+  ['rectifiers', 0, 'bridge', 'RE-1', t('Bridge', 'Můstek'), t('Four diodes turn both halves of AC into DC, and any battery the right way round.', 'Čtyři diody udělají z obou půlvln střídavého napětí stejnosměrné a jakoukoli baterii otočí správně.'), ['br-full', 'br-polarity']],
+  ['rectifiers', 1, 'bench-supply', 'RE-2', t('Bench Supply', 'Laboratorní zdroj'), t('Bridge, capacitor and zener: a steady 5.1 V from AC.', 'Můstek, kondenzátor a Zenerova dioda: stálých 5.1 V ze střídavého napětí.'), ['bs-five']],
   ['rectifiers', 3, 'doubler', 'RE-3', t('Voltage Doubler', 'Zdvojovač napětí'), t('Two diodes and two capacitors stack up twice the peak.', 'Dvě diody a dva kondenzátory naskládají dvojnásobek špičky.')],
-  ['op-amps', 2, 'rail-to-rail', 'OPA-1', t('Rail to Rail', 'Rail-to-rail'), t('How close the output gets to the supply rails, and why single-supply op-amps care.', 'Jak blízko se výstup dostane k napájecímu napětí a proč na tom záleží OZ s jednoduchým napájením.')],
-  ['op-amps', 4, 'opamp-specs', 'OPA-2', t('Datasheet Specs', 'Parametry z katalogového listu'), t('Offset voltage, bias current, slew rate: what the numbers in an op-amp datasheet mean.', 'Napěťová nesymetrie, vstupní klidový proud, rychlost přeběhu: co znamenají čísla v katalogovém listu OZ.')],
-  ['comparators', 0, 'hysteresis', 'CMP-1', t('Hysteresis', 'Hystereze'), t('The Schmitt trigger: two thresholds, so a slow or noisy input switches cleanly once.', 'Schmittův klopný obvod: dva prahy, takže pomalý nebo zašuměný vstup přepne čistě a jen jednou.')],
-  ['comparators', 2, 'window-comparator', 'CMP-2', t('Window Comparator', 'Okénkový komparátor'), t('Two comparators: is the voltage inside the window, too low or too high?', 'Dva komparátory: je napětí uvnitř okénka, příliš nízko, nebo příliš vysoko?')],
-  ['amplifiers', 5, 'follower', 'AMP-1', t('Voltage Follower', 'Napěťový sledovač'), t('Gain of one, yet so useful: a buffer that copies a voltage without loading it.', 'Zesílení jedna, a přece tak užitečný: oddělovač, který zkopíruje napětí, aniž by ho zatížil.')],
-  ['amplifiers', 1, 'gain-bandwidth', 'AMP-2', t('Gain-Bandwidth', 'Zesílení a šířka pásma'), t('More gain, less bandwidth: why an amplifier runs out of speed.', 'Víc zesílení, užší pásmo: proč zesilovači dojde rychlost.')],
-  ['op-amp-maths', 2, 'integrator', 'MTH-1', t('Integrator', 'Integrátor'), t('A capacitor in the feedback: the output ramps for as long as the input stays.', 'Kondenzátor ve zpětné vazbě: výstup stoupá tak dlouho, dokud vstup trvá.')],
-  ['op-amp-maths', 1, 'difference-amp', 'MTH-2', t('Difference Amplifier', 'Rozdílový zesilovač'), t('Subtract one voltage from another, and reject what both have in common.', 'Odečti jedno napětí od druhého a potlač to, co mají obě společné.')],
-  ['active-filters', 1, 'sallen-key', 'AF-1', t('Sallen-Key', 'Sallen-Key'), t('The classic two-pole active low-pass and high-pass filter.', 'Klasická aktivní dolní a horní propust druhého řádu.')],
-  ['active-filters', 2, 'band-pass', 'AF-2', t('Band-Pass', 'Pásmová propust'), t('Let one band of frequencies through: a tone picker.', 'Propusť jen jedno pásmo kmitočtů: vybírač tónů.')],
-  ['oscillators', 2, 'relaxation', 'WAV-1', t('Square & Triangle', 'Obdélník a trojúhelník'), t('A Schmitt trigger and an integrator in a loop: a function generator.', 'Schmittův klopný obvod a integrátor ve smyčce: funkční generátor.')],
-  ['oscillators', 1, 'wien-bridge', 'WAV-2', t('Wien Bridge', 'Wienův můstek'), t('A sine wave from feedback that is just strong enough, and how to keep it that way.', 'Sinusovka ze zpětné vazby, která je tak akorát silná, a jak ji takovou udržet.')],
+  ['op-amps', 0, 'rail-to-rail', 'OPA-1', t('Rail to Rail', 'Rail-to-rail'), t('How close the output gets to the supply rails, and why single-supply op-amps care.', 'Jak blízko se výstup dostane k napájecímu napětí a proč na tom záleží OZ s jednoduchým napájením.')],
+  ['op-amps', 1, 'opamp-specs', 'OPA-2', t('Datasheet Specs', 'Parametry z katalogového listu'), t('Offset voltage, bias current, slew rate: what the numbers in an op-amp datasheet mean.', 'Napěťová nesymetrie, vstupní klidový proud, rychlost přeběhu: co znamenají čísla v katalogovém listu OZ.')],
+  ['comparators', 5, 'hysteresis', 'CMP-1', t('Hysteresis', 'Hystereze'), t('The Schmitt trigger: two thresholds, so a slow or noisy input switches cleanly once.', 'Schmittův klopný obvod: dva prahy, takže pomalý nebo zašuměný vstup přepne čistě a jen jednou.')],
+  ['comparators', 4, 'window-comparator', 'CMP-2', t('Window Comparator', 'Okénkový komparátor'), t('Two comparators: is the voltage inside the window, too low or too high?', 'Dva komparátory: je napětí uvnitř okénka, příliš nízko, nebo příliš vysoko?')],
+  ['amplifiers', 3, 'follower', 'AMP-1', t('Voltage Follower', 'Napěťový sledovač'), t('Gain of one, yet so useful: a buffer that copies a voltage without loading it.', 'Zesílení jedna, a přece tak užitečný: oddělovač, který zkopíruje napětí, aniž by ho zatížil.')],
+  ['amplifiers', 4, 'gain-bandwidth', 'AMP-2', t('Gain-Bandwidth', 'Zesílení a šířka pásma'), t('More gain, less bandwidth: why an amplifier runs out of speed.', 'Víc zesílení, užší pásmo: proč zesilovači dojde rychlost.')],
+  ['op-amp-maths', 5, 'integrator', 'MTH-1', t('Integrator', 'Integrátor'), t('A capacitor in the feedback: the output ramps for as long as the input stays.', 'Kondenzátor ve zpětné vazbě: výstup stoupá tak dlouho, dokud vstup trvá.')],
+  ['op-amp-maths', 2, 'difference-amp', 'MTH-2', t('Difference Amplifier', 'Rozdílový zesilovač'), t('Subtract one voltage from another, and reject what both have in common.', 'Odečti jedno napětí od druhého a potlač to, co mají obě společné.')],
+  ['active-filters', 2, 'sallen-key', 'AF-1', t('Sallen-Key', 'Sallen-Key'), t('The classic two-pole active low-pass and high-pass filter.', 'Klasická aktivní dolní a horní propust druhého řádu.')],
+  ['active-filters', 3, 'band-pass', 'AF-2', t('Band-Pass', 'Pásmová propust'), t('Let one band of frequencies through: a tone picker.', 'Propusť jen jedno pásmo kmitočtů: vybírač tónů.')],
+  ['oscillators', 4, 'relaxation', 'WAV-1', t('Square & Triangle', 'Obdélník a trojúhelník'), t('A Schmitt trigger and an integrator in a loop: a function generator.', 'Schmittův klopný obvod a integrátor ve smyčce: funkční generátor.')],
+  ['oscillators', 3, 'wien-bridge', 'WAV-2', t('Wien Bridge', 'Wienův můstek'), t('A sine wave from feedback that is just strong enough, and how to keep it that way.', 'Sinusovka ze zpětné vazby, která je tak akorát silná, a jak ji takovou udržet.')],
   ['regulators', 0, 'adjustable', 'REG-1', 'LM317', t('The adjustable regulator: two resistors set any voltage from 1.25 V up.', 'Nastavitelný stabilizátor: dva rezistory nastaví jakékoli napětí od 1.25 V výš.'), ['adj-set', 'adj-knob']],
-  ['regulators', 2, 'reg-heat', 'REG-2', t('Heat', 'Teplo'), t('Where the extra volts go: watts, heatsinks, thermal shutdown and efficiency.', 'Kam se poděje přebytečné napětí: watty, chladiče, tepelná ochrana a účinnost.'), ['heat-sink', 'heat-watts']],
+  ['regulators', 1, 'reg-heat', 'REG-2', t('Heat', 'Teplo'), t('Where the extra volts go: watts, heatsinks, thermal shutdown and efficiency.', 'Kam se poděje přebytečné napětí: watty, chladiče, tepelná ochrana a účinnost.'), ['heat-sink', 'heat-watts']],
   ['diodes', 2, 'flyback', 'DI-3', t('Flyback', 'Ochranná dioda'), t('Catch a relay coil’s kick on the scope, then tame it with one diode.', 'Zachyť na osciloskopu napěťový ráz cívky relé a pak ho zkroť jednou diodou.'), ['fb-kick']],
-  ['rlc', 0, 'cap-types', 'RLC-1', t('Cap Types', 'Typy kondenzátorů'), t('Ceramic, film, electrolytic: which one where, and the voltage each one stands.', 'Keramický, fóliový, elektrolytický: který kam a jaké napětí který vydrží.'), ['ct-rating']],
-  ['rlc', 1, 'smd-codes', 'RLC-2', t('SMD Codes', 'Kódy SMD'), t('Read the tiny printed codes on surface-mount resistors.', 'Přečti drobné kódy natištěné na SMD rezistorech.'), ['smd-three', 'smd-four']],
-  ['rlc', 5, 'coils', 'RLC-3', t('Coils', 'Cívky'), t('Inductors resist changes in current, and store energy in a magnetic field.', 'Cívky se brání změnám proudu a uchovávají energii v magnetickém poli.'), ['cl-dc', 'cl-boost']],
-  ['filters', 0, 'bode', 'FI-1', t('Bode Plot', 'Bodeho diagram'), t('Draw how a filter treats every frequency.', 'Nakresli, jak filtr zachází s každým kmitočtem.'), ['bd-sweep']],
-  ['filters', 1, 'resonance', 'FI-2', t('Resonance', 'Rezonance'), t('An LC circuit that rings at one frequency.', 'Obvod LC, který kmitá na jednom kmitočtu.'), ['rs-peak']],
-  ['transistors', 1, 'darlington', 'TR-1', t('Darlington', 'Darlington'), t('Two transistors, one huge gain.', 'Dva tranzistory, jedno obrovské zesílení.')],
-  ['transistors', 5, 'motor-driver', 'TR-2', t('Motor Driver', 'Budič motoru'), t('Switch a motor on and off safely.', 'Bezpečně zapínej a vypínej motor.'), ['md-drive', 'md-kick']],
-  ['logic', 0, 'flip-flops', 'LG-1', t('Flip-Flops', 'Klopné obvody'), t('Logic that remembers: the first bit of memory.', 'Logika, která si pamatuje: první bit paměti.'), ['ff-latch', 'ff-alarm']],
-  ['logic', 2, 'timer-555', 'LG-2', t('555 Timer', 'Časovač 555'), t('The famous chip that blinks, beeps and times.', 'Slavný čip, který bliká, pípá a odměřuje čas.'), ['nt-blink', 'nt-oneshot']],
+  ['rlc', 5, 'cap-types', 'RLC-1', t('Cap Types', 'Typy kondenzátorů'), t('Ceramic, film, electrolytic: which one where, and the voltage each one stands.', 'Keramický, fóliový, elektrolytický: který kam a jaké napětí který vydrží.'), ['ct-rating']],
+  ['rlc', 0, 'smd-codes', 'RLC-2', t('SMD Codes', 'Kódy SMD'), t('Read the tiny printed codes on surface-mount resistors.', 'Přečti drobné kódy natištěné na SMD rezistorech.'), ['smd-three', 'smd-four']],
+  ['rlc', 1, 'coils', 'RLC-3', t('Coils', 'Cívky'), t('Inductors resist changes in current, and store energy in a magnetic field.', 'Cívky se brání změnám proudu a uchovávají energii v magnetickém poli.'), ['cl-dc', 'cl-boost']],
+  ['filters', 4, 'bode', 'FI-1', t('Bode Plot', 'Bodeho diagram'), t('Draw how a filter treats every frequency.', 'Nakresli, jak filtr zachází s každým kmitočtem.'), ['bd-sweep']],
+  ['filters', 5, 'resonance', 'FI-2', t('Resonance', 'Rezonance'), t('An LC circuit that rings at one frequency.', 'Obvod LC, který kmitá na jednom kmitočtu.'), ['rs-peak']],
+  ['transistors', 0, 'darlington', 'TR-1', t('Darlington', 'Darlington'), t('Two transistors, one huge gain.', 'Dva tranzistory, jedno obrovské zesílení.')],
+  ['transistors', 2, 'motor-driver', 'TR-2', t('Motor Driver', 'Budič motoru'), t('Switch a motor on and off safely.', 'Bezpečně zapínej a vypínej motor.'), ['md-drive', 'md-kick']],
+  ['logic', 1, 'flip-flops', 'LG-1', t('Flip-Flops', 'Klopné obvody'), t('Logic that remembers: the first bit of memory.', 'Logika, která si pamatuje: první bit paměti.'), ['ff-latch', 'ff-alarm']],
+  ['logic', 0, 'timer-555', 'LG-2', t('555 Timer', 'Časovač 555'), t('The famous chip that blinks, beeps and times.', 'Slavný čip, který bliká, pípá a odměřuje čas.'), ['nt-blink', 'nt-oneshot']],
   ['pnp', 0, 'high-side', 'PNP-1', t('High-Side Switch', 'Spínání plusu'), t('Switch the + side of a load, so the load keeps its ground.', 'Spínej plusovou stranu zátěže, aby si zátěž nechala svou zem.'), ['hs-motor']],
-  ['pnp', 2, 'push-pull', 'PNP-2', t('Push-Pull', 'Dvojčinný stupeň'), t('An NPN and a PNP back to back drive a line hard both up and down.', 'NPN a PNP proti sobě táhnou vodič silně nahoru i dolů.'), ['pp-swing']],
-  ['pnp', 1, 'current-mirror', 'PNP-3', t('Current Mirror', 'Proudové zrcadlo'), t('Two matched transistors copy a current from one branch into another.', 'Dva stejné tranzistory zkopírují proud z jedné větve do druhé.'), ['cm-copy']],
-  ['fet', 5, 'logic-level', 'FET-1', t('Logic-Level', 'Logická úroveň'), t('Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.', 'Které MOSFETy se plně otevřou z pinu mikrokontroléru s 3.3 V nebo 5 V.'), ['lv-pin']],
-  ['fet', 1, 'h-bridge', 'FET-2', t('H-Bridge', 'H-můstek'), t('Four switches spin a motor either way.', 'Čtyři spínače roztočí motor na obě strany.'), ['hb-spin']],
-  ['fet', 0, 'jfet', 'FET-3', 'JFET', t('The other unipolar transistor: normally on, pinched off by its gate.', 'Ten druhý unipolární tranzistor: normálně vede a gate ho zaškrtí.'), ['jf-on', 'jf-steady']],
-  ['zones', 4, 'thermal-relief', 'ZON-1', t('Thermal Relief', 'Tepelné propojky'), t('Spokes instead of solid copper, so a pad in a pour can still be soldered.', 'Paprsky místo plné mědi, aby ploška v rozlité mědi šla pořád zapájet.'), ['thr-solid', 'thr-starved']],
-  ['zones', 1, 'stitching', 'ZON-2', t('Stitching Vias', 'Sešívací prokovy'), t('Dead copper islands, and vias that sew the pours of both layers into one ground.', 'Mrtvé ostrůvky mědi a prokovy, které sešijí rozlitou měď obou vrstev do jedné země.'), ['sti-island', 'sti-both']],
-  ['transformers', 0, 'turns-ratio', 'TF-1', t('Turns Ratio', 'Převod'), t('Twice the turns, twice the volts: the windings set what comes out.', 'Dvakrát víc závitů, dvakrát víc voltů: vinutí určí, co vyjde ven.'), ['tn-pick', 'tn-chain']],
-  ['transformers', 2, 'isolation', 'TF-2', t('Isolation', 'Galvanické oddělení'), t('Why nothing on the low side touches the mains: safety by a gap in the copper.', 'Proč se nic na straně nízkého napětí nedotýká sítě: bezpečnost díky mezeře v mědi.'), ['is-ohms']],
-  ['microcontroller', 2, 'pwm', 'MCU-1', 'PWM', t('Dim an LED by switching it fast.', 'Stmívej LED rychlým spínáním.')],
+  ['pnp', 1, 'push-pull', 'PNP-2', t('Push-Pull', 'Dvojčinný stupeň'), t('An NPN and a PNP back to back drive a line hard both up and down.', 'NPN a PNP proti sobě táhnou vodič silně nahoru i dolů.'), ['pp-swing']],
+  ['pnp', 2, 'current-mirror', 'PNP-3', t('Current Mirror', 'Proudové zrcadlo'), t('Two matched transistors copy a current from one branch into another.', 'Dva stejné tranzistory zkopírují proud z jedné větve do druhé.'), ['cm-copy']],
+  ['fet', 1, 'logic-level', 'FET-1', t('Logic-Level', 'Logická úroveň'), t('Which MOSFETs turn fully on from a 3.3 V or 5 V microcontroller pin.', 'Které MOSFETy se plně otevřou z pinu mikrokontroléru s 3.3 V nebo 5 V.'), ['lv-pin']],
+  ['fet', 2, 'h-bridge', 'FET-2', t('H-Bridge', 'H-můstek'), t('Four switches spin a motor either way.', 'Čtyři spínače roztočí motor na obě strany.'), ['hb-spin']],
+  ['fet', 5, 'jfet', 'FET-3', 'JFET', t('The other unipolar transistor: normally on, pinched off by its gate.', 'Ten druhý unipolární tranzistor: normálně vede a gate ho zaškrtí.'), ['jf-on', 'jf-steady']],
+  ['zones', 5, 'thermal-relief', 'ZON-1', t('Thermal Relief', 'Tepelné propojky'), t('Spokes instead of solid copper, so a pad in a pour can still be soldered.', 'Paprsky místo plné mědi, aby ploška v rozlité mědi šla pořád zapájet.'), ['thr-solid', 'thr-starved']],
+  ['zones', 2, 'stitching', 'ZON-2', t('Stitching Vias', 'Sešívací prokovy'), t('Dead copper islands, and vias that sew the pours of both layers into one ground.', 'Mrtvé ostrůvky mědi a prokovy, které sešijí rozlitou měď obou vrstev do jedné země.'), ['sti-island', 'sti-both']],
+  ['transformers', 4, 'turns-ratio', 'TF-1', t('Turns Ratio', 'Převod'), t('Twice the turns, twice the volts: the windings set what comes out.', 'Dvakrát víc závitů, dvakrát víc voltů: vinutí určí, co vyjde ven.'), ['tn-pick', 'tn-chain']],
+  ['transformers', 5, 'isolation', 'TF-2', t('Isolation', 'Galvanické oddělení'), t('Why nothing on the low side touches the mains: safety by a gap in the copper.', 'Proč se nic na straně nízkého napětí nedotýká sítě: bezpečnost díky mezeře v mědi.'), ['is-ohms']],
+  ['microcontroller', 0, 'pwm', 'MCU-1', 'PWM', t('Dim an LED by switching it fast.', 'Stmívej LED rychlým spínáním.')],
   ['microcontroller', 1, 'serial', 'MCU-2', t('Serial', 'Sériová linka'), t('Talk to your computer over a serial line.', 'Komunikuj s počítačem po sériové lince.')],
-  ['relay-logic', 5, 'self-holding', 'RLY-1', t('Self-Holding', 'Samodržný obvod'), t('A contact that keeps its own coil on: press start once, and it holds until stop.', 'Kontakt, který drží vlastní cívku: jednou stiskneš start a obvod drží až do stisku stop.')],
-  ['relay-logic', 1, 'interlocks', 'RLY-2', t('Interlocks', 'Blokování'), t('Two things that must never happen at once: contacts that lock each other out.', 'Dvě věci, které se nikdy nesmí stát současně: kontakty, které se navzájem blokují.')],
-  ['plc', 5, 'plc-timers', 'PLC-1', t('Timers', 'Časovače'), t('On-delay and off-delay: do something a few seconds later, in ladder logic.', 'Zpožděné zapnutí a zpožděné vypnutí: udělej něco o pár sekund později, v žebříčkové logice.')],
-  ['plc', 2, 'plc-counters', 'PLC-2', t('Counters', 'Čítače'), t('Count parts on a belt, and act when the box is full.', 'Počítej díly na pásu a zareaguj, když je krabice plná.')],
-  ['sensors', 1, 'proximity', 'SNS-1', t('Proximity', 'Bezdotykové snímače'), t('Sensors that notice metal or objects without touching them: inductive and capacitive.', 'Snímače, které zaznamenají kov nebo předmět bez dotyku: indukční a kapacitní.')],
-  ['sensors', 2, 'npn-pnp', 'SNS-2', t('NPN or PNP', 'NPN, nebo PNP'), t('Sinking or sourcing: wire a three-wire sensor to the right kind of input.', 'Spínání k zemi, nebo k plusu: připoj třívodičový snímač ke správnému typu vstupu.')],
-  ['motor-control', 0, 'reversing', 'MTR-1', t('Reversing', 'Reverzace'), t('Two contactors swap two phases: forward and back, never both.', 'Dva stykače prohodí dvě fáze: dopředu a dozadu, nikdy obojí naráz.')],
-  ['motor-control', 4, 'star-delta', 'MTR-2', t('Star-Delta', 'Hvězda-trojúhelník'), t('Start a big motor gently in star, then switch to delta for full power.', 'Rozběhni velký motor šetrně do hvězdy, pak přepni do trojúhelníku na plný výkon.')],
-  ['pneumatics', 4, 'valves', 'PNU-1', t('Solenoid Valves', 'Elektroventily'), t('A coil moves a spool: 3/2 and 5/2 valves steer the air.', 'Cívka přesune šoupátko: ventily 3/2 a 5/2 řídí cestu vzduchu.')],
+  ['relay-logic', 0, 'self-holding', 'RLY-1', t('Self-Holding', 'Samodržný obvod'), t('A contact that keeps its own coil on: press start once, and it holds until stop.', 'Kontakt, který drží vlastní cívku: jednou stiskneš start a obvod drží až do stisku stop.'), ['rly-self-holding']],
+  ['relay-logic', 1, 'interlocks', 'RLY-2', t('Interlocks', 'Blokování'), t('Two things that must never happen at once: contacts that lock each other out.', 'Dvě věci, které se nikdy nesmí stát současně: kontakty, které se navzájem blokují.'), ['rly-interlock']],
+  ['plc', 3, 'plc-timers', 'PLC-1', t('Timers', 'Časovače'), t('On-delay and off-delay: do something a few seconds later, in ladder logic.', 'Zpožděné zapnutí a zpožděné vypnutí: udělej něco o pár sekund později, v žebříčkové logice.')],
+  ['plc', 4, 'plc-counters', 'PLC-2', t('Counters', 'Čítače'), t('Count parts on a belt, and act when the box is full.', 'Počítej díly na pásu a zareaguj, když je krabice plná.')],
+  ['sensors', 4, 'proximity', 'SNS-1', t('Proximity', 'Bezdotykové snímače'), t('Sensors that notice metal or objects without touching them: inductive and capacitive.', 'Snímače, které zaznamenají kov nebo předmět bez dotyku: indukční a kapacitní.')],
+  ['sensors', 3, 'npn-pnp', 'SNS-2', t('NPN or PNP', 'NPN, nebo PNP'), t('Sinking or sourcing: wire a three-wire sensor to the right kind of input.', 'Spínání k zemi, nebo k plusu: připoj třívodičový snímač ke správnému typu vstupu.')],
+  ['motor-control', 2, 'reversing', 'MTR-1', t('Reversing', 'Reverzace'), t('Two contactors swap two phases: forward and back, never both.', 'Dva stykače prohodí dvě fáze: dopředu a dozadu, nikdy obojí naráz.')],
+  ['motor-control', 3, 'star-delta', 'MTR-2', t('Star-Delta', 'Hvězda-trojúhelník'), t('Start a big motor gently in star, then switch to delta for full power.', 'Rozběhni velký motor šetrně do hvězdy, pak přepni do trojúhelníku na plný výkon.')],
+  ['pneumatics', 5, 'valves', 'PNU-1', t('Solenoid Valves', 'Elektroventily'), t('A coil moves a spool: 3/2 and 5/2 valves steer the air.', 'Cívka přesune šoupátko: ventily 3/2 a 5/2 řídí cestu vzduchu.')],
   ['pneumatics', 2, 'cylinders', 'PNU-2', t('Cylinders', 'Pneumatické válce'), t('Single- and double-acting cylinders, their speed, and sensors at both ends.', 'Jednočinné a dvojčinné válce, jejich rychlost a snímače na obou koncích.')],
-  ['safety', 3, 'e-stop', 'SAF-1', t('Emergency Stop', 'Nouzové zastavení'), t('The big red button: why it opens a circuit instead of closing one.', 'Velké červené tlačítko: proč obvod rozpojuje, a ne spíná.')],
-  ['safety', 1, 'safety-relay', 'SAF-2', t('Safety Relay', 'Bezpečnostní relé'), t('Two channels that check each other, so a single fault cannot hide.', 'Dva kanály, které se navzájem hlídají, aby se jediná porucha nemohla skrýt.')],
-  ['electromagnets', 2, 'solenoid', 'EM-1', t('Solenoid', 'Solenoid'), t('A coil that pulls an iron plunger: locks, valves and pinball flippers.', 'Cívka, která vtáhne železné jádro: zámky, ventily a pinballové páčky.')],
+  ['safety', 1, 'e-stop', 'SAF-1', t('Emergency Stop', 'Nouzové zastavení'), t('The big red button: why it opens a circuit instead of closing one.', 'Velké červené tlačítko: proč obvod rozpojuje, a ne spíná.')],
+  ['safety', 2, 'safety-relay', 'SAF-2', t('Safety Relay', 'Bezpečnostní relé'), t('Two channels that check each other, so a single fault cannot hide.', 'Dva kanály, které se navzájem hlídají, aby se jediná porucha nemohla skrýt.')],
+  ['electromagnets', 0, 'solenoid', 'EM-1', t('Solenoid', 'Solenoid'), t('A coil that pulls an iron plunger: locks, valves and pinball flippers.', 'Cívka, která vtáhne železné jádro: zámky, ventily a pinballové páčky.')],
   ['electromagnets', 1, 'reed-switch', 'EM-2', t('Reed Switch', 'Jazýčkový kontakt'), t('A switch in a glass tube that closes when a magnet comes near.', 'Spínač ve skleněné trubičce, který sepne, když se přiblíží magnet.')],
   ['motors', 1, 'generator', 'MG-1', t('Generator', 'Generátor'), t('Turn a motor by hand and it gives current back: the dynamo.', 'Roztoč motor rukou a vrátí ti proud: dynamo.')],
-  ['motors', 2, 'stepper', 'MG-2', t('Stepper Motor', 'Krokový motor'), t('A motor that moves in exact steps, one pulse at a time.', 'Motor, který se otáčí po přesných krocích, jeden impulz za druhým.')],
-  ['am-radio', 4, 'crystal-radio', 'RAD-1', t('Crystal Radio', 'Krystalka'), t('A radio with no battery at all: the station itself powers the earphone.', 'Rádio úplně bez baterie: sluchátko napájí sama stanice.')],
-  ['am-radio', 2, 'superhet', 'RAD-2', t('Superhet', 'Superhet'), t('Mix every station down to one frequency, and filter it sharply there.', 'Převeď každou stanici na jeden kmitočet a tam ji ostře odfiltruj.')],
-  ['antennas', 0, 'wavelength', 'ANT-1', t('Wavelength', 'Vlnová délka'), t('Speed of light divided by frequency: how long one wave is.', 'Rychlost světla dělená kmitočtem: jak dlouhá je jedna vlna.')],
-  ['antennas', 1, 'dipole', 'ANT-2', t('Dipole', 'Dipól'), t('Two quarter-wave wires, end to end: the classic antenna.', 'Dva čtvrtvlnné dráty za sebou: klasická anténa.')],
-  ['modulation', 5, 'am', 'MOD-1', t('AM', 'AM'), t('Amplitude modulation: the sound rides on the carrier’s strength.', 'Amplitudová modulace: zvuk se veze na síle nosné vlny.')],
+  ['motors', 5, 'stepper', 'MG-2', t('Stepper Motor', 'Krokový motor'), t('A motor that moves in exact steps, one pulse at a time.', 'Motor, který se otáčí po přesných krocích, jeden impulz za druhým.')],
+  ['am-radio', 1, 'crystal-radio', 'RAD-1', t('Crystal Radio', 'Krystalka'), t('A radio with no battery at all: the station itself powers the earphone.', 'Rádio úplně bez baterie: sluchátko napájí sama stanice.')],
+  ['am-radio', 0, 'superhet', 'RAD-2', t('Superhet', 'Superhet'), t('Mix every station down to one frequency, and filter it sharply there.', 'Převeď každou stanici na jeden kmitočet a tam ji ostře odfiltruj.')],
+  ['antennas', 2, 'wavelength', 'ANT-1', t('Wavelength', 'Vlnová délka'), t('Speed of light divided by frequency: how long one wave is.', 'Rychlost světla dělená kmitočtem: jak dlouhá je jedna vlna.')],
+  ['antennas', 5, 'dipole', 'ANT-2', t('Dipole', 'Dipól'), t('Two quarter-wave wires, end to end: the classic antenna.', 'Dva čtvrtvlnné dráty za sebou: klasická anténa.')],
+  ['modulation', 1, 'am', 'MOD-1', t('AM', 'AM'), t('Amplitude modulation: the sound rides on the carrier’s strength.', 'Amplitudová modulace: zvuk se veze na síle nosné vlny.')],
   ['modulation', 3, 'fm', 'MOD-2', t('FM', 'FM'), t('Frequency modulation: the sound nudges the carrier’s frequency, and noise stays out.', 'Kmitočtová modulace: zvuk posouvá kmitočet nosné vlny a šum zůstane venku.')],
-  ['transmitters', 5, 'beacon', 'TX-1', t('Morse Beacon', 'Morseův maják'), t('Key a carrier on and off: the simplest transmitter there is.', 'Klíčuj nosnou vlnu zapnuto–vypnuto: nejjednodušší vysílač, jaký existuje.')],
-  ['transmitters', 0, 'harmonics', 'TX-2', t('Harmonics', 'Harmonické'), t('A transmitter must stay in its band: filter out the multiples of its frequency.', 'Vysílač musí zůstat ve svém pásmu: odfiltruj násobky jeho kmitočtu.')],
-  ['arduino', 0, 'debounce', 'ARD-1', t('Debounce', 'Ošetření zákmitů'), t('A button bounces for a few milliseconds: read it once, not ten times.', 'Tlačítko pár milisekund zakmitává: přečti ho jednou, ne desetkrát.')],
-  ['arduino', 1, 'analog-in', 'ARD-2', t('Analog Input', 'Analogový vstup'), t('The ADC turns a voltage into a number: read a pot or a light sensor.', 'Převodník A/D změní napětí na číslo: přečti potenciometr nebo snímač světla.')],
-  ['esp32', 0, 'web-server', 'ESP-1', t('Web Server', 'Webový server'), t('Your board serves a web page: switch an LED from your phone.', 'Tvoje deska poskytuje webovou stránku: přepni LED z mobilu.')],
-  ['esp32', 4, 'ble', 'ESP-2', t('Bluetooth LE', 'Bluetooth LE'), t('Low-energy radio for short distances: send readings to a phone.', 'Úsporné rádio na krátkou vzdálenost: posílej naměřené hodnoty do mobilu.')],
-  ['buses', 0, 'i2c', 'BUS-1', t('I²C', 'I²C'), t('Two wires, many chips: addresses, pull-ups and who talks when.', 'Dva vodiče, mnoho čipů: adresy, pull-up rezistory a kdo kdy mluví.')],
-  ['buses', 1, 'spi', 'BUS-2', t('SPI', 'SPI'), t('Fast and simple: clock, data in, data out, and a select line per chip.', 'Rychlá a jednoduchá: hodiny, data dovnitř, data ven a výběrový vodič pro každý čip.')],
-  ['displays', 0, 'seven-segment', 'DSP-1', t('7-Segment', 'Sedmisegmentovka'), t('Digits from seven LEDs, and multiplexing several digits on few pins.', 'Číslice ze sedmi LED a multiplexování několika číslic na pár vývodech.')],
-  ['displays', 1, 'oled', 'DSP-2', t('OLED', 'OLED'), t('A small graphic screen: pixels, fonts and drawing over I²C.', 'Malý grafický displej: pixely, písma a kreslení přes I²C.')],
-  ['networking', 3, 'mqtt', 'NET-1', t('MQTT', 'MQTT'), t('Publish and subscribe: devices share readings through a broker.', 'Publikuj a odebírej: zařízení si sdílejí hodnoty přes broker.')],
-  ['networking', 1, 'ota', 'NET-2', t('Over the Air', 'Aktualizace vzduchem'), t('Update a board’s code over Wi-Fi, without a cable.', 'Nahraj do desky nový kód přes Wi-Fi, bez kabelu.')],
+  ['transmitters', 0, 'beacon', 'TX-1', t('Morse Beacon', 'Morseův maják'), t('Key a carrier on and off: the simplest transmitter there is.', 'Klíčuj nosnou vlnu zapnuto–vypnuto: nejjednodušší vysílač, jaký existuje.')],
+  ['transmitters', 1, 'harmonics', 'TX-2', t('Harmonics', 'Harmonické'), t('A transmitter must stay in its band: filter out the multiples of its frequency.', 'Vysílač musí zůstat ve svém pásmu: odfiltruj násobky jeho kmitočtu.')],
+  ['arduino', 3, 'debounce', 'ARD-1', t('Debounce', 'Ošetření zákmitů'), t('A button bounces for a few milliseconds: read it once, not ten times.', 'Tlačítko pár milisekund zakmitává: přečti ho jednou, ne desetkrát.')],
+  ['arduino', 4, 'analog-in', 'ARD-2', t('Analog Input', 'Analogový vstup'), t('The ADC turns a voltage into a number: read a pot or a light sensor.', 'Převodník A/D změní napětí na číslo: přečti potenciometr nebo snímač světla.')],
+  ['esp32', 5, 'web-server', 'ESP-1', t('Web Server', 'Webový server'), t('Your board serves a web page: switch an LED from your phone.', 'Tvoje deska poskytuje webovou stránku: přepni LED z mobilu.')],
+  ['esp32', 2, 'ble', 'ESP-2', t('Bluetooth LE', 'Bluetooth LE'), t('Low-energy radio for short distances: send readings to a phone.', 'Úsporné rádio na krátkou vzdálenost: posílej naměřené hodnoty do mobilu.')],
+  ['buses', 2, 'i2c', 'BUS-1', t('I²C', 'I²C'), t('Two wires, many chips: addresses, pull-ups and who talks when.', 'Dva vodiče, mnoho čipů: adresy, pull-up rezistory a kdo kdy mluví.')],
+  ['buses', 3, 'spi', 'BUS-2', t('SPI', 'SPI'), t('Fast and simple: clock, data in, data out, and a select line per chip.', 'Rychlá a jednoduchá: hodiny, data dovnitř, data ven a výběrový vodič pro každý čip.')],
+  ['displays', 1, 'seven-segment', 'DSP-1', t('7-Segment', 'Sedmisegmentovka'), t('Digits from seven LEDs, and multiplexing several digits on few pins.', 'Číslice ze sedmi LED a multiplexování několika číslic na pár vývodech.')],
+  ['displays', 2, 'oled', 'DSP-2', t('OLED', 'OLED'), t('A small graphic screen: pixels, fonts and drawing over I²C.', 'Malý grafický displej: pixely, písma a kreslení přes I²C.')],
+  ['networking', 4, 'mqtt', 'NET-1', t('MQTT', 'MQTT'), t('Publish and subscribe: devices share readings through a broker.', 'Publikuj a odebírej: zařízení si sdílejí hodnoty přes broker.')],
+  ['networking', 3, 'ota', 'NET-2', t('Over the Air', 'Aktualizace vzduchem'), t('Update a board’s code over Wi-Fi, without a cable.', 'Nahraj do desky nový kód přes Wi-Fi, bez kabelu.')],
 ];
 
 /**
@@ -231,51 +229,51 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
  */
 const QUIZZES: [string, number][] = [
   ['first-light', 3],
-  ['measuring', 4],
-  ['series-parallel', 1],
-  ['switches', 3],
-  ['diodes', 0],
-  ['rectifiers', 1],
-  ['rlc', 5],
-  ['transistors', 3],
-  ['pnp', 3],
-  ['fet', 3],
-  ['filters', 5],
-  ['logic', 5],
+  ['measuring', 3],
+  ['series-parallel', 4],
+  ['switches', 2],
+  ['diodes', 1],
+  ['rectifiers', 0],
+  ['rlc', 4],
+  ['transistors', 1],
+  ['pnp', 1],
+  ['fet', 1],
+  ['filters', 4],
+  ['logic', 2],
   ['switch-logic', 2],
-  ['transformers', 1],
-  ['first-lines', 1],
+  ['transformers', 4],
+  ['first-lines', 0],
   ['zones', 5],
   ['pcb-layout', 5],
   ['adv-zones', 0],
-  ['oscilloscope', 4],
-  ['divider', 3],
-  ['va-curves', 4],
-  ['regulators', 4],
-  ['op-amps', 0],
-  ['comparators', 0],
-  ['amplifiers', 3],
-  ['op-amp-maths', 4],
-  ['active-filters', 5],
-  ['oscillators', 0],
+  ['oscilloscope', 2],
+  ['divider', 4],
+  ['va-curves', 0],
+  ['regulators', 1],
+  ['op-amps', 1],
+  ['comparators', 5],
+  ['amplifiers', 5],
+  ['op-amp-maths', 3],
+  ['active-filters', 2],
+  ['oscillators', 5],
   ['relay-logic', 1],
-  ['plc', 1],
-  ['sensors', 3],
-  ['motor-control', 0],
-  ['pneumatics', 2],
-  ['safety', 5],
-  ['electromagnets', 5],
-  ['motors', 0],
+  ['plc', 5],
+  ['sensors', 4],
+  ['motor-control', 2],
+  ['pneumatics', 3],
+  ['safety', 1],
+  ['electromagnets', 1],
+  ['motors', 2],
   ['am-radio', 1],
-  ['antennas', 0],
-  ['modulation', 1],
-  ['transmitters', 4],
-  ['microcontroller', 0],
+  ['antennas', 2],
+  ['modulation', 2],
+  ['transmitters', 5],
+  ['microcontroller', 2],
   ['arduino', 5],
-  ['esp32', 3],
-  ['buses', 0],
-  ['displays', 0],
-  ['networking', 0],
+  ['esp32', 4],
+  ['buses', 2],
+  ['displays', 1],
+  ['networking', 4],
 ];
 
 export const HEXES: HexDef[] = [
@@ -309,18 +307,6 @@ export function realmOf(hex: HexDef): RealmDef {
   return REALMS.find((r) => r.id === (main.realm ?? 'basic'))!;
 }
 
-/**
- * `open`: its gate is mastered (Basic Electronics always is). `locked`: its gate hex is on the map
- * but not mastered yet, so the big hex shows, waiting. `hidden`: not even the gate is in sight.
- */
-export type RealmStatus = 'open' | 'locked' | 'hidden';
-
-export function realmStatus(realm: RealmDef, mastered: (id: string) => boolean, revealAll = false): RealmStatus {
-  if (revealAll || !realm.gate || mastered(realm.gate)) return 'open';
-  const st = hexStatus(HEXES.find((x) => x.id === realm.gate)!, mastered);
-  return st === 'hidden' || st === 'fog' ? 'hidden' : 'locked';
-}
-
 /** `locked`: a side hex with challenges, waiting for its parent to be mastered (or, in dev mode's View All, any hex not open yet). */
 export type HexStatus = 'mastered' | 'available' | 'locked' | 'soon' | 'fog' | 'hidden';
 
@@ -342,7 +328,6 @@ export function hexStatus(hex: HexDef, mastered: (id: string) => boolean, reveal
   if (isRevealed(hex, mastered)) return hasContent(hex) ? 'available' : 'soon';
   // Fog: an unrevealed hex next to a revealed one hints that there is more to find.
   const neighbourRevealed = HEXES.some((o) => o !== hex && !o.parent && isNeighbour(o, hex) && isRevealed(o, mastered));
-  if (realmStatus(realmOf(hex), mastered) !== 'open') return 'hidden';
   return neighbourRevealed ? 'fog' : 'hidden';
 }
 
@@ -428,9 +413,16 @@ export function hexRadius(hex: HexDef): number {
 }
 
 export function hexCenter(hex: HexDef): { x: number; y: number } {
+  const o = realmOrigin(realmOf(hex));
+  const p = hexOffset(hex);
+  return { x: o.x + p.x, y: o.y + p.y };
+}
+
+/** Where a hex sits relative to the middle of its world. */
+function hexOffset(hex: HexDef): { x: number; y: number } {
   // An off-shoot sits around its parent, wherever the parent is now (dev mode's map editor moves it).
   const base = hex.parent ? HEXES.find((x) => x.id === hex.parent)! : hex;
-  const c = cellCenter(realmOf(hex), base.q, base.r);
+  const c = cellOffset(base.q, base.r);
   if (hex.edge !== undefined) {
     // Halfway to where the neighbouring main hex in that direction would be.
     const a = (Math.PI / 180) * 60 * hex.edge;
@@ -444,13 +436,18 @@ export function hexCenter(hex: HexDef): { x: number; y: number } {
   return { x: c.x + d * Math.cos(a), y: c.y + d * Math.sin(a) };
 }
 
+function cellOffset(q: number, r: number): { x: number; y: number } {
+  return { x: HEX_SIZE * SPREAD * Math.sqrt(3) * (q + r / 2), y: HEX_SIZE * SPREAD * 1.5 * r };
+}
+
 /** Distance between the centres of two neighbouring main hexes. */
 export const GRID_STEP = HEX_SIZE * SPREAD * Math.sqrt(3);
 
 /** Where the main hex at (q, r) of a world sits. */
 export function cellCenter(realm: RealmDef, q: number, r: number): { x: number; y: number } {
   const o = realmOrigin(realm);
-  return { x: o.x + HEX_SIZE * SPREAD * Math.sqrt(3) * (q + r / 2), y: o.y + HEX_SIZE * SPREAD * 1.5 * r };
+  const p = cellOffset(q, r);
+  return { x: o.x + p.x, y: o.y + p.y };
 }
 
 /** The grid cell (q, r) of a world nearest to a point. */
@@ -482,7 +479,7 @@ export function realmAt(p: { x: number; y: number }): RealmDef | undefined {
 
 /** Forget the cached size of the big hexes, after hexes moved (dev mode's map editor). */
 export function invalidateLayout(): void {
-  basicFrame = null;
+  radiusCache = null;
 }
 
 /** A diamond: corners up, right, down, left. */
@@ -499,7 +496,7 @@ export function hexPoints(size = HEX_SIZE): string {
   return pts.join(' ');
 }
 
-/** Room between the outermost hex of Basic Electronics and the edge of its big hex (the title sits there). */
+/** Room between the outermost hex of a world and the edge of its big hex (the title sits there). */
 const REALM_MARGIN = 150;
 /** Gap between two big hexes. */
 const REALM_GAP = 48;
@@ -512,38 +509,33 @@ export function hexNorm(x: number, y: number): number {
   return Math.max((Math.abs(x) * 2) / Math.sqrt(3), Math.abs(x) / Math.sqrt(3) + Math.abs(y));
 }
 
-let basicFrame: { center: { x: number; y: number }; radius: number } | null = null;
+let radiusCache: number | null = null;
 
-/** The big hex of Basic Electronics: centred on its hexes, just big enough for all of them. */
-function basicRealmFrame(): { center: { x: number; y: number }; radius: number } {
-  if (basicFrame) return basicFrame;
-  const mine = HEXES.filter((x) => realmOf(x).id === 'basic');
-  const cs = mine.map((x) => ({ c: hexCenter(x), r: hexRadius(x) }));
-  const center = {
-    x: (Math.min(...cs.map((p) => p.c.x - p.r)) + Math.max(...cs.map((p) => p.c.x + p.r))) / 2,
-    y: (Math.min(...cs.map((p) => p.c.y - p.r)) + Math.max(...cs.map((p) => p.c.y + p.r))) / 2,
-  };
-  const radius = Math.max(...cs.map((p) => hexNorm(p.c.x - center.x, p.c.y - center.y) + p.r)) + REALM_MARGIN;
-  basicFrame = { center, radius };
-  return basicFrame;
-}
-
-/** Circumradius of every big hex: all are as big as Basic Electronics. */
+/**
+ * Circumradius of every big hex: all are the same size, just big enough for the world that
+ * reaches furthest from its middle (its first hex).
+ */
 export function realmRadius(): number {
-  return basicRealmFrame().radius;
+  if (radiusCache !== null) return radiusCache;
+  let far = 0;
+  for (const x of HEXES) {
+    const p = hexOffset(x);
+    far = Math.max(far, hexNorm(p.x, p.y) + hexRadius(x));
+  }
+  radiusCache = far + REALM_MARGIN;
+  return radiusCache;
 }
 
-/** The middle of a world's big hex. */
+/** The middle of a world's big hex: its first hex, at q = r = 0 of its grid. */
 export function realmCenter(realm: RealmDef): { x: number; y: number } {
-  const { center, radius } = basicRealmFrame();
-  if (realm.dir === undefined) return center;
+  if (realm.dir === undefined) return { x: 0, y: 0 };
   // Pointy-top big hexes touch across their flat sides, which face 0°, 60°, … 300°.
   const a = (Math.PI / 180) * 60 * realm.dir;
-  const d = radius * Math.sqrt(3) + REALM_GAP;
-  return { x: center.x + d * Math.cos(a), y: center.y + d * Math.sin(a) };
+  const d = realmRadius() * Math.sqrt(3) + REALM_GAP;
+  return { x: d * Math.cos(a), y: d * Math.sin(a) };
 }
 
-/** Where q = r = 0 of a world's grid lies: the original grid for Basic Electronics, the middle for the others. */
+/** Where q = r = 0 of a world's grid lies: the middle of its big hex. */
 function realmOrigin(realm: RealmDef): { x: number; y: number } {
-  return realm.dir === undefined ? { x: 0, y: 0 } : realmCenter(realm);
+  return realmCenter(realm);
 }

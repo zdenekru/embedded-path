@@ -1,10 +1,12 @@
 import { clearSandbox } from '../challenge/sandbox';
 import { clearMaker } from '../pcb/pcbMaker';
+import { clearCabinets } from '../cabinet/model';
 import { DEV_MODE } from '../devMode';
 import { t } from '../i18n';
 import { VERSION } from '../version';
 import { store } from '../state/store';
 import { fragment, h } from './dom';
+import { setMotorHum } from './sound';
 import { ICONS } from './icons';
 import { fullscreen, toggleNight } from './theme';
 
@@ -41,10 +43,20 @@ function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonEleme
       store.reset();
       clearSandbox();
       clearMaker();
+      clearCabinets();
       location.reload();
     },
     { text: t('Dev: Restart', 'Dev: Znovu'), cls: 'dev' },
   );
+}
+
+/**
+ * After "Keep tinkering": a Next challenge button beside the Map button in the top bar, so the
+ * way on stays one tap away. Adding it twice does nothing.
+ */
+export function addNextButton(mapBtn: HTMLElement, go: () => void): void {
+  if (mapBtn.parentElement?.querySelector('.next-challenge')) return;
+  mapBtn.after(iconButton(ICONS.chevronRight, t('Go on to the next challenge', 'Pokračovat další výzvou'), go, { text: t('Next challenge', 'Další výzva'), cls: 'primary next-challenge' }));
 }
 
 export function iconButton(icon: string, label: string, onClick: () => void, opts: { text?: string; cls?: string } = {}): HTMLButtonElement {
@@ -67,6 +79,7 @@ export function soundButton(): HTMLButtonElement {
   paint();
   b.addEventListener('click', () => {
     store.setSound(!store.get().settings.sound);
+    if (!store.get().settings.sound) setMotorHum(0); // a running motor falls silent too
     paint();
   });
   return b;
@@ -110,7 +123,7 @@ export interface ModalAction {
 }
 
 /** A simple dialog. Returns a function that closes it. */
-export function modal(content: Node[], actions: ModalAction[], opts: { dismissable?: boolean } = {}): () => void {
+export function modal(content: Node[], actions: ModalAction[], opts: { dismissable?: boolean; onDismiss?: () => void } = {}): () => void {
   const dialog = h('dialog', { class: 'modal' });
   const close = (): void => {
     dialog.close();
@@ -128,7 +141,10 @@ export function modal(content: Node[], actions: ModalAction[], opts: { dismissab
   dialog.append(h('div', { class: 'modal-body' }, ...content), bar);
   dialog.addEventListener('cancel', (e) => {
     if (opts.dismissable === false) e.preventDefault();
-    else close();
+    else {
+      close();
+      opts.onDismiss?.();
+    }
   });
   document.body.append(dialog);
   dialog.showModal();

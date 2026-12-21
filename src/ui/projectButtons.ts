@@ -20,6 +20,7 @@ export interface ProjectHost {
 const NAMES: Record<ProjectKind, string> = {
   sandbox: t('Sandbox', 'Sandbox'),
   'pcb-maker': t('PCB Maker', 'Návrhář DPS'),
+  cabinet: t('Cabinet', 'Rozvodnice'),
 };
 
 /** Save the project to a file, open one: two buttons for the top bar. */
@@ -116,6 +117,14 @@ function skippedNotes(skipped: Skipped): string[] {
         return t(`${n} power symbol${n === 1 ? '' : 's'} this version does not know${eg}`, `${n} ${csPlural(n, 'značka', 'značky', 'značek')} napájení, které tato verze nezná${eg}`);
       case 'copper':
         return t(`${n} track${n === 1 ? '' : 's'}, via${n === 1 ? '' : 's'} or zone${n === 1 ? '' : 's'} that could not be read`, `${n} ${csPlural(n, 'spoj, prokov nebo zóna', 'spoje, prokovy nebo zóny', 'spojů, prokovů nebo zón')}, které nejde přečíst`);
+      case 'unmet':
+        return t(`${n} part${n === 1 ? '' : 's'} you have not met yet: finish more cabinet challenges${eg}`, `${n} ${csPlural(n, 'přístroj', 'přístroje', 'přístrojů')}, které ještě neznáš: splň další výzvy s rozvaděčem${eg}`);
+      case 'room':
+        return t(`${n} part${n === 1 ? '' : 's'} with no room left on the rail, with their wires${eg}`, `${n} ${csPlural(n, 'přístroj', 'přístroje', 'přístrojů')}, pro které na liště nezbylo místo, i s vodiči${eg}`);
+      case 'moved':
+        return t(`${n} part${n === 1 ? '' : 's'} moved aside on the rail: no longer fit where they were (kept, not left out)${eg}`, `${n} ${csPlural(n, 'přístroj posunutý', 'přístroje posunuté', 'přístrojů posunutých')} na liště: na původní místo se už nevejdou (zůstaly, nejsou vynechané)${eg}`);
+      case 'wire':
+        return t(`${n} wire${n === 1 ? '' : 's'} to a terminal that is not there, or with a colour or size this version does not know${eg}`, `${n} ${csPlural(n, 'vodič', 'vodiče', 'vodičů')} ke svorce, která tu není, nebo s barvou či průřezem, které tato verze nezná${eg}`);
       case 'drawing':
         return t(`${n} schematic wire${n === 1 ? '' : 's'} that could not be read`, `${n} ${csPlural(n, 'vodič', 'vodiče', 'vodičů')} schématu, které nejde přečíst`);
       default:
