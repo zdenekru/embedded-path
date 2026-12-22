@@ -38,7 +38,7 @@ describe('hex map layout', () => {
   it('lists only challenges that exist (breadboard, PCB or cabinet)', async () => {
     const { CHALLENGES } = await import('../challenge/challenges');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
-    const { CAB_CHALLENGES } = await import('../cabinet/rlyChallenges');
+    const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c] ?? CAB_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
   });
 
@@ -162,13 +162,15 @@ describe('worlds (big hexes)', () => {
     for (const m of main) for (const req of m.requires) expect(realmOf(HEXES.find((x) => x.id === req)!), `${m.id} needs ${req}`).toBe(realmOf(m));
   });
 
-  it('can be started in any order: Relay Logic is playable with nothing mastered', () => {
+  it('can be started in any order: Terminals & Wires is playable with nothing mastered', () => {
     const st = (id: string): string => hexStatus(HEXES.find((x) => x.id === id)!, () => false);
     expect(st('first-light')).toBe('available');
-    expect(st('relay-logic')).toBe('available');
+    expect(st('terminals')).toBe('available');
+    expect(hexStatus(HEXES.find((x) => x.id === 'relay-logic')!, (id) => id === 'terminals')).toBe('available');
     expect(st('first-lines')).toBe('available');
-    expect(st('plc')).toBe('fog');
-    expect(st('relay-logic-test')).toBe('locked');
+    expect(st('relay-logic')).toBe('fog');
+    expect(st('pneumatics')).toBe('hidden');
+    expect(st('terminals-test')).toBe('locked');
   });
 
   it('never fog a hex across a world border', () => {

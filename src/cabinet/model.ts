@@ -4,7 +4,8 @@
  * (terminal strips, cables, the loads outside) comes from the challenge's setup.
  */
 
-import { PARTS, isTerminal, type PartType, type WireColor } from './parts';
+import { t } from '../i18n';
+import { JUMPER_POLES, PARTS, hasLever, isJumper, isTerminal, type PartType, type WireColor } from './parts';
 
 /** What a feed or signal terminal brings: phases, N, PE, or a 24 V DC signal and its 0 V. */
 export type Src = 'L1' | 'L2' | 'L3' | 'N' | 'PE' | 'P24' | 'M0';
@@ -42,6 +43,10 @@ export interface Device {
   power?: boolean;
   /** The side wired from outside (feed from above, loads below). */
   ext?: 'top' | 'bot';
+  /** A comb bridge: how many terminal blocks it joins. */
+  poles?: number;
+  /** A motor breaker: where its thermal trip is set, A. */
+  set?: number;
   st: DevState;
 }
 
@@ -99,7 +104,7 @@ export interface StripDef {
   terms: StripTermDef[];
 }
 
-export type LoadKind = 'heater3' | 'pump1' | 'coil' | 'float';
+export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'float';
 
 /** Something outside the cabinet, on a strip's outer side. */
 export interface LoadDef {
@@ -113,6 +118,16 @@ export interface LoadDef {
   pins: string[];
   /** A float switch (input): the input it drives. */
   input?: string;
+  /** Its running current, A (per phase for a three-phase load; LOAD_A when left out). */
+  amps?: number;
+  /** How many times its running current it draws for a moment when switched on (motors 7, LOAD_INRUSH when left out). */
+  inrush?: number;
+  /** Inputs the player can set off at this load (a button under it): a short in its cable, */
+  fault?: string;
+  /** a person touching a live part (current to earth, past N), */
+  leak?: string;
+  /** a jammed shaft (a motor draws more than its rated current). */
+  jam?: string;
 }
 
 export interface CabinetSetup {
@@ -120,6 +135,8 @@ export interface CabinetSetup {
   rails?: number;
   /** The fuse in front of the feed, A gG. */
   fuseA: number;
+  /** The prospective short-circuit current at the feed, kA: a breaker must be able to break it. */
+  ik?: number;
   /** "3/N/PE ~ 400/230 V 50 Hz" or "1/N/PE ~ 230 V 50 Hz". */
   feedText: string;
   strips: StripDef[];
@@ -148,6 +165,8 @@ export interface CabinetState {
   schPos: Record<string, { x: number; y: number }>;
   /** Schematic symbols the player turned, by piece key: quarter turns clockwise. */
   schRot?: Record<string, number>;
+  /** Dangers going on now (a shock, a motor cooking), so each is told once. */
+  alarms?: string[];
 }
 
 /** Usable rail length, mm, and how many rails. */
@@ -162,7 +181,43 @@ export const splitKey = (key: string): [string, string] => {
 };
 
 export function devName(d: Device): string {
+  if (isJumper(d.type)) return t(`Bridge ${d.name}`, `Můstek ${d.name}`);
   return isTerminal(d.type) ? `${d.name}:${d.label}` : d.name;
+}
+
+/** How much rail a part takes, mm (a comb bridge: the terminal blocks under it). */
+export function devW(d: { type: PartType; poles?: number }): number {
+  return isJumper(d.type) ? PARTS.jumper.w * (d.poles ?? JUMPER_POLES[0]) : PARTS[d.type].w;
+}
+
+const EPS = 1e-6;
+
+/** The terminal blocks a comb bridge sits in, left to right. */
+export function bridged(st: CabinetState, j: Device): Device[] {
+  const end = j.x + devW(j);
+  return st.devs.filter((d) => isTerminal(d.type) && d.rail === j.rail && d.x >= j.x - EPS && d.x + TERM_W <= end + EPS).sort((a, b) => a.x - b.x);
+}
+
+/** The comb bridge in a terminal block, if one is. */
+export function bridgeOver(st: CabinetState, d: Device): Device | null {
+  if (!isTerminal(d.type)) return null;
+  return st.devs.find((j) => isJumper(j.type) && bridged(st, j).includes(d)) ?? null;
+}
+
+/**
+ * Where an n-pole comb bridge can go on a rail: over n terminal blocks side by side, none of them
+ * bridged already. The spot nearest to `want` (its left edge, mm), or null.
+ */
+export function jumperSpot(st: CabinetState, rail: number, poles: number, want: number, ignoreId?: string): number | null {
+  const terms = st.devs.filter((d) => isTerminal(d.type) && d.rail === rail).sort((a, b) => a.x - b.x);
+  const taken = new Set(st.devs.filter((j) => isJumper(j.type) && j.id !== ignoreId && j.rail === rail).flatMap((j) => bridged(st, j)));
+  let best: number | null = null;
+  for (let i = 0; i + poles <= terms.length; i++) {
+    const run = terms.slice(i, i + poles);
+    if (run.some((d, k) => taken.has(d) || (k > 0 && Math.abs(d.x - run[k - 1].x - TERM_W) > 1e-3))) continue;
+    if (best === null || Math.abs(run[0].x - want) < Math.abs(best - want)) best = run[0].x;
+  }
+  return best;
 }
 
 /** A cabinet as a challenge starts: its terminal strips on the rails, the cables on them, numbered first. */
@@ -188,21 +243,27 @@ export function freshCabinet(setup: CabinetSetup): CabinetState {
 /** The next free name for a new part: Q1, Q2… (terminal blocks: X9:1, X9:2…). */
 export function nextName(st: CabinetState, type: PartType): { name: string; label?: string } {
   const p = PARTS[type].prefix;
+  if (isJumper(type)) {
+    const used = st.devs.filter((d) => isJumper(d.type)).map((d) => Number(d.name));
+    let n = 1;
+    while (used.includes(n)) n++;
+    return { name: String(n) };
+  }
   if (p === 'X') {
     const used = st.devs.filter((d) => d.name === 'X9').map((d) => Number(d.label));
     let n = 1;
     while (used.includes(n)) n++;
     return { name: 'X9', label: String(n) };
   }
-  const used = st.devs.filter((d) => PARTS[d.type].prefix === p && !isTerminal(d.type)).map((d) => Number(d.name.slice(p.length)));
+  const used = st.devs.filter((d) => PARTS[d.type].prefix === p && !isTerminal(d.type) && !isJumper(d.type)).map((d) => Number(d.name.slice(p.length)));
   let n = 1;
   while (used.includes(n)) n++;
   return { name: p + n };
 }
 
-/** The free spot on a rail nearest to `want` (mm), or null when the part does not fit. */
+/** The free spot on a rail nearest to `want` (mm), or null when the part does not fit. Comb bridges take no rail of their own. */
 export function freeSpot(st: CabinetState, rail: number, wmm: number, want: number, ignoreId?: string): number | null {
-  const others = st.devs.filter((o) => o.rail === rail && o.id !== ignoreId).map((o) => [o.x, o.x + PARTS[o.type].w] as const);
+  const others = st.devs.filter((o) => o.rail === rail && o.id !== ignoreId && !isJumper(o.type)).map((o) => [o.x, o.x + PARTS[o.type].w] as const);
   const eps = 1e-6;
   const ok = (x: number): boolean => x >= -eps && x + wmm <= RAIL_MM + eps && others.every(([a, b]) => x + wmm <= a + eps || x >= b - eps);
   const cands = [Math.round(want), ...others.flatMap(([a, b]) => [a - wmm, b])];
@@ -220,7 +281,7 @@ export function freeSpot(st: CabinetState, rail: number, wmm: number, want: numb
 export function settleParts(st: CabinetState, rails: number): { moved: string[]; removed: string[] } {
   const moved: string[] = [];
   const removed: string[] = [];
-  const loose = st.devs.filter((d) => !d.fixed).sort((a, b) => a.rail - b.rail || a.x - b.x);
+  const loose = st.devs.filter((d) => !d.fixed && !isJumper(d.type)).sort((a, b) => a.rail - b.rail || a.x - b.x);
   const placed: CabinetState = { ...st, devs: st.devs.filter((d) => d.fixed) };
   for (const d of loose) {
     const w = PARTS[d.type].w;
@@ -235,12 +296,33 @@ export function settleParts(st: CabinetState, rails: number): { moved: string[];
     d.x = x;
     placed.devs.push(d);
   }
+  // Comb bridges last: each over a run of terminal blocks of its own, else nearest such run, else off.
+  for (const j of st.devs.filter((d) => isJumper(d.type)).sort((a, b) => a.rail - b.rail || a.x - b.x)) {
+    const poles = Math.round(j.poles ?? 0);
+    const onRail = j.rail >= 0 && j.rail < rails && Number.isInteger(j.rail);
+    const ok = poles >= JUMPER_POLES[0] && poles <= JUMPER_POLES[1] && onRail;
+    const x = ok ? jumperSpot(placed, j.rail, poles, j.x, j.id) : null;
+    if (x === null) {
+      removed.push(devName(j));
+      continue;
+    }
+    if (Math.abs(x - j.x) > 1e-6) moved.push(devName(j));
+    j.x = x;
+    j.poles = poles;
+    j.locked = true;
+    placed.devs.push(j);
+  }
   for (const d of st.devs.filter((x) => !x.fixed && !placed.devs.includes(x))) removeDevice(st, d);
   return { moved, removed };
 }
 
 export function addDevice(st: CabinetState, type: PartType, rail: number, x: number): Device {
   const d: Device = { id: `d${++st.seq}`, type, ...nextName(st, type), rail, x, locked: false, st: {} };
+  // A comb bridge is pushed into its terminal blocks: it holds there by itself.
+  if (isJumper(type)) Object.assign(d, { poles: JUMPER_POLES[0], locked: true });
+  // A motor breaker comes from the box set to the top of its range.
+  const adj = PARTS[type].adjust;
+  if (adj) d.set = adj[1];
   st.devs.push(d);
   return d;
 }
@@ -268,16 +350,23 @@ export function removeDevice(st: CabinetState, d: Device): number {
 export function builder(st: CabinetState): {
   put(type: PartType, rail: number, x: number): Device;
   wire(a: string, b: string, color: WireColor, cs: number): void;
+  /** A comb bridge over `poles` terminal blocks, the first at x. */
+  bridge(rail: number, x: number, poles: number): Device;
 } {
   return {
     put(type, rail, x) {
       const d = addDevice(st, type, rail, x);
       d.locked = true;
-      if (type === 'mcb3' || type === 'mcb1' || type === 'mcb1c') d.st.on = true;
+      if (hasLever(type)) d.st.on = true;
       return d;
     },
     wire(a, b, color, cs) {
       addWire(st, a, b, color, cs);
+    },
+    bridge(rail, x, poles) {
+      const d = addDevice(st, 'jumper', rail, x);
+      d.poles = poles;
+      return d;
     },
   };
 }

@@ -696,7 +696,7 @@ describe('Datasheets', () => {
     const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');
     const { HEXES } = await import('../map/hexes');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
-    const { CAB_CHALLENGES } = await import('../cabinet/rlyChallenges');
+    const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const texts: string[] = [];
     for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES)]) {
       texts.push(def.title, def.brief, def.success, ...def.knowledge.flatMap((k) => [k.title, k.html]));
@@ -719,7 +719,7 @@ describe('Datasheets', () => {
   it('Wikipedia links explain the topic, never a single part (parts get their datasheet)', async () => {
     const { DATASHEETS } = await import('../circuit/datasheets');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
-    const { CAB_CHALLENGES } = await import('../cabinet/rlyChallenges');
+    const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES)]) {
       for (const card of def.knowledge) {
         const article = decodeURIComponent(card.wiki.split('#')[0]).toUpperCase();

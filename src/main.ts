@@ -16,7 +16,7 @@ import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
 import { cabinetScreen } from './cabinet/cabinetScreen';
 import { cabinetSandbox, cabinetSandboxBin } from './cabinet/sandbox';
-import { CAB_CHALLENGES } from './cabinet/rlyChallenges';
+import { CAB_CHALLENGES } from './cabinet/cabChallenges';
 import { applyTheme } from './ui/theme';
 import { lang } from './i18n';
 

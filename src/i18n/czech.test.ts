@@ -15,7 +15,7 @@ let seeded: (seed: number) => () => number;
 beforeAll(async () => {
   setLangForTests('cs');
   ({ CHALLENGES } = await import('../challenge/challenges'));
-  ({ CAB_CHALLENGES: CAB } = await import('../cabinet/rlyChallenges'));
+  ({ CAB_CHALLENGES: CAB } = await import('../cabinet/cabChallenges'));
   ({ HEXES, REALMS } = await import('../map/hexes'));
   ({ QUIZ_BANKS } = await import('../quiz/banks'));
   ({ seeded } = await import('../quiz/quiz'));

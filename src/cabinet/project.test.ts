@@ -3,14 +3,14 @@ import { projectJson, readProject } from '../state/projectFile';
 import { RAIL_COUNT, builder, freshCabinet, settleParts, type CabinetState } from './model';
 import { BIN_ORDER, PARTS } from './parts';
 import { cabinetProject, readCabinetProject } from './project';
-import { CAB_CHALLENGES } from './rlyChallenges';
+import { CAB_CHALLENGES } from './cabChallenges';
 import { cabinetSandbox, CABINET_SANDBOX_ID } from './sandbox';
 
 const def = cabinetSandbox(BIN_ORDER);
 
 function noOverlap(st: CabinetState): void {
   for (const a of st.devs) for (const b of st.devs) {
-    if (a === b || a.rail !== b.rail) continue;
+    if (a === b || a.rail !== b.rail || a.type === 'jumper' || b.type === 'jumper') continue;
     expect(a.x + PARTS[a.type].w <= b.x + 1e-6 || b.x + PARTS[b.type].w <= a.x + 1e-6, `${a.name} / ${b.name}`).toBe(true);
   }
 }
@@ -107,5 +107,27 @@ describe('cabinets kept in the browser', () => {
     noOverlap(crowd);
     expect(r2.removed.length).toBe(6 - Math.floor(218 / PARTS.psu.w));
     expect(crowd.wires).toHaveLength(0);
+  });
+
+  it('keeps a comb bridge and its poles', () => {
+    const c = CAB_CHALLENGES['trm-comb-bridge'];
+    const st = freshCabinet(c.setup);
+    c.solve(st);
+    const data = JSON.parse(JSON.stringify(cabinetProject(c.id, st)));
+    expect(data.parts.filter((p: { type: string }) => p.type === 'jumper').map((p: { poles: number }) => p.poles)).toEqual([3, 3, 3]);
+    const back = readCabinetProject(data, freshCabinet(c.setup), c.bin, 2);
+    expect(back.skipped.empty).toBe(true);
+    expect(back.st.devs.filter((d) => d.type === 'jumper').map((d) => [d.x, d.poles])).toEqual(st.devs.filter((d) => d.type === 'jumper').map((d) => [d.x, d.poles]));
+    data.parts.find((p: { type: string }) => p.type === 'jumper').poles = 'many';
+    expect(readCabinetProject(data, freshCabinet(c.setup), c.bin, 2).st.devs.filter((d) => d.type === 'jumper')).toHaveLength(2);
+  });
+  it('keeps a motor breaker’s dial; one out of range goes back to the top', () => {
+    const c = CAB_CHALLENGES['prt-mpcb-nameplate'];
+    const st = freshCabinet(c.setup);
+    c.solve(st);
+    const data = JSON.parse(JSON.stringify(cabinetProject(c.id, st)));
+    expect(readCabinetProject(data, freshCabinet(c.setup), c.bin, 2).st.devs.find((d) => d.type === 'mpcb')!.set).toBe(4.8);
+    data.parts.find((p: { type: string }) => p.type === 'mpcb').set = 99;
+    expect(readCabinetProject(data, freshCabinet(c.setup), c.bin, 2).st.devs.find((d) => d.type === 'mpcb')!.set).toBe(6.3);
   });
 });

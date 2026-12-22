@@ -7,12 +7,17 @@
  */
 
 import { t } from '../i18n';
-import { PARTS, isTerminal } from './parts';
-import { devName, type CabinetState, type Device, type Wire } from './model';
+import { PARTS, isJumper, isTerminal, termLabel } from './parts';
+import { bridged, devName, type CabinetState, type Device, type Wire } from './model';
 import type { SimResult } from './sim';
 import { pad, type Pt } from './cabinetDraw';
 
-export const SHEET = { x: 6, y: 6, w: 548, h: 548 };
+/**
+ * The drawing sheet with its column and row bands. It reaches past the drawing's left and top
+ * (content starts at about x 40, y 40), so the bands never sit under a wire, a label or a
+ * cross-reference; right and bottom end where they always did, at 554.
+ */
+export const SHEET = { x: -46, y: -16, w: 600, h: 570 };
 const BAND = 13;
 const COLS = 10;
 const ROWS = 8;
@@ -133,6 +138,7 @@ export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
     out.push({ key, dev: d, part, x: p.x, y: p.y });
   };
   for (const d of st.devs) {
+    if (isJumper(d.type)) continue; // drawn as a bridge between its terminals' symbols
     if (d.fixed) add(d, 'sym', layout.fixed[d.id] ?? { x: 500, y: 40 });
     else if (isTerminal(d.type)) add(d, 'sym', 'overflow');
     else if (d.type === 'km') {
@@ -169,17 +175,38 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
     return s;
   }
   switch (d.type) {
-    case 'mcb3': {
+    case 'mcb3':
+    case 'mcb3n':
+    case 'mpcb': {
+      const p = PARTS[d.type];
       let s = '';
       [0, 40, 80].forEach((dx, i) => {
-        s += sNO(x + dx, y, { cross: true, n: [PARTS.mcb3.top[i], PARTS.mcb3.bot[i]], closed: Boolean(d.st.on) });
-        P(PARTS.mcb3.top[i], x + dx, y - 20, -1);
-        P(PARTS.mcb3.bot[i], x + dx, y + 20, 1);
+        s += sNO(x + dx, y, { cross: true, n: [p.top[i], p.bot[i]], closed: Boolean(d.st.on) });
+        P(p.top[i], x + dx, y - 20, -1);
+        P(p.bot[i], x + dx, y + 20, 1);
       });
-      return s + L(x - 4, y, x + 76, y, DASH) + nm(x - 40, y + 3) + T(x - 40, y + 13, 'C16', 'tn');
+      // A motor breaker: its thermal trip (the bent-line box) set on the dial, and its magnetic trip.
+      if (p.adjust) {
+        return s + L(x - 4, y, x + 76, y, DASH) + nm(x - 40, y + 3) + T(x - 40, y + 13, `${d.set ?? p.rating} A`, 'tn')
+          + `<rect x="${x + 88}" y="${y - 7}" width="14" height="14"/><path d="M${x + 90} ${y + 3}h3v-6h4v6h3" fill="none"/>` + L(x + 80, y, x + 88, y, DASH);
+      }
+      return s + L(x - 4, y, x + 76, y, DASH) + nm(x - 40, y + 3) + T(x - 40, y + 13, `${p.curve}${p.rating}`, 'tn') + T(x - 40, y + 23, `${p.icn} kA`, 'tn');
+    }
+    case 'rcd': {
+      // Two poles, and the summation transformer that compares L with N.
+      let s = '';
+      [0, 40].forEach((dx, i) => {
+        const [a, b] = [['1', '3'][i], ['2', '4'][i]];
+        s += sNO(x + dx, y, { n: [termLabel('rcd', a), termLabel('rcd', b)], closed: Boolean(d.st.on) });
+        P(a, x + dx, y - 20, -1);
+        P(b, x + dx, y + 20, 1);
+      });
+      return s + `<ellipse cx="${x + 20}" cy="${y + 13}" rx="28" ry="4" fill="none"/>` + L(x - 4, y, x + 36, y, DASH) + L(x + 48, y + 13, x + 58, y + 13) + `<rect x="${x + 58}" y="${y + 6}" width="12" height="14"/>` + T(x + 60, y + 16, 'I∆', 'tn')
+        + nm(x - 40, y + 3) + T(x - 40, y + 13, '30 mA', 'tn');
     }
     case 'mcb1':
     case 'mcb1c':
+    case 'mcb1d':
       P('1', x, y - 20, -1);
       P('2', x, y + 20, 1);
       return sNO(x, y, { cross: true, n: ['1', '2'], closed: Boolean(d.st.on) }) + nm(x - 36, y + 3) + T(x - 36, y + 13, `${PARTS[d.type].curve}${PARTS[d.type].rating}`, 'tn');
@@ -311,7 +338,9 @@ function frame(title: string): string {
     s += `<text class="ruler" x="${x + BAND / 2}" y="${cy + ROW_H / 2 + 3}" text-anchor="middle">${i + 1}</text>`;
     if (i) s += `<line class="frame" x1="${x}" y1="${cy}" x2="${x + BAND}" y2="${cy}"/>`;
   }
-  s += `<rect class="frame" x="404" y="520" width="150" height="34"/><text x="410" y="533" class="tb">${title}</text><text x="410" y="546" class="tb">${t('sheet 1/1 · power | control', 'list 1/1 · silová | ovládací část')}</text>`;
+  const tx = x + w - 150;
+  const ty = y + h - 34;
+  s += `<rect class="frame" x="${tx}" y="${ty}" width="150" height="34"/><text x="${tx + 6}" y="${ty + 13}" class="tb">${title}</text><text x="${tx + 6}" y="${ty + 26}" class="tb">${t('sheet 1/1 · power | control', 'list 1/1 · silová | ovládací část')}</text>`;
   return s;
 }
 
@@ -329,7 +358,9 @@ function loads(st: CabinetState, layout: SchLayout): string {
     const cx = x + w / 2;
     const cy = y + h / 2 - 4;
     if (l.kind === 'heater3') s += [0, 1, 2].map((i) => `<rect x="${cx - 26 + i * 22}" y="${cy - 9}" width="8" height="18"/>`).join('');
-    else if (l.kind === 'pump1') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, '1~', 'tn');
+    else if (l.kind === 'heater1') s += `<rect x="${cx - 4}" y="${cy - 9}" width="8" height="18"/>`;
+    else if (l.kind === 'xfmr') s += `<circle cx="${cx}" cy="${cy - 6}" r="8"/><circle cx="${cx}" cy="${cy + 6}" r="8"/>`;
+    else if (l.kind === 'pump1' || l.kind === 'motor3') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, l.kind === 'motor3' ? '3~' : '1~', 'tn');
     else if (l.kind === 'coil') s += `<rect x="${cx - 9}" y="${cy - 6}" width="18" height="12"/>`;
     else s += on ? L(cx, cy - 20, cx, cy + 20) + L(cx - 3, cy - 8, cx + 3, cy - 8) : sNO(cx, cy, {});
     s += `<text x="${x + 4}" y="${y + h - 4}" class="tn">${l.name} · ${l.desc}</text></g>`;
@@ -401,6 +432,22 @@ export function drawSchematic(st: CabinetState, layout: SchLayout, sim: SimResul
     wires += `<g class="sch-wire${live ? ' live' : ''}${sel.wire === w.id ? ' selected' : ''}" data-wire="${w.id}"><path class="ln" d="${pathD(pts)}"/>${segs}${label}`
       + [a, b].map((e) => `<circle class="dot" cx="${e.x}" cy="${e.y}" r="1.6"/>`).join('') + '</g>';
   }
+  // Comb bridges: a heavy line from terminal to terminal (EN 60617 draws a bridge as a plain connection).
+  let bridges = '';
+  for (const j of st.devs) {
+    if (!isJumper(j.type)) continue;
+    const ps = bridged(st, j).map((d) => pins[`${d.id}.t`]).filter(Boolean);
+    const live = ps.length > 0 && sim.live.has(sim.uf.f(`${bridged(st, j)[0].id}.t`));
+    // Just under the terminal circles, clear of their names: a stub down from each, one line along.
+    let d = '';
+    for (let i = 1; i < ps.length; i++) {
+      const a = ps[i - 1];
+      const b = ps[i];
+      const y = Math.max(a.y, b.y) + 9;
+      d += `M${a.x} ${a.y + 3.4}V${y}H${b.x}V${b.y + 3.4}`;
+    }
+    if (d) bridges += `<g class="sch-bridge${live ? ' live' : ''}${sel.dev === j.id ? ' selected' : ''}" data-dev="${j.id}"><title>${devName(j)}</title><path d="${d}"/></g>`;
+  }
   const head = `<text x="24" y="31" class="tb">${st.setup.feedText}</text>`;
-  return { svg: frame(layout.title) + head + loads(st, layout) + wires + syms, pieces: pcs, routes };
+  return { svg: frame(layout.title) + head + loads(st, layout) + wires + bridges + syms, pieces: pcs, routes };
 }

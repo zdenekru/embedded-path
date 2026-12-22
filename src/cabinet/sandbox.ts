@@ -7,7 +7,7 @@
 import { t } from '../i18n';
 import { RAIL_MM, TERM_W } from './model';
 import { BIN_ORDER, type PartType } from './parts';
-import { CAB_BASICS, CAB_CHALLENGES, type CabinetChallengeDef } from './rlyChallenges';
+import { CAB_BASICS, CAB_CHALLENGES, type CabinetChallengeDef } from './cabChallenges';
 
 export const CABINET_SANDBOX_ID = 'cabinet-sandbox';
 

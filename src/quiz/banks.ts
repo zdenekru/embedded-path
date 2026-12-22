@@ -2012,6 +2012,104 @@ const FI: QuestionGen[] = [
   },
 ];
 
+/** TRM-T: terminals and wires. Terminal blocks, the comb bridge, cross-sections, B/C/D curves and inrush. */
+const TRM: QuestionGen[] = [
+  {
+    id: 'trm-block',
+    make(rng) {
+      const [what, ans] = pick(rng, [
+        [t('the neutral N', 'střední vodič N'), t('blue', 'modrá')],
+        [t('the protective earth PE', 'ochranný vodič PE'), t('green-yellow', 'zelenožlutá')],
+        [t('a phase, L1', 'fázi L1'), t('grey', 'šedá')],
+        [t('a 24 V signal from a sensor', 'signál 24 V ze snímače'), t('grey', 'šedá')],
+      ] as [string, string][]);
+      const all = [t('grey', 'šedá'), t('blue', 'modrá'), t('green-yellow', 'zelenožlutá'), t('red', 'červená')];
+      return choice(rng, t(`Which colour of terminal block takes ${what}?`, `Jaká barva řadové svorky patří pro ${what}?`), ans, all.filter((x) => x !== ans).slice(0, 3), t('Grey blocks carry phases and signals, blue ones the neutral, green-yellow ones PE: the green-yellow block also clamps onto the rail and earths it.', 'Šedé svorky nesou fáze a signály, modré střední vodič, zelenožluté PE: zelenožlutá svorka se navíc sevře na lištu a uzemní ji.'));
+    },
+  },
+  {
+    id: 'trm-why-strip',
+    make: (rng) =>
+      choice(rng, t('Why does a cable from outside land on a terminal strip, not straight on a breaker or contactor?', 'Proč kabel zvenku končí na svorkovnici, a ne rovnou na jističi nebo stykači?'), t('The strip is the border: test, disconnect and swap cables there without touching the inside', 'Svorkovnice je hranice: tam se měří, odpojuje a mění kabely, aniž by se sáhlo dovnitř'), [t('A terminal block protects the cable against overload', 'Svorka chrání kabel proti přetížení'), t('Breakers cannot take copper wire', 'Jističe neberou měděný vodič'), t('Terminal blocks lower the voltage', 'Svorky snižují napětí')], t('Every cable from outside ends on the strip (X1, X2…). A motor can be disconnected or measured there, and the cabinet’s own wiring stays untouched.', 'Každý kabel zvenku končí na svorkovnici (X1, X2…). Motor se tam dá odpojit nebo změřit a vnitřní zapojení rozvaděče zůstane nedotčené.')),
+  },
+  {
+    id: 'trm-clamp',
+    make: (rng) =>
+      choice(rng, t('How many wires may go into one push-in clamp of a terminal block?', 'Kolik vodičů smí do jedné push-in svorky?'), t('One, or two in a twin ferrule', 'Jeden, nebo dva ve dvojité dutince'), [t('As many as fit', 'Kolik se jich vejde'), t('Two, always without ferrules', 'Dva, vždy bez dutinek'), t('Three, if they are thin', 'Tři, pokud jsou tenké')], t('A clamp holds one conductor. Two wires need a twin ferrule, crimped together, so neither can slip out. To share a terminal along a row, use a comb bridge instead.', 'Svorka drží jeden vodič. Dva vodiče potřebují dvojitou dutinku, zalisovanou dohromady, aby ani jeden nevyklouzl. Ke sdílení svorky po řadě slouží místo toho hřebenový můstek.')),
+  },
+  {
+    id: 'trm-jumper',
+    make: (rng) =>
+      choice(rng, t('Three fans need the same N on three neighbouring blue terminal blocks. What is the tidy way?', 'Tři ventilátory potřebují stejný N na třech sousedních modrých svorkách. Jak na to čistě?'), t('One N wire in, and a 3-pole comb bridge across the three blocks', 'Jeden vodič N dovnitř a přes tři svorky 3pólový hřebenový můstek'), [t('Wire loops from block to block, two wires per clamp', 'Smyčky z drátu ze svorky na svorku, dva vodiče na svorku'), t('One thick wire through all three clamps', 'Jeden silný vodič přes všechny tři svorky'), t('A green-yellow block between them', 'Mezi ně zelenožlutou svorku')], t('A comb bridge (WAGO 2004-402 … 410) pushes into the jumper slots of neighbouring blocks: each clamp stays free for its own wire, and nothing works loose.', 'Hřebenový můstek (WAGO 2004-402 … 410) se zasune do otvorů sousedních svorek: každá svorka zůstane volná pro svůj vodič a nic se neuvolní.')),
+  },
+  {
+    id: 'trm-feed',
+    make(rng) {
+      const [fuse, ans] = pick(rng, [[10, '1 mm²'], [16, '2.5 mm²'], [25, '4 mm²'], [32, '6 mm²']] as [number, string][]);
+      const all = ['1 mm²', '1.5 mm²', '2.5 mm²', '4 mm²', '6 mm²'];
+      return choice(rng, t(`A ${fuse} A fuse guards the cabinet’s feed. How thick must a wire from the feed terminal to the first breaker be, at least?`, `Přívod rozvaděče jistí pojistka ${fuse} A. Jak silný musí být aspoň vodič od svorky přívodu k prvnímu jističi?`), ans, all.filter((x) => x !== ans).slice(0, 3), t(`Before any breaker only the ${fuse} A fuse guards the wire, so it must carry ${fuse} A: 1 mm² carries 10.4 A, 2.5 mm² 18.3 A, 4 mm² 25 A, 6 mm² 32 A (in a duct, IEC 60204-1).`, `Před jističem vodič hlídá jen pojistka ${fuse} A, takže musí unést ${fuse} A: 1 mm² snese 10.4 A, 2.5 mm² 18.3 A, 4 mm² 25 A, 6 mm² 32 A (ve žlabu, IEC 60204-1).`));
+    },
+  },
+  {
+    id: 'trm-n',
+    make(rng) {
+      const [rating, ans] = pick(rng, [[10, '1 mm²'], [16, '2.5 mm²'], [6, '0.75 mm²']] as [number, string][]);
+      const all = ['0.5 mm²', '0.75 mm²', '1 mm²', '2.5 mm²', '4 mm²'];
+      return choice(rng, t(`A pump runs through a C${rating} breaker. How thick is its N wire, at least?`, `Čerpadlo jede přes jistič C${rating}. Jak silný je aspoň jeho vodič N?`), ans, all.filter((x) => x !== ans).slice(0, 3), t('All the current that goes out on L comes back on N: the neutral to a load is as thick as its phase.', 'Všechen proud, který odejde po L, se vrací po N: střední vodič ke spotřebiči je stejně silný jako jeho fáze.'));
+    },
+  },
+  {
+    id: 'trm-thicker',
+    make: (rng) =>
+      choice(rng, t('Why not simply use 6 mm² for every wire in a cabinet?', 'Proč prostě nepoužít na všechno v rozvaděči 6 mm²?'), t('It costs copper, bends badly, fills the ducts and does not fit small clamps', 'Stojí víc mědi, špatně se ohýbá, zaplní žlaby a nevejde se do malých svorek'), [t('A thicker wire is more dangerous', 'Silnější vodič je nebezpečnější'), t('Breakers would no longer trip', 'Jističe by přestaly vypínat'), t('It carries less current', 'Unese menší proud')], t('The protection in front sets the least size. More than that buys nothing: a contactor’s coil terminal takes at most 4 mm², a push-button 6 mm², and a duct full of stiff wire is no fun to work in.', 'Ochrana před vodičem určí nejmenší průřez. Víc nic nepřinese: svorka cívky stykače bere nejvýš 4 mm², tlačítko 6 mm² a žlab plný tuhých vodičů je utrpení.')),
+  },
+  {
+    id: 'trm-curve',
+    make(rng) {
+      const [what, ans] = pick(rng, [
+        [t('a pump motor', 'motor čerpadla'), 'C'],
+        [t('the lights in a hall', 'osvětlení haly'), 'B'],
+        [t('a big transformer with a hard inrush', 'velký transformátor s velkým záběrovým proudem'), 'D'],
+        [t('sockets at the end of a long cable', 'zásuvky na konci dlouhého kabelu'), 'B'],
+        [t('a fan motor', 'motor ventilátoru'), 'C'],
+      ] as [string, string][]);
+      return choice(rng, t(`Which trip curve suits a breaker for ${what}?`, `Jaká vypínací charakteristika se hodí pro jistič pro ${what}?`), ans, ['B', 'C', 'D', 'K'].filter((x) => x !== ans).slice(0, 3), t('B trips instantly from 3–5 × its rating (lights, sockets, long cables), C from 5–10 × (motors), D from 10–20 × (transformers, welders). The higher the start-up current, the later the letter.', 'B vypíná okamžitě od 3–5× jmenovitého proudu (světla, zásuvky, dlouhé kabely), C od 5–10× (motory), D od 10–20× (transformátory, svářečky). Čím větší záběrový proud, tím pozdější písmeno.'));
+    },
+  },
+  {
+    id: 'trm-instant',
+    make(rng) {
+      const [curve, k] = pick(rng, [['B', 3], ['C', 5], ['D', 10]] as [string, number][]);
+      const rating = pick(rng, [6, 10, 16]);
+      return {
+        kind: 'number',
+        prompt: t(`From what current, at the least, may a ${curve}${rating} breaker trip instantly?`, `Od jakého proudu nejméně smí jistič ${curve}${rating} vypnout okamžitě?`),
+        unit: 'A',
+        answer: k * rating,
+        explain: t(`The ${curve} curve’s instant trip starts at ${k} × its rating: ${k} × ${rating} A = ${k * rating} A.`, `Okamžité vypnutí charakteristiky ${curve} začíná na ${k}× jmenovitého proudu: ${k} × ${rating} A = ${k * rating} A.`),
+      };
+    },
+  },
+  {
+    id: 'trm-inrush',
+    make(rng) {
+      const amps = pick(rng, [2, 3, 4, 5]);
+      const peak = 7 * amps;
+      const rating = pick(rng, [6, 10]);
+      const trips = peak >= 3 * rating;
+      return choice(
+        rng,
+        t(`A pump draws ${amps} A running and about 7 × that while it starts. It sits behind a B${rating}. What happens at every start?`, `Čerpadlo bere za chodu ${amps} A a při rozběhu asi sedminásobek. Je za jističem B${rating}. Co se stane při každém rozběhu?`),
+        trips ? t('The breaker may trip', 'Jistič může vypadnout') : t('Nothing: the start is below the instant trip', 'Nic: rozběh je pod okamžitým vypnutím'),
+        [trips ? t('Nothing: the start is below the instant trip', 'Nic: rozběh je pod okamžitým vypnutím') : t('The breaker may trip', 'Jistič může vypadnout'), t('The wire melts', 'Vodič se roztaví'), t('The pump runs backwards', 'Čerpadlo poběží pozpátku')],
+        trips
+          ? t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly from 3 × ${rating} A = ${3 * rating} A, so it may trip: use a C curve.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě od 3 × ${rating} A = ${3 * rating} A, takže může vypadnout: patří sem charakteristika C.`)
+          : t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly only from 3 × ${rating} A = ${3 * rating} A, so it holds.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě až od 3 × ${rating} A = ${3 * rating} A, takže vydrží.`),
+      );
+    },
+  },
+];
+
 /** RLY-T: relay logic in the cabinet. Colours and why, ferrules, cross-sections, contacts, holding, interlocks. */
 const RLY: QuestionGen[] = [
   {
@@ -2109,7 +2207,159 @@ const RLY: QuestionGen[] = [
   },
 ];
 
+/** PRT-T: circuit breakers. Overload and short, the D curve, selectivity, breaking capacity, RCDs, motor breakers. */
+const PRT: QuestionGen[] = [
+  {
+    id: 'prt-overload',
+    make(rng) {
+      const heater = pick(rng, [6.5, 7, 8.7]);
+      const pump = pick(rng, [2, 3, 4]);
+      const rating = pick(rng, [10, 16]);
+      const sum = heater + pump;
+      const trips = sum > 1.13 * rating;
+      const holds = t('It holds: that is within what it carries all day', 'Vydrží: to je v mezích toho, co nese celý den');
+      const trip = t('It trips after a few minutes: overload', 'Po pár minutách vypadne: přetížení');
+      return choice(
+        rng,
+        t(`A heater (${heater} A) and a pump (${pump} A) run together on one C${rating}. What does the breaker do?`, `Topení (${heater} A) a čerpadlo (${pump} A) běží zároveň na jednom C${rating}. Co udělá jistič?`),
+        trips ? trip : holds,
+        [trips ? holds : trip, t('It trips at once: short circuit', 'Vypadne okamžitě: zkrat'), t('Nothing, but the wire melts', 'Nic, ale vodič se roztaví')],
+        t(`${heater} A + ${pump} A = ${nice(sum)} A. A breaker holds 1.13 × its rating for an hour and more: 1.13 × ${rating} A = ${nice(1.13 * rating)} A.`, `${heater} A + ${pump} A = ${nice(sum)} A. Jistič vydrží 1.13× jmenovitý proud hodinu i déle: 1.13 × ${rating} A = ${nice(1.13 * rating)} A.`)
+          + ' ' + (trips ? t('The load is more than that, so its bimetal warms up and trips it.', 'Zátěž je větší, takže se dvojkov zahřeje a jistič vypne.') : t('The load is less than that, so it holds.', 'Zátěž je menší, takže vydrží.')),
+      );
+    },
+  },
+  {
+    id: 'prt-two-trips',
+    make(rng) {
+      const [what, ans, wrong, why] = pick(rng, [
+        [t('a short circuit, hundreds of amps', 'zkrat, stovky ampér'), t('The magnetic trip, within milliseconds', 'Elektromagnetická spoušť, během milisekund'), t('The thermal trip, after minutes', 'Tepelná spoušť, po minutách'), t('A short needs clearing at once: a coil yanks the latch open.', 'Zkrat se musí vypnout hned: cívka vytrhne západku.')],
+        [t('an overload, 1.5 × its rating', 'přetížení, 1.5× jmenovitý proud'), t('The thermal trip, after minutes', 'Tepelná spoušť, po minutách'), t('The magnetic trip, within milliseconds', 'Elektromagnetická spoušť, během milisekund'), t('A little too much current for a long time heats the bimetal until it bends and trips.', 'O něco víc proudu po dlouhou dobu zahřeje dvojkov, až se ohne a jistič vypne.')],
+      ] as [string, string, string, string][]);
+      return choice(rng, t(`Which part of a breaker switches off ${what}?`, `Která část jističe vypne ${what}?`), ans, [wrong, t('The N terminal', 'Svorka N'), t('The test button', 'Zkušební tlačítko')], why);
+    },
+  },
+  {
+    id: 'prt-instant-d',
+    make(rng) {
+      const rating = pick(rng, [6, 10, 13, 16]);
+      return {
+        kind: 'number',
+        prompt: t(`From what current, at the least, may a D${rating} breaker trip instantly?`, `Od jakého proudu nejméně smí jistič D${rating} vypnout okamžitě?`),
+        unit: 'A',
+        answer: 10 * rating,
+        explain: t(`The D curve’s instant trip starts at 10 × its rating: 10 × ${rating} A = ${10 * rating} A. That lets a transformer’s inrush through.`, `Okamžité vypnutí charakteristiky D začíná na 10× jmenovitého proudu: 10 × ${rating} A = ${10 * rating} A. Tím projde zapínací proud transformátoru.`),
+      };
+    },
+  },
+  {
+    id: 'prt-xfmr',
+    make(rng) {
+      const amps = pick(rng, [3.5, 4, 4.3, 5, 6]);
+      const peak = 15 * amps;
+      return choice(
+        rng,
+        t(`A transformer runs on ${amps} A and takes about 15 × that for an instant when switched on. Which 10 A breaker lets it on every time?`, `Transformátor běží na ${amps} A a při zapnutí si na okamžik vezme asi patnáctkrát víc. Který jistič 10 A ho pokaždé pustí?`),
+        'D10',
+        ['B10', 'C10', t('None: it needs a 63 A breaker', 'Žádný: potřebuje jistič 63 A')],
+        t(`15 × ${amps} A = ${nice(peak)} A for an instant. B10 may trip from 30 A, C10 from 50 A, D10 only from 100 A. The wire stays guarded as by any 10 A breaker.`, `15 × ${amps} A = ${nice(peak)} A na okamžik. B10 smí vypnout od 30 A, C10 od 50 A, D10 až od 100 A. Vodič zůstane chráněný jako za každým jističem 10 A.`),
+      );
+    },
+  },
+  {
+    id: 'prt-select',
+    make(rng) {
+      const [main, branch] = pick(rng, [['C16', 'C10'], ['C20', 'C10'], ['C25', 'C16']] as [string, string][]);
+      return choice(
+        rng,
+        t(`Pumps M1 and M2 each have a ${branch} of their own, behind a main ${main}. A short in M2’s cable. What should trip?`, `Čerpadla M1 a M2 mají každé vlastní ${branch}, před nimi je hlavní ${main}. Zkrat v kabelu M2. Co má vypadnout?`),
+        t(`Only M2’s ${branch}: M1 runs on`, `Jen ${branch} čerpadla M2: M1 běží dál`),
+        [t(`The main ${main}: everything stops`, `Hlavní ${main}: všechno stojí`), t('Both branch breakers', 'Oba jističe vývodů'), t('The feed fuse', 'Pojistka přívodu')],
+        t('Selectivity: the breaker nearest the fault trips, everything upstream holds. That is why the main is bigger than the branches.', 'Selektivita: vypadne jistič nejblíž poruše, všechno před ním vydrží. Proto je hlavní jistič větší než jističe vývodů.'),
+      );
+    },
+  },
+  {
+    id: 'prt-select-same',
+    make: (rng) =>
+      choice(rng, t('A C10 sits in front of another C10, and a short happens behind the second. What may happen?', 'Před jističem C10 je další C10 a za tím druhým vznikne zkrat. Co se může stát?'), t('Both trip: alike in a row, they are not selective', 'Vypadnou oba: dva stejné za sebou nejsou selektivní'), [t('Only the first one trips', 'Vypadne jen ten první'), t('Neither trips', 'Nevypadne ani jeden'), t('The second one burns', 'Ten druhý shoří')], t('Two breakers of the same rating and curve see the same current and trip together. Upstream must be bigger, and for real selectivity on a hard short, checked in the maker’s tables.', 'Dva jističe stejného proudu a charakteristiky vidí stejný proud a vypadnou spolu. Ten před ním musí být větší a pro skutečnou selektivitu při tvrdém zkratu ověřený v tabulkách výrobce.')),
+  },
+  {
+    id: 'prt-icn',
+    make(rng) {
+      const ik = pick(rng, [3, 4.5, 5, 7, 8, 9]);
+      const big = ik > 6;
+      const six = t('An LTE, 6 kA (6000), is enough', 'Stačí LTE, 6 kA (6000)');
+      const ten = t('It needs an LTN, 10 kA (10000)', 'Potřebuje LTN, 10 kA (10000)');
+      return choice(
+        rng,
+        t(`A short at the cabinet’s feed can drive up to ${ik} kA. Which C16 breaker will do?`, `Zkrat na přívodu rozvaděče může hnát až ${ik} kA. Jaký jistič C16 tam stačí?`),
+        big ? ten : six,
+        [big ? six : ten, t('Any C16: the rating is what counts', 'Jakýkoli C16: rozhoduje jmenovitý proud'), t('A D16 instead', 'Místo něj D16')],
+        big
+          ? t(`A breaker must be able to break the prospective short-circuit current. ${ik} kA is more than an LTE’s 6 kA.`, `Jistič musí umět vypnout předpokládaný zkratový proud. ${ik} kA je víc než 6 kA jističe LTE.`)
+          : t(`A breaker must be able to break the prospective short-circuit current. ${ik} kA is within an LTE’s 6 kA.`, `Jistič musí umět vypnout předpokládaný zkratový proud. ${ik} kA je v mezích 6 kA jističe LTE.`),
+      );
+    },
+  },
+  {
+    id: 'prt-icn-box',
+    make: (rng) =>
+      choice(rng, t('A breaker has “6000” printed in a little box. What is it?', 'Na jističi je v malém rámečku „6000“. Co to je?'), t('Its breaking capacity: it can break a 6000 A short', 'Jeho vypínací schopnost: vypne zkrat 6000 A'), [t('Its order number', 'Jeho objednací číslo'), t('How many times it may trip', 'Kolikrát smí vypadnout'), t('The power it may feed, in watts', 'Výkon, který smí napájet, ve wattech')], t('EN 60898 has the rated short-circuit capacity Icn printed in a box: 6000 A for OEZ LTE, 10000 A for LTN. Asked to break more, its arc may not go out.', 'EN 60898 předepisuje vytisknout jmenovitou zkratovou schopnost Icn v rámečku: 6000 A u OEZ LTE, 10000 A u LTN. Kdyby měl vypnout víc, oblouk v něm nemusí zhasnout.')),
+  },
+  {
+    id: 'prt-rcd-what',
+    make: (rng) =>
+      choice(rng, t('What does a residual-current device (RCD) measure?', 'Co měří proudový chránič?'), t('The difference between the current out on L and back on N', 'Rozdíl mezi proudem, který odchází po L, a který se vrací po N'), [t('The current on L, like a breaker', 'Proud ve vodiči L, jako jistič'), t('The voltage between L and PE', 'Napětí mezi L a PE'), t('The temperature of the wire', 'Teplotu vodiče')], t('L and N pass through one ring core. If less comes back than went out, the rest found another way to earth, perhaps through a person, and it trips.', 'L a N procházejí jedním prstencovým jádrem. Když se vrátí méně, než odešlo, zbytek si našel jinou cestu do země, třeba přes člověka, a chránič vypne.')),
+  },
+  {
+    id: 'prt-rcd-ma',
+    make: (rng) =>
+      choice(rng, t('Which RCD trip current protects people against a shock?', 'Jaký vybavovací proud chrániče chrání lidi před úrazem?'), '30 mA', ['300 mA', '10 A', '1 A'], t('30 mA through the body is about where the heart can go into fibrillation; a 30 mA RCD trips within about 30 ms. 300 mA ones guard against fire, not people.', 'Kolem 30 mA přes tělo začíná hrozit fibrilace srdce; chránič 30 mA vypne asi do 30 ms. Chrániče 300 mA chrání před požárem, ne lidi.')),
+  },
+  {
+    id: 'prt-rcd-n',
+    make: (rng) =>
+      choice(rng, t('A pump’s L goes through an RCD, but its N is taken from the main N bar, not from the RCD. What happens?', 'L čerpadla vede přes proudový chránič, ale jeho N je vzaté z hlavní přípojnice N, ne z chrániče. Co se stane?'), t('The RCD trips as soon as the pump runs', 'Chránič vypadne, jakmile se čerpadlo rozběhne'), [t('Nothing: N carries no danger', 'Nic: N nic nebezpečného nevede'), t('The pump runs on half voltage', 'Čerpadlo poběží na poloviční napětí'), t('The breaker trips on overload', 'Jistič vypadne na přetížení')], t('All the pump’s current goes out through the RCD on L and comes back past it: to the RCD that is current lost to earth. Behind an RCD, take N from its N output.', 'Celý proud čerpadla odchází přes chránič po L a vrací se mimo něj: pro chránič je to proud, který utekl do země. Za chráničem ber N z jeho výstupu N.')),
+  },
+  {
+    id: 'prt-rcd-breaker',
+    make: (rng) =>
+      choice(rng, t('Does an RCD on its own protect a circuit’s wire against overload?', 'Chrání proudový chránič sám o sobě vodič obvodu proti přetížení?'), t('No: it needs a breaker with it', 'Ne: potřebuje k sobě jistič'), [t('Yes: it trips at 30 mA', 'Ano: vypíná při 30 mA'), t('Yes, if it is a 25 A one', 'Ano, pokud je na 25 A'), t('Only on a short', 'Jen při zkratu')], t('An RCCB like the OEZ LFN has no overcurrent trip at all. A breaker in front of or behind it guards the wire; an RCBO has both in one case.', 'Chránič jako OEZ LFN nemá žádnou nadproudovou spoušť. Vodič chrání jistič před ním nebo za ním; chránič s nadproudovou ochranou má obojí v jednom.')),
+  },
+  {
+    id: 'prt-mpcb-set',
+    make(rng) {
+      const amps = pick(rng, [4.2, 4.6, 4.8, 5.3, 5.9]);
+      return {
+        kind: 'number',
+        prompt: t(`A motor’s nameplate says ${amps} A at 400 V. Its GV2ME10 motor breaker (4–6.3 A): what do you set its thermal trip to?`, `Na štítku motoru je ${amps} A při 400 V. Na kolik nastavíš tepelnou spoušť jeho motorového spouštěče GV2ME10 (4–6.3 A)?`),
+        unit: 'A',
+        answer: amps,
+        tolerance: 0.01,
+        explain: t(`To the nameplate current, ${amps} A. Higher, and a jammed motor would cook before it trips; lower, and it trips in normal running.`, `Na proud ze štítku, ${amps} A. Výš a zablokovaný motor se upeče dřív, než spouštěč vypne; níž a vypne i za běžného chodu.`),
+      };
+    },
+  },
+  {
+    id: 'prt-jam',
+    make(rng) {
+      const amps = pick(rng, [4, 4.8, 5.5]);
+      const jam = 1.2 * amps;
+      return choice(
+        rng,
+        t(`A ${amps} A motor sits behind a 3-pole C16 only. Its shaft jams and it draws ${nice(jam)} A. What happens?`, `Motor ${amps} A je jen za 3pólovým C16. Zasekne se mu hřídel a bere ${nice(jam)} A. Co se stane?`),
+        t('Nothing trips, and the winding slowly cooks', 'Nic nevypadne a vinutí se pomalu upeče'),
+        [t('The C16 trips at once', 'C16 vypadne okamžitě'), t('The C16 trips after a few minutes', 'C16 vypadne po pár minutách'), t('The motor runs backwards', 'Motor se roztočí pozpátku')],
+        t(`${nice(jam)} A is far below what a C16 holds (18 A). A motor breaker set to ${amps} A trips at 1.2 × its setting, ${nice(jam)} A: that is what it is for.`, `${nice(jam)} A je hluboko pod tím, co C16 vydrží (18 A). Motorový spouštěč nastavený na ${amps} A vypne při 1.2× nastavení, tedy ${nice(jam)} A: na to tam je.`),
+      );
+    },
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
+  protection: { hexId: 'protection', ask: 5, questions: PRT },
+  terminals: { hexId: 'terminals', ask: 5, questions: TRM },
   'relay-logic': { hexId: 'relay-logic', ask: 5, questions: RLY },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },

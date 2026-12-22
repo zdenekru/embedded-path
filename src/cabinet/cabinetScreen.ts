@@ -15,9 +15,9 @@ import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../u
 import { ICONS } from '../ui/icons';
 import { playChime, playClick, playFuse, setMotorHum } from '../ui/sound';
 import { PanZoom } from '../views/panzoom';
-import { COLOR, COLORS, PARTS, SIZES, isBreaker, mm2, size, type PartType, type WireColor } from './parts';
+import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
 import {
-  RAIL_COUNT, addDevice, addWire, devName, freeSpot, freshCabinet, removeDevice, settleParts, splitKey, wiresOn,
+  RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, devName, devW, freeSpot, freshCabinet, jumperSpot, removeDevice, settleParts, splitKey, wiresOn,
   type CabinetState, type Device,
 } from './model';
 import { kindName, simulate, wireChecks, type SimResult } from './sim';
@@ -42,7 +42,7 @@ function loadCabinet(def: CabinetChallengeDef): CabinetState | null {
     const keep = new Set(devs.map((d) => d.id));
     const wires = st.wires.filter((w) => keep.has(w.a.split('.')[0]) && keep.has(w.b.split('.')[0]));
     if (def.setup.strips.some((x) => x.terms.some((y) => !keep.has(y.id)))) return null;
-    return { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {} };
+    return { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {}, alarms: [] };
   } catch {
     return null;
   }
@@ -72,6 +72,9 @@ type Drag =
   | { kind: 'seg'; wire: string; dir: 'h' | 'v'; moved: boolean; sx: number; sy: number };
 
 type Sel = { kind: 'dev' | 'wire'; id: string } | null;
+
+/** What a press in the cabinet can hit; anything else is empty space (pan, or a tap that clears the selection). */
+const CAB_HITS = '[data-term], [data-act], [data-lock], [data-wire], [data-dev], [data-input], [data-rtest]';
 
 /** A cabinet challenge of a hex, or with no hex the Cabinet sandbox (no goals, nothing to finish). */
 export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav: ChallengeNav): Screen {
@@ -249,21 +252,30 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     footer,
   );
 
-  // A tap on empty space keeps the selection: the details stay until another part is tapped (Esc clears).
+  // A tap on empty space (not a pan) clears the selection, like Esc: the wire tool then sets the next wire again.
   const cabPz = new PanZoom(cabSvg, BOUNDS, {
-    canStartPan: (e) => !(e.target as Element).closest('[data-term], [data-act], [data-lock], [data-wire], [data-dev], [data-input]'),
+    canStartPan: (e) => !(e.target as Element).closest(CAB_HITS),
     onPinchStart: () => (drag = null),
+    onTap: (tg) => void (!tg.closest(CAB_HITS) && clearSel()),
     minWidth: 150,
     maxWidth: 2000,
   });
   const schPz = new PanZoom(schSvg, SHEET, {
     canStartPan: (e) => !(e.target as Element).closest('[data-piece], [data-wire]'),
     onPinchStart: () => (drag = null),
+    onTap: (tg) => void (!tg.closest('[data-piece], [data-wire]') && clearSel()),
     minWidth: 120,
     maxWidth: 2000,
   });
 
   /* ------------------------------------------------------------ helpers */
+  /** Nothing selected: the wire tool sets the next wire again, not the last one. */
+  function clearSel(): void {
+    if (!sel && !selPiece) return;
+    sel = null;
+    selPiece = null;
+    update(false);
+  }
   let toastTimer = 0;
   function toast(text: string): void {
     toastEl.textContent = text;
@@ -300,7 +312,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       toast(sim.events.join(' · '));
       playFuse();
     }
-    setMotorHum(st.setup.loads.filter((l) => l.kind === 'pump1' && st.out[l.id] === 'on').length);
+    setMotorHum(st.setup.loads.filter((l) => (l.kind === 'pump1' || l.kind === 'motor3') && st.out[l.id] === 'on').length);
     drawCab();
     drawSch();
     renderFeed();
@@ -312,13 +324,21 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   /* ------------------------------------------------------------ panels */
   function miniIcon(type: PartType): string {
+    if (isJumper(type)) {
+      // Three blocks with a comb across them.
+      return `<svg width="62" height="34" viewBox="0 0 62 34" aria-hidden="true"><rect x="0" y="15" width="62" height="5" fill="#c9cdd0"/>`
+        + [0, 1, 2].map((i) => `<rect x="${20 + i * 7.5}" y="2" width="7" height="30" rx="1" fill="#a9adb1" stroke="#666" stroke-width=".6"/>`).join('')
+        + `<rect x="19" y="7" width="24" height="6" rx="1.5" fill="#dfe2e4" stroke="#6d7378" stroke-width=".8"/></svg>`;
+    }
     const w = Math.max(PARTS[type].w * 1.1, 8);
-    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', mcb3: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', sel: '#ecebe6' };
+    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', sel: '#ecebe6' };
     const dot: Partial<Record<PartType, string>> = { start: '#2e9e3e', stop: '#d32f2f', lamp: '#2d6a35', lampRed: '#7a2a24' };
     const c = 31 - w / 2;
     return `<svg width="62" height="34" viewBox="0 0 62 34" aria-hidden="true"><rect x="0" y="15" width="62" height="5" fill="#c9cdd0"/><rect x="${c}" y="2" width="${w}" height="30" rx="2" fill="${fill[type] ?? '#3a3d40'}" stroke="#666" stroke-width=".8"/>`
-      + (dot[type] ? `<circle cx="31" cy="15" r="6" fill="${dot[type]}"/>` : '')
-      + (isBreaker(type) ? `<rect x="${31 - Math.min(w - 6, 30) / 2}" y="10" width="${Math.min(w - 6, 30)}" height="8" fill="#2f3337"/>` : '')
+      + (dot[type] ? (type === 'lamp' || type === 'lampRed' ? `<rect x="25.5" y="9.5" width="11" height="11" rx="1" fill="${dot[type]}"/>` : `<circle cx="31" cy="15" r="6" fill="${dot[type]}"/>`) : '')
+      + (type === 'rcd' ? `<circle cx="38" cy="10" r="3.5" fill="#f2c200"/>` : '')
+      + (type === 'mpcb' ? `<circle cx="24" cy="15" r="7" fill="#24272a"/><circle cx="40" cy="12" r="5" fill="#f4f4f2" stroke="#555" stroke-width=".6"/>` : '')
+      + (hasLever(type) && type !== 'mpcb' ? `<rect x="${31 - Math.min(w - 6, 30) / 2}" y="10" width="${Math.min(w - 6, 30)}" height="8" fill="#2f3337"/>` : '')
       + (type === 'sel' ? `<circle cx="31" cy="15" r="6" fill="#24272a"/><rect x="29" y="7" width="4" height="16" rx="2" fill="#24272a" transform="rotate(-45 31 15)"/>` : '')
       + (type === 'km' ? `<rect x="${c}" y="2" width="${w}" height="6" fill="#4b4f53"/><rect x="${c}" y="26" width="${w}" height="6" fill="#4b4f53"/>` : '') + '</svg>';
   }
@@ -337,12 +357,29 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       + `<div class="cab-row">${COLORS.map((x) => `<button type="button" class="cab-swatch${x.id === cur.color ? ' on' : ''}" data-color="${x.id}" title="${x.name}: ${x.use}" style="background:${x.id === 'gy' ? 'repeating-linear-gradient(45deg,#2e9e3e 0 5px,#f2d21b 5px 10px)' : x.hex}"></button>`).join('')}</div>`
       + `<div class="cab-why">${c.why}</div>`
       + `<div class="cab-lbl">${t('Cross-section', 'Průřez')} · ${t('ferrule', 'dutinka')} ${size(cur.cs).ferName} (DIN 46228-4) · ${t('carries', 'snese')} ${size(cur.cs).amp} A</div>`
-      + `<div class="cab-row">${SIZES.map((x) => `<button type="button" class="cab-cs${x.mm === cur.cs ? ' on' : ''}" data-cs="${x.mm}"><i style="background:${x.fer}"></i>${x.mm}</button>`).join('')}</div>`;
+      + `<div class="cab-row cab-cs-row"><i class="cab-fer" style="background:${size(cur.cs).fer}" title="${t('ferrule', 'dutinka')} ${size(cur.cs).ferName}"></i>`
+      + `<select class="cab-cs-select" data-cs-select aria-label="${t('Cross-section and ferrule', 'Průřez a dutinka')}">${SIZES.map((x) => `<option value="${x.mm}"${x.mm === cur.cs ? ' selected' : ''}>${x.mm} mm² · ${t(`${x.ferName} ferrule`, `dutinka ${x.ferName}`)} · ${x.amp} A</option>`).join('')}</select></div>`;
   }
 
   function renderInfo(): void {
     const d = selDev();
     const w = selWire();
+    if (d && isJumper(d.type)) {
+      const p = PARTS.jumper;
+      const n = d.poles ?? JUMPER_POLES[0];
+      const rows: [string, string][] = [
+        [t('Part', 'Přístroj'), p.name],
+        [t('Real part', 'Skutečný přístroj'), `${p.maker} ${jumperPn(n)}`],
+        [t('Datasheet', 'Katalogový list'), `<a href="${p.datasheet}" target="_blank" rel="noopener">${t('open PDF ↗ (accessories of the 2004 terminal blocks)', 'otevřít PDF ↗ (příslušenství svorek 2004)')}</a>`],
+        [t('Rating', 'Parametry'), p.spec],
+        [t('Poles', 'Póly'), `<span class="cab-poles"><button type="button" class="btn small" data-poles="-1" title="${t('One pole fewer', 'O pól méně')}"${n <= JUMPER_POLES[0] ? ' disabled' : ''}>−</button><b>${n}</b><button type="button" class="btn small" data-poles="1" title="${t('One pole more', 'O pól víc')}"${n >= JUMPER_POLES[1] ? ' disabled' : ''}>+</button></span>`],
+        [t('Joins', 'Spojuje'), bridged(st, d).map(devName).join(' · ')],
+      ];
+      infoEl.innerHTML = `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
+        + `<div class="muted small">${t('Drag it along to other terminal blocks. One pole per block; blocks under a bridge stay put until it comes off.', 'Přetáhni ho na jiné svorky. Jeden pól na svorku; svorky pod můstkem zůstanou na místě, dokud ho nesundáš.')}</div>`
+        + `<div class="cab-info-btns"><button type="button" class="btn small danger" data-info-remove>${t('Pull it out', 'Vytáhnout')}</button></div>`;
+      return;
+    }
     if (d) {
       const p = PARTS[d.type];
       const clamps = p.rangeCoil ? t(`main ${p.range.join('–')} mm², coil and auxiliary ${p.rangeCoil.join('–')} mm²`, `hlavní ${p.range.join('–')} mm², cívka a pomocné ${p.rangeCoil.join('–')} mm²`) : `${p.range.join('–')} mm²`;
@@ -352,13 +389,17 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         [t('Real part', 'Skutečný přístroj'), `${p.maker} ${p.pn}${p.code !== p.pn ? ` · ${p.code}` : ''}`],
         [t('Datasheet', 'Katalogový list'), `<a href="${p.datasheet}" target="_blank" rel="noopener">${t('open PDF ↗', 'otevřít PDF ↗')}</a>`],
         [t('Rating', 'Parametry'), p.spec],
-        [t('Terminals', 'Svorky'), [...p.top, ...p.bot].join(' · ')],
+        [t('Terminals', 'Svorky'), [...p.top, ...p.bot].map((x) => termLabel(d.type, x)).join(' · ')],
         [t('Clamps', 'Svírá'), clamps],
         [t('On the rail', 'Na liště'), d.fixed ? t('fixed: input or output terminal', 'pevně: vstupní nebo výstupní svorka') : d.locked ? t('locked 🔒', 'zamčený 🔒') : t('loose: slides', 'volně: dá se posouvat')],
         [t('Wires', 'Vodiče'), wires],
       ];
       const now = stateText(d);
       if (now) rows.splice(1, 0, [t('Now', 'Teď'), now]);
+      if (p.adjust) {
+        const v = d.set ?? p.adjust[1];
+        rows.splice(2, 0, [t('Thermal trip', 'Tepelná spoušť'), `<span class="cab-poles"><button type="button" class="btn small" data-set="-1" title="${t('0.1 A lower', 'O 0.1 A níž')}"${v <= p.adjust[0] ? ' disabled' : ''}>−</button><b>${v} A</b><button type="button" class="btn small" data-set="1" title="${t('0.1 A higher', 'O 0.1 A výš')}"${v >= p.adjust[1] ? ' disabled' : ''}>+</button></span>`]);
+      }
       const tip = actuable(d) ? `<div class="muted small">${d.type === 'start' || d.type === 'stop' ? t('Hold Space to press it.', 'Podrž mezerník a stiskneš ho.') : t('Space switches it.', 'Mezerník ho přepne.')}</div>` : '';
       const btns = d.fixed ? '' : `<div class="cab-info-btns"><button type="button" class="btn small" data-info-lock>${d.locked ? t('🔓 Unlock', '🔓 Odemknout') : t('🔒 Lock', '🔒 Zamknout')}</button><button type="button" class="btn small danger" data-info-remove>${t('Remove from the rail', 'Sundat z lišty')}</button></div>`;
       infoEl.innerHTML = `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>${tip}${btns}`;
@@ -386,11 +427,18 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     infoEl.innerHTML = `<div class="muted small">${t('Tap a part or a wire to see its data and checks.', 'Klepni na přístroj nebo vodič a uvidíš jeho údaje a kontroly.')}</div>`;
   }
 
+  /** A terminal block under a comb bridge stays where it is: says so, and true. */
+  function bridgedMsg(d: Device): boolean {
+    const j = bridgeOver(st, d);
+    if (j) toast(t(`${devName(d)} is joined by ${devName(j)}: pull the bridge out first`, `${devName(d)} spojuje ${devName(j)}: nejdřív vytáhni můstek`));
+    return Boolean(j);
+  }
+
   /** What a part is doing right now, in words. */
   function stateText(d: Device): string {
     const s = d.st;
     if (s.burnt) return t('burnt out', 'shořelý');
-    if (isBreaker(d.type)) return s.tripped ? t('tripped', 'vypadl') : s.on ? t('on (I)', 'zapnutý (I)') : t('off (O)', 'vypnutý (O)');
+    if (hasLever(d.type)) return s.tripped ? t('tripped', 'vypadl') : s.on ? t('on (I)', 'zapnutý (I)') : t('off (O)', 'vypnutý (O)');
     if (d.type === 'sel') return s.on ? t('position I: 13-14 closed', 'poloha I: 13-14 sepnuto') : t('position 0: 13-14 open', 'poloha 0: 13-14 rozepnuto');
     if (d.type === 'start') return s.pressed ? t('pressed: 13-14 closed', 'stisknuté: 13-14 sepnuto') : t('released: 13-14 open', 'puštěné: 13-14 rozepnuto');
     if (d.type === 'stop') return s.pressed ? t('pressed: 11-12 open', 'stisknuté: 11-12 rozepnuto') : t('released: 11-12 closed', 'puštěné: 11-12 sepnuto');
@@ -404,10 +452,36 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const tg = e.target as Element;
     const d = selDev();
     if (!d || d.fixed) return;
+    const setBtn = tg.closest('[data-set]');
+    const adj = PARTS[d.type].adjust;
+    if (setBtn && adj) {
+      const v = Math.round(((d.set ?? adj[1]) + Number(setBtn.getAttribute('data-set')) * 0.1) * 10) / 10;
+      if (v < adj[0] - 1e-9 || v > adj[1] + 1e-9) return;
+      playClick();
+      d.set = v;
+      update();
+      return;
+    }
+    const poles = tg.closest('[data-poles]');
+    if (poles && isJumper(d.type)) {
+      const n = (d.poles ?? JUMPER_POLES[0]) + Number(poles.getAttribute('data-poles'));
+      if (n < JUMPER_POLES[0] || n > JUMPER_POLES[1]) return;
+      // Grow to the right if it can; else wherever the run nearest to it is.
+      const x = jumperSpot(st, d.rail, n, d.x, d.id);
+      if (x === null) {
+        toast(t(`No ${n} free terminal blocks side by side on this rail`, `Na této liště není ${n} volných svorek vedle sebe`));
+        return;
+      }
+      d.poles = n;
+      d.x = x;
+      update();
+      return;
+    }
     if (tg.closest('[data-info-lock]')) {
       d.locked = !d.locked;
       update();
     } else if (tg.closest('[data-info-remove]')) {
+      if (bridgedMsg(d)) return;
       const n = removeDevice(st, d);
       toast(n ? t(`${devName(d)} taken off with ${n} wire(s)`, `${devName(d)} sundán i s vodiči (${n})`) : t(`${devName(d)} taken off`, `${devName(d)} sundán`));
       sel = null;
@@ -437,6 +511,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   function hintFor(met: boolean[]): { level: 'good' | 'info' | 'warn'; text: string } {
     if (st.fuse) return { level: 'warn', text: t('A short blew the feed fuse. Find the wire that joins two potentials, then replace the fuse.', 'Zkrat přepálil pojistku přívodu. Najdi vodič, který spojuje dva potenciály, a pak pojistku vyměň.') };
     if (st.dcFault) return { level: 'warn', text: t('The 24 V supply is shorted: its + touches − or something else. It comes back once the short is gone.', 'Zdroj 24 V je ve zkratu: jeho + se dotýká − nebo něčeho jiného. Jakmile zkrat zmizí, naběhne znovu.') };
+    if (st.devs.some((d) => isBreaker(d.type) && d.st.burnt)) return { level: 'warn', text: t('A breaker burst on a short it could not break. Take it off and fit one that can break the current here (see the feed’s kA).', 'Jistič se roztrhl na zkratu, který nedokázal vypnout. Sundej ho a dej tam takový, který proud v tomhle místě vypne (viz kA u přívodu).') };
     if (st.devs.some((d) => d.st.burnt)) return { level: 'warn', text: t('A coil burnt out: it got the wrong voltage. Take it off and check what feeds it.', 'Cívka shořela: dostala špatné napětí. Sundej ji a zkontroluj, co ji napájí.') };
     if (!hex) {
       const bad = st.wires.find((w) => !wireChecks(st)[w.id].ok);
@@ -479,11 +554,14 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   }
 
   /* ------------------------------------------------------------ cabinet pointer */
-  function dropSpot(type: PartType, cx: number, cy: number, ignoreId?: string): { rail: number; x: number } | null {
+
+  function dropSpot(type: PartType, cx: number, cy: number, ignoreId?: string, poles?: number): { rail: number; x: number } | null {
     const rail = railAt(cy, cx);
     if (rail === null || rail >= railCount) return null;
-    const wmm = PARTS[type].w;
-    const x = freeSpot(st, rail, wmm, (cx - (wmm * SC) / 2 - RX0) / SC, ignoreId);
+    const wmm = devW({ type, poles });
+    const want = (cx - (wmm * SC) / 2 - RX0) / SC;
+    // A comb bridge goes into terminal blocks, not onto bare rail.
+    const x = isJumper(type) ? jumperSpot(st, rail, poles ?? JUMPER_POLES[0], want, ignoreId) : freeSpot(st, rail, wmm, want, ignoreId);
     return x === null ? null : { rail, x };
   }
 
@@ -497,6 +575,20 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const wire = tg.closest('[data-wire]');
     const dev = tg.closest('[data-dev]');
     const inp = tg.closest('[data-input]');
+    const rtest = tg.closest('[data-rtest]');
+    if (rtest) {
+      const d = st.devs.find((x) => x.id === rtest.getAttribute('data-rtest'));
+      if (!d) return;
+      playClick();
+      // The test current needs the RCD on and live; then it trips, as it should every few months.
+      if (d.st.on && sim.live.has(sim.uf.f(`${d.id}.1`))) {
+        d.st.on = false;
+        d.st.tripped = true;
+        toast(t(`${d.name} tripped on its test button: it works`, `${d.name} vypadl na zkušební tlačítko: funguje`));
+      } else toast(t(`${d.name}: the test needs it switched on and live`, `${d.name}: zkouška potřebuje chránič zapnutý a pod napětím`));
+      update();
+      return;
+    }
     if (inp) {
       const id = inp.getAttribute('data-input')!;
       st.inputs[id] = !st.inputs[id];
@@ -540,11 +632,11 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       const d = st.devs.find((x) => x.id === dev.getAttribute('data-dev'));
       if (!d) return;
       sel = { kind: 'dev', id: d.id };
-      if (!d.locked && !d.fixed) {
+      if (isJumper(d.type) || (!d.locked && !d.fixed && !bridgeOver(st, d))) {
         const g = geom(d);
         drag = { kind: 'dev', d, dx: p.x - (g.x0 + g.w / 2), dy: p.y - g.y, sx: p.x, sy: p.y, moved: false };
         cabSvg.setPointerCapture(e.pointerId);
-      } else if (!d.fixed) toast(t(`${devName(d)} is locked: tap 🔒 to move it`, `${devName(d)} je zamčený: klepni na 🔒 a půjde posunout`));
+      } else if (!d.fixed && !bridgedMsg(d)) toast(t(`${devName(d)} is locked: tap 🔒 to move it`, `${devName(d)} je zamčený: klepni na 🔒 a půjde posunout`));
       update(false);
     }
   });
@@ -596,6 +688,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       return;
     }
     if (document.elementFromPoint(e.clientX, e.clientY)?.closest('.cab-bin')) {
+      if (bridgedMsg(d)) {
+        update(false);
+        return;
+      }
       const n = removeDevice(st, d);
       toast(n ? t(`${devName(d)} taken off with ${n} wire(s)`, `${devName(d)} sundán i s vodiči (${n})`) : t(`${devName(d)} taken off`, `${devName(d)} sundán`));
       sel = null;
@@ -603,11 +699,11 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       return;
     }
     const at = floatAt(dg);
-    const spot = dropSpot(d.type, at.x, at.y, d.id);
+    const spot = dropSpot(d.type, at.x, at.y, d.id, d.poles);
     if (spot) {
       d.rail = spot.rail;
       d.x = spot.x;
-    } else toast(t('No room there', 'Tam není místo'));
+    } else toast(isJumper(d.type) ? t(`A ${d.poles}-pole bridge needs ${d.poles} free terminal blocks side by side`, `Můstek s ${d.poles} póly potřebuje ${d.poles} volné svorky vedle sebe`) : t('No room there', 'Tam není místo'));
     update();
   });
   cabSvg.addEventListener('pointercancel', () => {
@@ -630,7 +726,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
       const p = cabPz.toWorld(e.clientX, e.clientY);
       const spot = dropSpot(drag.type, p.x, p.y);
-      drag.at = spot ? { id: 'ghost', x: RX0 + spot.x * SC + (PARTS[drag.type].w * SC) / 2, y: RAILS[spot.rail] } : { id: 'ghost', x: p.x, y: p.y };
+      drag.at = spot ? { id: 'ghost', x: RX0 + spot.x * SC + (devW({ type: drag.type }) * SC) / 2, y: RAILS[spot.rail] } : { id: 'ghost', x: p.x, y: p.y };
     } else drag.at = null;
     drawCab();
   };
@@ -641,14 +737,14 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (!dg.moved) {
       // A tap: the first free spot, top rail first.
       for (let r = 0; r < railCount; r++) {
-        const x = freeSpot(st, r, PARTS[dg.type].w, 0);
+        const x = isJumper(dg.type) ? jumperSpot(st, r, JUMPER_POLES[0], 0) : freeSpot(st, r, PARTS[dg.type].w, 0);
         if (x !== null) {
           sel = { kind: 'dev', id: addDevice(st, dg.type, r, x).id };
           update();
           return;
         }
       }
-      toast(t('No room left on the rails', 'Na lištách už není místo'));
+      toast(isJumper(dg.type) ? t('No two free terminal blocks side by side for a bridge', 'Žádné dvě volné svorky vedle sebe pro můstek') : t('No room left on the rails', 'Na lištách už není místo'));
       return;
     }
     const r = cabSvg.getBoundingClientRect();
@@ -656,7 +752,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       const p = cabPz.toWorld(e.clientX, e.clientY);
       const spot = dropSpot(dg.type, p.x, p.y);
       if (spot) sel = { kind: 'dev', id: addDevice(st, dg.type, spot.rail, spot.x).id };
-      else toast(t('Drop it onto a rail with room', 'Pusť ho na lištu, kde je místo'));
+      else toast(isJumper(dg.type) ? t('Drop the bridge onto terminal blocks side by side', 'Pusť můstek na svorky vedle sebe') : t('Drop it onto a rail with room', 'Pusť ho na lištu, kde je místo'));
     }
     update();
   };
@@ -729,20 +825,27 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   toolEl.addEventListener('click', (e) => {
     const tg = e.target as Element;
     const color = tg.closest('[data-color]')?.getAttribute('data-color') as WireColor | undefined;
-    const cs = tg.closest('[data-cs]')?.getAttribute('data-cs');
     const w = selWire();
+    if (!color && !(tg.closest('[data-del-wire]') && w)) return;
     if (color) {
       tool = { ...tool, color };
       if (w) w.color = color;
-    }
-    if (cs) {
-      tool = { ...tool, cs: Number(cs) };
-      if (w) w.cs = Number(cs);
     }
     if (tg.closest('[data-del-wire]') && w) {
       st.wires = st.wires.filter((x) => x !== w);
       sel = null;
     }
+    update();
+  });
+  // Cross-section (and with it the ferrule) from the dropdown.
+  toolEl.addEventListener('change', (e) => {
+    const tg = e.target as HTMLSelectElement;
+    if (!tg.matches('[data-cs-select]')) return;
+    const cs = Number(tg.value);
+    if (!SIZES.some((x) => x.mm === cs)) return;
+    tool = { ...tool, cs };
+    const w = selWire();
+    if (w) w.cs = cs;
     update();
   });
   feedEl.addEventListener('click', (e) => {
@@ -757,7 +860,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   });
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('dialog[open]')) return;
-    if ((e.target as Element | null)?.closest?.('input, textarea, .calculator')) return;
+    if ((e.target as Element | null)?.closest?.('input, textarea, select, .calculator')) return;
     const d0 = selDev();
     if (e.key === ' ' && d0 && actuable(d0)) {
       // Space works the selected switch: a push-button for as long as Space is held.
@@ -785,10 +888,11 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const d = selDev();
     if (w) st.wires = st.wires.filter((x) => x !== w);
     else if (d && !d.fixed) {
-      if (d.locked) {
+      if (d.locked && !isJumper(d.type)) {
         toast(t('Unlock it first', 'Nejdřív ho odemkni'));
         return;
       }
+      if (bridgedMsg(d)) return;
       removeDevice(st, d);
     } else return;
     sel = null;
@@ -808,14 +912,18 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   /** Switches the player can work: breakers, selectors, push-buttons. */
   function actuable(d: Device): boolean {
-    return isBreaker(d.type) || d.type === 'sel' || d.type === 'start' || d.type === 'stop';
+    return hasLever(d.type) || d.type === 'sel' || d.type === 'start' || d.type === 'stop';
   }
   /** Flips a breaker or a selector switch. */
   function operate(d: Device): void {
-    if (!isBreaker(d.type) && d.type !== 'sel') return;
+    if (!hasLever(d.type) && d.type !== 'sel') return;
+    if (d.st.burnt) {
+      toast(t(`${d.name} is wrecked: take it off and fit a new one`, `${d.name} je zničený: sundej ho a dej tam nový`));
+      return;
+    }
     playClick();
     d.st.on = !d.st.on;
-    if (isBreaker(d.type)) d.st.tripped = false;
+    if (hasLever(d.type)) d.st.tripped = false;
     update();
   }
   /** Turns the selected schematic symbol a quarter. */

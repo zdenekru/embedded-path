@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { addDevice, addWire, freeSpot, freshCabinet, type CabinetState } from './model';
-import { breakers, simulate, tryOut, wireChecks, input, press, selector } from './sim';
+import { addDevice, addWire, bridgeOver, bridged, builder, devName, freeSpot, freshCabinet, jumperSpot, settleParts, type CabinetState } from './model';
+import { breakers, burnt, lit, nets, simulate, tryOut, wireChecks, input, press, selector } from './sim';
 import { bentPath } from './cabinetDraw';
 import { drawSchematic, pieces, schRoute, sheetRef, turnPin } from './schematicDraw';
 import { drawCabinet } from './cabinetDraw';
-import { CAB_CHALLENGES, type CabinetChallengeDef } from './rlyChallenges';
+import { CAB_CHALLENGES, type CabinetChallengeDef } from './cabChallenges';
 import { PARTS } from './parts';
 
 const C = CAB_CHALLENGES;
@@ -27,8 +27,13 @@ describe('cabinet challenges', () => {
     });
     it(`${def.id}: no two parts of the answer overlap on a rail (real widths)`, () => {
       const st = solved(def);
+      // Comb bridges sit in terminal blocks, over them: each over a run of its own.
+      for (const j of st.devs.filter((d) => d.type === 'jumper')) {
+        expect(bridged(st, j).length, devName(j)).toBe(j.poles);
+        for (const k of st.devs) if (k !== j && k.type === 'jumper') expect(bridged(st, k).some((d) => bridged(st, j).includes(d))).toBe(false);
+      }
       for (const a of st.devs) for (const b of st.devs) {
-        if (a === b || a.rail !== b.rail) continue;
+        if (a === b || a.rail !== b.rail || a.type === 'jumper' || b.type === 'jumper') continue;
         const apart = a.x + PARTS[a.type].w <= b.x + 1e-6 || b.x + PARTS[b.type].w <= a.x + 1e-6;
         expect(apart, `${a.name} ${a.label ?? ''} / ${b.name} ${b.label ?? ''}`).toBe(true);
       }
@@ -271,7 +276,276 @@ describe('cabinet challenges', () => {
     expect(bentPath([{ x: 0, y: 0 }, { x: 0, y: 50 }, { x: 50, y: 50 }], 8)).toContain('Q');
     expect(schRoute({ x: 10, y: 10, dir: 1 }, { x: 10, y: 60, dir: -1 })).toHaveLength(2);
     expect(schRoute({ x: 10, y: 10, dir: 1 }, { x: 60, y: 60, dir: -1 }, { by: 30 })).toEqual([{ x: 10, y: 10, dir: 1 }, { x: 10, y: 30 }, { x: 60, y: 30 }, { x: 60, y: 60, dir: -1 }]);
-    expect(sheetRef(30, 30)).toBe('A1');
+    expect(sheetRef(-20, 0)).toBe('A1');
     expect(sheetRef(540, 540)).toBe('J8');
+  });
+});
+
+describe('terminals and wires', () => {
+  it('a comb bridge joins the terminal blocks it sits in, and only those', () => {
+    const def = C['trm-comb-bridge'];
+    const st = freshCabinet(def.setup);
+    const x0 = st.devs.find((d) => d.id === 'X21')!.x;
+    const j = builder(st).bridge(1, x0, 3);
+    expect(bridged(st, j).map((d) => d.id)).toEqual(['X21', 'X22', 'X23']);
+    expect(bridgeOver(st, st.devs.find((d) => d.id === 'X22')!)).toBe(j);
+    const uf = nets(st);
+    expect(uf.f('X21.t')).toBe(uf.f('X23.b'));
+    expect(uf.f('X21.t')).not.toBe(uf.f('X2N1.t'));
+  });
+
+  it('a comb bridge goes only over free terminal blocks side by side', () => {
+    const st = freshCabinet(C['trm-comb-bridge'].setup);
+    const x0 = st.devs.find((d) => d.id === 'X21')!.x;
+    expect(jumperSpot(st, 1, 3, x0)).toBeCloseTo(x0);
+    expect(jumperSpot(st, 1, 10, x0)).toBeNull(); // nine blocks only
+    expect(jumperSpot(st, 0, 4, 0)).toBeNull(); // X1 has three
+    builder(st).bridge(1, x0, 3);
+    expect(jumperSpot(st, 1, 2, x0)).toBeCloseTo(x0 + 3 * PARTS.term.w); // the next free run
+    // Another part slides past bridges: they take no rail of their own.
+    expect(freeSpot(st, 1, 17.5, 0)).toBe(0);
+  });
+
+  it('settles a bridge that lost its blocks: to the nearest run, else off', () => {
+    const st = freshCabinet(C['trm-comb-bridge'].setup);
+    const x0 = st.devs.find((d) => d.id === 'X21')!.x;
+    const j = builder(st).bridge(1, x0 + 1, 3); // off by a millimetre
+    const k = builder(st).bridge(1, x0, 11); // too many poles
+    const r = settleParts(st, 2);
+    expect(j.x).toBeCloseTo(x0);
+    expect(r.moved).toContain(devName(j));
+    expect(r.removed).toContain(devName(k));
+    expect(st.devs).not.toContain(k);
+  });
+
+  it('TRM-0-2: wire loops instead of bridges work, but every loop needs a twin ferrule', () => {
+    const def = C['trm-comb-bridge'];
+    const st = solved(def);
+    for (const j of st.devs.filter((d) => d.type === 'jumper')) st.devs.splice(st.devs.indexOf(j), 1);
+    for (const g of ['', 'N', 'PE']) {
+      addWire(st, `X2${g}1.t`, `X2${g}2.t`, g === 'N' ? 'lblue' : g === 'PE' ? 'gy' : 'black', 1);
+      addWire(st, `X2${g}2.t`, `X2${g}3.t`, g === 'N' ? 'lblue' : g === 'PE' ? 'gy' : 'black', 1);
+    }
+    expect(tryOut(st, []).st.out.M3).toBe('on');
+    expect(unmet(def, st)).toEqual([def.goals[2].label]);
+  });
+
+  it("a motor's start trips a B6 but not a C10", () => {
+    const def = C['trm-b-or-c'];
+    const st = freshCabinet(def.setup);
+    const b = builder(st);
+    const f = b.put('mcb1', 0, 40);
+    b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
+    b.wire(`${f.id}.2`, 'X2L.t', 'black', 1);
+    b.wire('X2N.t', 'X1N.b', 'lblue', 1);
+    st.feed = true;
+    const r = simulate(st);
+    expect(r.events.join()).toMatch(/F1 \(B6\)/);
+    expect(f.st.tripped).toBe(true);
+    expect(st.out.M1).toBe('off');
+    expect(def.goals[0].met(st)).toBe(false);
+    // The same pump on a C10 starts.
+    const st2 = solved(def);
+    st2.feed = true;
+    expect(simulate(st2).events).toEqual([]);
+    expect(st2.out.M1).toBe('on');
+  });
+
+  it("a load's N is as thick as its phase", () => {
+    const st = solved(C['trm-thick-enough']);
+    const n = st.wires.find((w) => w.b === 'X3N.t')!;
+    expect(wireChecks(st)[n.id].need).toBe(1); // after the C10
+    n.cs = 0.75;
+    expect(wireChecks(st)[n.id].ok).toBe(false);
+  });
+
+  it('TRM-0-3: a thicker wire than needed misses "no copper wasted" but passes the checks', () => {
+    const def = C['trm-thick-enough'];
+    const st = solved(def);
+    st.wires.find((w) => w.b === 'X3L.t')!.cs = 2.5;
+    expect(Object.values(wireChecks(st)).every((c) => c.ok)).toBe(true);
+    expect(unmet(def, st)).toEqual([def.goals[3].label]);
+  });
+});
+
+describe('cabinet drawing', () => {
+  it('gives every breaker and switch a lever the player can work', () => {
+    for (const type of ['mcb3', 'mcb3n', 'mcb1', 'mcb1c', 'mcb1d', 'rcd', 'mpcb', 'sel', 'start', 'stop'] as const) {
+      const st = freshCabinet(C['trm-terminal-strip'].setup);
+      const d = addDevice(st, type, 0, 100);
+      expect(drawCabinet(st, { float: null, ghost: null, rubber: null, selWire: null, selDev: null }), type).toContain(`data-act="${d.id}"`);
+    }
+  });
+});
+
+
+describe('circuit breakers', () => {
+  /** The goal whose label matches. */
+  const goal = (def: CabinetChallengeDef, re: RegExp) => def.goals.find((g) => re.test(g.label))!;
+  /** Moves a wire's end from one terminal to another. */
+  const rewire = (st: CabinetState, from: string, to: string) => {
+    for (const w of st.wires) {
+      if (w.a === from) w.a = to;
+      if (w.b === from) w.b = to;
+    }
+  };
+
+  it('PRT-0-1: everything on one C10 trips on overload; a heater on a B6 too', () => {
+    const def = C['prt-overload'];
+    const st = solved(def);
+    const [q1, q2] = st.devs.filter((d) => d.type === 'mcb1c');
+    rewire(st, `${q2.id}.2`, `${q1.id}.2`); // the pumps onto Q1 as well
+    const r = tryOut(st, []);
+    expect(r.bad).toBe(true);
+    expect(r.st.devs.find((d) => d.id === q1.id)!.st.tripped).toBe(true);
+    st.feed = true;
+    expect(simulate(st).events.join()).toMatch(/overload.*8\.7|E1 \+ M1 \+ M2 draw 14\.7 A/);
+    expect(goal(def, /all run at once/).met(st)).toBe(false);
+    // The heater alone on a B6: 8.7 A is more than 1.13 × 6 A.
+    const st2 = solved(def);
+    const b6 = addDevice(st2, 'mcb1', 0, 70);
+    b6.locked = true;
+    const q = st2.devs.find((d) => d.type === 'mcb1c')!;
+    rewire(st2, `${q.id}.2`, `${b6.id}.2`);
+    addWire(st2, `${q.id}.1`, `${b6.id}.1`, 'black', 4);
+    expect(tryOut(st2, []).st.devs.find((d) => d.id === b6.id)!.st.tripped).toBe(true);
+  });
+
+  it('PRT-0-2: a C10 trips on the transformer’s inrush, a D10 does not', () => {
+    const def = C['prt-d-curve'];
+    const st = solved(def);
+    expect(tryOut(st, []).st.out.T1).toBe('on');
+    st.devs.find((d) => d.type === 'mcb1d')!.type = 'mcb1c';
+    const r = tryOut(st, []);
+    expect(r.bad).toBe(true);
+    expect(r.st.out.T1).toBe('off');
+    expect(goal(def, /stays on/).met(st)).toBe(false);
+  });
+
+  it('PRT-0-3: both pumps on one branch breaker lose selectivity; two alike in a row both trip', () => {
+    const def = C['prt-selectivity'];
+    const st = solved(def);
+    const [q2, q3] = st.devs.filter((d) => d.type === 'mcb1c');
+    rewire(st, `${q3.id}.2`, `${q2.id}.2`);
+    expect(goal(def, /short in M2/).met(st)).toBe(false);
+    // A short with no branch breaker at all: the main C16 trips, and H1 goes dark.
+    const st2 = solved(def);
+    const [a, b] = st2.devs.filter((d) => d.type === 'mcb1c');
+    rewire(st2, `${a.id}.2`, `${a.id}.1`);
+    rewire(st2, `${b.id}.2`, `${b.id}.1`);
+    st2.devs = st2.devs.filter((d) => d !== a && d !== b);
+    st2.wires = st2.wires.filter((w) => w.a.split('.')[0] !== w.b.split('.')[0]);
+    const s = tryOut(st2, [input('fault2', true)]).st;
+    expect(s.devs.find((d) => d.type === 'mcb3')!.st.tripped).toBe(true);
+    expect(s.out.M1).toBe('off');
+    // Two C10s in a row both trip on a short behind the second.
+    const st3 = freshCabinet(C['trm-terminal-strip'].setup);
+    const bb = builder(st3);
+    const f = bb.put('mcb1c', 0, 30);
+    const g = bb.put('mcb1c', 0, 50);
+    bb.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
+    bb.wire(`${f.id}.2`, `${g.id}.1`, 'black', 1);
+    bb.wire(`${g.id}.2`, 'X1N.b', 'black', 1);
+    st3.feed = true;
+    simulate(st3);
+    expect([f.st.tripped, g.st.tripped]).toEqual([true, true]);
+  });
+
+  it('PRT-0-4: a 6 kA breaker bursts on a 9 kA short and the fuse blows; a 10 kA one clears it', () => {
+    const def = C['prt-breaking-capacity'];
+    const ok = tryOut(solved(def), [input('fault', true)]).st;
+    expect(ok.fuse).toBe(false);
+    expect(ok.devs.find((d) => d.type === 'mcb3n')!.st.tripped).toBe(true);
+    const st = solved(def);
+    st.devs.find((d) => d.type === 'mcb3n')!.type = 'mcb3';
+    const s = tryOut(st, [input('fault', true)]).st;
+    expect(s.fuse).toBe(true);
+    expect(burnt(s)).toBe(true);
+    expect(goal(def, /survives/).met(st)).toBe(false);
+  });
+
+  it('PRT-1-1: with no RCD a touch is a shock; N taken past the RCD trips it at once', () => {
+    const def = C['prt-rcd-30ma'];
+    const st = solved(def);
+    const q = st.devs.find((d) => d.type === 'rcd')!;
+    // Bypass the RCD: L and N straight through.
+    rewire(st, `${q.id}.2`, `${q.id}.1`);
+    rewire(st, `${q.id}.4`, `${q.id}.3`);
+    st.devs = st.devs.filter((d) => d !== q);
+    st.wires = st.wires.filter((w) => w.a.split('.')[0] !== w.b.split('.')[0]);
+    const s = tryOut(st, [input('leak', true)]).st;
+    expect(s.alarms).toContain('shock:M1');
+    expect(s.out.M1).toBe('on');
+    // N from X1:N instead of from the RCD.
+    const st2 = solved(def);
+    const q2 = st2.devs.find((d) => d.type === 'rcd')!;
+    rewire(st2, `${q2.id}.4`, 'X1N.b');
+    const r = tryOut(st2, []);
+    expect(r.bad).toBe(true);
+    expect(r.st.devs.find((d) => d.type === 'rcd')!.st.tripped).toBe(true);
+    st2.feed = true;
+    expect(simulate(st2).events.join()).toMatch(/past it, not through its N/);
+  });
+
+  it('PRT-1-2: the light’s N from the RCD trips it; a light in front of the RCD stays on when it trips', () => {
+    const def = C['prt-rcd-n'];
+    const s = tryOut(solved(def), [input('leak2', true)]).st;
+    expect(lit(s, 'lamp')).toBe(true);
+    expect(s.out.M1).toBe('off');
+    const st = solved(def);
+    const h = st.devs.find((d) => d.type === 'lamp')!;
+    const q = st.devs.find((d) => d.type === 'rcd')!;
+    st.wires.find((w) => w.a === `${h.id}.X2`)!.b = `${q.id}.4`;
+    const r = tryOut(st, []);
+    expect(r.st.devs.find((d) => d.id === q.id)!.st.tripped).toBe(true);
+    expect(goal(def, /nothing trips/).met(st)).toBe(false);
+  });
+
+  it('PRT-2-1: the motor breaker at the top of its dial, or a C16, lets a jammed motor cook', () => {
+    const def = C['prt-mpcb-nameplate'];
+    const jam = goal(def, /jams/);
+    const st = solved(def);
+    expect(jam.met(st)).toBe(true);
+    const q = st.devs.find((d) => d.type === 'mpcb')!;
+    q.set = 6.3;
+    expect(jam.met(st)).toBe(false);
+    expect(tryOut(st, [input('jam', true)]).st.alarms).toContain('hot:M1');
+    q.type = 'mcb3';
+    delete q.set;
+    expect(jam.met(st)).toBe(false);
+    // Set below the nameplate, it trips in normal running.
+    const st2 = solved(def);
+    st2.devs.find((d) => d.type === 'mpcb')!.set = 4.5;
+    expect(tryOut(st2, []).bad).toBe(true);
+  });
+
+  it('a breaker or an RCD fed from below works the same: on AC it does not care which way', () => {
+    /** Swaps every wire end on a part's 1 and 2 (3 and 4, 5 and 6). */
+    const flip = (st: CabinetState, type: string) => {
+      const swap: Record<string, string> = { 1: '2', 2: '1', 3: '4', 4: '3', 5: '6', 6: '5' };
+      for (const d of st.devs.filter((x) => x.type === type)) {
+        for (const w of st.wires) for (const end of ['a', 'b'] as const) {
+          const [id, term] = w[end].split('.');
+          if (id === d.id && swap[term]) w[end] = `${id}.${swap[term]}`;
+        }
+      }
+    };
+    for (const [id, types] of [['prt-d-curve', ['mcb1d']], ['prt-rcd-30ma', ['mcb1c', 'rcd']], ['prt-rcd-n', ['rcd', 'mcb1c', 'mcb1']], ['prt-selectivity', ['mcb3', 'mcb1c']], ['prt-mpcb-nameplate', ['mpcb']]] as const) {
+      const def = C[id];
+      const st = solved(def);
+      for (const type of types) flip(st, type);
+      expect(Object.values(wireChecks(st)).flatMap((c) => c.problems), id).toEqual([]);
+      expect(unmet(def, st), id).toEqual([]);
+    }
+    // A C10 fed from below still trips on the transformer's switch-on surge.
+    const st = solved(C['prt-d-curve']);
+    flip(st, 'mcb1d');
+    st.devs.find((d) => d.type === 'mcb1d')!.type = 'mcb1c';
+    expect(tryOut(st, []).st.out.T1).toBe('off');
+  });
+
+  it('a motor breaker comes set to the top of its range', () => {
+    const st = freshCabinet(C['prt-mpcb-nameplate'].setup);
+    expect(addDevice(st, 'mpcb', 0, 60).set).toBe(6.3);
   });
 });

@@ -5,10 +5,10 @@
 
 import { t } from '../i18n';
 
-export type PartType = 'term' | 'termN' | 'termPE' | 'mcb3' | 'mcb1' | 'mcb1c' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu';
+export type PartType = 'term' | 'termN' | 'termPE' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu';
 
 export interface PartDef {
-  /** Width on the rail, mm (one module = 18 mm). */
+  /** Width on the rail, mm (one module = 18 mm); a comb bridge: per pole. */
   w: number;
   /** Device letter (IEC 81346): Q breaker, F control breaker, KM contactor, K relay, S switch, H light, G power supply, X terminal. */
   prefix: string;
@@ -23,6 +23,16 @@ export interface PartDef {
   /** Breakers: rated current (A) and trip curve. */
   rating?: number;
   curve?: string;
+  /** Breakers: the short-circuit current it can still break, kA (Icn, EN 60898; Icu for a motor breaker). */
+  icn?: number;
+  /** A motor breaker: the range its thermal trip can be set to, A. */
+  adjust?: [number, number];
+  /** A motor breaker: its fixed magnetic trip, A (datasheet). */
+  magnetic?: number;
+  /** A residual-current device: its trip current, mA. */
+  ma?: number;
+  /** What a terminal is printed as, where that differs from its key (an RCD's N poles). */
+  labels?: Record<string, string>;
   /** The real product it is: maker, type as printed, order code, datasheet (PDF). */
   maker: string;
   pn: string;
@@ -30,10 +40,10 @@ export interface PartDef {
   datasheet: string;
 }
 
-const DS_SCHRACK = 'https://image.schrackcdn.com/datenblaetter/h_ik600002--_cs.pdf';
 const DS_LTE = 'https://www.oez.cz/zbozi-prilohy/150926_LTE-MI01-2024-CZ.pdf';
 const DS_OEZ_SW = 'https://www.oez.cz/zbozi-prilohy/150952_MSP_MSK_MST_MTX_MT2-MI01-2024-CZ.pdf';
 const DS_MKA = 'https://www.oez.cz/zbozi-prilohy/150932_MKA-MI01-2024-CZ.pdf';
+const DS_LTN = 'https://www.oez.cz/zbozi-prilohy/123599_LTN-MI01-2022_CZ_SK.pdf';
 const DS_FINDER = 'https://cdn.findernet.com/app/uploads/S48EN.pdf';
 
 /**
@@ -42,13 +52,22 @@ const DS_FINDER = 'https://cdn.findernet.com/app/uploads/S48EN.pdf';
  * others (OEZ marks its push-buttons 1-2).
  */
 export const PARTS: Record<PartType, PartDef> = {
-  // Schrack AVK: 0.5–6 mm² solid; a crimped ferrule makes the flexible end clamp like a solid one.
-  term: { w: 6, prefix: 'X', name: t('Terminal block, grey', 'Svorka, šedá'), spec: t('4 mm² · clamps 0.5–6 mm²', '4 mm² · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'Schrack', pn: 'AVK 4', code: 'IK600004', datasheet: DS_SCHRACK }, // i18n-ignore (brand names)
-  termN: { w: 6, prefix: 'X', name: t('Terminal block, blue (N)', 'Svorka, modrá (N)'), spec: t('4 mm² · clamps 0.5–6 mm²', '4 mm² · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'Schrack', pn: 'AVK 4', code: 'IK601004', datasheet: DS_SCHRACK }, // i18n-ignore (brand names)
-  termPE: { w: 6, prefix: 'X', name: t('PE terminal, green-yellow', 'Svorka PE, zelenožlutá'), spec: t('earths the rail · 0.5–6 mm²', 'uzemňuje lištu · 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'Schrack', pn: 'AVK 2,5/4 T', code: 'IK622002', datasheet: DS_SCHRACK }, // i18n-ignore (brand names)
-  mcb3: { w: 52.5, prefix: 'Q', name: t('Circuit breaker, 3-pole', 'Jistič, 3pólový'), spec: t('C16 · 6 kA · clamps 0.75–25 mm²', 'C16 · 6 kA · svírá 0.75–25 mm²'), top: ['1', '3', '5'], bot: ['2', '4', '6'], range: [0.75, 25], rating: 16, curve: 'C', maker: 'OEZ', pn: 'LTE-16C-3', code: 'OEZ:41945', datasheet: DS_LTE },
-  mcb1: { w: 17.5, prefix: 'F', name: t('Circuit breaker, 1-pole', 'Jistič, 1pólový'), spec: t('B6 · guards the control circuit · 0.75–25 mm²', 'B6 · jistí ovládací obvod · 0.75–25 mm²'), top: ['1'], bot: ['2'], range: [0.75, 25], rating: 6, curve: 'B', maker: 'OEZ', pn: 'LTE-6B-1', code: 'OEZ:41876', datasheet: DS_LTE },
-  mcb1c: { w: 17.5, prefix: 'Q', name: t('Circuit breaker 1-pole, motor', 'Jistič 1pólový, pro motor'), spec: t('C10 · guards a motor circuit · 0.75–25 mm²', 'C10 · jistí obvod motoru · 0.75–25 mm²'), top: ['1'], bot: ['2'], range: [0.75, 25], rating: 10, curve: 'C', maker: 'OEZ', pn: 'LTE-10C-1', code: 'OEZ:41891', datasheet: DS_LTE },
+  // WAGO TOPJOB S 2004: 6.2 mm, 0.5–6 mm² solid or fine-stranded, 0.5–4 mm² with an insulated ferrule.
+  term: { w: 6.2, prefix: 'X', name: t('Terminal block, grey', 'Svorka, šedá'), spec: t('4 mm² · push-in · clamps 0.5–6 mm²', '4 mm² · push-in · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1201', code: '2004-1201', datasheet: 'https://datasheet.octopart.com/2004-1201-WAGO-datasheet-182466384.pdf' }, // i18n-ignore (brand names)
+  termN: { w: 6.2, prefix: 'X', name: t('Terminal block, blue (N)', 'Svorka, modrá (N)'), spec: t('4 mm² · push-in · clamps 0.5–6 mm²', '4 mm² · push-in · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1204', code: '2004-1204', datasheet: 'https://datasheet.octopart.com/2004-1204-WAGO-datasheet-182466385.pdf' }, // i18n-ignore (brand names)
+  termPE: { w: 6.2, prefix: 'X', name: t('PE terminal, green-yellow', 'Svorka PE, zelenožlutá'), spec: t('earths the rail · 0.5–6 mm²', 'uzemňuje lištu · 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1207', code: '2004-1207', datasheet: 'https://datasheet.octopart.com/2004-1207-WAGO-datasheet-182466386.pdf' }, // i18n-ignore (brand names)
+  // WAGO 2004-4xx push-in jumper: sits in the jumper slots of 2 to 10 neighbouring 2004 terminal blocks.
+  jumper: { w: 6.2, prefix: '', name: t('Comb bridge', 'Hřebenový můstek'), spec: t('insulated · 32 A · 2 to 10 poles · joins neighbouring terminal blocks', 'izolovaný · 32 A · 2 až 10 pólů · spojí sousední svorky'), top: [], bot: [], range: [0, 0], maker: 'WAGO', pn: '2004-402…410', code: '2004-402…410', datasheet: 'https://datasheet.octopart.com/2004-1201-WAGO-datasheet-182466384.pdf' }, // i18n-ignore (brand names)
+  mcb3: { w: 52.5, prefix: 'Q', name: t('Circuit breaker, 3-pole', 'Jistič, 3pólový'), spec: t('C16 · 6 kA · clamps 0.75–25 mm²', 'C16 · 6 kA · svírá 0.75–25 mm²'), top: ['1', '3', '5'], bot: ['2', '4', '6'], range: [0.75, 25], rating: 16, curve: 'C', icn: 6, maker: 'OEZ', pn: 'LTE-16C-3', code: 'OEZ:41945', datasheet: DS_LTE },
+  mcb1: { w: 17.5, prefix: 'F', name: t('Circuit breaker, 1-pole', 'Jistič, 1pólový'), spec: t('B6 · guards the control circuit · 0.75–25 mm²', 'B6 · jistí ovládací obvod · 0.75–25 mm²'), top: ['1'], bot: ['2'], range: [0.75, 25], rating: 6, curve: 'B', icn: 6, maker: 'OEZ', pn: 'LTE-6B-1', code: 'OEZ:41876', datasheet: DS_LTE },
+  mcb1c: { w: 17.5, prefix: 'Q', name: t('Circuit breaker 1-pole, motor', 'Jistič 1pólový, pro motor'), spec: t('C10 · guards a motor circuit · 0.75–25 mm²', 'C10 · jistí obvod motoru · 0.75–25 mm²'), top: ['1'], bot: ['2'], range: [0.75, 25], rating: 10, curve: 'C', icn: 6, maker: 'OEZ', pn: 'LTE-10C-1', code: 'OEZ:41891', datasheet: DS_LTE },
+  // OEZ LTN: the 10 kA range, same widths and clamps as LTE.
+  mcb3n: { w: 52.5, prefix: 'Q', name: t('Circuit breaker, 3-pole, 10 kA', 'Jistič, 3pólový, 10 kA'), spec: t('C16 · 10 kA · clamps 0.75–25 mm²', 'C16 · 10 kA · svírá 0.75–25 mm²'), top: ['1', '3', '5'], bot: ['2', '4', '6'], range: [0.75, 25], rating: 16, curve: 'C', icn: 10, maker: 'OEZ', pn: 'LTN-16C-3', code: 'OEZ:41789', datasheet: DS_LTN },
+  mcb1d: { w: 17.5, prefix: 'Q', name: t('Circuit breaker 1-pole, D curve', 'Jistič 1pólový, charakteristika D'), spec: t('D10 · 10 kA · for a hard inrush · 0.75–25 mm²', 'D10 · 10 kA · na velký záběrový proud · 0.75–25 mm²'), top: ['1'], bot: ['2'], range: [0.75, 25], rating: 10, curve: 'D', icn: 10, maker: 'OEZ', pn: 'LTN-10D-1', code: 'OEZ:41672', datasheet: DS_LTN },
+  // OEZ LFN: a residual-current device (RCCB) with no overcurrent trip of its own; 2 modules.
+  rcd: { w: 35, prefix: 'Q', name: t('Residual-current device (RCD)', 'Proudový chránič'), spec: t('25 A · 30 mA · 2-pole, L 1-2, N N-N · no overcurrent trip · 0.75–25 mm²', '25 A · 30 mA · 2pólový, L 1-2, N N-N · nejistí proti nadproudu · 0.75–25 mm²'), top: ['1', '3'], bot: ['2', '4'], labels: { 3: 'N', 4: 'N' }, range: [0.75, 25], rating: 25, ma: 30, maker: 'OEZ', pn: 'LFN-25-2-030AC', code: 'OEZ:42409', datasheet: 'https://www.oez.cz/zbozi-prilohy/141061_LFN_MI01-2022-CZ.pdf' },
+  // Schneider TeSys GV2ME10: thermal trip set on a dial, 4–6.3 A; magnetic trip fixed at 91 A.
+  mpcb: { w: 45, prefix: 'Q', name: t('Motor circuit breaker', 'Motorový spouštěč'), spec: t('3-pole · thermal trip set 4–6.3 A · magnetic 91 A · 2.2 kW at 400 V · 1–4 mm²', '3pólový · tepelná spoušť nastavitelná 4–6.3 A · zkratová 91 A · 2.2 kW na 400 V · 1–4 mm²'), top: ['1', '3', '5'], bot: ['2', '4', '6'], range: [1, 4], rating: 6.3, icn: 100, adjust: [4, 6.3], magnetic: 91, maker: 'Schneider Electric', pn: 'GV2ME10', code: 'GV2ME10', datasheet: 'https://download.se.com/files?p_enDocType=Product+Data+Sheet&p_Doc_Ref=GV2ME10_DATASHEET_WW_en-GB&p_File_Name=GV2ME10_DATASHEET_WW_en-GB.pdf' }, // i18n-ignore (brand names)
   km: { w: 45, prefix: 'KM', name: t('Contactor', 'Stykač'), spec: t('coil 230 V AC · AC-1 25 A · 3 NO + 13-14 NO + 21-22 NC · clamps 1–4 mm²', 'cívka 230 V AC · AC-1 25 A · 3 spínací + 13-14 spínací + 21-22 rozpínací · svírá 1–4 mm²'), top: ['A1', '1', '3', '5', '13', '21'], bot: ['A2', '2', '4', '6', '14', '22'], range: [1, 4], maker: 'Schneider Electric', pn: 'LC1D09P7', code: 'LC1D09P7', datasheet: 'https://download.se.com/files?p_enDocType=Product+Data+Sheet&p_Doc_Ref=LC1D09P7_DATASHEET_WW_en-GB&p_File_Name=LC1D09P7_DATASHEET_WW_en-GB.pdf' }, // i18n-ignore (brand names)
   relay: { w: 15.8, prefix: 'K', name: t('Interface relay 230 V AC', 'Vazební relé 230 V AC'), spec: t('coil 230 V AC · 1 change-over, 10 A · 0.5–4 mm²', 'cívka 230 V AC · 1 přepínací, 10 A · 0.5–4 mm²'), top: ['A1', '11'], bot: ['A2', '12', '14'], range: [0.5, 4], maker: 'Finder', pn: '48.31.8.230.0060', code: '48.31.8.230.0060', datasheet: DS_FINDER }, // i18n-ignore (brand names)
   relay24: { w: 15.8, prefix: 'K', name: t('Interface relay 24 V DC', 'Vazební relé 24 V DC'), spec: t('coil 24 V DC · 1 change-over, 10 A, 230 V · 0.5–4 mm²', 'cívka 24 V DC · 1 přepínací, 10 A, 230 V · 0.5–4 mm²'), top: ['A1', '11'], bot: ['A2', '12', '14'], range: [0.5, 4], maker: 'Finder', pn: '48.31.7.024.0050', code: '48.31.7.024.0050', datasheet: DS_FINDER }, // i18n-ignore (brand names)
@@ -61,10 +80,21 @@ export const PARTS: Record<PartType, PartDef> = {
 };
 
 /** The order of the parts bin (a challenge offers some of them). */
-export const BIN_ORDER: PartType[] = ['mcb3', 'mcb1c', 'mcb1', 'km', 'relay', 'relay24', 'psu', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE'];
+export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'jumper'];
 
 export const isTerminal = (type: PartType): boolean => type === 'term' || type === 'termN' || type === 'termPE';
-export const isBreaker = (type: PartType): boolean => type === 'mcb3' || type === 'mcb1' || type === 'mcb1c';
+/** A comb bridge: it clips into terminal blocks, not onto the rail. */
+export const isJumper = (type: PartType): boolean => type === 'jumper';
+export const JUMPER_POLES: [number, number] = [2, 10];
+/** WAGO's order number for an n-pole jumper: 2004-402 … 2004-410. */
+export const jumperPn = (poles: number): string => `2004-4${String(poles).padStart(2, '0')}`;
+/** Breakers: they trip on overcurrent (a motor breaker too). An RCD is not one: it trips only on current lost to earth. */
+export const isBreaker = (type: PartType): boolean => type === 'mcb3' || type === 'mcb3n' || type === 'mcb1' || type === 'mcb1c' || type === 'mcb1d' || type === 'mpcb';
+export const isRcd = (type: PartType): boolean => type === 'rcd';
+/** Parts with a lever the player switches on and off, and that trip by themselves. */
+export const hasLever = (type: PartType): boolean => isBreaker(type) || isRcd(type);
+/** How a terminal is printed on its part. */
+export const termLabel = (type: PartType, term: string): string => PARTS[type].labels?.[term] ?? term;
 export const isCoil = (type: PartType): boolean => type === 'km' || type === 'relay' || type === 'relay24';
 export const isLamp = (type: PartType): boolean => type === 'lamp' || type === 'lampRed';
 

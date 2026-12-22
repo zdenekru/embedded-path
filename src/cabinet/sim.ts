@@ -6,8 +6,10 @@
  */
 
 import { t } from '../i18n';
-import { COLOR, PARTS, clampRange, isBreaker, isCoil, isLamp, size, sizeFor, type WireColor } from './parts';
-import { devName, splitKey, type CabinetState, type Device, type Src } from './model';
+
+const nice = (x: number): string => String(Math.round(x * 10) / 10);
+import { COLOR, PARTS, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isRcd, size, sizeFor, type WireColor } from './parts';
+import { bridged, devName, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
   f(k: string): string;
@@ -44,10 +46,16 @@ function links(d: Device, mode: 'state' | 'prot'): [string, string][] {
     case 'termPE':
       return [['t', 'b']];
     case 'mcb3':
+    case 'mcb3n':
+    case 'mpcb':
       return !all && st.on ? [['1', '2'], ['3', '4'], ['5', '6']] : [];
     case 'mcb1':
     case 'mcb1c':
+    case 'mcb1d':
       return !all && st.on ? [['1', '2']] : [];
+    case 'rcd':
+      // No overcurrent trip: for what protects a wire it is just closed.
+      return all || st.on ? [['1', '2'], ['3', '4']] : [];
     case 'km':
       if (all) return [['1', '2'], ['3', '4'], ['5', '6'], ['13', '14'], ['21', '22']];
       return st.coil ? [['1', '2'], ['3', '4'], ['5', '6'], ['13', '14']] : [['21', '22']];
@@ -68,9 +76,17 @@ function links(d: Device, mode: 'state' | 'prot'): [string, string][] {
 export function nets(st: CabinetState, mode: 'state' | 'prot' = 'state'): UnionFind {
   const uf = unionFind();
   for (const d of st.devs) for (const [a, b] of links(d, mode)) uf.u(`${d.id}.${a}`, `${d.id}.${b}`);
+  // A comb bridge joins the terminal blocks it sits in.
+  for (const j of st.devs) {
+    if (!isJumper(j.type)) continue;
+    const [first, ...rest] = bridged(st, j);
+    for (const d of rest) uf.u(`${first.id}.t`, `${d.id}.t`);
+  }
   for (const w of st.wires) uf.u(w.a, w.b);
   // A float switch outside is a contact between its two terminals: closed while the water is up.
   for (const l of st.setup.loads) if (l.kind === 'float' && (mode === 'prot' || (l.input && st.inputs[l.input]))) uf.u(l.pins[0], l.pins[1]);
+  // A short in a load's cable: its first two cores touch (L and N, or two phases).
+  if (mode === 'state') for (const l of st.setup.loads) if (l.fault && st.inputs[l.fault]) uf.u(l.pins[0], l.pins[1]);
   return uf;
 }
 
@@ -151,8 +167,244 @@ function coilAt(d: Device, x: { v: number; dc: boolean }): { on: boolean; burn: 
   return { on: !x.dc && x.v > 150 && x.v < 300, burn: x.v > 300 };
 }
 
-/** Settles the circuit: trips breakers on a short, pulls coils in one at a time, lights lamps, runs the loads. */
+/** How many times its rated current a breaker's magnetic trip needs at the least: B 3×, C 5×, D 10×. */
+export const INSTANT: Record<string, [number, number]> = { B: [3, 5], C: [5, 10], D: [10, 20] };
+/** A small motor starting draws this many times its running current for a moment. */
+export const INRUSH = 7;
+/** Running current of a pump outside (0.55 kW, 230 V) unless its load says otherwise, A. */
+export const PUMP_A = 4;
+/** Running current of each kind of load when its def gives none, A (three-phase: per phase). */
+export const LOAD_A: Record<LoadKind, number> = { heater3: 13, heater1: 8.7, pump1: PUMP_A, motor3: 4.8, xfmr: 4.3, coil: 0, float: 0 };
+/** Switch-on current of each kind, × its running current: motors about 7, a transformer's core up to 15 and more. */
+export const LOAD_INRUSH: Record<LoadKind, number> = { heater3: 1, heater1: 1, pump1: INRUSH, motor3: INRUSH, xfmr: 15, coil: 1, float: 1 };
+/** A jammed motor draws this many times its rated current. */
+export const JAM = 1.2;
+/**
+ * Thermal trip: a breaker holds this many times its rating for an hour and more (EN 60898: 1.13;
+ * a motor breaker, IEC 60947-4-1 class 10: 1.05). Above it, it trips: in minutes, the game says at once.
+ */
+export const HOLD = 1.13;
+export const HOLD_MOTOR = 1.05;
+
+/** A load's current now: its rating, more if its shaft is jammed. */
+export function loadAmps(st: CabinetState, l: LoadDef): number {
+  return (l.amps ?? LOAD_A[l.kind]) * (l.jam && st.inputs[l.jam] ? JAM : 1);
+}
+const threePhase = (l: LoadDef): boolean => l.kind === 'heater3' || l.kind === 'motor3';
+/** The pins that carry a load's phase current: L, or U V W. */
+const phasePins = (l: LoadDef): string[] => (threePhase(l) ? l.pins : [l.pins[0]]);
+
+/** A breaker's thermal rating now (a motor breaker: where its dial is). */
+export function ratingOf(d: Device): number {
+  return d.set ?? PARTS[d.type].rating ?? 0;
+}
+/** From what current a breaker's magnetic trip may act at once, A. */
+export function instantOf(d: Device): number {
+  const p = PARTS[d.type];
+  return p.magnetic ?? INSTANT[p.curve ?? 'C'][0] * (p.rating ?? 0);
+}
+/** C16, D10, or a motor breaker's setting. */
+export function protLabel(d: Device): string {
+  const p = PARTS[d.type];
+  return p.adjust ? `${nice(ratingOf(d))} A` : `${p.curve}${p.rating}`;
+}
+
+/**
+ * Every breaker pole a current at this terminal flows through: the nearest breaker (whose output
+ * it is joined to with every contact closed), then whatever feeds that one, up to the feed.
+ */
+function upstream(st: CabinetState, uf: UnionFind, key: string, sides = poleSides(st, uf), seen = new Set<string>()): { b: Device; pole: number }[] {
+  const r = uf.f(key);
+  const out: { b: Device; pole: number }[] = [];
+  for (const p of sides) {
+    const k = `${p.b.id}:${p.pole}`;
+    if (seen.has(k) || uf.f(p.down) !== r) continue;
+    seen.add(k);
+    out.push({ b: p.b, pole: p.pole }, ...upstream(st, uf, p.up, sides, seen));
+  }
+  return out;
+}
+
+export interface PoleSide {
+  b: Device;
+  pole: number;
+  /** The terminal on the feed's side, and the one it protects. */
+  up: string;
+  down: string;
+}
+
+/**
+ * Which side of each breaker pole the feed comes from. On AC a breaker does not care: OEZ LTE / LTN,
+ * the GV2ME and the LFN may be fed on 1 or on 2 alike. Walked out from the feed terminals with every
+ * breaker open (`uf` from nets 'prot'): the side reached first is the supply side. A pole the feed
+ * does not reach yet: 1 up, 2 down.
+ */
+export function poleSides(st: CabinetState, uf: UnionFind): PoleSide[] {
+  const poles = st.devs.filter((d) => isBreaker(d.type)).flatMap((b) => PARTS[b.type].top.map((x, i) => ({ b, pole: i, a: `${b.id}.${x}`, z: `${b.id}.${PARTS[b.type].bot[i]}` })));
+  const seen = new Set(st.devs.filter((d) => d.src).map((d) => uf.f(`${d.id}.t`)));
+  let frontier = new Set(seen);
+  const out: PoleSide[] = [];
+  const done = new Set<(typeof poles)[number]>();
+  while (frontier.size) {
+    const next = new Set<string>();
+    for (const p of poles) {
+      if (done.has(p)) continue;
+      const [ra, rz] = [uf.f(p.a), uf.f(p.z)];
+      const fromA = frontier.has(ra);
+      if (!fromA && !frontier.has(rz)) continue;
+      done.add(p);
+      const [up, down] = fromA ? [p.a, p.z] : [p.z, p.a];
+      out.push({ b: p.b, pole: p.pole, up, down });
+      const rd = uf.f(down);
+      if (!seen.has(rd)) {
+        seen.add(rd);
+        next.add(rd);
+      }
+    }
+    frontier = next;
+  }
+  for (const p of poles) if (!done.has(p)) out.push({ b: p.b, pole: p.pole, up: p.a, down: p.z });
+  return out;
+}
+
+/** Current through each breaker pole from these loads (each load's current times f), with the loads' names. */
+function poleCurrents(st: CabinetState, loads: LoadDef[], f: (l: LoadDef) => number): Map<Device, { amps: number; names: string[] }> {
+  const uf = nets(st, 'prot');
+  const per = new Map<string, { b: Device; amps: number; names: string[] }>();
+  for (const l of loads) {
+    for (const pin of phasePins(l)) {
+      for (const { b, pole } of upstream(st, uf, pin)) {
+        const k = `${b.id}:${pole}`;
+        const x = per.get(k) ?? { b, amps: 0, names: [] };
+        x.amps += f(l);
+        if (!x.names.includes(l.name)) x.names.push(l.name);
+        per.set(k, x);
+      }
+    }
+  }
+  // Per breaker, its most loaded pole.
+  const out = new Map<Device, { amps: number; names: string[] }>();
+  for (const x of per.values()) if (!out.has(x.b) || out.get(x.b)!.amps < x.amps) out.set(x.b, { amps: x.amps, names: x.names });
+  return out;
+}
+
+const trip = (b: Device): void => {
+  b.st.on = false;
+  b.st.tripped = true;
+};
+
+/** Settles the circuit: trips breakers on a short, pulls coils in one at a time, lights lamps, runs the loads; then start-up surges, overloads and RCDs. */
 export function simulate(st: CabinetState): SimResult {
+  const was = { ...st.out };
+  const r = settle(st);
+  for (let k = 0; k < 6; k++) {
+    let changed = false;
+    // Loads that just started: their inrush, added up per breaker, trips one whose instant trip is too low (a B curve on a motor).
+    const started = st.setup.loads.filter((l) => st.out[l.id] === 'on' && was[l.id] !== 'on' && (l.inrush ?? LOAD_INRUSH[l.kind]) > 1);
+    for (const [b, x] of poleCurrents(st, started, (l) => (l.inrush ?? LOAD_INRUSH[l.kind]) * loadAmps(st, l))) {
+      const lim = instantOf(b);
+      // It may trip anywhere in its instant band: from the band's bottom on, count on it.
+      if (!b.st.on || x.amps < lim) continue;
+      trip(b);
+      changed = true;
+      const amps = nice(x.amps);
+      const p = PARTS[b.type];
+      r.events.push(p.magnetic
+        ? t(`${b.name} tripped as ${x.names.join(', ')} switched on: ${amps} A for a moment, and its magnetic trip acts from ${p.magnetic} A`, `${b.name} vypadl při zapnutí ${x.names.join(', ')}: na okamžik ${amps} A a jeho zkratová spoušť působí od ${p.magnetic} A`)
+        : t(
+          `${b.name} (${p.curve}${p.rating}) tripped as ${x.names.join(', ')} switched on: it draws many times its current for a moment (${amps} A here), and a ${p.curve} curve may trip instantly from ${INSTANT[p.curve!][0]} × ${p.rating} A = ${lim} A`,
+          `${b.name} (${p.curve}${p.rating}) vypadl při zapnutí ${x.names.join(', ')}: na okamžik si vezme mnohonásobek svého proudu (tady ${amps} A) a charakteristika ${p.curve} smí vypnout okamžitě už od ${INSTANT[p.curve!][0]} × ${p.rating} A = ${lim} A`,
+        ));
+    }
+    // Overload: more than a breaker holds, for minutes on end; its bimetal warms up and trips it.
+    const running = st.setup.loads.filter((l) => st.out[l.id] === 'on');
+    for (const [b, x] of poleCurrents(st, running, (l) => loadAmps(st, l))) {
+      const motor = Boolean(PARTS[b.type].adjust);
+      const hold = ratingOf(b) * (motor ? HOLD_MOTOR : HOLD);
+      if (!b.st.on || x.amps <= hold + 1e-9) continue;
+      trip(b);
+      changed = true;
+      const amps = nice(x.amps);
+      r.events.push(t(
+        `${b.name} (${protLabel(b)}) tripped on overload after a few minutes: ${x.names.join(' + ')} draw ${amps} A, and it holds only up to ${motor ? HOLD_MOTOR : HOLD} × ${nice(ratingOf(b))} A = ${nice(hold)} A`,
+        `${b.name} (${protLabel(b)}) vypadl po pár minutách na přetížení: ${x.names.join(' + ')} berou ${amps} A a on vydrží jen do ${motor ? HOLD_MOTOR : HOLD} × ${nice(ratingOf(b))} A = ${nice(hold)} A`,
+      ));
+    }
+    // RCDs: whatever goes out through one on L must come back through it on N.
+    for (const q of st.devs) {
+      if (!isRcd(q.type) || !q.st.on) continue;
+      // What lies behind it: what its outputs reach with it open (closed, its input and output are one net).
+      q.st.on = false;
+      const behind = nets(st);
+      q.st.on = true;
+      // Fed from below (on 2 and 4), what lies behind it is on 1 and 3: it does not care which way.
+      const fedAt = (k: string): boolean => st.devs.some((d) => d.src && behind.f(`${d.id}.t`) === behind.f(k));
+      const rev = fedAt(`${q.id}.2`) && !fedAt(`${q.id}.1`);
+      const why = rcdTrip(st, r, behind, `${q.id}.${rev ? 1 : 2}`, `${q.id}.${rev ? 3 : 4}`);
+      if (!why) continue;
+      trip(q);
+      changed = true;
+      r.events.push(why(q.name));
+    }
+    if (!changed) break;
+    const again = settle(st);
+    r.events.push(...again.events);
+    r.uf = again.uf;
+    r.live = again.live;
+  }
+  r.events.push(...alarms(st, r));
+  return { events: r.events, uf: r.uf, live: r.live };
+}
+
+/** Why an RCD trips now (a message for its name), or null. `behind` joins its outputs to what they feed, with it open. */
+function rcdTrip(st: CabinetState, r: SimResult, behind: UnionFind, lKey: string, nKey: string): ((name: string) => string) | null {
+  const lOut = behind.f(lKey);
+  const nOut = behind.f(nKey);
+  // Someone touching a live part behind it: current to earth, never back on N.
+  for (const l of st.setup.loads) {
+    if (!l.leak || !st.inputs[l.leak]) continue;
+    const k = l.pins[0];
+    if (r.live.has(r.uf.f(k)) && behind.f(k) === lOut) {
+      return (name) => t(`${name} tripped in about 30 ms: current flowed to earth through the person at ${l.name} and never came back on N. A shock, but a harmless one`, `${name} vypadl asi za 30 ms: proud tekl přes člověka u ${l.name} do země a po N se nevrátil. Rána, ale neškodná`);
+    }
+  }
+  // Every consumer: both its ends behind the RCD, or neither.
+  const ends: [string, string, string][] = [];
+  for (const l of st.setup.loads) if (!threePhase(l) && l.kind !== 'float' && st.out[l.id] === 'on') ends.push([l.name, l.pins[0], l.pins[1]]);
+  for (const d of st.devs) {
+    if (isLamp(d.type) && d.st.lit) ends.push([d.name, `${d.id}.X1`, `${d.id}.X2`]);
+    if (isCoil(d.type) && d.st.coil) ends.push([d.name, `${d.id}.A1`, `${d.id}.A2`]);
+    if (d.type === 'psu' && d.st.lit) ends.push([d.name, `${d.id}.L`, `${d.id}.N`]);
+  }
+  for (const [who, a, b] of ends) {
+    const l = [a, b].some((k) => behind.f(k) === lOut);
+    const n = [a, b].some((k) => behind.f(k) === nOut);
+    if (l === n) continue;
+    return l
+      ? (name) => t(`${name} tripped at once: ${who}’s current goes out through it on L but comes back past it, not through its N. It cannot tell that from current lost to earth`, `${name} vypadl hned: proud ${who} odchází přes něj po L, ale vrací se mimo jeho N. To nerozezná od proudu, který utekl do země`)
+      : (name) => t(`${name} tripped at once: ${who}’s current comes back through its N but went out past it, not through its L. It cannot tell that from current lost to earth`, `${name} vypadl hned: proud ${who} se vrací přes jeho N, ale odešel mimo jeho L. To nerozezná od proudu, který utekl do země`);
+  }
+  return null;
+}
+
+/** Dangers nothing switched off: a person on a live part with no RCD in front, a jammed motor no breaker trips. Each told once, while it lasts. */
+function alarms(st: CabinetState, r: SimResult): string[] {
+  const now: [string, string][] = [];
+  for (const l of st.setup.loads) {
+    if (l.leak && st.inputs[l.leak] && r.live.has(r.uf.f(l.pins[0]))) {
+      now.push([`shock:${l.id}`, t(`Nothing tripped: 230 V drives current through the person at ${l.name} to earth. 30 mA through the chest can stop a heart, and no breaker even notices: only an RCD does`, `Nic nevypadlo: 230 V žene proud přes člověka u ${l.name} do země. 30 mA přes hrudník může zastavit srdce a jistič si toho ani nevšimne: všimne si jen proudový chránič`)]);
+    }
+    if (l.jam && st.inputs[l.jam] && st.out[l.id] === 'on') {
+      now.push([`hot:${l.id}`, t(`${l.name} is jammed and draws ${nice(loadAmps(st, l))} A, and nothing trips: its winding heats up until the insulation burns`, `${l.name} je zablokovaný a bere ${nice(loadAmps(st, l))} A a nic nevypadne: vinutí se hřeje, dokud izolace neshoří`)]);
+    }
+  }
+  const before = new Set(st.alarms ?? []);
+  st.alarms = now.map(([k]) => k);
+  return now.filter(([k]) => !before.has(k)).map(([, m]) => m);
+}
+
+function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
+  const was = { ...st.out };
   const events: string[] = [];
   // A 24 V supply in hiccup mode: it comes back by itself once the short is gone.
   const dcWas = st.dcFault;
@@ -169,20 +421,29 @@ export function simulate(st: CabinetState): SimResult {
         if (!dcWas) events.push(t('The 24 V power supply shut off: short circuit on its output', 'Zdroj 24 V se vypnul: zkrat na výstupu'));
         continue;
       }
-      // The smallest closed breaker that clears the short trips; with none, the feed fuse blows.
-      const cands = st.devs.filter((b) => isBreaker(b.type) && b.st.on).sort((a, b) => (PARTS[a.type].rating ?? 0) - (PARTS[b.type].rating ?? 0));
-      let cleared = false;
-      for (const b of cands) {
+      // The smallest closed breaker that clears the short trips (and any as big as it that clears
+      // it too: two alike in a row both trip); with none, the feed fuse blows.
+      const cands = st.devs.filter((b) => isBreaker(b.type) && b.st.on).sort((a, b) => instantOf(a) - instantOf(b));
+      const clears = (b: Device): boolean => {
         b.st.on = false;
-        if (![...sources(st, nets(st)).values()].some(isShort)) {
-          b.st.tripped = true;
-          events.push(t(`${b.name} tripped: short circuit`, `${b.name} vypadl: zkrat`));
-          cleared = true;
-          break;
-        }
+        const ok = ![...sources(st, nets(st)).values()].some(isShort);
         b.st.on = true;
+        return ok;
+      };
+      const first = cands.find(clears);
+      const out = first ? cands.filter((b) => b === first || (instantOf(b) === instantOf(first) && clears(b))) : [];
+      for (const b of out) {
+        trip(b);
+        const icn = PARTS[b.type].icn ?? Infinity;
+        const ik = st.setup.ik ?? 0;
+        if (icn < ik) {
+          // Too much current to break: the arc does not go out, the breaker is wrecked and the fuse in front has to clear it.
+          b.st.burnt = true;
+          st.fuse = true;
+          events.push(t(`${b.name} could not break the short: up to ${ik} kA flows here and it is rated for ${icn} kA. Its arc did not go out, the breaker burst, and the feed fuse had to clear it`, `${b.name} zkrat nevypnul: teče tu až ${ik} kA a on je stavěný na ${icn} kA. Oblouk nezhasl, jistič se roztrhl a musela to vypnout pojistka přívodu`));
+        } else events.push(t(`${b.name} tripped: short circuit`, `${b.name} vypadl: zkrat`));
       }
-      if (!cleared) {
+      if (!first) {
         st.fuse = true;
         events.push(t(`The ${st.setup.fuseA} A feed fuse blew: a short circuit before any breaker`, `Pojistka ${st.setup.fuseA} A před rozvaděčem se přepálila: zkrat ještě před jističem`));
       }
@@ -231,7 +492,7 @@ export function simulate(st: CabinetState): SimResult {
   }
   for (const l of st.setup.loads) {
     if (l.kind === 'float') continue;
-    if (l.kind === 'heater3') {
+    if (threePhase(l)) {
       const phases = new Set(l.pins.map((k) => potential(srcs, uf, k)).filter((p): p is Src => p !== null && PH.includes(p)));
       st.out[l.id] = phases.size === 3 ? 'on' : phases.size === 2 ? 'part' : 'off';
     } else {
@@ -240,7 +501,7 @@ export function simulate(st: CabinetState): SimResult {
     }
   }
   const live = new Set([...srcs.entries()].filter(([, s]) => PH.some((p) => s.has(p)) || s.has('P24')).map(([r]) => r));
-  return { events, uf, live };
+  return { events, uf, live, was };
 }
 
 /* ------------------------------------------------------------------ wire checks */
@@ -275,7 +536,8 @@ export function kindName(k: WireKind): string {
 /** A terminal of a power circuit: a power breaker, a contactor's main contact, a load's output terminal. */
 function powerTerm(d: Device | undefined, term: string): boolean {
   if (!d) return false;
-  if (d.type === 'mcb3' || d.type === 'mcb1c') return true;
+  if (d.type === 'mcb3' || d.type === 'mcb3n' || d.type === 'mcb1c' || d.type === 'mcb1d' || d.type === 'mpcb') return true;
+  if (d.type === 'rcd') return term === '1' || term === '2';
   if (d.type === 'km') return ['1', '2', '3', '4', '5', '6'].includes(term);
   return Boolean(d.fixed && d.power);
 }
@@ -285,14 +547,24 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
   const uf = nets(st, 'prot');
   const srcs = sources(st, uf, true);
   const byId = new Map(st.devs.map((d) => [d.id, d]));
+  // What each breaker protects: its side away from the feed, whichever terminal that is.
   const outs = new Map<string, Device[]>();
-  for (const b of st.devs) {
-    if (!isBreaker(b.type)) continue;
-    for (const term of PARTS[b.type].bot) {
-      const r = uf.f(`${b.id}.${term}`);
-      outs.set(r, [...(outs.get(r) ?? []), b]);
-    }
+  for (const p of poleSides(st, uf)) {
+    const r = uf.f(p.down);
+    outs.set(r, [...(outs.get(r) ?? []), p.b]);
   }
+  /** A load's N terminal (an output strip's): the size its phase needs, from the breaker that feeds that strip. */
+  const loadN = (d: Device | undefined, term: string): number => {
+    if (!d?.fixed || d.type !== 'termN' || d.ext !== 'bot' || term !== 't') return 0;
+    const strip = st.setup.strips.find((x) => x.terms.some((y) => y.id === d.id));
+    let need = 0;
+    for (const tm of strip?.terms ?? []) {
+      if (!tm.power) continue;
+      const bs = outs.get(uf.f(`${tm.id}.t`)) ?? [];
+      for (const b of bs) need = Math.max(need, sizeFor(PARTS[b.type].rating ?? 0));
+    }
+    return need;
+  };
   const perTerm: Record<string, number> = {};
   for (const w of st.wires) for (const k of [w.a, w.b]) perTerm[k] = (perTerm[k] ?? 0) + 1;
   const res: Record<string, WireCheck> = {};
@@ -317,7 +589,8 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
     } else if (s.has('N')) {
       kind = 'N';
       color = 'lblue';
-      need = 0.75;
+      // The N to a load carries what its phase carries: as thick as the power wires to that load.
+      need = Math.max(0.75, ...ends.map((e) => loadN(e.d, e.term)));
     } else if (s.has('P24') || s.has('M0')) {
       kind = 'dc';
       color = 'dblue';
@@ -331,7 +604,8 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       const b = bs.reduce((a, c) => ((PARTS[c.type].rating ?? 0) < (PARTS[a.type].rating ?? 0) ? c : a));
       const p = PARTS[b.type];
       kind = ends.some((e) => powerTerm(e.d, e.term)) ? 'power' : 'control';
-      prot = `${b.name} ${p.curve}${p.rating}`;
+      // A motor breaker can be turned up to the top of its range: the wire must take that.
+      prot = p.adjust ? `${b.name} ${p.pn} ≤ ${p.rating} A` : `${b.name} ${p.curve}${p.rating}`;
       color = kind === 'control' ? 'red' : 'black';
       need = Math.max(sizeFor(p.rating ?? 0), kind === 'control' ? 0.75 : 0);
       if (kind === 'power') powerNeed = Math.max(powerNeed, need);
@@ -375,7 +649,9 @@ export function tryOut(base: CabinetState, steps: Step[]): { st: CabinetState; b
   st.fuse = false;
   st.dcFault = false;
   st.inputs = {};
-  for (const d of st.devs) d.st = isBreaker(d.type) ? { on: true } : {};
+  st.out = Object.fromEntries(Object.keys(st.out).map((k) => [k, 'off' as const]));
+  st.alarms = [];
+  for (const d of st.devs) d.st = hasLever(d.type) ? { on: true } : {};
   let bad = Boolean(simulate(st).events.length);
   for (const step of steps) {
     step(st);
@@ -391,6 +667,7 @@ export const allSelectors = (on: boolean): Step => each((d) => void (d.type === 
 export const input = (id: string, on: boolean): Step => (st) => void (st.inputs[id] = on);
 export const feed = (on: boolean): Step => (st) => void (st.feed = on);
 export const breakers = (type: Device['type'], on: boolean): Step => each((d) => void (d.type === type && (d.st.on = on)));
+export const tripped = (st: CabinetState, type: Device['type']): boolean => st.devs.some((d) => d.type === type && d.st.tripped);
 export const has = (st: CabinetState, type: Device['type']): boolean => st.devs.some((d) => d.type === type);
 export const lit = (st: CabinetState, type: 'lamp' | 'lampRed'): boolean => st.devs.some((d) => d.type === type && d.st.lit);
 export const burnt = (st: CabinetState): boolean => st.devs.some((d) => d.st.burnt);

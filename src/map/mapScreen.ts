@@ -1,6 +1,6 @@
 import type { Screen } from '../challenge/challengeScreen';
 import { PCB_CHALLENGES } from '../pcb/pcbChallenges';
-import { CAB_CHALLENGES } from '../cabinet/rlyChallenges';
+import { CAB_CHALLENGES } from '../cabinet/cabChallenges';
 import { CHALLENGES } from '../challenge/challenges';
 import { QUIZ_BANKS } from '../quiz/banks';
 import { DEV_MODE, devViewAll, setDevViewAll } from '../devMode';

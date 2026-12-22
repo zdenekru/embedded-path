@@ -33,11 +33,11 @@ export interface CabinetChallengeDef {
 
 /* ------------------------------------------------------------------ shared pieces */
 
-const FEED_1: CabinetSetup['feedText'] = '1/N/PE ~ 230 V 50 Hz';
-const FEED_3: CabinetSetup['feedText'] = '3/N/PE ~ 400/230 V 50 Hz';
+export const FEED_1: CabinetSetup['feedText'] = '1/N/PE ~ 230 V 50 Hz';
+export const FEED_3: CabinetSetup['feedText'] = '3/N/PE ~ 400/230 V 50 Hz';
 
 /** A single-phase feed on X1 (L, N, PE), cable 3G2.5 through an M20 gland. */
-const feed1 = (): StripDef => ({
+export const feed1 = (): StripDef => ({
   name: 'X1', rail: 0, x: 0, ext: 'top', cable: { type: '3G2.5', gland: 'M20', dia: '6–13' },
   terms: [
     { id: 'X1L', label: 'L', type: 'term', src: 'L1', core: { color: 'brown', cs: 2.5 } },
@@ -46,22 +46,22 @@ const feed1 = (): StripDef => ({
   ],
 });
 
-const wiresOk: CabinetGoal = {
+export const wiresOk: CabinetGoal = {
   label: t('Every wire: the right colour, thick enough for its breaker, fits its terminals.', 'Každý vodič: správná barva, dost silný pro svůj jistič, vejde se do svorek.'),
   met: (st) => st.wires.length > 0 && Object.values(wireChecks(st)).every((c) => c.ok),
 };
-const allLocked: CabinetGoal = {
+export const allLocked: CabinetGoal = {
   label: t('Every part locked on its rail.', 'Každý přístroj zamčený na liště.'),
   met: (st) => st.devs.some((d) => !d.fixed) && st.devs.every((d) => d.fixed || d.locked),
 };
 
-const BASIC_BIN: PartType[] = ['term', 'termN', 'termPE'];
+export const BASIC_BIN: PartType[] = ['term', 'termN', 'termPE'];
 
 const coilOn = (st: CabinetState, type: PartType): boolean => st.devs.some((d) => d.type === type && d.st.coil);
 
 /* ------------------------------------------------------------------ knowledge */
 
-const K_CABINET: KnowledgeCard = {
+export const K_CABINET: KnowledgeCard = {
   title: t('A cabinet, not a breadboard', 'Rozvaděč, ne nepájivé pole'),
   html: t(
     '<p>Machines are wired in a <b>cabinet</b>: parts clip onto a 35 mm <b>DIN rail</b>, wires run in slotted <b>ducts</b>, and everything from outside lands on <b>terminal strips</b> (X1, X2…).</p><p>Every wire end gets a <b>ferrule</b> (its colour tells the cross-section) and a <b>heat-shrink marker</b> with the wire’s number, the same number as in the schematic. Lock each part on its rail when it sits where you want it.</p>',
@@ -69,7 +69,7 @@ const K_CABINET: KnowledgeCard = {
   ),
   wiki: 'DIN_rail',
 };
-const K_COLOURS: KnowledgeCard = {
+export const K_COLOURS: KnowledgeCard = {
   title: t('Wire colours', 'Barvy vodičů'),
   html: t(
     '<p>IEC 60204-1 gives every circuit in a machine its colour:</p><ul><li><b>black</b>: power circuits</li><li><b>red</b>: AC control circuits (still 230 V!)</li><li><b>dark blue</b>: DC control circuits (24 V)</li><li><b>light blue</b>: neutral N</li><li><b>green-yellow</b>: protective earth PE, nothing else, ever</li></ul><p>Pick a colour in the wire tool and it tells you why.</p>',
@@ -77,11 +77,11 @@ const K_COLOURS: KnowledgeCard = {
   ),
   wiki: 'Electrical_wiring',
 };
-const K_BREAKER: KnowledgeCard = {
+export const K_BREAKER: KnowledgeCard = {
   title: t('The breaker sets the wire', 'Jistič určuje vodič'),
   html: t(
-    '<p>A <b>circuit breaker</b> trips on a short or an overload, but only above its rating: a B6 lets 6 A through all day. So every wire after it must carry 6 A without cooking: at least 0.75 mm². A wire before any breaker is guarded only by the fuse in front of the cabinet (16 A: 2.5 mm²).</p><p>The datasheet adds one more rule: what the <b>terminal clamps</b>. The breaker (OEZ LTE) takes 0.75–25 mm², but the contactor (Schneider LC1D09) only 1–4 mm², coil and auxiliary contacts included: every wire to a contactor is at least 1 mm². Tap a part to see its datasheet.</p>',
-    '<p><b>Jistič</b> vypne při zkratu nebo přetížení, ale až nad svou hodnotou: B6 pustí 6 A celý den. Každý vodič za ním proto musí 6 A unést, aniž by se vařil: aspoň 0.75 mm². Vodič ještě před jističem chrání jen pojistka před rozvaděčem (16 A: 2.5 mm²).</p><p>Katalogový list přidá ještě jedno pravidlo: co <b>svorka sevře</b>. Jistič (OEZ LTE) bere 0.75–25 mm², ale stykač (Schneider LC1D09) jen 1–4 mm², i na cívce a pomocných kontaktech: každý vodič ke stykači má aspoň 1 mm². Klepni na přístroj a uvidíš jeho katalogový list.</p>',
+    '<p>A <b>circuit breaker</b> trips on a short or an overload, but only above its rating: a B6 lets 6 A through all day. So every wire after it must carry 6 A without cooking: at least 0.75 mm². A wire before any breaker is guarded only by the fuse in front of the cabinet (16 A: 2.5 mm²).</p><p>The datasheet adds one more rule: what the <b>terminal clamps</b>. The breaker (OEZ LTE) takes 0.75–25 mm², but the contactor (Schneider LC1D09) only 1–4 mm², coil and auxiliary contacts included: every wire to a contactor is at least 1 mm². Tap a part to see its datasheet.</p><p>On AC a breaker does not care which way the current flows: feed it on <b>1</b> from the top or on <b>2</b> from below, whatever suits the wiring. The side the feed comes in on is its input; it protects the other.</p>',
+    '<p><b>Jistič</b> vypne při zkratu nebo přetížení, ale až nad svou hodnotou: B6 pustí 6 A celý den. Každý vodič za ním proto musí 6 A unést, aniž by se vařil: aspoň 0.75 mm². Vodič ještě před jističem chrání jen pojistka před rozvaděčem (16 A: 2.5 mm²).</p><p>Katalogový list přidá ještě jedno pravidlo: co <b>svorka sevře</b>. Jistič (OEZ LTE) bere 0.75–25 mm², ale stykač (Schneider LC1D09) jen 1–4 mm², i na cívce a pomocných kontaktech: každý vodič ke stykači má aspoň 1 mm². Klepni na přístroj a uvidíš jeho katalogový list.</p><p>Na střídavém napětí je jističi jedno, kudy proud teče: napájej ho na <b>1</b> shora, nebo na <b>2</b> zdola, jak se to zapojení hodí. Strana, kudy přichází přívod, je jeho vstup; chrání tu druhou.</p>',
   ),
   wiki: 'Circuit_breaker',
 };
@@ -93,7 +93,7 @@ const K_RELAY: KnowledgeCard = {
   ),
   wiki: 'Relay', // i18n-ignore
 };
-const K_SIGNAL: KnowledgeCard = {
+export const K_SIGNAL: KnowledgeCard = {
   title: t('Signals at 24 V', 'Signály na 24 V'),
   html: t(
     '<p>A sensor has no power of its own: a <b>float switch</b> is only a contact that closes when the water lifts it. The cabinet’s <b>24 V DC power supply</b> sends +24 V out to it, and what comes back drives a coil. 24 V is safe to touch and easy to carry on thin cable.</p><p>An <b>interface relay</b> with a 24 V coil turns that signal into a contact that can switch 230 V. The two sides never meet: put 230 V on the 24 V coil and it burns. DC control wires are <b>dark blue</b>.</p>',
@@ -101,7 +101,7 @@ const K_SIGNAL: KnowledgeCard = {
   ),
   wiki: 'Float_switch',
 };
-const K_THREE: KnowledgeCard = {
+export const K_THREE: KnowledgeCard = {
   title: t('Three phases', 'Tři fáze'),
   html: t(
     '<p>The <b>3/N/PE</b> feed brings three phases L1 L2 L3, 400 V between any two, 230 V from each to N. Big loads take all three: a 9 kW heater draws 9000 / (√3 × 400) ≈ 13 A per phase. A <b>contactor</b> switches the three with its main contacts 1-2, 3-4, 5-6; its 230 V coil sits between one phase and N, never between two phases.</p>',
@@ -109,7 +109,7 @@ const K_THREE: KnowledgeCard = {
   ),
   wiki: 'Three-phase_electric_power',
 };
-const K_GLAND: KnowledgeCard = {
+export const K_GLAND: KnowledgeCard = {
   title: t('Cable glands', 'Kabelové průchodky'),
   html: t(
     '<p>Every cable enters the cabinet through a <b>cable gland</b> (M16, M20, M25…). The gland grips the cable’s jacket, seals the hole and takes the pull off the terminals. Each size takes a range of cable diameters: a 5G4 feed (Ø about 14 mm) needs an M25.</p>',
@@ -140,13 +140,13 @@ const firstRail: CabinetChallengeDef = {
   id: 'rly-first-rail',
   title: t('First rail', 'První lišta'),
   brief: t('X1 brings 230 V: L, N and PE. Clip a B6 circuit breaker F1 and a pilot light H1 onto the rail, wire L → F1 → H1 → N, and lock both parts. Mind the colours and the cross-sections. Then switch the feed on: the cabinet goes live and H1 must light.', 'X1 přivádí 230 V: L, N a PE. Nacvakni na lištu jistič B6 F1 a signálku H1, zapoj L → F1 → H1 → N a oba přístroje zamkni. Hlídej barvy a průřezy. Pak zapni přívod: rozvaděč bude pod napětím a H1 musí svítit.'),
-  success: t('A breaker, a light, three wires with ferrules and markers: your first cabinet works, and it is wired by the rules.', 'Jistič, signálka, tři vodiče s dutinkami a bužírkami: tvůj první rozvaděč funguje a je zapojený podle pravidel.'),
+  success: t('A breaker, a light, three wires with ferrules and markers: your first control circuit works, and it is wired by the rules.', 'Jistič, signálka, tři vodiče s dutinkami a bužírkami: tvůj první ovládací obvod funguje a je zapojený podle pravidel.'),
   intro: {
     kicker: t('Automation · Relay Logic', 'Automatizace · Reléová logika'),
-    headline: t('Your first cabinet', 'Tvůj první rozvaděč'),
-    body: t('No more breadboard: machines are built in a cabinet. Parts clip onto DIN rails, wires run through ducts, and every wire is checked the way an inspector would: colour, cross-section, ferrule, marker.', 'Konec nepájivého pole: stroje se staví v rozvaděči. Přístroje se nacvakávají na DIN lišty, vodiče vedou žlaby a každý vodič se kontroluje jako při revizi: barva, průřez, dutinka, bužírka.'),
-    tools: [t('DIN-rail parts: drag them onto a rail, 🔒 locks them', 'Přístroje na DIN lištu: přetáhni je na lištu, 🔒 je zamkne'), t('Wires: drag from terminal to terminal; pick colour and cross-section', 'Vodiče: táhni ze svorky na svorku; vyber barvu a průřez'), t('The feed switch in front of the cabinet: wire with it off, then switch it on', 'Vypínač přívodu před rozvaděčem: zapojuj vypnutý, pak ho zapni')],
-    knowledge: [t('Wire colours by IEC 60204-1', 'Barvy vodičů podle IEC 60204-1'), t('A breaker’s rating sets the wire’s cross-section', 'Hodnota jističe určuje průřez vodiče'), t('Ferrules and numbered markers', 'Dutinky a očíslované bužírky')],
+    headline: t('Control circuits', 'Ovládací obvody'),
+    body: t('The power circuit feeds the loads; the control circuit decides when. Before any chip, machines were run by lights, buttons, relays and contactors, wired so that the wiring itself is the program. It still is in many machines, and every PLC speaks its language.', 'Silová část napájí spotřebiče, ovládací část rozhoduje kdy. Před čipy řídily stroje signálky, tlačítka, relé a stykače, zapojené tak, že program je samo zapojení. V mnoha strojích to tak je dodnes a každé PLC mluví stejným jazykem.'),
+    tools: [t('Pilot lights, push-buttons, a rotary switch', 'Signálky, tlačítka, otočný vypínač'), t('Relays and contactors: a coil and its contacts', 'Relé a stykače: cívka a její kontakty'), t('Red control wires: AC control at 230 V', 'Červené ovládací vodiče: ovládání AC na 230 V')],
+    knowledge: [t('Power circuit and control circuit', 'Silová a ovládací část'), t('A control circuit has its own small breaker', 'Ovládací obvod má vlastní malý jistič'), t('Coils, contacts and their numbers', 'Cívky, kontakty a jejich čísla')],
   },
   knowledge: [K_CABINET, K_COLOURS, K_BREAKER],
   setup: { rails: 1, fuseA: 16, feedText: FEED_1, strips: [feed1()], loads: [] },
@@ -416,7 +416,7 @@ const threePhases: CabinetChallengeDef = {
 };
 
 /** X1's PE reaches X2's PE. */
-function samePE(st: CabinetState): boolean {
+export function samePE(st: CabinetState): boolean {
   const seen = new Set(['X1PE.b']);
   let grew = true;
   while (grew) {
@@ -577,9 +577,4 @@ const interlock: CabinetChallengeDef = {
   },
 };
 
-/** The cards the Cabinet sandbox shows: the ground rules of every cabinet. */
-export const CAB_BASICS: KnowledgeCard[] = [K_CABINET, K_COLOURS, K_BREAKER, K_SIGNAL, K_THREE];
-
-export const CAB_CHALLENGES: Record<string, CabinetChallengeDef> = Object.fromEntries(
-  [firstRail, coilContact, signalIn, threePhases, selfHolding, interlock].map((d) => [d.id, d]),
-);
+export const RLY_CHALLENGES: CabinetChallengeDef[] = [firstRail, coilContact, signalIn, threePhases, selfHolding, interlock];

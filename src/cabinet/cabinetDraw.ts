@@ -5,8 +5,8 @@
  */
 
 import { t } from '../i18n';
-import { COLOR, PARTS, clampRange, size, type PartType } from './parts';
-import { RAIL_MM, TERM_W, devName, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
+import { COLOR, PARTS, clampRange, isJumper, size, termLabel, type PartType } from './parts';
+import { RAIL_MM, TERM_W, devName, devW, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
 
 export const SC = 2.6; // px per mm
 export const RX0 = 82;
@@ -56,7 +56,7 @@ export interface Floating {
 }
 
 export function geom(d: Device, float?: Floating | null): { x0: number; y: number; w: number } {
-  const w = PARTS[d.type].w * SC;
+  const w = devW(d) * SC;
   if (float && float.id === d.id) return { x0: float.x - w / 2, y: float.y, w };
   return { x0: RX0 + d.x * SC, y: RAILS[d.rail], w };
 }
@@ -173,8 +173,8 @@ function lockIcon(d: Device, g: { x0: number; y: number; w: number }): string {
 
 function termNumbers(type: PartType, x0: number, y: number, w: number, fill: string, top = y - 27, bot = y + 33): string {
   const p = PARTS[type];
-  return p.top.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.top.length}" y="${top}" font-size="6.5" text-anchor="middle" fill="${fill}">${n}</text>`).join('')
-    + p.bot.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.bot.length}" y="${bot}" font-size="6.5" text-anchor="middle" fill="${fill}">${n}</text>`).join('');
+  return p.top.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.top.length}" y="${top}" font-size="6.5" text-anchor="middle" fill="${fill}">${termLabel(type, n)}</text>`).join('')
+    + p.bot.map((n, i) => `<text x="${x0 + (w * (i + 0.5)) / p.bot.length}" y="${bot}" font-size="6.5" text-anchor="middle" fill="${fill}">${termLabel(type, n)}</text>`).join('');
 }
 
 /** Each rotary knob's last position, so a turn animates even though the whole cabinet is redrawn. */
@@ -204,6 +204,14 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
   const body = (fill: string, stroke = '#6d7378'): string => `<rect class="cab-outline" x="${x0 + 0.6}" y="${y - 52}" width="${w - 1.2}" height="104" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`;
   const tag = (txt: string, yy: number): string => `<rect x="${cx - Math.min(w / 2 - 3, 16)}" y="${yy - 7}" width="${Math.min(w - 6, 32)}" height="11" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${cx}" y="${yy + 1.5}" font-size="8" text-anchor="middle" class="cab-mono" fill="#222">${txt}</text>`;
   switch (d.type) {
+    case 'jumper': {
+      // WAGO 2004-4xx: a light-grey insulated comb, one leg pushed into each terminal block's jumper slot.
+      const n = d.poles ?? 2;
+      const pw = w / n;
+      let s = `<rect class="cab-outline" x="${x0 + 1.5}" y="${y - 30}" width="${w - 3}" height="11" rx="2" fill="#dfe2e4" stroke="#7d8388" stroke-width=".9"/>`;
+      for (let i = 0; i < n; i++) s += `<rect x="${x0 + pw * i + pw / 2 - 2.2}" y="${y - 27}" width="4.4" height="5" rx="1" fill="#9aa0a5"/>`;
+      return s + `<rect x="${x0 + 3}" y="${y - 29}" width="${w - 6}" height="2" rx="1" fill="#fff" opacity=".7"/>`;
+    }
     case 'term':
     case 'termN':
     case 'termPE': {
@@ -212,10 +220,13 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
         + `<text x="${cx}" y="${y - 1}" font-size="6.5" text-anchor="middle" font-weight="700" fill="#222" transform="rotate(-90 ${cx} ${y - 1})" dominant-baseline="middle">${d.label ?? ''}</text>`;
     }
     case 'mcb3':
-    case 'mcb1': {
+    case 'mcb3n':
+    case 'mcb1':
+    case 'mcb1c':
+    case 'mcb1d': {
       const on = Boolean(st.on);
-      const lw = d.type === 'mcb3' ? w - 22 : 14;
       const p = PARTS[d.type];
+      const lw = p.top.length === 3 ? w - 22 : 14;
       return body('#f3f2ee', '#8f8f8a') + `<rect x="${x0 + 4}" y="${y - 30}" width="${w - 8}" height="52" rx="2" fill="#e7e6e1"/>`
         + termNumbers(d.type, x0, y, w, '#333') + tag(d.name, y - 40)
         + `<text x="${x0 + 6}" y="${y + 18}" font-size="8" font-weight="700" fill="#333">${p.curve}${p.rating}</text>`
@@ -223,7 +234,44 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
         + `<rect x="${cx - lw / 2 + 1}" y="${on ? y - 19 : y - 5}" width="${lw - 2}" height="14" rx="2" fill="#2f3337"/>`
         + `<text x="${cx}" y="${on ? y - 9 : y + 5}" font-size="8" text-anchor="middle" fill="#fff">${on ? 'I' : 'O'}</text></g>`
         + `<rect x="${x0 + w - 12}" y="${y + 12}" width="7" height="7" fill="${on ? '#d32f2f' : '#2e9e3e'}"/>`
+        // Its breaking capacity, boxed as makers print it (6000, 10000 A).
+        + `<rect x="${cx - 9.5}" y="${y - 30}" width="19" height="8" fill="#f3f2ee" stroke="#333" stroke-width=".6"/><text x="${cx}" y="${y - 23.7}" font-size="5.5" text-anchor="middle" fill="#333">${(p.icn ?? 0) * 1000}</text>`
+        + (st.burnt || st.tripped ? `<text x="${cx}" y="${y + 31}" font-size="7" text-anchor="middle" fill="#c62828" font-weight="700">${st.burnt ? t('BURST', 'ROZTRŽENÝ') : t('TRIP', 'VYPADL')}</text>` : '');
+    }
+    case 'rcd': {
+      // OEZ LFN: a breaker-like body, the lever, 30 mA, and the yellow T test button.
+      const on = Boolean(st.on);
+      return body('#f3f2ee', '#8f8f8a') + `<rect x="${x0 + 4}" y="${y - 30}" width="${w - 8}" height="52" rx="2" fill="#e7e6e1"/>`
+        + termNumbers('rcd', x0, y, w, '#333') + tag(d.name, y - 40)
+        + `<text x="${x0 + 6}" y="${y + 18}" font-size="7.5" font-weight="700" fill="#333">30 mA</text>`
+        + `<g data-act="${d.id}"><title>${on ? t('Switch off', 'Vypnout') : t('Switch on', 'Zapnout')}</title><rect x="${cx - 7}" y="${y - 20}" width="14" height="30" rx="2" fill="#cfcfca"/>`
+        + `<rect x="${cx - 6}" y="${on ? y - 19 : y - 5}" width="12" height="14" rx="2" fill="#2f3337"/>`
+        + `<text x="${cx}" y="${on ? y - 9 : y + 5}" font-size="8" text-anchor="middle" fill="#fff">${on ? 'I' : 'O'}</text></g>`
+        + `<g data-rtest="${d.id}"><title>${t('Test button T: leaks a little current past N, as a fault would. A working RCD trips.', 'Zkušební tlačítko T: pustí kousek proudu mimo N, jako by to udělala porucha. Funkční chránič vypadne.')}</title>`
+        + `<circle cx="${x0 + w - 13}" cy="${y - 10}" r="6" fill="#f2c200" stroke="#8a6d00" stroke-width=".8"/><text x="${x0 + w - 13}" y="${y - 7.3}" font-size="7.5" font-weight="700" text-anchor="middle" fill="#333">T</text></g>`
+        + `<rect x="${x0 + w - 12}" y="${y + 12}" width="7" height="7" fill="${on ? '#d32f2f' : '#2e9e3e'}"/>`
         + (st.tripped ? `<text x="${cx}" y="${y + 31}" font-size="7" text-anchor="middle" fill="#c62828" font-weight="700">${t('TRIP', 'VYPADL')}</text>` : '');
+    }
+    case 'mpcb': {
+      // Schneider GV2ME: a black rotary handle (O / I) and the setting dial beside it.
+      const on = Boolean(st.on);
+      const p = PARTS.mpcb;
+      const kx = x0 + 34;
+      const ky = y - 6;
+      const [lo, hi] = p.adjust!;
+      const set = d.set ?? hi;
+      const ang = -120 + ((set - lo) / (hi - lo)) * 240;
+      const dx = x0 + w - 24;
+      const dy = y - 10;
+      return body('#e3e4e5', '#7a7f84') + termNumbers('mpcb', x0, y, w, '#333')
+        + `<rect x="${x0 + 4}" y="${y - 30}" width="${w - 8}" height="52" rx="2" fill="#d4d6d8"/>`
+        + `<g data-act="${d.id}" class="cab-knob"><title>${on ? t('Turn to O', 'Otočit na O') : t('Turn to I', 'Otočit na I')}</title><circle cx="${kx}" cy="${ky}" r="17" fill="transparent"/>`
+        + `<text x="${kx - 19}" y="${ky - 12}" font-size="7" font-weight="700" fill="#333">O</text><text x="${kx + 15}" y="${ky - 12}" font-size="7" font-weight="700" fill="#333">I</text>`
+        + `<g style="${knobStyle(d.id, on, kx, ky)}"><circle cx="${kx}" cy="${ky}" r="11" fill="url(#cab-knob)" stroke="#0d0e0f" stroke-width=".8"/><rect x="${kx - 3.6}" y="${ky - 15}" width="7.2" height="30" rx="3.6" fill="#24272a"/><line x1="${kx}" y1="${ky - 13}" x2="${kx}" y2="${ky - 6}" stroke="#f2f2f2" stroke-width="1.6" stroke-linecap="round"/></g></g>`
+        + `<g><title>${t(`Thermal trip set to ${set} A: tap the part, then − and +`, `Tepelná spoušť nastavená na ${set} A: klepni na přístroj, pak − a +`)}</title><circle cx="${dx}" cy="${dy}" r="11" fill="#f4f4f2" stroke="#555" stroke-width=".8"/>`
+        + `<line x1="${dx}" y1="${dy}" x2="${dx + 8 * Math.sin((ang * Math.PI) / 180)}" y2="${dy - 8 * Math.cos((ang * Math.PI) / 180)}" stroke="#c62828" stroke-width="2" stroke-linecap="round"/><circle cx="${dx}" cy="${dy}" r="2.4" fill="#333"/>`
+        + `<text x="${dx}" y="${dy + 19}" font-size="7.5" font-weight="700" text-anchor="middle" fill="#222">${set} A</text></g>`
+        + tag(d.name, y + 30) + (st.tripped ? `<text x="${kx}" y="${y + 20}" font-size="7" text-anchor="middle" fill="#c62828" font-weight="700">${t('TRIP', 'VYPADL')}</text>` : '');
     }
     case 'km': {
       const on = Boolean(st.coil);
@@ -278,8 +326,11 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
       }
       if (d.type === 'lamp' || d.type === 'lampRed') {
         const [glow, on, off] = d.type === 'lamp' ? ['#7dff7d', '#9dff9d', '#2d6a35'] : ['#ff5a4a', '#ff9a8a', '#7a2a24'];
-        face = (st.lit ? `<circle cx="${cx}" cy="${y - 4}" r="16" fill="${glow}" opacity=".65" filter="url(#cab-glow)"/>` : '')
-          + `<circle cx="${cx}" cy="${y - 4}" r="11" fill="${st.lit ? on : st.burnt ? '#333' : off}" stroke="#111"/>`;
+        // Square lens: a round one is too easily taken for a push-button.
+        face = (st.lit ? `<rect x="${cx - 14}" y="${y - 18}" width="28" height="28" rx="3" fill="${glow}" opacity=".65" filter="url(#cab-glow)"/>` : '')
+          + `<rect x="${cx - 11.5}" y="${y - 15.5}" width="23" height="23" rx="1.5" fill="#1f2224"/>`
+          + `<rect x="${cx - 9}" y="${y - 13}" width="18" height="18" rx="1" fill="${st.lit ? on : st.burnt ? '#333' : off}" stroke="#111" stroke-width=".8"/>`
+          + (st.lit ? `<rect x="${cx - 7}" y="${y - 11}" width="6" height="4" rx="1" fill="#fff" opacity=".45"/>` : '');
       }
       return body('#3a3d40', '#222') + termNumbers(d.type, x0, y, w, '#ddd') + face
         + `<text x="${cx}" y="${y + 15}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#eee">${d.name}</text>`;
@@ -291,16 +342,17 @@ function partSvg(d: Device, float: Floating | null, ghost = false, selected = fa
   const g = geom(d, float);
   const dragging = Boolean(float && float.id === d.id);
   let s = `<g class="cab-dev${d.locked ? ' locked' : ''}${selected ? ' selected' : ''}" data-dev="${d.id}"${ghost || dragging ? ' opacity=".7"' : ''}>`;
-  if (d.locked && !dragging) for (const x of [g.x0 - 3, g.x0 + g.w]) s += `<rect x="${x}" y="${g.y - 22}" width="3" height="44" fill="#4b4f53"/>`;
+  const jumper = isJumper(d.type);
+  if (d.locked && !dragging && !jumper) for (const x of [g.x0 - 3, g.x0 + g.w]) s += `<rect x="${x}" y="${g.y - 22}" width="3" height="44" fill="#4b4f53"/>`;
   s += `<g class="cab-body">${partArt(d, g)}</g>`;
-  if (!ghost && !d.fixed) s += lockIcon(d, g);
+  if (!ghost && !d.fixed && !jumper) s += lockIcon(d, g);
   return `${s}</g>`;
 }
 
 function terminalSvg(tm: Term): string {
   if (isExt(tm)) return `<circle cx="${tm.x}" cy="${tm.y}" r="4.2" fill="#cfd3d6" stroke="#555" stroke-width=".8"/>`;
   const [lo, hi] = clampRange(tm.d.type, tm.term);
-  return `<g data-term="${tm.key}"><title>${devName(tm.d)} · ${tm.term} · ${t(`clamps ${lo}–${hi} mm²`, `svírá ${lo}–${hi} mm²`)}</title><circle cx="${tm.x}" cy="${tm.y}" r="7" fill="transparent"/><circle class="cab-screw" cx="${tm.x}" cy="${tm.y}" r="4.6" fill="#d8dcdf" stroke="#555" stroke-width=".9"/><path d="M${tm.x - 2.6} ${tm.y + 1.2}L${tm.x + 2.6} ${tm.y - 1.2}" stroke="#555" stroke-width="1"/></g>`;
+  return `<g data-term="${tm.key}"><title>${devName(tm.d)} · ${termLabel(tm.d.type, tm.term)} · ${t(`clamps ${lo}–${hi} mm²`, `svírá ${lo}–${hi} mm²`)}</title><circle cx="${tm.x}" cy="${tm.y}" r="7" fill="transparent"/><circle class="cab-screw" cx="${tm.x}" cy="${tm.y}" r="4.6" fill="#d8dcdf" stroke="#555" stroke-width=".9"/><path d="M${tm.x - 2.6} ${tm.y + 1.2}L${tm.x + 2.6} ${tm.y - 1.2}" stroke="#555" stroke-width="1"/></g>`;
 }
 
 /* ------------------------------------------------------------- wires */
@@ -380,7 +432,7 @@ function cables(st: CabinetState, tm: Record<string, Term>, sh: Record<string, n
     const title = t(`Cable gland ${strip.cable.gland} for the ${strip.cable.type} cable (Ø ${strip.cable.dia} mm)`, `Kabelová průchodka ${strip.cable.gland} pro kabel ${strip.cable.type} (Ø ${strip.cable.dia} mm)`);
     s += strip.ext === 'top' ? gland(gx, 0, -1, strip.cable.gland, title) : gland(gx, WALL_BOT + 12, 1, strip.cable.gland, title);
     if (strip.ext === 'top' && strip.terms.some((x) => x.src && x.src !== 'P24' && x.src !== 'M0')) {
-      s += `<text x="${gx + 16}" y="-62" font-size="10" fill="#cfd3d6">${t('feed', 'přívod')} ${st.setup.feedText} · ${t('fuse', 'pojistka')} ${st.setup.fuseA} A gG · ${strip.cable.type}</text>`;
+      s += `<text x="${gx + 16}" y="-62" font-size="10" fill="#cfd3d6">${t('feed', 'přívod')} ${st.setup.feedText} · ${t('fuse', 'pojistka')} ${st.setup.fuseA} A gG${st.setup.ik ? ` · Ik ${st.setup.ik} kA` : ''} · ${strip.cable.type}</text>`;
     }
   }
   return s;
@@ -396,10 +448,18 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
     const hot = on ? '#ff6a1a' : part ? '#c25a20' : '#5a5f63';
     if (on || part) s += `<rect x="${x + 6}" y="${y + 6}" width="98" height="44" rx="4" fill="${hot}" opacity=".55" filter="url(#cab-glow)"/>`;
     for (let i = 0; i < 3; i++) s += `<path d="M${x + 22 + i * 30} ${y + 8} ${[0, 1, 2, 3, 4].map((k) => `L${x + (k % 2 ? 34 : 24) + i * 30} ${y + 14 + k * 8}`).join(' ')}" fill="none" stroke="${hot}" stroke-width="3" stroke-linejoin="round"/>`;
-  } else if (l.kind === 'pump1') {
+  } else if (l.kind === 'heater1') {
+    const hot = on ? '#ff6a1a' : '#5a5f63';
+    if (on) s += `<rect x="${x + 6}" y="${y + 6}" width="98" height="44" rx="4" fill="${hot}" opacity=".55" filter="url(#cab-glow)"/>`;
+    s += `<path d="M${x + 22} ${cy} ${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `L${x + 30 + k * 8} ${cy + (k % 2 ? 10 : -10)}`).join(' ')} L${x + 92} ${cy}" fill="none" stroke="${hot}" stroke-width="3" stroke-linejoin="round"/>`;
+  } else if (l.kind === 'xfmr') {
+    const c = on ? '#ffd27a' : '#888';
+    s += `<rect x="${cx - 26}" y="${cy - 20}" width="52" height="40" rx="3" fill="#2f3337" stroke="#888"/><circle cx="${cx - 7}" cy="${cy}" r="11" fill="none" stroke="${c}" stroke-width="2.5"/><circle cx="${cx + 7}" cy="${cy}" r="11" fill="none" stroke="${c}" stroke-width="2.5"/>`;
+  } else if (l.kind === 'pump1' || l.kind === 'motor3') {
     s += `<circle cx="${cx}" cy="${cy}" r="20" fill="#2f3337" stroke="#888"/><g class="${on ? 'cab-spin' : ''}" style="transform-origin:${cx}px ${cy}px">`
       + [0, 120, 240].map((a) => `<path d="M${cx} ${cy} L${cx + 15} ${cy - 5} L${cx + 15} ${cy + 5} Z" fill="${on ? '#7fd1ff' : '#777'}" transform="rotate(${a} ${cx} ${cy})"/>`).join('') + '</g>'
-      + `<text x="${cx}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">M</text>`;
+      + `<text x="${cx}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">M</text>`
+      + (l.kind === 'motor3' ? `<text x="${cx + 30}" y="${cy + 4}" font-size="9" fill="#ddd" font-weight="700">3~</text>` : '');
   } else if (l.kind === 'coil') {
     s += `<rect x="${cx - 30}" y="${cy - 14}" width="60" height="28" rx="3" fill="#2f3337"/><circle cx="${cx}" cy="${cy}" r="8" fill="${on ? '#9dff9d' : '#2d6a35'}"/>`
       + (on ? `<circle cx="${cx}" cy="${cy}" r="12" fill="#7dff7d" opacity=".55" filter="url(#cab-glow)"/>` : '');
@@ -415,6 +475,17 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   const state = l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : on ? t('running', 'běží') : part ? t('one phase missing: weak', 'chybí fáze: slabě') : t('off', 'stojí');
   s += `<text x="${cx}" y="${y + 70}" font-size="10" text-anchor="middle" fill="#eee" font-weight="600">${l.name} · ${l.desc}</text>`;
   s += `<text x="${cx}" y="${y + 83}" font-size="9.5" text-anchor="middle" fill="${on ? '#ffb27a' : '#aaa'}">${state}</text>`;
+  // What the player can set off out here: one button per thing, red while it is happening.
+  const acts: [string, string, string, string][] = [];
+  if (l.fault) acts.push([l.fault, t('⚡ Short in the cable', '⚡ Zkrat v kabelu'), t('⚡ Short! Tap: repaired', '⚡ Zkrat! Klepni: opraveno'), t('Two cores of the cable touch: a short circuit', 'Dvě žíly kabelu se dotknou: zkrat')]);
+  if (l.leak) acts.push([l.leak, t('✋ Touch the cracked case', '✋ Sáhnout na prasklý kryt'), t('✋ Touching! Tap: let go', '✋ Dotýká se! Klepni: pustit'), t('A person touches a live part: current flows through them to earth', 'Člověk se dotkne živé části: proud teče přes něj do země')]);
+  if (l.jam) acts.push([l.jam, t('⚙ Jam the shaft', '⚙ Zablokovat hřídel'), t('⚙ Jammed! Tap: free it', '⚙ Zablokovaný! Klepni: uvolnit'), t('The load on the shaft is too heavy: the motor draws more than its rated current', 'Zátěž na hřídeli je moc těžká: motor bere víc než svůj jmenovitý proud')]);
+  acts.forEach(([id, off, onTxt, title], i) => {
+    const act = Boolean(st.inputs[id]);
+    const by = y + 90 + i * 17;
+    s += `<g data-input="${id}"><title>${title}</title><rect x="${x}" y="${by}" width="110" height="14" rx="3" fill="${act ? '#c62828' : '#3a3f44'}" stroke="${act ? '#ff8a80' : '#777'}"/>`
+      + `<text x="${cx}" y="${by + 10}" font-size="8.5" text-anchor="middle" fill="#fff">${act ? onTxt : off}</text></g>`;
+  });
   return s;
 }
 
@@ -466,7 +537,9 @@ export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
   }
   s += ductFingers();
   s += cables(st, tm, sh);
-  for (const d of st.devs) if (!(o.float && o.float.id === d.id)) s += partSvg(d, o.float, false, o.selDev === d.id);
+  // Comb bridges over the terminal blocks they sit in.
+  const order = [...st.devs.filter((d) => !isJumper(d.type)), ...st.devs.filter((d) => isJumper(d.type))];
+  for (const d of order) if (!(o.float && o.float.id === d.id)) s += partSvg(d, o.float, false, o.selDev === d.id);
   for (const w of st.wires) {
     for (const k of [w.a, w.b]) {
       const tmk = tm[k];

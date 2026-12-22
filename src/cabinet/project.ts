@@ -11,16 +11,21 @@
 
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { settleParts, type CabinetState, type Device, type Wire, type WireBend } from './model';
-import { COLORS, PARTS, SIZES, type PartType, type WireColor } from './parts';
+import { COLORS, PARTS, SIZES, isJumper, type PartType, type WireColor } from './parts';
 
 /** Every part type there is: a new PartType fails to compile until it is listed here. */
 const PART_TYPES: Record<PartType, true> = {
   term: true,
   termN: true,
   termPE: true,
+  jumper: true,
   mcb3: true,
   mcb1: true,
   mcb1c: true,
+  mcb3n: true,
+  mcb1d: true,
+  rcd: true,
+  mpcb: true,
   km: true,
   relay: true,
   relay24: true,
@@ -36,7 +41,8 @@ const WIRE_COLORS: readonly WireColor[] = COLORS.map((c) => c.id);
 export interface CabinetProject {
   /** Which sandbox setup it was built in. */
   setup: string;
-  parts: { id: string; type: PartType; name: string; rail: number; x: number; locked: boolean }[];
+  /** poles: a comb bridge's; set: a motor breaker's dial. */
+  parts: { id: string; type: PartType; name: string; rail: number; x: number; locked: boolean; poles?: number; set?: number }[];
   wires: { num: number; a: string; b: string; color: WireColor; cs: number; sch?: WireBend }[];
   /** The next wire marker number. */
   next: number;
@@ -48,7 +54,7 @@ export interface CabinetProject {
 export function cabinetProject(setupId: string, st: CabinetState): CabinetProject {
   return {
     setup: setupId,
-    parts: st.devs.filter((d) => !d.fixed).map((d) => ({ id: d.id, type: d.type, name: d.name, rail: d.rail, x: d.x, locked: d.locked })),
+    parts: st.devs.filter((d) => !d.fixed).map((d) => ({ id: d.id, type: d.type, name: d.name, rail: d.rail, x: d.x, locked: d.locked, ...(d.poles ? { poles: d.poles } : {}), ...(d.set !== undefined ? { set: d.set } : {}) })),
     wires: st.wires.map((w) => ({ num: w.num, a: w.a, b: w.b, color: w.color, cs: w.cs, ...(w.sch ? { sch: { ...w.sch } } : {}) })),
     next: st.next,
     schPos: structuredClone(st.schPos),
@@ -89,6 +95,14 @@ export function readCabinetProject(data: unknown, fresh: CabinetState, bin: read
       continue;
     }
     const dev: Device = { id: `d${++st.seq}`, type: pt, name, rail: Math.round(rail), x, locked: raw.locked === true, st: {} };
+    // A comb bridge's poles are checked with its place (settleParts): a bad count takes it off.
+    if (isJumper(pt)) dev.poles = num(raw.poles) ?? 0;
+    // A motor breaker's dial: kept within its range, else back to the top of it.
+    const adj = PARTS[pt].adjust;
+    if (adj) {
+      const v = num(raw.set);
+      dev.set = v !== undefined && v >= adj[0] && v <= adj[1] ? Math.round(v * 10) / 10 : adj[1];
+    }
     st.devs.push(dev);
     idMap.set(oldId, dev.id);
   }
