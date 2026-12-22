@@ -32,6 +32,7 @@ export function cabinetSandbox(bin: PartType[]): CabinetChallengeDef {
     success: '',
     knowledge: CAB_BASICS,
     setup: {
+      enclosure: 'metal',
       fuseA: 25,
       feedText: '3/N/PE ~ 400/230 V 50 Hz',
       strips: [

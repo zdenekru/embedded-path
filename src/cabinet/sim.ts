@@ -9,7 +9,7 @@ import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
 import { COLOR, PARTS, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isRcd, size, sizeFor, type WireColor } from './parts';
-import { bridged, devName, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
+import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
   f(k: string): string;
@@ -82,6 +82,8 @@ export function nets(st: CabinetState, mode: 'state' | 'prot' = 'state'): UnionF
     const [first, ...rest] = bridged(st, j);
     for (const d of rest) uf.u(`${first.id}.t`, `${d.id}.t`);
   }
+  // A PE terminal block's foot clamps onto the DIN rail: the rail joins every PE block on it (in a metal cabinet, every rail).
+  for (const d of st.devs) if (d.type === 'termPE') uf.u(`${d.id}.t`, railNode(st, d.rail));
   for (const w of st.wires) uf.u(w.a, w.b);
   // A float switch outside is a contact between its two terminals: closed while the water is up.
   for (const l of st.setup.loads) if (l.kind === 'float' && (mode === 'prot' || (l.input && st.inputs[l.input]))) uf.u(l.pins[0], l.pins[1]);
@@ -667,6 +669,12 @@ export const allSelectors = (on: boolean): Step => each((d) => void (d.type === 
 export const input = (id: string, on: boolean): Step => (st) => void (st.inputs[id] = on);
 export const feed = (on: boolean): Step => (st) => void (st.feed = on);
 export const breakers = (type: Device['type'], on: boolean): Step => each((d) => void (d.type === type && (d.st.on = on)));
+/** Rails that carry PE: a PE terminal block on it (or, in a metal cabinet, on any rail) brings it. */
+export function earthedRails(st: CabinetState): boolean[] {
+  const uf = nets(st, 'prot');
+  const pe = new Set(st.devs.filter((d) => d.src === 'PE').map((d) => uf.f(`${d.id}.t`)));
+  return Array.from({ length: st.setup.rails ?? 3 }, (_, r) => pe.has(uf.f(railNode(st, r))));
+}
 export const tripped = (st: CabinetState, type: Device['type']): boolean => st.devs.some((d) => d.type === type && d.st.tripped);
 export const has = (st: CabinetState, type: Device['type']): boolean => st.devs.some((d) => d.type === type);
 export const lit = (st: CabinetState, type: 'lamp' | 'lampRed'): boolean => st.devs.some((d) => d.type === type && d.st.lit);

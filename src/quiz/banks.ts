@@ -2028,6 +2028,25 @@ const TRM: QuestionGen[] = [
     },
   },
   {
+    id: 'trm-rail-pe',
+    make(rng) {
+      const metal = pick(rng, [true, false]);
+      const none = t('None: the rails already carry it', 'Žádný: PE už vedou lišty');
+      const one = t('One, to any PE block on the lower rail', 'Jeden, na kteroukoli svorku PE na dolní liště');
+      return choice(
+        rng,
+        metal
+          ? t('A steel cabinet: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Ocelový rozvaděč: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?')
+          : t('A plastic enclosure: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Plastová rozvodnice: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?'),
+        metal ? none : one,
+        [metal ? one : none, t('Three, one to each block', 'Tři, ke každé svorce jeden'), t('Two, in a twin ferrule', 'Dva, ve dvojité dutince')],
+        metal
+          ? t('A green-yellow block clamps onto its rail and joins it. In a steel cabinet the rails sit on a mounting plate bonded to PE, so every rail already carries it.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní. V ocelovém rozvaděči sedí lišty na montážní desce pospojené s PE, takže ho už vede každá lišta.')
+          : t('A green-yellow block clamps onto its rail and joins it, so one wire to any of the three earths the rail and all three. In plastic nothing joins the rails: the lower one needs that wire.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní, takže jeden vodič na kteroukoli ze tří uzemní lištu i všechny tři. V plastu lišty nic nespojuje: dolní ten vodič potřebuje.'),
+      );
+    },
+  },
+  {
     id: 'trm-why-strip',
     make: (rng) =>
       choice(rng, t('Why does a cable from outside land on a terminal strip, not straight on a breaker or contactor?', 'Proč kabel zvenku končí na svorkovnici, a ne rovnou na jističi nebo stykači?'), t('The strip is the border: test, disconnect and swap cables there without touching the inside', 'Svorkovnice je hranice: tam se měří, odpojuje a mění kabely, aniž by se sáhlo dovnitř'), [t('A terminal block protects the cable against overload', 'Svorka chrání kabel proti přetížení'), t('Breakers cannot take copper wire', 'Jističe neberou měděný vodič'), t('Terminal blocks lower the voltage', 'Svorky snižují napětí')], t('Every cable from outside ends on the strip (X1, X2…). A motor can be disconnected or measured there, and the cabinet’s own wiring stays untouched.', 'Každý kabel zvenku končí na svorkovnici (X1, X2…). Motor se tam dá odpojit nebo změřit a vnitřní zapojení rozvaděče zůstane nedotčené.')),

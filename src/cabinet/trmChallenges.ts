@@ -57,6 +57,14 @@ export const K_TERMINALS: KnowledgeCard = {
   ),
   wiki: 'Terminal_block',
 };
+export const K_RAIL: KnowledgeCard = {
+  title: t('The rail carries PE', 'Lišta vede PE'),
+  html: t(
+    '<p>The foot of a green-yellow PE block (WAGO 2004-1207) clamps onto the DIN rail and makes contact with it. So the <b>rail is a PE conductor</b>: every PE block on it is joined to every other, and one PE wire to any of them earths the rail and all of them.</p><ul><li><b>Metal cabinet</b>: the rails are screwed onto the steel mounting plate, which is bonded to the enclosure and to PE. The whole cabinet is one PE: the PE blocks on every rail are joined.</li><li><b>Plastic enclosure</b>: nothing joins the rails. Each rail needs its own PE: a wire to one PE block on it.</li></ul><p>A cable from outside still lands its green-yellow core on a PE block of its own: the rail joins the blocks, it does not replace them.</p>',
+    '<p>Patka zelenožluté svorky PE (WAGO 2004-1207) se sevře na DIN lištu a udělá s ní kontakt. <b>Lišta je tak ochranný vodič</b>: všechny svorky PE na ní jsou spojené navzájem a jeden vodič PE na kteroukoli z nich uzemní lištu i všechny ostatní.</p><ul><li><b>Kovový rozvaděč</b>: lišty jsou přišroubované na ocelovou montážní desku, pospojenou se skříní a s PE. Celý rozvaděč je jedno PE: svorky PE na všech lištách jsou spojené.</li><li><b>Plastová rozvodnice</b>: lišty nic nespojuje. Každá lišta potřebuje vlastní PE: vodič na jednu svorku PE na ní.</li></ul><p>Kabel zvenku pořád přivede svou zelenožlutou žílu na vlastní svorku PE: lišta svorky spojuje, nenahrazuje je.</p>',
+  ),
+  wiki: 'Ground_(electricity)',
+};
 export const K_JUMPER: KnowledgeCard = {
   title: t('The comb bridge', 'Hřebenový můstek'),
   html: t(
@@ -87,8 +95,8 @@ export const K_CURVES: KnowledgeCard = {
 const terminalStrip: CabinetChallengeDef = {
   id: 'trm-terminal-strip',
   title: t('Terminal strip', 'Svorkovnice'),
-  brief: t('The feed comes in on X1 (L, N, PE), pump M1 goes out on X2 (L, N, PE). Clip a circuit breaker Q1 (C10) onto the rail and run L through it to X2:L; N and PE go straight through, blue to blue, green-yellow to green-yellow. Lock Q1, then switch the feed on.', 'Přívod přichází na X1 (L, N, PE), čerpadlo M1 odchází z X2 (L, N, PE). Nacvakni na lištu jistič Q1 (C10) a veď přes něj L na X2:L; N a PE jdou rovnou, modrá na modrou, zelenožlutá na zelenožlutou. Zamkni Q1 a pak zapni přívod.'),
-  success: t('Cable in on X1, cable out on X2, one breaker between: every cabinet starts like this.', 'Kabel dovnitř na X1, kabel ven z X2, mezi nimi jistič: tak začíná každý rozvaděč.'),
+  brief: t('The feed comes in on X1 (L, N, PE), pump M1 goes out on X2 (L, N, PE). Clip a circuit breaker Q1 (C10) onto the rail and run L through it to X2:L; N goes straight through, blue to blue. PE needs no wire: both green-yellow blocks clamp onto the same rail, and the rail joins them. Lock Q1, then switch the feed on.', 'Přívod přichází na X1 (L, N, PE), čerpadlo M1 odchází z X2 (L, N, PE). Nacvakni na lištu jistič Q1 (C10) a veď přes něj L na X2:L; N jde rovnou, modrá na modrou. PE žádný vodič nepotřebuje: obě zelenožluté svorky se svírají na stejnou lištu a lišta je spojí. Zamkni Q1 a pak zapni přívod.'),
+  success: t('Cable in on X1, cable out on X2, one breaker between, and PE carried by the rail itself: every cabinet starts like this.', 'Kabel dovnitř na X1, kabel ven z X2, mezi nimi jistič a PE vede sama lišta: tak začíná každý rozvaděč.'),
   intro: {
     kicker: t('Automation · Terminals & Wires', 'Automatizace · Svorky a vodiče'),
     headline: t('Your first cabinet', 'Tvůj první rozvaděč'),
@@ -96,7 +104,7 @@ const terminalStrip: CabinetChallengeDef = {
     tools: [t('DIN-rail parts: drag them onto a rail, 🔒 locks them', 'Přístroje na DIN lištu: přetáhni je na lištu, 🔒 je zamkne'), t('Terminal strips: the cables from outside land there', 'Svorkovnice: tam končí kabely zvenku'), t('Wires: drag from terminal to terminal; pick colour and cross-section', 'Vodiče: táhni ze svorky na svorku; vyber barvu a průřez'), t('The feed switch in front of the cabinet: wire with it off, then switch it on', 'Vypínač přívodu před rozvaděčem: zapojuj vypnutý, pak ho zapni')],
     knowledge: [t('Grey, blue and green-yellow terminal blocks', 'Šedé, modré a zelenožluté svorky'), t('Wire colours by IEC 60204-1', 'Barvy vodičů podle IEC 60204-1'), t('Ferrules and numbered markers', 'Dutinky a očíslované bužírky')],
   },
-  knowledge: [K_CABINET, K_TERMINALS, K_COLOURS],
+  knowledge: [K_CABINET, K_TERMINALS, K_RAIL, K_COLOURS],
   setup: {
     rails: 1,
     fuseA: 16,
@@ -117,7 +125,7 @@ const terminalStrip: CabinetChallengeDef = {
       met: (st) => has(st, 'mcb1c') && tryOut(st, []).st.out.M1 === 'on' && tryOut(st, [breakers('mcb1c', false)]).st.out.M1 === 'off',
     },
     {
-      label: t('N goes through from X1:N to X2:N, PE from X1:PE to X2:PE.', 'N vede z X1:N na X2:N, PE z X1:PE na X2:PE.'),
+      label: t('N goes through from X1:N to X2:N; PE gets from X1:PE to X2:PE through the rail.', 'N vede z X1:N na X2:N; PE se dostane z X1:PE na X2:PE přes lištu.'),
       met: (st) => joined(st, 'X1N.t', 'X2N.t') && samePE(st),
     },
     wiresOk,
@@ -130,7 +138,6 @@ const terminalStrip: CabinetChallengeDef = {
     b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
     b.wire(`${q.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X1N.b', 'X2N.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1.5);
     st.feed = true;
   },
 };
@@ -147,8 +154,8 @@ const fanStrip = (): StripDef => outStrip('X2', 1, { type: '3 × 3G1', gland: '3
 const combBridge: CabinetChallengeDef = {
   id: 'trm-comb-bridge',
   title: t('Comb bridge', 'Hřebenový můstek'),
-  brief: t('Three cabinet fans M1, M2, M3 hang on X2: their L on X2:1–3, N on X2:N1–N3, PE on X2:PE1–PE3. Feed them all through Q1 (C10), with one wire per clamp: one L wire, one N wire, one PE wire into the strip, and comb bridges to share each of them along its three terminals. Tap a bridge to give it more poles.', 'Tři ventilátory rozvaděče M1, M2, M3 visí na X2: jejich L na X2:1–3, N na X2:N1–N3, PE na X2:PE1–PE3. Napájej je všechny přes Q1 (C10) a s jedním vodičem na svorku: jeden vodič L, jeden N a jeden PE do svorkovnice a hřebenové můstky je rozvedou po třech svorkách. Klepnutím na můstek mu přidáš póly.'),
-  success: t('Three bridges instead of six wire loops: tidy, every clamp free for its own wire, and nothing to come loose.', 'Tři můstky místo šesti smyček z drátu: čisté, každá svorka volná pro svůj vodič a nic se neuvolní.'),
+  brief: t('Three cabinet fans M1, M2, M3 hang on X2: their L on X2:1–3, N on X2:N1–N3, PE on X2:PE1–PE3. Feed them all through Q1 (C10), with one wire per clamp: one L wire and one N wire into the strip, and comb bridges to share each along its three terminals. Tap a bridge to give it more poles. PE needs neither wire nor bridge: this is a steel cabinet, its rails sit on a mounting plate bonded to PE, and every green-yellow block clamps onto a rail.', 'Tři ventilátory rozvaděče M1, M2, M3 visí na X2: jejich L na X2:1–3, N na X2:N1–N3, PE na X2:PE1–PE3. Napájej je všechny přes Q1 (C10) a s jedním vodičem na svorku: jeden vodič L a jeden N do svorkovnice a hřebenové můstky je rozvedou po třech svorkách. Klepnutím na můstek mu přidáš póly. PE nepotřebuje vodič ani můstek: tohle je ocelový rozvaděč, jeho lišty sedí na montážní desce pospojené s PE a každá zelenožlutá svorka se svírá na lištu.'),
+  success: t('Two bridges instead of four wire loops, and PE for free through the steel: tidy, every clamp free for its own wire, and nothing to come loose.', 'Dva můstky místo čtyř smyček z drátu a PE zadarmo přes ocel: čisté, každá svorka volná pro svůj vodič a nic se neuvolní.'),
   intro: {
     kicker: t('Terminals & Wires · New part', 'Svorky a vodiče · Nový díl'),
     headline: t('The comb bridge', 'Hřebenový můstek'),
@@ -156,9 +163,10 @@ const combBridge: CabinetChallengeDef = {
     tools: [t('Comb bridge WAGO 2004-4xx: drop it on terminal blocks side by side', 'Hřebenový můstek WAGO 2004-4xx: pusť ho na svorky vedle sebe'), t('Tap it: − and + set its poles (2 to 10)', 'Klepni na něj: − a + nastaví počet pólů (2 až 10)')],
     knowledge: [t('Bridging terminal blocks', 'Propojování řadových svorek'), t('One wire per clamp', 'Jeden vodič na svorku')],
   },
-  knowledge: [K_JUMPER, K_TERMINALS, K_SECTION],
+  knowledge: [K_JUMPER, K_RAIL, K_TERMINALS, K_SECTION],
   setup: {
     rails: 2,
+    enclosure: 'metal',
     fuseA: 16,
     feedText: FEED_1,
     strips: [feed1(), fanStrip()],
@@ -189,7 +197,6 @@ const combBridge: CabinetChallengeDef = {
         return has(st, 'mcb1c') && !on.bad && ['M1', 'M2', 'M3'].every((m) => on.st.out[m] === 'on' && off.out[m] === 'off');
       },
     },
-    { label: t('PE reaches all three fans: X2:PE1, PE2 and PE3.', 'PE se dostane ke všem třem ventilátorům: X2:PE1, PE2 i PE3.'), met: (st) => [1, 2, 3].every((i) => joined(st, 'X1PE.t', `X2PE${i}.t`)) },
     noTwins,
     wiresOk,
     allLocked,
@@ -197,11 +204,10 @@ const combBridge: CabinetChallengeDef = {
   solve(st) {
     const b = builder(st);
     const q = b.put('mcb1c', 0, 50);
-    for (let g = 0; g < 3; g++) b.bridge(1, FANS + g * 3 * TERM_W, 3);
+    for (let g = 0; g < 2; g++) b.bridge(1, FANS + g * 3 * TERM_W, 3);
     b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
     b.wire(`${q.id}.2`, 'X21.t', 'black', 1);
     b.wire('X1N.b', 'X2N1.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE1.t', 'gy', 1);
   },
 };
 
@@ -210,7 +216,7 @@ const combBridge: CabinetChallengeDef = {
 const thickEnough: CabinetChallengeDef = {
   id: 'trm-thick-enough',
   title: t('Thick enough', 'Dost silný'),
-  brief: t('A 25 A fuse guards the feed X1 (3/N/PE). Heater E1 on X2 runs through a 3-pole Q1 (C16), pump M1 on X3 through Q2 (C10). Wire both, and give every power wire exactly the cross-section its protection asks for: before the breakers the fuse decides, after them the breaker. PE goes to both loads.', 'Přívod X1 (3/N/PE) jistí pojistka 25 A. Topení E1 na X2 jede přes 3pólový Q1 (C16), čerpadlo M1 na X3 přes Q2 (C10). Zapoj obojí a dej každému silovému vodiči přesně ten průřez, který žádá jeho ochrana: před jističi rozhoduje pojistka, za nimi jistič. PE vede k oběma spotřebičům.'),
+  brief: t('A 25 A fuse guards the feed X1 (3/N/PE). Heater E1 on X2 runs through a 3-pole Q1 (C16), pump M1 on X3 through Q2 (C10). Wire both, and give every power wire exactly the cross-section its protection asks for: before the breakers the fuse decides, after them the breaker. PE goes to both loads; their PE blocks share the lower rail.', 'Přívod X1 (3/N/PE) jistí pojistka 25 A. Topení E1 na X2 jede přes 3pólový Q1 (C16), čerpadlo M1 na X3 přes Q2 (C10). Zapoj obojí a dej každému silovému vodiči přesně ten průřez, který žádá jeho ochrana: před jističi rozhoduje pojistka, za nimi jistič. PE vede k oběma spotřebičům; jejich svorky PE sdílejí dolní lištu.'),
   success: t('4 mm² where only the fuse guards, 2.5 mm² after the C16, 1 mm² after the C10: copper where it is needed, none where it is not.', '4 mm² tam, kde hlídá jen pojistka, 2.5 mm² za C16, 1 mm² za C10: měď tam, kde je potřeba, a nikde navíc.'),
   knowledge: [K_SECTION, K_BREAKER, K_TERMINALS],
   setup: {
@@ -288,8 +294,8 @@ const thickEnough: CabinetChallengeDef = {
     b.wire(`${q1.id}.2`, `${q2.id}.1`, 'black', 2.5);
     b.wire(`${q2.id}.2`, 'X3L.t', 'black', 1);
     b.wire('X1N.b', 'X3N.t', 'lblue', 1);
+    // One PE wire to rail 2: the rail joins X2:PE and X3:PE.
     b.wire('X1PE.b', 'X2PE.t', 'gy', 2.5);
-    b.wire('X1PE.b', 'X3PE.t', 'gy', 2.5);
   },
 };
 
@@ -343,4 +349,76 @@ const bOrC: CabinetChallengeDef = {
   },
 };
 
-export const TRM_CHALLENGES: CabinetChallengeDef[] = [terminalStrip, combBridge, thickEnough, bOrC];
+/* ------------------------------------------------------------------ TRM-0-5 */
+
+const CASE = RAIL_MM - 6 * TERM_W;
+const caseStrip = (): StripDef => outStrip('X2', 1, { type: '2 × 3G1', gland: '2 × M16', dia: '4.5–10' }, [
+  ...[1, 2].map((i): StripTermDef => ({ id: `X2${i}`, label: String(i), type: 'term', power: true, core: core('term', 1) })),
+  ...[1, 2].map((i): StripTermDef => ({ id: `X2N${i}`, label: `N${i}`, type: 'termN', core: core('termN', 1) })),
+  ...[1, 2].map((i): StripTermDef => ({ id: `X2PE${i}`, label: `PE${i}`, type: 'termPE', core: core('termPE', 1) })),
+], CASE);
+
+const plasticCase: CabinetChallengeDef = {
+  id: 'trm-plastic-case',
+  title: t('Plastic case', 'Plastová rozvodnice'),
+  brief: t('This time the box is plastic: nothing joins its two rails. The feed X1 sits on the top rail, fans M1 and M2 hang on X2 on the bottom one, their PE cores on X2:PE1 and PE2. Feed both fans through Q1 (C10) with comb bridges for L and N, and bring PE down to the bottom rail with a single wire: the rail shares it with both PE blocks.', 'Tentokrát je rozvodnice plastová: její dvě lišty nic nespojuje. Přívod X1 je na horní liště, ventilátory M1 a M2 visí na X2 na dolní, jejich žíly PE na X2:PE1 a PE2. Napájej oba ventilátory přes Q1 (C10) s hřebenovými můstky pro L a N a dostaň PE na dolní lištu jediným vodičem: lišta ho rozdělí oběma svorkám PE.'),
+  success: t('One green-yellow wire earths the whole bottom rail, and with it every PE block on it. In plastic, each rail needs that wire; in steel, the plate does it for you.', 'Jeden zelenožlutý vodič uzemní celou dolní lištu a s ní každou svorku PE na ní. V plastu potřebuje ten vodič každá lišta; v oceli to za tebe udělá montážní deska.'),
+  knowledge: [K_RAIL, K_TERMINALS, K_JUMPER],
+  setup: {
+    rails: 2,
+    enclosure: 'plastic',
+    fuseA: 16,
+    feedText: FEED_1,
+    strips: [feed1(), caseStrip()],
+    loads: [1, 2].map((i) => ({ id: `M${i}`, name: `M${i}`, desc: t('fan 230 V', 'ventilátor 230 V'), kind: 'pump1' as const, pins: [`X2${i}.b`, `X2N${i}.b`], amps: 0.3 })),
+  },
+  bin: ['mcb1c', 'jumper', ...BASIC_BIN],
+  sch: {
+    title: t('=A1 fans in a plastic box · TRM-0-5', '=A1 ventilátory v plastové rozvodnici · TRM-0-5'),
+    fixed: {
+      X1L: { x: 60, y: 50, dir: 1 }, X1N: { x: 420, y: 50, dir: 1 }, X1PE: { x: 470, y: 50, dir: 1 },
+      ...Object.fromEntries([1, 2].flatMap((i) => {
+        const x = 60 + (i - 1) * 200;
+        return [[`X2${i}`, { x, y: 290, dir: -1 }], [`X2N${i}`, { x: x + 40, y: 310, dir: -1 }], [`X2PE${i}`, { x: x + 80, y: 330, dir: -1 }]];
+      })),
+    },
+    slots: { mcb1c: [{ x: 60, y: 170 }] },
+    loads: Object.fromEntries([1, 2].map((i) => {
+      const x = 60 + (i - 1) * 200;
+      return [`M${i}`, { box: { x: x - 20, y: 370, w: 140, h: 50 }, lines: [[[x, 290], [x, 370]], [[x + 40, 310], [x + 40, 370]], [[x + 80, 330], [x + 80, 370]]] }];
+    })),
+  },
+  goals: [
+    {
+      label: t('Both fans run while Q1 (C10) is on, neither when it is off.', 'Oba ventilátory běží, když je Q1 (C10) zapnutý, žádný, když je vypnutý.'),
+      met: (st) => {
+        const on = tryOut(st, []);
+        const off = tryOut(st, [breakers('mcb1c', false)]).st;
+        return has(st, 'mcb1c') && !on.bad && ['M1', 'M2'].every((m) => on.st.out[m] === 'on' && off.out[m] === 'off');
+      },
+    },
+    { label: t('PE reaches both fans: X2:PE1 and PE2.', 'PE se dostane k oběma ventilátorům: X2:PE1 i PE2.'), met: (st) => [1, 2].every((i) => joined(st, 'X1PE.t', `X2PE${i}.t`)) },
+    {
+      label: t('One PE wire does it: the bottom rail shares it.', 'Stačí jeden vodič PE: dolní lišta ho rozdělí.'),
+      met: (st) => {
+        const c = wireChecks(st);
+        return [1, 2].every((i) => joined(st, 'X1PE.t', `X2PE${i}.t`)) && st.wires.filter((w) => c[w.id].kind === 'PE').length === 1;
+      },
+    },
+    noTwins,
+    wiresOk,
+    allLocked,
+  ],
+  solve(st) {
+    const b = builder(st);
+    const q = b.put('mcb1c', 0, 30);
+    b.bridge(1, CASE, 2);
+    b.bridge(1, CASE + 2 * TERM_W, 2);
+    b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
+    b.wire(`${q.id}.2`, 'X21.t', 'black', 1);
+    b.wire('X1N.b', 'X2N1.t', 'lblue', 1);
+    b.wire('X1PE.b', 'X2PE1.t', 'gy', 1);
+  },
+};
+
+export const TRM_CHALLENGES: CabinetChallengeDef[] = [terminalStrip, combBridge, thickEnough, bOrC, plasticCase];

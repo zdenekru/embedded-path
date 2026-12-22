@@ -114,12 +114,12 @@ describe('cabinets kept in the browser', () => {
     const st = freshCabinet(c.setup);
     c.solve(st);
     const data = JSON.parse(JSON.stringify(cabinetProject(c.id, st)));
-    expect(data.parts.filter((p: { type: string }) => p.type === 'jumper').map((p: { poles: number }) => p.poles)).toEqual([3, 3, 3]);
+    expect(data.parts.filter((p: { type: string }) => p.type === 'jumper').map((p: { poles: number }) => p.poles)).toEqual([3, 3]);
     const back = readCabinetProject(data, freshCabinet(c.setup), c.bin, 2);
     expect(back.skipped.empty).toBe(true);
     expect(back.st.devs.filter((d) => d.type === 'jumper').map((d) => [d.x, d.poles])).toEqual(st.devs.filter((d) => d.type === 'jumper').map((d) => [d.x, d.poles]));
     data.parts.find((p: { type: string }) => p.type === 'jumper').poles = 'many';
-    expect(readCabinetProject(data, freshCabinet(c.setup), c.bin, 2).st.devs.filter((d) => d.type === 'jumper')).toHaveLength(2);
+    expect(readCabinetProject(data, freshCabinet(c.setup), c.bin, 2).st.devs.filter((d) => d.type === 'jumper')).toHaveLength(1);
   });
   it('keeps a motor breaker’s dial; one out of range goes back to the top', () => {
     const c = CAB_CHALLENGES['prt-mpcb-nameplate'];

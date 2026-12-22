@@ -168,6 +168,8 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
     P('t', x, y, d.fixed ? dir : -1);
     P('b', x, y, dir);
     let s = sTerm(x, y, devName(d));
+    // A PE block clamps onto its rail: the protective earth symbol beside it says so.
+    if (d.type === 'termPE') s += `<g><title>${t('Joined to the DIN rail it sits on', 'Spojená s DIN lištou, na které sedí')}</title>${L(x - 3.4, y, x - 9, y)}${L(x - 9, y - 4.5, x - 9, y + 4.5)}${L(x - 11.5, y - 3, x - 11.5, y + 3)}${L(x - 14, y - 1.5, x - 14, y + 1.5)}</g>`;
     // The feed comes in from outside: a stub away from where the wires go.
     if (d.fixed && d.ext === 'top' && d.src && d.src !== 'P24' && d.src !== 'M0') {
       s += dir > 0 ? L(x, y - 3.4, x, y - 22) : L(x - 3.4, y, x - 38, y) + T(x - 50, y + 3, d.label ?? '', 'tl');

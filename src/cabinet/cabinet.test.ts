@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDevice, addWire, bridgeOver, bridged, builder, devName, freeSpot, freshCabinet, jumperSpot, settleParts, type CabinetState } from './model';
-import { breakers, burnt, lit, nets, simulate, tryOut, wireChecks, input, press, selector } from './sim';
+import { breakers, burnt, earthedRails, lit, nets, simulate, tryOut, wireChecks, input, press, selector } from './sim';
 import { bentPath } from './cabinetDraw';
 import { drawSchematic, pieces, schRoute, sheetRef, turnPin } from './schematicDraw';
 import { drawCabinet } from './cabinetDraw';
@@ -322,12 +322,12 @@ describe('terminals and wires', () => {
     const def = C['trm-comb-bridge'];
     const st = solved(def);
     for (const j of st.devs.filter((d) => d.type === 'jumper')) st.devs.splice(st.devs.indexOf(j), 1);
-    for (const g of ['', 'N', 'PE']) {
-      addWire(st, `X2${g}1.t`, `X2${g}2.t`, g === 'N' ? 'lblue' : g === 'PE' ? 'gy' : 'black', 1);
-      addWire(st, `X2${g}2.t`, `X2${g}3.t`, g === 'N' ? 'lblue' : g === 'PE' ? 'gy' : 'black', 1);
+    for (const g of ['', 'N']) {
+      addWire(st, `X2${g}1.t`, `X2${g}2.t`, g === 'N' ? 'lblue' : 'black', 1);
+      addWire(st, `X2${g}2.t`, `X2${g}3.t`, g === 'N' ? 'lblue' : 'black', 1);
     }
     expect(tryOut(st, []).st.out.M3).toBe('on');
-    expect(unmet(def, st)).toEqual([def.goals[2].label]);
+    expect(unmet(def, st)).toEqual([def.goals.find((g) => /One wire per clamp/.test(g.label))!.label]);
   });
 
   it("a motor's start trips a B6 but not a C10", () => {
@@ -378,6 +378,40 @@ describe('cabinet drawing', () => {
   });
 });
 
+
+describe('the rail carries PE', () => {
+  it('joins the PE blocks on one rail; a metal cabinet joins every rail, a plastic one none', () => {
+    const def = C['trm-plastic-case'];
+    const st = freshCabinet(def.setup);
+    const uf = () => nets(st, 'prot');
+    // On the bottom rail, PE1 and PE2 are joined by the rail alone; the feed's PE on the top rail is not.
+    expect(uf().f('X2PE1.t')).toBe(uf().f('X2PE2.t'));
+    expect(uf().f('X1PE.t')).not.toBe(uf().f('X2PE1.t'));
+    expect(earthedRails(st)).toEqual([true, false]);
+    // One PE wire to either block earths the rail and both.
+    addWire(st, 'X1PE.b', 'X2PE2.t', 'gy', 1);
+    expect(uf().f('X1PE.t')).toBe(uf().f('X2PE1.t'));
+    expect(earthedRails(st)).toEqual([true, true]);
+    // The same strips in a metal cabinet: joined through the plate with no wire at all.
+    const metal = freshCabinet({ ...def.setup, enclosure: 'metal' });
+    expect(nets(metal, 'prot').f('X1PE.t')).toBe(nets(metal, 'prot').f('X2PE1.t'));
+    // Only green-yellow blocks touch the rail: grey and blue ones are insulated from it.
+    expect(nets(metal, 'prot').f('X1N.t')).not.toBe(nets(metal, 'prot').f('X1PE.t'));
+  });
+
+  it('TRM-0-5: two PE wires where one does is not the lesson', () => {
+    const def = C['trm-plastic-case'];
+    const st = solved(def);
+    addWire(st, 'X1PE.b', 'X2PE2.t', 'gy', 1);
+    expect(unmet(def, st)).toContain(def.goals.find((g) => /One PE wire/.test(g.label))!.label);
+  });
+
+  it('TRM-0-2: in the steel cabinet PE reaches every fan with no PE wire', () => {
+    const st = solved(C['trm-comb-bridge']);
+    expect(st.wires.some((w) => wireChecks(st)[w.id].kind === 'PE')).toBe(false);
+    for (const i of [1, 2, 3]) expect(nets(st, 'prot').f('X1PE.t')).toBe(nets(st, 'prot').f(`X2PE${i}.t`));
+  });
+});
 
 describe('circuit breakers', () => {
   /** The goal whose label matches. */

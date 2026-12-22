@@ -8,7 +8,7 @@ import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import type { PartType } from './parts';
 import { RAIL_MM, TERM_W, builder, type CabinetSetup, type CabinetState, type StripDef } from './model';
-import { allSelectors, breakers, burnt, feed, has, input, lit, press, selector, tryOut, wireChecks } from './sim';
+import { allSelectors, breakers, burnt, feed, has, input, lit, nets, press, selector, tryOut, wireChecks } from './sim';
 import type { SchLayout } from './schematicDraw';
 
 export interface CabinetGoal {
@@ -385,7 +385,7 @@ const threePhases: CabinetChallengeDef = {
       },
     },
     { label: t('H1 lights while the heater runs.', 'H1 svítí, když topení topí.'), met: (st) => lit(tryOut(st, [allSelectors(true)]).st, 'lamp') && !lit(tryOut(st, []).st, 'lamp') },
-    { label: t('PE from X1 to X2 (the heater’s case).', 'PE z X1 na X2 (kryt topení).'), met: (st) => st.wires.some((w) => [w.a, w.b].includes('X1PE.b')) && tryOut(st, []).st && samePE(st) },
+    { label: t('PE from X1 to X2 (the heater’s case).', 'PE z X1 na X2 (kryt topení).'), met: (st) => samePE(st) },
     wiresOk,
     allLocked,
   ],
@@ -417,23 +417,9 @@ const threePhases: CabinetChallengeDef = {
 
 /** X1's PE reaches X2's PE. */
 export function samePE(st: CabinetState): boolean {
-  const seen = new Set(['X1PE.b']);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const w of st.wires) {
-      for (const [a, b] of [[w.a, w.b], [w.b, w.a]]) {
-        if (seen.has(a) && !seen.has(b)) {
-          seen.add(b);
-          const [id] = b.split('.');
-          const d = st.devs.find((x) => x.id === id);
-          if (d && (d.type === 'term' || d.type === 'termPE' || d.type === 'termN')) for (const s of ['t', 'b']) seen.add(`${id}.${s}`);
-          grew = true;
-        }
-      }
-    }
-  }
-  return [...seen].some((k) => k.startsWith('X2PE.'));
+  // Through wires, terminal blocks, bridges and the rails PE blocks clamp onto.
+  const uf = nets(st, 'prot');
+  return uf.f('X1PE.t') === uf.f('X2PE.t');
 }
 
 /* ------------------------------------------------------------------ RLY-1-1 */

@@ -220,7 +220,6 @@ const dCurve: CabinetChallengeDef = {
       label: t('T1 is behind a breaker: switch it off and T1 goes dead.', 'T1 je za jističem: vypni ho a T1 je bez napětí.'),
       met: (st) => ofType(st, isBreaker).length > 0 && tryOut(st, []).st.out.T1 === 'on' && tryOut(st, [allBreakersOff]).st.out.T1 === 'off',
     },
-    { label: t('PE goes to T1’s case.', 'PE vede na kostru T1.'), met: (st) => joined(st, 'X1PE.t', 'X2PE.t') },
     wiresOk,
     allLocked,
   ],
@@ -230,7 +229,6 @@ const dCurve: CabinetChallengeDef = {
     b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
     b.wire(`${q.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X1N.b', 'X2N.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1);
   },
 };
 
@@ -390,7 +388,6 @@ const rcd30: CabinetChallengeDef = {
       label: t('Someone touches the cracked pump: the RCD trips, M1 stops, nobody gets hurt.', 'Někdo sáhne na prasklé čerpadlo: chránič vypadne, M1 se zastaví, nikomu se nic nestane.'),
       met: (st) => ((s) => rcdTripped(s) && s.out.M1 === 'off' && !shocked(s))(tryOut(st, [input('leak', true)]).st),
     },
-    { label: t('PE goes to the pump.', 'PE vede k čerpadlu.'), met: (st) => joined(st, 'X1PE.t', 'X2PE.t') },
     wiresOk,
     allLocked,
   ],
@@ -403,7 +400,6 @@ const rcd30: CabinetChallengeDef = {
     b.wire(`${q2.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X1N.b', `${q2.id}.3`, 'lblue', 1);
     b.wire(`${q2.id}.4`, 'X2N.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1);
   },
 };
 

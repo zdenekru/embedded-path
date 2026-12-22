@@ -6,6 +6,7 @@
 
 import { t } from '../i18n';
 import { COLOR, PARTS, clampRange, isJumper, size, termLabel, type PartType } from './parts';
+import { earthedRails } from './sim';
 import { RAIL_MM, TERM_W, devName, devW, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
 
 export const SC = 2.6; // px per mm
@@ -130,7 +131,7 @@ export const pad = (n: number): string => String(n).padStart(2, '0');
 
 /* ------------------------------------------------------------- plate */
 
-function plate(): string {
+function plate(metal: boolean, earthed: boolean[]): string {
   let s = `<defs>
     <linearGradient id="cab-plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d4d7d9"/><stop offset="1" stop-color="#bfc3c6"/></linearGradient>
     <linearGradient id="cab-rail" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef0f1"/><stop offset=".5" stop-color="#b9bec2"/><stop offset="1" stop-color="#e3e6e8"/></linearGradient>
@@ -139,13 +140,20 @@ function plate(): string {
     <filter id="cab-glow" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="4"/></filter>
     <radialGradient id="cab-knob" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#5b6066"/><stop offset=".55" stop-color="#2a2d30"/><stop offset="1" stop-color="#141617"/></radialGradient>
   </defs>`;
-  s += `<rect x="-2" y="0" width="684" height="${WALL_BOT + 12}" rx="10" fill="#6a6f74"/>`;
-  s += `<rect x="12" y="${WALL_TOP}" width="656" height="${WALL_BOT - WALL_TOP}" rx="4" fill="url(#cab-plate)"/>`;
+  // Metal: a steel enclosure and mounting plate. Plastic: a light grey moulded box, nothing joining the rails.
+  s += `<rect x="-2" y="0" width="684" height="${WALL_BOT + 12}" rx="${metal ? 10 : 16}" fill="${metal ? '#6a6f74' : '#b9b8b2'}"/>`;
+  s += `<rect x="12" y="${WALL_TOP}" width="656" height="${WALL_BOT - WALL_TOP}" rx="4" fill="${metal ? 'url(#cab-plate)' : '#e6e4de'}"/>`;
+  s += `<text x="676" y="-8" font-size="10" text-anchor="end" fill="#cfd3d6">${metal ? t('Metal cabinet: every rail is PE through the mounting plate', 'Kovový rozvaděč: každá lišta je přes montážní desku PE') : t('Plastic enclosure: each rail on its own', 'Plastová rozvodnice: každá lišta sama za sebe')}</text>`;
   for (const [x, y] of [[24, 24], [656, 24], [24, WALL_BOT - 12], [656, WALL_BOT - 12]]) s += `<circle cx="${x}" cy="${y}" r="4" fill="#8d9296"/>`;
   for (const y of RAILS) {
     s += `<rect x="${RX0 - 8}" y="${y - 18}" width="${RAIL_MM * SC + 16}" height="36" fill="url(#cab-rail)" stroke="#8f959a" stroke-width=".8"/>`;
     for (let x = RX0; x < RX0 + RAIL_MM * SC; x += 26) s += `<rect x="${x}" y="${y - 3}" width="14" height="6" rx="3" fill="#8f959a"/>`;
   }
+  // An earthed rail: a green-yellow end cap.
+  RAILS.forEach((y, i) => {
+    if (!earthed[i]) return;
+    s += `<g><title>${t('This rail carries PE: a green-yellow block on it brings it, and it joins every PE block on it', 'Tato lišta vede PE: přivádí ho zelenožlutá svorka na ní a lišta spojí všechny svorky PE na ní')}</title><rect x="${RX0 - 8}" y="${y - 18}" width="7" height="36" fill="url(#cab-gy)" stroke="#5d6266" stroke-width=".6"/></g>`;
+  });
   for (const y of DUCTS) s += `<rect x="20" y="${y - DH / 2}" width="642" height="${DH}" fill="#9fa5aa"/><rect x="22" y="${y - DH / 2 + 3}" width="638" height="${DH - 6}" fill="#8a9095"/>`;
   const top = DUCTS[0] - DH / 2;
   const hgt = lastDuct() - DUCTS[0] + DH;
@@ -524,7 +532,7 @@ export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
   useRails(st.setup.rails ?? RAIL_Y.length);
   const tm = termMap(st, o.float);
   const sh = shifts(st);
-  let s = plate();
+  let s = plate(st.setup.enclosure === 'metal', earthedRails(st));
   for (const w of st.wires) {
     const a = tm[w.a];
     const b = tm[w.b];
