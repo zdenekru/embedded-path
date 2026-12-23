@@ -136,8 +136,8 @@ export interface CabinetSetup {
   /** The fuse in front of the feed, A gG. */
   fuseA: number;
   /**
-   * Metal: the rails sit on a steel mounting plate bonded to the enclosure, so every rail is one PE.
-   * Plastic (when left out): each rail on its own. Either way a PE terminal block clamps onto its rail.
+   * Metal (when left out): the rails sit on a steel mounting plate bonded to the enclosure, so every rail is one PE.
+   * Plastic: each rail on its own. Either way a PE terminal block clamps onto its rail.
    */
   enclosure?: 'metal' | 'plastic';
   /** The prospective short-circuit current at the feed, kA: a breaker must be able to break it. */
@@ -175,7 +175,7 @@ export interface CabinetState {
 }
 
 /** The conductor a PE terminal block on this rail touches: the rail itself, or in a metal cabinet the whole plate. */
-export const railNode = (st: CabinetState, rail: number): string => (st.setup.enclosure === 'metal' ? 'rail:plate' : `rail:${rail}`);
+export const railNode = (st: CabinetState, rail: number): string => (st.setup.enclosure === 'plastic' ? `rail:${rail}` : 'rail:plate');
 
 /** Usable rail length, mm, and how many rails. */
 export const RAIL_MM = 218;

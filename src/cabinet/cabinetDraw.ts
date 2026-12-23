@@ -532,7 +532,7 @@ export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
   useRails(st.setup.rails ?? RAIL_Y.length);
   const tm = termMap(st, o.float);
   const sh = shifts(st);
-  let s = plate(st.setup.enclosure === 'metal', earthedRails(st));
+  let s = plate(st.setup.enclosure !== 'plastic', earthedRails(st));
   for (const w of st.wires) {
     const a = tm[w.a];
     const b = tm[w.b];

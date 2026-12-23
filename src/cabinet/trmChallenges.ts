@@ -216,7 +216,7 @@ const combBridge: CabinetChallengeDef = {
 const thickEnough: CabinetChallengeDef = {
   id: 'trm-thick-enough',
   title: t('Thick enough', 'Dost silný'),
-  brief: t('A 25 A fuse guards the feed X1 (3/N/PE). Heater E1 on X2 runs through a 3-pole Q1 (C16), pump M1 on X3 through Q2 (C10). Wire both, and give every power wire exactly the cross-section its protection asks for: before the breakers the fuse decides, after them the breaker. PE goes to both loads; their PE blocks share the lower rail.', 'Přívod X1 (3/N/PE) jistí pojistka 25 A. Topení E1 na X2 jede přes 3pólový Q1 (C16), čerpadlo M1 na X3 přes Q2 (C10). Zapoj obojí a dej každému silovému vodiči přesně ten průřez, který žádá jeho ochrana: před jističi rozhoduje pojistka, za nimi jistič. PE vede k oběma spotřebičům; jejich svorky PE sdílejí dolní lištu.'),
+  brief: t('A 25 A fuse guards the feed X1 (3/N/PE). Heater E1 on X2 runs through a 3-pole Q1 (C16), pump M1 on X3 through Q2 (C10). Wire both, and give every power wire exactly the cross-section its protection asks for: before the breakers the fuse decides, after them the breaker. PE needs no wire: the cabinet is steel, its rails carry it to both loads.', 'Přívod X1 (3/N/PE) jistí pojistka 25 A. Topení E1 na X2 jede přes 3pólový Q1 (C16), čerpadlo M1 na X3 přes Q2 (C10). Zapoj obojí a dej každému silovému vodiči přesně ten průřez, který žádá jeho ochrana: před jističi rozhoduje pojistka, za nimi jistič. PE žádný vodič nepotřebuje: rozvaděč je ocelový a jeho lišty ho dovedou k oběma spotřebičům.'),
   success: t('4 mm² where only the fuse guards, 2.5 mm² after the C16, 1 mm² after the C10: copper where it is needed, none where it is not.', '4 mm² tam, kde hlídá jen pojistka, 2.5 mm² za C16, 1 mm² za C10: měď tam, kde je potřeba, a nikde navíc.'),
   knowledge: [K_SECTION, K_BREAKER, K_TERMINALS],
   setup: {
@@ -273,7 +273,6 @@ const thickEnough: CabinetChallengeDef = {
       label: t('M1 pumps through Q2 (C10).', 'M1 čerpá přes Q2 (C10).'),
       met: (st) => has(st, 'mcb1c') && tryOut(st, []).st.out.M1 === 'on' && tryOut(st, [breakers('mcb1c', false)]).st.out.M1 === 'off',
     },
-    { label: t('PE from X1 to the heater (X2) and the pump (X3).', 'PE z X1 k topení (X2) i k čerpadlu (X3).'), met: (st) => joined(st, 'X1PE.t', 'X2PE.t') && joined(st, 'X1PE.t', 'X3PE.t') },
     {
       label: t('No copper wasted: every power wire and its N exactly as thick as its protection asks.', 'Žádná měď navíc: každý silový vodič i jeho N přesně tak silný, jak žádá jeho ochrana.'),
       met: (st) => exact(st, ['feed', 'power', 'N']),
@@ -294,8 +293,6 @@ const thickEnough: CabinetChallengeDef = {
     b.wire(`${q1.id}.2`, `${q2.id}.1`, 'black', 2.5);
     b.wire(`${q2.id}.2`, 'X3L.t', 'black', 1);
     b.wire('X1N.b', 'X3N.t', 'lblue', 1);
-    // One PE wire to rail 2: the rail joins X2:PE and X3:PE.
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 2.5);
   },
 };
 
@@ -343,7 +340,6 @@ const bOrC: CabinetChallengeDef = {
     b.wire(`${q.id}.1`, `${f.id}.1`, 'black', 2.5);
     b.wire(`${q.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X2N.t', 'X1N.b', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1.5);
     b.wire(`${f.id}.2`, `${h.id}.X1`, 'red', 0.75);
     b.wire(`${h.id}.X2`, 'X1N.b', 'lblue', 0.75);
   },

@@ -11,7 +11,7 @@ import { t } from '../i18n';
 import { RAIL_MM, TERM_W, builder, type CabinetState, type Device, type StripDef } from './model';
 import { burnt, each, has, input, lit, tryOut } from './sim';
 import { BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_COLOURS, K_THREE, allLocked, feed1, wiresOk, type CabinetChallengeDef } from './rlyChallenges';
-import { K_CURVES, K_SECTION, core, joined, lnpe, outStrip } from './trmChallenges';
+import { K_CURVES, K_SECTION, core, lnpe, outStrip } from './trmChallenges';
 import { isBreaker, isRcd, type PartType } from './parts';
 
 /* ------------------------------------------------------------------ shared pieces */
@@ -184,8 +184,6 @@ const overload: CabinetChallengeDef = {
     b.wire(`${q2.id}.2`, 'X31.t', 'black', 1);
     b.wire('X1N.b', 'X2N.t', 'lblue', 1);
     b.wire('X1N.b', 'X3N.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1);
-    b.wire('X1PE.b', 'X3PE.t', 'gy', 1);
   },
 };
 
@@ -301,7 +299,6 @@ const selectivity: CabinetChallengeDef = {
     b.wire(`${f1.id}.2`, `${h1.id}.X1`, 'red', 0.75);
     b.wire(`${h1.id}.X2`, 'X1N.b', 'lblue', 0.75);
     b.wire('X1N.b', 'X2N.t', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 2.5);
   },
 };
 
@@ -340,7 +337,6 @@ const breakingCapacity: CabinetChallengeDef = {
       label: t('A short in E1’s cable: the breaker clears it and survives, the feed fuse holds.', 'Zkrat v kabelu E1: jistič ho vypne a přežije, pojistka přívodu vydrží.'),
       met: (st) => ofType(st, isBreaker).length > 0 && ((s) => !s.fuse && !burnt(s) && s.out.E1 === 'off')(tryOut(st, [input('fault', true)]).st),
     },
-    { label: t('PE goes to E1.', 'PE vede k E1.'), met: (st) => joined(st, 'X1PE.t', 'X2PE.t') },
     wiresOk,
     allLocked,
   ],
@@ -353,7 +349,6 @@ const breakingCapacity: CabinetChallengeDef = {
     b.wire(`${q.id}.2`, 'X2U.t', 'black', 2.5);
     b.wire(`${q.id}.4`, 'X2V.t', 'black', 2.5);
     b.wire(`${q.id}.6`, 'X2W.t', 'black', 2.5);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 2.5);
   },
 };
 
@@ -475,7 +470,6 @@ const rcdN: CabinetChallengeDef = {
     b.wire(`${q1.id}.4`, 'X2N.t', 'lblue', 1);
     b.wire(`${f1.id}.2`, `${h1.id}.X1`, 'red', 0.75);
     b.wire(`${h1.id}.X2`, 'X1N.b', 'lblue', 0.75);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1);
   },
 };
 
@@ -519,7 +513,6 @@ const nameplate: CabinetChallengeDef = {
       label: t('The belt jams: Q1 trips and M1 stops before its winding cooks.', 'Pás se zasekne: Q1 vypadne a M1 se zastaví dřív, než se mu upeče vinutí.'),
       met: (st) => has(st, 'mpcb') && ((s) => s.out.M1 === 'off' && !cooked(s) && s.devs.some((d) => d.type === 'mpcb' && d.st.tripped))(tryOut(st, [input('jam', true)]).st),
     },
-    { label: t('PE goes to the motor.', 'PE vede k motoru.'), met: (st) => joined(st, 'X1PE.t', 'X2PE.t') },
     wiresOk,
     allLocked,
   ],
@@ -533,7 +526,6 @@ const nameplate: CabinetChallengeDef = {
     b.wire(`${q.id}.2`, 'X2U.t', 'black', 1);
     b.wire(`${q.id}.4`, 'X2V.t', 'black', 1);
     b.wire(`${q.id}.6`, 'X2W.t', 'black', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1);
   },
 };
 

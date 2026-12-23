@@ -327,7 +327,7 @@ const signalIn: CabinetChallengeDef = {
 const threePhases: CabinetChallengeDef = {
   id: 'rly-three-phases',
   title: t('Three phases', 'Tři fáze'),
-  brief: t('The feed X1 brings three phases, 3/N/PE 400/230 V. Switch the 9 kW heater E1 on X2 with contactor KM1 behind a 3-pole breaker Q1 (C16). Control at 230 V: L1 after Q1 → F1 (B6) → selector S1 → KM1’s coil → N. H1 shows the heater runs; PE goes from X1 to X2.', 'Přívod X1 přivádí tři fáze, 3/N/PE 400/230 V. Spínej topení E1 o 9 kW na X2 stykačem KM1 za 3pólovým jističem Q1 (C16). Ovládání na 230 V: L1 za Q1 → F1 (B6) → přepínač S1 → cívka KM1 → N. H1 ukazuje, že topení topí; PE vede z X1 na X2.'),
+  brief: t('The feed X1 brings three phases, 3/N/PE 400/230 V. Switch the 9 kW heater E1 on X2 with contactor KM1 behind a 3-pole breaker Q1 (C16). Control at 230 V: L1 after Q1 → F1 (B6) → selector S1 → KM1’s coil → N. H1 shows the heater runs. PE needs no wire: the cabinet is steel, and its rails carry PE from X1 to X2.', 'Přívod X1 přivádí tři fáze, 3/N/PE 400/230 V. Spínej topení E1 o 9 kW na X2 stykačem KM1 za 3pólovým jističem Q1 (C16). Ovládání na 230 V: L1 za Q1 → F1 (B6) → přepínač S1 → cívka KM1 → N. H1 ukazuje, že topení topí. PE žádný vodič nepotřebuje: rozvaděč je ocelový a jeho lišty dovedou PE z X1 na X2.'),
   success: t('Power and control, black and red, 4, 2.5 and 1 mm²: a real heater panel.', 'Silová a ovládací část, černá a červená, 4, 2.5 a 1 mm²: skutečný rozvaděč topení.'),
   knowledge: [K_THREE, K_BREAKER, K_GLAND],
   setup: {
@@ -385,7 +385,6 @@ const threePhases: CabinetChallengeDef = {
       },
     },
     { label: t('H1 lights while the heater runs.', 'H1 svítí, když topení topí.'), met: (st) => lit(tryOut(st, [allSelectors(true)]).st, 'lamp') && !lit(tryOut(st, []).st, 'lamp') },
-    { label: t('PE from X1 to X2 (the heater’s case).', 'PE z X1 na X2 (kryt topení).'), met: (st) => samePE(st) },
     wiresOk,
     allLocked,
   ],
@@ -411,7 +410,6 @@ const threePhases: CabinetChallengeDef = {
     b.wire(`${km.id}.A1`, `${h1.id}.X1`, 'red', 1);
     b.wire(`${km.id}.A2`, 'X1N.b', 'lblue', 1);
     b.wire(`${h1.id}.X2`, `${km.id}.A2`, 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 2.5);
   },
 };
 
@@ -480,7 +478,6 @@ const selfHolding: CabinetChallengeDef = {
     b.wire(`${q.id}.2`, `${km.id}.1`, 'black', 1);
     b.wire(`${km.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X2N.t', 'X1N.b', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1.5);
     b.wire(`${q.id}.2`, `${f.id}.1`, 'black', 1);
     b.wire(`${f.id}.2`, `${stop.id}.11`, 'red', 1);
     b.wire(`${stop.id}.12`, `${start.id}.13`, 'red', 1);
@@ -550,7 +547,6 @@ const interlock: CabinetChallengeDef = {
     b.wire(`${k1.id}.2`, 'X21.t', 'black', 1);
     b.wire(`${k2.id}.2`, 'X22.t', 'black', 1);
     b.wire('X2N.t', 'X1N.b', 'lblue', 1);
-    b.wire('X1PE.b', 'X2PE.t', 'gy', 1.5);
     b.wire(`${q.id}.2`, `${f.id}.1`, 'black', 1);
     b.wire(`${f.id}.2`, `${s1.id}.13`, 'red', 1);
     b.wire(`${f.id}.2`, `${s2.id}.13`, 'red', 1);

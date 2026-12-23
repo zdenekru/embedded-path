@@ -364,7 +364,7 @@ describe('terminals and wires', () => {
     const st = solved(def);
     st.wires.find((w) => w.b === 'X3L.t')!.cs = 2.5;
     expect(Object.values(wireChecks(st)).every((c) => c.ok)).toBe(true);
-    expect(unmet(def, st)).toEqual([def.goals[3].label]);
+    expect(unmet(def, st)).toEqual([def.goals[2].label]);
   });
 });
 
@@ -397,6 +397,19 @@ describe('the rail carries PE', () => {
     expect(nets(metal, 'prot').f('X1PE.t')).toBe(nets(metal, 'prot').f('X2PE1.t'));
     // Only green-yellow blocks touch the rail: grey and blue ones are insulated from it.
     expect(nets(metal, 'prot').f('X1N.t')).not.toBe(nets(metal, 'prot').f('X1PE.t'));
+  });
+
+  it('a cabinet is metal unless a challenge says plastic: no PE wire needed, none in any answer', () => {
+    for (const def of Object.values(C)) {
+      if (def.setup.enclosure === 'plastic') continue;
+      const st = freshCabinet(def.setup);
+      const uf = nets(st, 'prot');
+      const pe = st.devs.filter((d) => d.type === 'termPE').map((d) => uf.f(`${d.id}.t`));
+      expect(new Set(pe).size, def.id).toBeLessThanOrEqual(1);
+      const sol = solved(def);
+      const kinds = wireChecks(sol);
+      expect(sol.wires.filter((w) => kinds[w.id].kind === 'PE').length, def.id).toBe(0);
+    }
   });
 
   it('TRM-0-5: two PE wires where one does is not the lesson', () => {
