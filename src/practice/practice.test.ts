@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterMode, type MeterState } from '../circuit/meter';
-import type { FetModel, LedColor, Part, RegModel } from '../circuit/types';
+import type { Battery, FetModel, LedColor, Part, RegModel } from '../circuit/types';
 import { simulate } from '../sim/analyze';
-import { CHALLENGES, type ChallengeDef, type GoalCtx } from '../challenge/challenges';
+import { CHALLENGES, labSupply, type ChallengeDef, type GoalCtx } from '../challenge/challenges';
 import { HEXES } from '../map/hexes';
 import { CAB_CHALLENGES } from '../cabinet/cabChallenges';
 import { PCB_CHALLENGES, pcbCtx, startBoard } from '../pcb/pcbChallenges';
@@ -35,6 +35,7 @@ const ldr = (a: string, b: string): Part => ({ id: id('l'), kind: 'ldr', label: 
 const rgb = (a: string, b: string): Part => ({ id: id('rgb'), kind: 'rgb', label: 'D', legs: [H(a), H(b)] });
 const relay = (a: string, b: string): Part => ({ id: id('k'), kind: 'relay', label: 'K', legs: [H(a), H(b)] });
 const spdt = (a: string, b: string, closed = false): Part => ({ id: id('s'), kind: 'spdt', label: 'S', legs: [H(a), H(b)], closed });
+const lamp = (a: string, b: string): Part => ({ id: id('la'), kind: 'lamp', label: 'LA', legs: [H(a), H(b)] });
 const motor = (a: string, b: string): Part => ({ id: id('m'), kind: 'motor', label: 'M', legs: [H(a), H(b)] });
 const meter = (mode: MeterMode, red: string, black: string): MeterState => ({ ...newMeter(), mode, red: { hole: H(red) }, black: { hole: H(black) } });
 
@@ -51,6 +52,8 @@ interface Proof {
   parts: Part[];
   /** Meter positions tried one after another (latched goals stay met). */
   meters?: MeterState[];
+  /** The source as the player has set it (the lab supply's volts, limit and OUT). */
+  battery?: Battery;
 }
 
 const PROOFS: Record<number, () => Proof> = {
@@ -119,6 +122,12 @@ const PROOFS: Record<number, () => Proof> = {
   48: () => ({ parts: [rgb('f12', 'f15'), w('j13', 'bn13'), r(470, 'g12', 'g8'), w('j8', 'bp8'), r(470, 'i15', 'i20'), w('j20', 'bp20')] }),
   49: () => ({ parts: [spdt('f10', 'f12'), w('j11', 'bp11'), r(470, 'h10', 'h6'), led('g6', 'g5'), w('j5', 'bn5'), r(470, 'h12', 'h16'), led('f16', 'f17', 'green'), w('j17', 'bn17')] }),
   50: () => ({ parts: [relay('f12', 'f15'), w('bp5', 'j5'), btn('g5', 'g7', true), w('h7', 'h12'), w('j13', 'bn13'), w('j14', 'bp14'), r(470, 'h15', 'h19'), led('f19', 'f20'), w('j20', 'bn20')] }),
+  51: () => ({ parts: [], battery: labSupply(9, 0.1, true), meters: [meter('V', 'bp20', 'bn20')] }),
+  52: () => ({ parts: loop(10, 1000), battery: labSupply(15, 0.03, true) }),
+  53: () => ({ parts: [w('bp10', 'j10'), led('f10', 'f11', 'green'), w('j11', 'bn11')], battery: labSupply(5, 0.015, true) }),
+  54: () => ({ parts: [w('bp10', 'j10'), led('g10', 'g11'), led('f11', 'f12'), w('j12', 'bn12')], battery: labSupply(9, 0.015, true) }),
+  55: () => ({ parts: [w('bp10', 'j10'), lamp('f10', 'f14'), w('j14', 'bn14')], battery: labSupply(3, 0.1, true) }),
+  56: () => ({ parts: [w('bp10', 'j10'), lamp('f10', 'f14'), w('j14', 'bn14')], battery: labSupply(6, 0.05, true) }),
 };
 
 /** Runs the proof through the challenge's goals, latching as the bench does; returns the goals never met. */
@@ -127,7 +136,7 @@ function unmetGoals(def: ChallengeDef, proof: Proof): string[] {
   const parts = proof.parts;
   let last: Record<string, boolean> = {};
   for (const m of proof.meters ?? [null]) {
-    const circuit = { battery: def.battery, parts };
+    const circuit = { battery: proof.battery ?? def.battery, parts };
     const sim = simulate(circuit, m);
     for (const pid of sim.newlyBurnt) parts.find((p) => p.id === pid)!.burnt = true;
     const ctx: GoalCtx = { sim, circuit, meter: m, reading: sim.meter, burntCount: 0, latched };
@@ -140,8 +149,8 @@ function unmetGoals(def: ChallengeDef, proof: Proof): string[] {
 }
 
 describe('Breadboard Sandbox challenges', () => {
-  it('there are 50, numbered SBX-BB-01 … 50', () => {
-    expect(BB_PRACTICE.map((d) => d.id)).toEqual(Array.from({ length: 50 }, (_, i) => bbId(i + 1)));
+  it('there are 56, numbered SBX-BB-01 … 56', () => {
+    expect(BB_PRACTICE.map((d) => d.id)).toEqual(Array.from({ length: 56 }, (_, i) => bbId(i + 1)));
     expect(practiceCode(bbId(7))).toBe('SBX-BB-07');
   });
 
@@ -298,6 +307,11 @@ describe('unlocking', () => {
     expect(me.has(bbId(6)) && me.has(bbId(9)) && me.has(bbId(10))).toBe(true);
     expect(me.has(bbId(3)) || me.has(bbId(5))).toBe(false);
     expect(me.has(bbId(16))).toBe(false);
+    expect([51, 52, 53, 54, 55, 56].some((k) => me.has(bbId(k)))).toBe(false);
+    const psu = after(['first-light-led'], ['first-light', 'measuring', 'lab-supply']);
+    expect([51, 52, 53, 55, 56].every((k) => psu.has(bbId(k))), [...psu].join()).toBe(true);
+    expect(psu.has(bbId(54))).toBe(false);
+    expect(after(['first-light-led'], ['first-light', 'measuring', 'lab-supply', 'series-parallel']).has(bbId(54))).toBe(true);
     // New ones since before: what the "Level completed" note lists.
     expect(newlyUnlocked(fl, { isCompleted: (x) => x === 'first-light-led', isMastered: (h) => ['first-light', 'measuring'].includes(h) }).map((x) => x.def.id)).toContain(bbId(6));
   });

@@ -8,7 +8,7 @@ import type { Part } from '../circuit/types';
 import { t } from '../i18n';
 import { simulate, motorSpeed, type SimResult } from '../sim/analyze';
 import { formatAmps } from '../ui/format';
-import { AC_9V, BATTERY, CHALLENGES, circuitHint, troubleHint, type ChallengeDef, type Goal, type GoalCtx, type Hint, type KnowledgeCard, type ToolItem } from '../challenge/challenges';
+import { AC_9V, BATTERY, CHALLENGES, labSupply, circuitHint, troubleHint, type ChallengeDef, type Goal, type GoalCtx, type Hint, type KnowledgeCard, type ToolItem } from '../challenge/challenges';
 
 // ---------------------------------------------------------------- goal helpers
 
@@ -137,6 +137,8 @@ interface Spec {
   know: string[];
   volts?: number;
   ac?: boolean;
+  /** The lab supply instead of the battery, as it starts: set volts, limit, OUT off. */
+  supply?: { volts: number; limitA: number };
   meter?: boolean;
   /** What to try when nothing is wrong yet. */
   tip?: string;
@@ -169,7 +171,7 @@ export const BB_NEEDS: Record<string, string[]> = {};
 
 function bb(n: number, s: Spec): ChallengeDef {
   BB_NEEDS[bbId(n)] = s.know;
-  const battery = s.ac ? { ...AC_9V } : { ...BATTERY, volts: s.volts ?? BATTERY.volts };
+  const battery = s.supply ? labSupply(s.supply.volts, s.supply.limitA) : s.ac ? { ...AC_9V } : { ...BATTERY, volts: s.volts ?? BATTERY.volts };
   return {
     id: bbId(n),
     title: s.title,
@@ -186,6 +188,15 @@ function bb(n: number, s: Spec): ChallengeDef {
 }
 
 const R = (ohms: number): ToolItem => ({ kind: 'resistor', ohms });
+
+/** The lab supply: what it does now (off when there is none), and what is set on it. */
+const psuNow = (ctx: GoalCtx) => ctx.sim.supply ?? { mode: 'off' as const, v: 0, i: 0 };
+const psuLimit = (ctx: GoalCtx): number => ctx.circuit.battery.supply?.limitA ?? Infinity;
+/** The supply in this mode, its output within ±0.05 V of `v` (any voltage when v is undefined). */
+const psuIs = (mode: 'cv' | 'cc', v?: number) => (ctx: GoalCtx): boolean => psuNow(ctx).mode === mode && (v === undefined || Math.abs(psuNow(ctx).v - v) < 0.05);
+const bulbLit = (ctx: GoalCtx, minA: number): boolean => ofKind(ctx, 'lamp').some((p) => (ctx.sim.lamps.get(p.id)?.i ?? 0) >= minA);
+/** The probes on the + and − rails. */
+const onRails = (ctx: GoalCtx): boolean => ctx.reading?.redNet === ctx.sim.netlist.plus && ctx.reading?.blackNet === ctx.sim.netlist.minus;
 const LED = (ledColor: 'red' | 'yellow' | 'green' | 'blue' = 'red'): ToolItem => ({ kind: 'led', ledColor });
 
 // ---------------------------------------------------------------- the exercises
@@ -745,6 +756,77 @@ export const BB_PRACTICE: ChallengeDef[] = [
       noBurnt,
     ],
     know: ['rl-click'],
+  }),
+  // ---- Lab Supply
+  bb(51, {
+    title: t('Nine on the dial', 'Devět na displeji'),
+    brief: t('Set the lab supply to 9.00 V, switch it on, and measure the rails with the multimeter.', 'Nastav laboratorní zdroj na 9.00 V, zapni ho a změř lišty multimetrem.'),
+    success: t('Set, switched on, checked: the meter and the display agree.', 'Nastaveno, zapnuto, ověřeno: multimetr i displej se shodují.'),
+    supply: { volts: 0, limitA: 0.1 },
+    meter: true,
+    tools: [],
+    goals: [
+      { id: 'cv', label: t('The supply on at 9.00 V (CV)', 'Zdroj zapnutý na 9.00 V (CV)'), met: psuIs('cv', 9) },
+      meterReads('vr', 'V', 8.95, 9.05, t('The multimeter reads 9 V across the rails', 'Multimetr ukazuje 9 V mezi lištami'), onRails),
+    ],
+    know: ['psu-set'],
+    tip: t('« » move the volts by 1 V, ‹ › by 0.1 V; OUT switches it on.', '« » posunou volty o 1 V, ‹ › o 0.1 V; OUT ho zapne.'),
+  }),
+  bb(52, {
+    title: t('Fifteen volts, one LED', 'Patnáct voltů, jedna LED'),
+    brief: t('The supply at 15 V with a 30 mA limit as a safety net. Pick the resistor that lights the red LED with 10–20 mA, and keep the supply in CV.', 'Zdroj na 15 V s limitem 30 mA jako záchrannou sítí. Vyber rezistor, se kterým červená LED svítí proudem 10–20 mA, a nech zdroj v CV.'),
+    success: t('(15 − 2) V / 1 kΩ ≈ 13 mA. The limit never had to step in: CV all the way.', '(15 − 2) V / 1 kΩ ≈ 13 mA. Limit nemusel zasáhnout: celou dobu CV.'),
+    supply: { volts: 15, limitA: 0.03 },
+    tools: [R(220), R(470), R(1000), R(10000), LED()],
+    goals: [
+      ledRange(0.01, 0.02, t('The LED lit with 10–20 mA', 'LED svítí proudem 10–20 mA')),
+      { id: 'cv', label: t('The supply in CV at 15 V, limit 30 mA at most', 'Zdroj v CV na 15 V, limit nejvýš 30 mA'), met: (ctx) => psuIs('cv', 15)(ctx) && psuLimit(ctx) <= 0.03 + 1e-9 },
+      noBurnt,
+    ],
+    know: ['psu-set', 'first-light-led'],
+    tip: t('Current = (15 V − 2 V) / R.', 'Proud = (15 V − 2 V) / R.'),
+  }),
+  bb(53, {
+    title: t('Green on a leash', 'Zelená na vodítku'),
+    brief: t('A green LED straight on the rails, no resistor. Set the limit so the supply holds it at 10–20 mA in CC, before you press OUT.', 'Zelená LED přímo na lištách, bez rezistoru. Nastav limit tak, aby ji zdroj držel v CC na 10–20 mA, a to dřív, než stiskneš OUT.'),
+    success: t('CC: the supply set the current and let the voltage settle at about 3 V, the green LED’s knee.', 'CC: zdroj určil proud a nechal napětí usadit se asi na 3 V, na koleni zelené LED.'),
+    supply: { volts: 5, limitA: 0.1 },
+    tools: [LED('green')],
+    goals: [ledRange(0.01, 0.02, t('The green LED lit with 10–20 mA', 'Zelená LED svítí proudem 10–20 mA'), 'green'), { id: 'cc', label: t('The supply in CC', 'Zdroj v CC'), met: psuIs('cc') }, noBurnt],
+    know: ['psu-limit'],
+    tip: t('The ‹ under the amps lowers the limit.', '‹ pod ampéry sníží limit.'),
+  }),
+  bb(54, {
+    title: t('Two on one limit', 'Dvě na jednom limitu'),
+    brief: t('Two red LEDs in a row, no resistor, 9 V. Let the current limit keep both at 10–20 mA.', 'Dvě červené LED za sebou, bez rezistoru, 9 V. Ať proudový limit udrží obě na 10–20 mA.'),
+    success: t('In a row both carry the same current: the limit. The supply gives about 4 V, two knees’ worth.', 'Za sebou teče oběma stejný proud: limit. Zdroj dává asi 4 V, dvě kolena.'),
+    supply: { volts: 9, limitA: 0.1 },
+    tools: [LED('red')],
+    goals: [
+      { id: 'two', label: t('Two red LEDs lit, each with 10–20 mA', 'Dvě červené LED svítí, každá proudem 10–20 mA'), met: (ctx) => calm(ctx) && ledsOf(ctx, 'red').filter((p) => isLit(ctx.sim, p.id) && amps(ctx, p) >= 0.01 && amps(ctx, p) <= 0.02).length >= 2 },
+      { id: 'cc', label: t('The supply in CC', 'Zdroj v CC'), met: psuIs('cc') },
+      noBurnt,
+    ],
+    know: ['psu-limit', 'sp-led-chain'],
+  }),
+  bb(55, {
+    title: t('Half a bulb', 'Půl žárovky'),
+    brief: t('The 6 V bulb at only 3.00 V, in CV, with a limit of 100 mA at most.', 'Žárovka 6 V na pouhých 3.00 V, v CV, s limitem nejvýš 100 mA.'),
+    success: t('Half the voltage, but more than half the current: the filament is cooler, so its resistance is lower.', 'Poloviční napětí, ale víc než poloviční proud: vlákno je chladnější, takže má menší odpor.'),
+    supply: { volts: 6, limitA: 0.02 },
+    tools: [{ kind: 'lamp' }],
+    goals: [{ id: 'half', label: t('The bulb at 3.00 V in CV, limit 100 mA at most', 'Žárovka na 3.00 V v CV, limit nejvýš 100 mA'), met: (ctx) => bulbLit(ctx, 0.02) && psuIs('cv', 3)(ctx) && psuLimit(ctx) <= 0.1 + 1e-9 }, noBurnt],
+    know: ['psu-lamp'],
+  }),
+  bb(56, {
+    title: t('Just enough limit', 'Akorát limit'),
+    brief: t('The 6 V bulb at 6.00 V in CV with the smallest limit that still allows it.', 'Žárovka 6 V na 6.00 V v CV s nejmenším limitem, který to ještě dovolí.'),
+    success: t('50 mA: exactly what the bulb takes. One step lower and the supply goes CC.', '50 mA: přesně tolik, kolik žárovka bere. O krok níž a zdroj přejde do CC.'),
+    supply: { volts: 6, limitA: 0.5 },
+    tools: [{ kind: 'lamp' }],
+    goals: [{ id: 'tight', label: t('The bulb at 6.00 V in CV, limit 50 mA', 'Žárovka na 6.00 V v CV, limit 50 mA'), met: (ctx) => bulbLit(ctx, 0.045) && psuIs('cv', 6)(ctx) && psuLimit(ctx) <= 0.05 + 1e-9 }, noBurnt],
+    know: ['psu-lamp'],
+    tip: t('Step the limit down with the ‹ under the amps until CC lights, then one step back up.', 'Snižuj limit tlačítkem ‹ pod ampéry, dokud se nerozsvítí CC, pak o krok zpět.'),
   }),
 ];
 

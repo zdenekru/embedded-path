@@ -66,7 +66,7 @@ export function unlockedPractice(p: Progress): Set<string> {
     const seen = new Set(met);
     for (const { def } of PRACTICE.bb) {
       const d = def as ChallengeDef;
-      const ok = (BB_NEEDS[d.id] ?? []).every((c) => seen.has(c)) && d.toolbox.every((x) => tools.has(toolKey(x))) && kit.instruments.includes(instrumentOf(d)) && (!d.battery.ac || kit.ac) && (!d.battery.ac?.tunable || kit.gen) && (!d.heatsink || kit.heatsink);
+      const ok = (BB_NEEDS[d.id] ?? []).every((c) => seen.has(c)) && d.toolbox.every((x) => tools.has(toolKey(x))) && kit.instruments.includes(instrumentOf(d)) && (!d.battery.ac || kit.ac) && (!d.battery.supply || Boolean(kit.supply)) && (!d.battery.ac?.tunable || kit.gen) && (!d.heatsink || kit.heatsink);
       if (ok) open.add(d.id);
     }
   }
