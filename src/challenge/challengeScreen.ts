@@ -5,7 +5,7 @@ import { findFreeSpot } from '../circuit/rules';
 import { COLS, MAX_BOARDS, parseHole } from '../circuit/breadboard';
 import type { Circuit, LightLevel, Part } from '../circuit/types';
 import { challengeCode, nextChallenge, type HexDef } from '../map/hexes';
-import { FET_MODELS, LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, fetModel, fetSpec, fetToolName, isCoil, ldrOhms, motorSpeed, rememberGates, rememberTimers, simulate } from '../sim/analyze';
+import { FET_MODELS, LDR_OHMS, LIGHT_LEVELS, LIGHT_NAMES, POT, REG_MODELS, coilKey, fetModel, fetSpec, fetToolName, isCoil, ldrOhms, motorSpeed, rememberGates, pressSupply, rememberTimers, simulate } from '../sim/analyze';
 import { newTracer, tracerView, type TracerView } from '../sim/tracer';
 import { CURSOR_SNAP, SCREEN_DIVS, TRIG_STEP, T_DIVS, V_DIVS, autoset, effectiveScope, newScope, stepGen, stepIn, type ScopeSettings } from '../sim/scope';
 import { bodeGain, newBodeLog, recordBode } from '../sim/bode';
@@ -26,7 +26,7 @@ import { SchematicView } from '../views/schematicView';
 import { basicsTour } from './basicsTour';
 import { startTour, type Tour } from './tour';
 import type { BenchActions, BenchState } from './bench';
-import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
+import { BATTERY, BENCH_SCOPE_FROM, LAB_SUPPLY, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
 import { csPlural, t } from '../i18n';
 import { projectButtons } from '../ui/projectButtons';
 import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
@@ -143,6 +143,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     circuit.boards = Math.min(MAX_BOARDS, Math.max(1, sandbox.saved.boards ?? 1));
     // The saved board may have an AC source the player can no longer pick (after a progress reset).
     if (!sandbox.kit.ac) circuit.battery.ac = undefined;
+    if (!sandbox.kit.supply && circuit.battery.supply) circuit.battery = { ...BATTERY, plus: circuit.battery.plus, minus: circuit.battery.minus };
     recount();
   }
   let sim = simulate(circuit, meter, INSTANT_S);
@@ -245,6 +246,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
         const hz = stepGen(ac.hz, Number(cmd.slice(4)) as 1 | -1 | 10 | -10);
         if (hz === ac.hz) return;
         circuit.battery.ac = { ...ac, hz };
+        playClick();
+        update();
+        return;
+      }
+      if (cmd.startsWith('psu:')) {
+        if (!circuit.battery.supply) return;
+        circuit.battery = pressSupply(circuit.battery, cmd);
         playClick();
         update();
         return;
@@ -438,7 +446,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
             `${sandbox.kit.toolbox.length} ${csPlural(sandbox.kit.toolbox.length, 'součástka', 'součástky', 'součástek')} z ${sandbox.kit.from} ${sandbox.kit.from === 1 ? 'výzvy' : 'výzev'}. Každá další splněná výzva může přidat další.`,
           )),
         ),
-        ...(sandbox.kit.ac ? [deskCard()] : []),
+        ...(sandbox.kit.ac || sandbox.kit.supply ? [deskCard()] : []),
       )
     : h(
         'footer',
@@ -476,14 +484,21 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       return h('div', { class: 'desk-row' }, h('div', { class: 'desk-label' }, name), row);
     };
     const rows: HTMLElement[] = [];
-    if (kit.ac) {
+    if (kit.ac || kit.supply) {
+      type Source = 'dc' | 'psu' | 'ac' | 'gen';
+      const options: [Source, string][] = [['dc', t('9 V battery', 'Baterie 9 V')]];
+      if (kit.supply) options.push(['psu', t('Lab supply', 'Laboratorní zdroj')]);
+      if (kit.ac) options.push(['ac', t('9 V AC, 50 Hz', '9 V střídavé, 50 Hz')]);
+      if (kit.gen) options.push(['gen', t('Function generator', 'Funkční generátor')]);
       rows.push(
-        group<'dc' | 'ac' | 'gen'>(
+        group<Source>(
           t('Source', 'Zdroj'),
-          [['dc', t('9 V battery', 'Baterie 9 V')], ['ac', t('9 V AC, 50 Hz', '9 V střídavé, 50 Hz')], ...(kit.gen ? [['gen', t('Function generator', 'Funkční generátor')] as ['gen', string]] : [])],
-          () => (circuit.battery.ac?.tunable ? 'gen' : circuit.battery.ac ? 'ac' : 'dc'),
+          options,
+          () => (circuit.battery.supply ? 'psu' : circuit.battery.ac?.tunable ? 'gen' : circuit.battery.ac ? 'ac' : 'dc'),
           (v) => {
-          circuit.battery.ac = v === 'ac' ? { hz: 50 } : v === 'gen' ? { hz: 1000, tunable: true } : undefined;
+          const { plus, minus } = circuit.battery;
+          circuit.battery =
+            v === 'psu' ? { ...LAB_SUPPLY, plus, minus } : { ...BATTERY, plus, minus, ...(v === 'ac' ? { ac: { hz: 50 } } : v === 'gen' ? { ac: { hz: 1000, tunable: true } } : {}) };
           capture = null;
           playClick();
           update();

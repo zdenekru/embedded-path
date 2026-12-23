@@ -11,7 +11,7 @@ import {
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
 import { fetPins, npnPins, potPins, regPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
-import type { Circuit, FetModel, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
+import type { Battery, Circuit, FetModel, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
 import { t } from '../i18n';
 import { bjtCurrents, diodeCurrent, fetCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type FetLaw, type LampModel } from './solver';
 
@@ -381,6 +381,57 @@ export const SWITCH_OHMS = 0.05;
 /** Battery current above which we call it a short circuit. */
 export const SHORT_A = 1;
 
+/** The lab supply: 0–30 V, current limit 1 mA–3 A, and its output resistance in each mode. */
+export const SUPPLY = { maxV: 30, maxA: 3, cvOhms: 0.01, ccOhms: 1e6, offOhms: 1e7 };
+
+/** What the lab supply is doing: holding its voltage (CV), holding its current limit (CC), or output off. */
+export type SupplyMode = 'cv' | 'cc' | 'off';
+
+export interface SupplyState {
+  mode: SupplyMode;
+  /** Volts at its terminals, + to −. */
+  v: number;
+  /** Amps out of its + terminal. */
+  i: number;
+}
+
+/** The current limits the supply's ‹ › buttons step through. */
+export const SUPPLY_LIMITS = [0.001, 0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.1, 0.2, 0.5, 1, 2, 3];
+
+/** The set voltage moved by `d` volts (±0.1 or ±1), kept within 0–30 V. */
+export function stepSupplyVolts(v: number, d: number): number {
+  return Math.round(Math.min(SUPPLY.maxV, Math.max(0, v + d)) * 100) / 100;
+}
+
+/** The next current limit up (+1) or down (−1); 0 snaps to the nearest one at or above. */
+export function stepSupplyLimit(a: number, d: 1 | -1 | 0): number {
+  const k = SUPPLY_LIMITS.findIndex((x) => x >= a - 1e-9);
+  const at = k < 0 ? SUPPLY_LIMITS.length - 1 : k;
+  return SUPPLY_LIMITS[Math.min(SUPPLY_LIMITS.length - 1, Math.max(0, at + d))];
+}
+
+/** A press on the lab supply's front: OUT, the volts (psu:v:±1, ±0.1) or the limit (psu:i:±1). */
+export function pressSupply(b: Battery, cmd: string): Battery {
+  const sup = b.supply;
+  if (!sup) return b;
+  if (cmd === 'psu:out') return { ...b, supply: { ...sup, on: !sup.on } };
+  if (cmd.startsWith('psu:v:')) return { ...b, volts: stepSupplyVolts(b.volts, Number(cmd.slice(6))) };
+  if (cmd === 'psu:i:+1' || cmd === 'psu:i:-1') return { ...b, supply: { ...sup, limitA: stepSupplyLimit(sup.limitA, cmd === 'psu:i:+1' ? 1 : -1) } };
+  return b;
+}
+
+/** "15 mA", "1 A". */
+export function limitText(a: number): string {
+  return a < 1 ? `${Number((a * 1000).toFixed(1))} mA` : `${Number(a.toFixed(2))} A`;
+}
+
+/** The lab supply in one mode, as a battery: a stiff source (CV), a current source (CC) or nothing (off). */
+function supplySource(b: Battery, mode: SupplyMode): Battery {
+  if (mode === 'off') return { ...b, volts: 0, rInternal: SUPPLY.offOhms };
+  if (mode === 'cc') return { ...b, volts: (b.supply?.limitA ?? 0) * SUPPLY.ccOhms, rInternal: SUPPLY.ccOhms };
+  return { ...b, rInternal: SUPPLY.cvOhms };
+}
+
 export type LedState = 'off' | 'dim' | 'lit' | 'hot' | 'burnt' | 'reversed' | 'shorted';
 
 export type MeterStatus = 'off' | 'ok' | 'OL' | 'Err' | 'FUSE'; // i18n-ignore
@@ -414,6 +465,8 @@ export interface SimResult {
   hotResistors: Set<string>;
   batteryCurrent: number;
   short: boolean;
+  /** The lab supply, when the source is one. */
+  supply?: SupplyState;
   /** Parts that burned out in this simulation step (the caller marks them burnt). */
   newlyBurnt: string[];
   /** Whether each relay's contact is closed now (the caller stores it on the part). */
@@ -624,12 +677,22 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
   const timers = new Map(circuit.parts.filter((p) => p.kind === 'timer').map((p): [string, TimerState] => [p.id, p.burnt ? 'off' : (p.timer ?? 'off')]));
   // Regulators find their mode (regulating, dropout, limit, off, shut down) by trying.
   const regModes = new Map<string, RegMode>(circuit.parts.filter((p) => p.kind === 'reg').map((p) => [p.id, 'reg']));
-  let result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, guess, timers, regModes);
+  // A lab supply starts holding its voltage and drops to its current limit if the load wants more.
+  const sup = circuit.battery.supply;
+  let supplyMode: SupplyMode = sup && !sup.on ? 'off' : 'cv';
+  const live = (): Circuit => (sup ? { ...circuit, battery: supplySource(circuit.battery, supplyMode) } : circuit);
+  const outVolts = (r: Solved): number => r.netVolts.get(r.netlist.netOfHole(circuit.battery.plus)) ?? 0;
+  let result = solveOnce(live(), burnt, probes, load(), relays, undefined, caps, guess, timers, regModes);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
   for (let pass = 0; pass < 16; pass++) {
     // While a regulator is still trying modes the solution is a trial, not something to burn parts on.
     const regMoved = nextRegModes(circuit, result, regModes);
-    let changed = regMoved;
+    // Likewise while the lab supply is still finding out whether it holds volts or amps.
+    let supplyMoved = false;
+    if (sup && supplyMode === 'cv' && result.batteryCurrent > sup.limitA * (1 + 1e-6)) supplyMoved = true;
+    else if (sup && supplyMode === 'cc' && outVolts(result) > circuit.battery.volts + 1e-6) supplyMoved = true;
+    if (supplyMoved) supplyMode = supplyMode === 'cv' ? 'cc' : 'cv';
+    let changed = regMoved || supplyMoved;
     for (const [id, closed] of relays) {
       const coil = Math.abs(result.current.get(`${id}:coil`) ?? 0);
       const next = closed ? coil >= RELAY.dropOutA : coil >= RELAY.pullInA;
@@ -685,19 +748,24 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       const part = circuit.parts.find((p) => p.id === id);
       if (part?.film ? Math.abs(v) > (part.ratedV ?? FILM_CAP.ratedV) : v < -CAPACITOR.reverseV || v > (part?.ratedV ?? CAPACITOR.ratedV)) over.add(id);
     }
-    for (const id of regMoved ? [] : over) {
+    for (const id of regMoved || supplyMoved ? [] : over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
       newlyBurnt.push(id);
       changed = true;
     }
     if (!changed) break;
-    result = solveOnce(circuit, burnt, probes, load(), relays, undefined, caps, result.netVolts, timers, regModes);
+    result = solveOnce(live(), burnt, probes, load(), relays, undefined, caps, result.netVolts, timers, regModes);
   }
 
   const { probeDiff: _diff, ...rest } = result;
-  const out: SimResult = { ...rest, newlyBurnt, relays, timers, kicks: coilKicks(circuit, result, burnt, probes, load(), relays) };
-  if (meter) out.meter = readMeter(meter, result, circuit, burnt, probes, fuseBlown, fuseJustBlew);
+  const out: SimResult = { ...rest, newlyBurnt, relays, timers, kicks: coilKicks(live(), result, burnt, probes, load(), relays) };
+  if (sup) {
+    // The limit is the supply's own protection: no short circuit, just CC.
+    out.short = false;
+    out.supply = { mode: supplyMode, v: supplyMode === 'off' ? 0 : outVolts(result), i: supplyMode === 'off' ? 0 : result.batteryCurrent };
+  }
+  if (meter) out.meter = readMeter(meter, result, live(), burnt, probes, fuseBlown, fuseJustBlew);
   out.scope = meter?.mode === 'V' && out.meter?.status === 'ok' ? [out.meter.value ?? 0] : null;
   return out;
 }

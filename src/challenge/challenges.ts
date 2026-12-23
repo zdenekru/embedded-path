@@ -6,7 +6,7 @@ import { probeHole, type MeterState } from '../circuit/meter';
 import { npnPins, potPins, rgbPins, timerPins, transformerPins } from '../circuit/rules';
 import type { Battery, Circuit, FetModel, LedColor, LightLevel, Part, RegModel } from '../circuit/types';
 import { bodeGain, toDb } from '../sim/bode';
-import { AC_SAMPLES, FET_MODELS, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, fetModel, fetRoles, motorSpeed, regRoles, rememberGates, simulate, type FetState, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
+import { AC_SAMPLES, FET_MODELS, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, fetModel, fetRoles, limitText, motorSpeed, regRoles, rememberGates, simulate, type FetState, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatTurns, formatWatts } from '../ui/format';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
@@ -121,6 +121,14 @@ export interface ChallengeDef {
 }
 
 export const BATTERY: Battery = { volts: 9, rInternal: 0.5, plus: 'bp2', minus: 'bn3' };
+
+/** The lab supply on the battery's rails: set voltage, current limit, output on or off. */
+export function labSupply(volts: number, limitA: number, on = false): Battery {
+  return { volts, rInternal: 0.01, plus: 'bp2', minus: 'bn3', supply: { limitA, on } };
+}
+
+/** The lab supply as the sandbox first puts it on the desk: 5 V, 100 mA, output off. */
+export const LAB_SUPPLY: Battery = labSupply(5, 0.1);
 
 const leds = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'led');
 const resistors = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'resistor');
@@ -7508,8 +7516,250 @@ export const IS_OHMS: ChallengeDef = {
   },
 };
 
+// ===================================================================== Lab Supply (PSU)
+
+const SUPPLY_CARD: KnowledgeCard = {
+  title: t('The lab supply', 'Laboratorní zdroj'),
+  wiki: 'Power_supply#Bench_power_supply',
+  html: t(
+    '<p>A battery gives what it gives. A <b>lab supply</b> gives what you set: any voltage from 0 to 30 V, and never more current than its <b>limit</b>.</p><p>Left display: the volts at its terminals. Right display: the amps flowing out. Under them, what you set. <b>« »</b> move the voltage by 1 V, <b>‹ ›</b> by 0.1 V; the <b>‹ ›</b> under the amps move the limit. <b>OUT</b> switches the output on and off.</p>',
+    '<p>Baterie dá, co dá. <b>Laboratorní zdroj</b> dá, co nastavíš: jakékoli napětí od 0 do 30 V a nikdy víc proudu, než je jeho <b>limit</b>.</p><p>Levý displej: volty na jeho svorkách. Pravý displej: ampéry, které z něj tečou. Pod nimi to, co jsi nastavil. <b>« »</b> posunou napětí o 1 V, <b>‹ ›</b> o 0.1 V; <b>‹ ›</b> pod ampéry posunou limit. <b>OUT</b> zapíná a vypíná výstup.</p>',
+  ),
+};
+const CV_CC_CARD: KnowledgeCard = {
+  title: t('CV or CC', 'CV, nebo CC'),
+  wiki: 'Current_limiting',
+  html: t(
+    '<p>The supply always does one of two things. <b>CV</b> (constant voltage, green): it holds the volts you set, and the load takes whatever current it wants.</p><p>If the load wants more than the limit, the supply switches to <b>CC</b> (constant current, red): it holds the current at the limit and lets the voltage drop as far as it must. A short circuit just gives the limit at 0 V; nothing burns.</p>',
+    '<p>Zdroj vždycky dělá jednu ze dvou věcí. <b>CV</b> (konstantní napětí, zelená): drží nastavené volty a zátěž si vezme, kolik proudu chce.</p><p>Když zátěž chce víc, než je limit, přepne zdroj na <b>CC</b> (konstantní proud, červená): drží proud na limitu a nechá napětí klesnout, kam až musí. Zkrat dá prostě limit při 0 V; nic neshoří.</p>',
+  ),
+};
+const SET_FIRST_CARD: KnowledgeCard = {
+  title: t('Set first, then switch on', 'Nejdřív nastav, pak zapni'),
+  wiki: 'Power_supply#Bench_power_supply',
+  html: t(
+    '<p>With OUT off, the displays show what you set, and nothing reaches the board. Set the voltage and the limit first, then press OUT.</p><p>A good habit: limit just above what the circuit should take. If something is wired wrong, the supply goes CC instead of burning a part.</p>',
+    '<p>Když je OUT vypnutý, displeje ukazují, co jsi nastavil, a do desky nejde nic. Nejdřív nastav napětí a limit, pak stiskni OUT.</p><p>Dobrý zvyk: limit jen o kousek nad tím, co má obvod brát. Když je něco zapojené špatně, zdroj přejde do CC místo toho, aby spálil součástku.</p>',
+  ),
+};
+const LED_CC_CARD: KnowledgeCard = {
+  title: t('An LED on a current limit', 'LED na proudovém limitu'),
+  wiki: 'LED_circuit',
+  html: t(
+    '<p>An LED needs a current, not a voltage: a few tenths of a volt above its knee and the current is far too big. On a battery, a resistor sets the current.</p><p>A supply in CC sets the current itself: limit 15 mA, and the voltage settles wherever the LED takes 15 mA. Fine on the bench; a finished circuit still gets its resistor.</p>',
+    '<p>LED potřebuje proud, ne napětí: pár desetin voltu nad kolenem a proud je příliš velký. Na baterii nastaví proud rezistor.</p><p>Zdroj v CC nastaví proud sám: limit 15 mA a napětí se usadí tam, kde LED bere 15 mA. Na stole fajn; hotový obvod svůj rezistor stejně dostane.</p>',
+  ),
+};
+const LAMP_CC_CARD: KnowledgeCard = {
+  title: t('A load that wants more', 'Zátěž, která chce víc'),
+  wiki: 'Incandescent_light_bulb',
+  html: t(
+    '<p>A 6 V 50 mA bulb takes 50 mA at 6 V. Limit it to 20 mA and the supply cannot give 6 V: it holds 20 mA and the voltage falls to whatever the bulb needs for 20 mA, barely a volt. The bulb stays dark and the CC light tells you why.</p><p>Raise the limit past what the load takes, and the supply goes back to CV.</p>',
+    '<p>Žárovka 6 V 50 mA bere při 6 V 50 mA. Omez ji na 20 mA a zdroj 6 V dát nemůže: drží 20 mA a napětí spadne na to, co žárovka na 20 mA potřebuje, sotva volt. Žárovka zůstane tmavá a kontrolka CC ti řekne proč.</p><p>Zvedni limit nad to, co zátěž bere, a zdroj se vrátí do CV.</p>',
+  ),
+};
+
+/** The lab supply's state now (a supply challenge always has one). */
+const psu = (ctx: GoalCtx): { mode: 'cv' | 'cc' | 'off'; v: number; i: number } => ctx.sim.supply ?? { mode: 'off', v: 0, i: 0 };
+const psuSet = (ctx: GoalCtx): { v: number; limitA: number; on: boolean } => ({ v: ctx.circuit.battery.volts, limitA: ctx.circuit.battery.supply?.limitA ?? 0, on: Boolean(ctx.circuit.battery.supply?.on) });
+const mAText = (a: number): string => `${Number((a * 1000).toFixed(1))} mA`;
+const vText = (v: number): string => `${v.toFixed(2)} V`;
+/** An LED of this colour lit at min–max amps. */
+const ledAt = (ctx: GoalCtx, color: LedColor, min: number, max: number): boolean =>
+  ledsOf(ctx.circuit, color).some((p) => !p.burnt && ['lit', 'hot'].includes(ctx.sim.led.get(p.id) ?? '') && (ctx.sim.current.get(p.id) ?? 0) >= min && (ctx.sim.current.get(p.id) ?? 0) <= max);
+const bulbs = (c: Circuit): Part[] => c.parts.filter((p) => p.kind === 'lamp' && !p.burnt);
+/** Whether the probes sit on the supply's + and − rails (V mode). */
+const probesOnRails = (ctx: GoalCtx): boolean => {
+  const r = ctx.reading;
+  const nl = ctx.sim.netlist;
+  return Boolean(r && ctx.meter?.mode === 'V' && r.redNet === nl.netOfHole(ctx.circuit.battery.plus) && r.blackNet === nl.netOfHole(ctx.circuit.battery.minus));
+};
+
+/** "OUT is off" and burns, before anything else. */
+function psuTrouble(ctx: GoalCtx): Hint | null {
+  const burnt = ctx.sim.newlyBurnt.length ? ctx.circuit.parts.find((p) => p.id === ctx.sim.newlyBurnt[0]) : ctx.circuit.parts.find((p) => p.burnt);
+  if (burnt) {
+    const now = ctx.sim.newlyBurnt.length > 0;
+    return {
+      level: now ? 'bad' : 'warn',
+      text: (now ? t('Pop! ', 'Puk! ') : '') + t(
+        `${burnt.label} burned out: the supply’s limit (${limitText(psuSet(ctx).limitA)}) let far more current through than it can take. Remove it, turn the limit down with the ‹ under the amps, and take a fresh one.`,
+        `${burnt.label} se spálila: limit zdroje (${limitText(psuSet(ctx).limitA)}) pustil mnohem víc proudu, než snese. Odstraň ji, stáhni limit tlačítkem ‹ pod ampéry a vezmi novou.`,
+      ),
+    };
+  }
+  return null;
+}
+
+export const PSU_SET: ChallengeDef = {
+  id: 'psu-set',
+  title: t('Five volts, please', 'Pět voltů, prosím'),
+  brief: t('Meet the lab supply. Set it to 5.00 V with the buttons under the volts, switch the output on with OUT, and check with the multimeter that the rails really get 5 V.', 'Seznam se s laboratorním zdrojem. Tlačítky pod volty nastav 5.00 V, tlačítkem OUT zapni výstup a multimetrem ověř, že lišty opravdu dostávají 5 V.'),
+  intro: {
+    kicker: t('New hex · new tool', 'Nový hex · nový nástroj'),
+    headline: t('Lab Supply', 'Laboratorní zdroj'),
+    body: t('From here on the board gets its power from a lab supply instead of a battery. You choose the voltage, and you choose how much current it may give at most: the limit that saves parts when something is wired wrong.', 'Odteď dostává deska napájení z laboratorního zdroje místo z baterie. Napětí si zvolíš sám a zvolíš i to, kolik proudu smí nejvýš dát: limit, který zachrání součástky, když je něco zapojené špatně.'),
+    tools: [t('Lab supply: 0–30 V, current limit up to 3 A', 'Laboratorní zdroj: 0–30 V, proudový limit až 3 A'), t('Multimeter', 'Multimetr')],
+    knowledge: [t('The lab supply', 'Laboratorní zdroj'), t('Set first, then switch on', 'Nejdřív nastav, pak zapni'), t('CV or CC', 'CV, nebo CC')],
+  },
+  success: t('Five volts out, and the meter agrees with the display. The supply holds this voltage whatever you connect, up to its limit.', 'Pět voltů na výstupu a multimetr souhlasí s displejem. Zdroj drží tohle napětí, ať připojíš cokoli, až do svého limitu.'),
+  battery: labSupply(0, 0.1),
+  meter: true,
+  toolbox: [],
+  goals: [
+    { id: 'set', label: t('Set the supply to 5.00 V', 'Nastav zdroj na 5.00 V'), latch: true, met: (ctx) => Math.abs(psuSet(ctx).v - 5) < 0.005 },
+    { id: 'on', label: t('Output on: 5.00 V on the display', 'Výstup zapnutý: 5.00 V na displeji'), latch: true, met: (ctx) => psu(ctx).mode === 'cv' && Math.abs(psu(ctx).v - 5) < 0.01 },
+    { id: 'measured', label: t('The multimeter reads 5 V across the rails', 'Multimetr ukazuje 5 V mezi lištami'), latch: true, met: (ctx) => probesOnRails(ctx) && Math.abs((ctx.reading?.value ?? 0) - 5) < 0.05 },
+  ],
+  knowledge: [SUPPLY_CARD, SET_FIRST_CARD, MULTIMETER_CARD],
+  hint(ctx) {
+    const trouble = meterTrouble(ctx);
+    if (trouble) return trouble;
+    const set = psuSet(ctx);
+    const st = psu(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (Math.abs(set.v - 5) >= 0.005) {
+      const d = 5 - set.v;
+      const how = Math.abs(d) >= 1 ? (d > 0 ? t('» adds a volt at a time.', '» přidává po voltu.') : t('« takes a volt at a time.', '« ubírá po voltu.')) : d > 0 ? t('› adds a tenth of a volt.', '› přidá desetinu voltu.') : t('‹ takes a tenth of a volt.', '‹ ubere desetinu voltu.');
+      return { level: 'info', text: t(`The supply is set to ${vText(set.v)}. `, `Zdroj je nastavený na ${vText(set.v)}. `) + how };
+    }
+    if (!set.on) return { level: 'info', text: t('Set to 5.00 V, but the output is off: the display shows what you set, and nothing reaches the board. Press OUT.', 'Nastaveno 5.00 V, ale výstup je vypnutý: displej ukazuje nastavenou hodnotu a do desky nejde nic. Stiskni OUT.') };
+    if (st.mode === 'cc') return { level: 'warn', text: t('CC is lit: something on the board takes more than the limit. Is there a wire straight across the rails?', 'Svítí CC: něco na desce bere víc, než je limit. Nevede drát přímo z lišty na lištu?') };
+    if (ctx.meter?.mode !== 'V') return { level: 'info', text: t('5.00 V on the display. Now check it: set the multimeter’s dial to V⎓.', 'Na displeji 5.00 V. Teď to ověř: nastav přepínač multimetru na V⎓.') };
+    if (!probesOnRails(ctx)) {
+      const v = ctx.reading?.value ?? 0;
+      if (ctx.reading?.status === 'ok' && v < -0.5) return { level: 'warn', text: t('A minus sign: the probes are the wrong way round. Red goes on the + rail, black on the − rail.', 'Znaménko minus: hroty jsou obráceně. Červený patří na lištu +, černý na lištu −.') };
+      return { level: 'info', text: t('Red probe into the + rail (the red line), black probe into the − rail.', 'Červený hrot do lišty + (červená čára), černý hrot do lišty −.') };
+    }
+    if (done.has('measured')) return { level: 'good', text: t(`The meter reads ${ctx.reading?.text} V: the supply gives what its display says.`, `Multimetr ukazuje ${ctx.reading?.text} V: zdroj dává, co ukazuje jeho displej.`) };
+    return { level: 'info', text: t(`The meter reads ${ctx.reading?.text} V.`, `Multimetr ukazuje ${ctx.reading?.text} V.`) };
+  },
+};
+
+export const PSU_LIMIT: ChallengeDef = {
+  id: 'psu-limit',
+  title: t('The limit is a fuse', 'Limit je pojistka'),
+  brief: t('No resistors today, just a red LED. Set the supply’s current limit to 10–20 mA before you press OUT, and the supply itself keeps the LED safe: it goes CC.', 'Dnes žádné rezistory, jen červená LED. Než stiskneš OUT, nastav proudový limit zdroje na 10–20 mA a LED ochrání sám zdroj: přejde do CC.'),
+  success: t('No resistor, and the LED glows at exactly the limit. 5 V would burn it in an instant on a battery; the supply in CC dropped its voltage to about 2 V, all the LED needs for that current.', 'Žádný rezistor a LED svítí přesně s proudem limitu. Z baterie by ji 5 V spálilo v mžiku; zdroj v CC stáhl napětí asi na 2 V, přesně kolik LED na ten proud potřebuje.'),
+  battery: labSupply(5, 1),
+  toolbox: [{ kind: 'led', ledColor: 'red' }],
+  goals: [
+    { id: 'limit', label: t('Current limit 10–20 mA', 'Proudový limit 10–20 mA'), latch: true, met: (ctx) => psuSet(ctx).limitA >= 0.01 - 1e-9 && psuSet(ctx).limitA <= 0.02 + 1e-9 },
+    { id: 'lit', label: t('The LED lit straight off the supply, the supply in CC', 'LED svítí přímo ze zdroje, zdroj v CC'), latch: true, met: (ctx) => psu(ctx).mode === 'cc' && ledAt(ctx, 'red', 0.0095, 0.0205) && !resistors(ctx.circuit).length },
+  ],
+  knowledge: [CV_CC_CARD, LED_CC_CARD, SUPPLY_CARD],
+  hint(ctx) {
+    const trouble = psuTrouble(ctx);
+    if (trouble) return trouble;
+    const set = psuSet(ctx);
+    const st = psu(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (!leds(ctx.circuit).length) return { level: 'info', text: t('Put the red LED on the board, its + leg (the longer one) on a strip joined to the + rail, the other leg to the − rail. No resistor.', 'Dej červenou LED na desku, nožičku + (delší) na pruh spojený s lištou +, druhou nožičku na lištu −. Bez rezistoru.') };
+    if (set.limitA > 0.02 + 1e-9) return { level: set.on ? 'warn' : 'info', text: set.on ? t(`The limit is ${limitText(set.limitA)}: far more than an LED can take. Switch OUT off and turn the limit down to 10–20 mA with the ‹ under the amps.`, `Limit je ${limitText(set.limitA)}: mnohem víc, než LED snese. Vypni OUT a stáhni limit na 10–20 mA tlačítkem ‹ pod ampéry.`) : t(`The limit is ${limitText(set.limitA)}: far more than an LED can take. Turn it down to 10–20 mA with the ‹ under the amps before you press OUT.`, `Limit je ${limitText(set.limitA)}: mnohem víc, než LED snese. Než stiskneš OUT, stáhni ho na 10–20 mA tlačítkem ‹ pod ampéry.`) };
+    if (set.limitA < 0.01 - 1e-9) return { level: 'info', text: t(`Limit ${limitText(set.limitA)}: safe, but dim. Raise it to 10–20 mA.`, `Limit ${limitText(set.limitA)}: bezpečné, ale slabé. Zvedni ho na 10–20 mA.`) };
+    if (!set.on) return { level: 'info', text: t(`Limit ${limitText(set.limitA)}, 5 V set. Now press OUT.`, `Limit ${limitText(set.limitA)}, nastaveno 5 V. Teď stiskni OUT.`) };
+    if (done.has('lit')) return { level: 'good', text: t(`CC: the supply holds ${mAText(st.i)} and gives only ${vText(st.v)} of its 5 V.`, `CC: zdroj drží ${mAText(st.i)} a z nastavených 5 V dává jen ${vText(st.v)}.`) };
+    if (st.mode === 'cv') return { level: 'info', text: t(`CV, ${mAText(st.i)}: nothing takes the current yet. Is the LED’s + leg towards the + rail, and are both legs joined to the rails?`, `CV, ${mAText(st.i)}: zatím nic proud nebere. Je nožička + LED směrem k liště + a jsou obě nožičky spojené s lištami?`) };
+    return { level: 'info', text: t(`CC at ${mAText(st.i)}, ${vText(st.v)}. Is something else on the board besides the LED?`, `CC při ${mAText(st.i)}, ${vText(st.v)}. Není na desce kromě LED ještě něco?`) };
+  },
+};
+
+export const PSU_SHORT: ChallengeDef = {
+  id: 'psu-short',
+  title: t('Short it on purpose', 'Zkrat schválně'),
+  brief: t('The LED glows from 9 V through 470 Ω, limit 100 mA. Now do what you must never do to a battery: a wire straight from the + rail to the − rail. Watch the displays. Then take the wire away again.', 'LED svítí z 9 V přes 470 Ω, limit 100 mA. Teď udělej, co se baterii nikdy dělat nesmí: drát přímo z lišty + na lištu −. Sleduj displeje. Pak drát zase vyndej.'),
+  success: t('Shorted, the supply gave its 100 mA at 0 V and waited, in CC. A battery would have pushed amps through that wire and got hot. Wire away, and it is back at 9 V in CV as if nothing happened.', 'Při zkratu dal zdroj svých 100 mA při 0 V a čekal, v CC. Baterie by tím drátem tlačila ampéry a hřála se. Drát pryč a je zpátky na 9 V v CV, jako by se nic nestalo.'),
+  battery: labSupply(9, 0.1, true),
+  initial: ledLoop(true),
+  toolbox: [],
+  goals: [
+    { id: 'short', label: t('A wire across the rails: CC, 0 V, the LED dark', 'Drát mezi lištami: CC, 0 V, LED zhasne'), latch: true, met: (ctx) => psu(ctx).mode === 'cc' && psu(ctx).v < 0.05 && !ledLit(ctx) },
+    { id: 'back', label: t('Wire away: back in CV at 9 V, the LED lit', 'Drát pryč: zpátky v CV na 9 V, LED svítí'), latch: true, met: (ctx) => Boolean(ctx.latched?.has('short')) && psu(ctx).mode === 'cv' && Math.abs(psu(ctx).v - 9) < 0.05 && ledLit(ctx) },
+  ],
+  knowledge: [CV_CC_CARD, SUPPLY_CARD],
+  hint(ctx) {
+    const trouble = psuTrouble(ctx);
+    if (trouble) return trouble;
+    const set = psuSet(ctx);
+    const st = psu(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (!set.on) return { level: 'info', text: t('The output is off. Press OUT.', 'Výstup je vypnutý. Stiskni OUT.') };
+    if (Math.abs(set.v - 9) >= 0.005) return { level: 'info', text: t(`Set the supply back to 9.00 V (now ${vText(set.v)}).`, `Nastav zdroj zpátky na 9.00 V (teď ${vText(set.v)}).`) };
+    if (done.has('back')) return { level: 'good', text: t(`CV at ${vText(st.v)}, ${mAText(st.i)}: the LED’s share again.`, `CV na ${vText(st.v)}, ${mAText(st.i)}: zase jen podíl LED.`) };
+    if (st.mode === 'cc') {
+      if (st.v < 0.05) return { level: 'good', text: t(`CC: ${mAText(st.i)} at ${vText(st.v)}. All the current takes the wire, none is left for the LED, and nothing gets hot. Now take the wire away.`, `CC: ${mAText(st.i)} při ${vText(st.v)}. Všechen proud jde drátem, na LED nezbude nic a nic se nehřeje. Teď drát vyndej.`) };
+      return { level: 'info', text: t(`CC at ${vText(st.v)}: something takes more than ${limitText(set.limitA)}, but it is not a dead short.`, `CC při ${vText(st.v)}: něco bere víc než ${limitText(set.limitA)}, ale není to úplný zkrat.`) };
+    }
+    if (done.has('short')) return { level: 'info', text: t('Now take the shorting wire away (select it, then Delete).', 'Teď zkratovací drát vyndej (vyber ho a stiskni Delete).') };
+    return { level: 'info', text: t(`CV at ${vText(st.v)}, ${mAText(st.i)} into the LED. Draw a wire from a hole in the + rail straight to a hole in the − rail.`, `CV na ${vText(st.v)}, ${mAText(st.i)} do LED. Natáhni drát z otvoru v liště + přímo do otvoru v liště −.`) };
+  },
+};
+
+export const PSU_KNEE: ChallengeDef = {
+  id: 'psu-knee',
+  title: t('Find the knee by hand', 'Najdi koleno ručně'),
+  brief: t('Limit 30 mA, output on at 0 V. Put an LED straight on the rails and turn the voltage up a tenth at a time until it glows at 5–20 mA while the supply is still in CV. Do it for the red LED and for the green one: where does each start?', 'Limit 30 mA, výstup zapnutý na 0 V. Dej LED přímo na lišty a zvyšuj napětí po desetinách, dokud nesvítí s 5–20 mA a zdroj je přitom pořád v CV. Udělej to pro červenou a pro zelenou LED: kde která začíná?'),
+  success: t('Red wakes at about 2 V, green at about 2.9 V, and a tenth of a volt takes each from a glimmer to too much. That is the knee, found by hand: a point at a time, the way the curve tracer draws it in one sweep.', 'Červená se probudí asi při 2 V, zelená asi při 2.9 V a desetina voltu vezme každou od záblesku po příliš mnoho. To je koleno nalezené ručně: bod po bodu, tak jak ho charakterograf nakreslí jedním přejetím.'),
+  battery: labSupply(0, 0.03, true),
+  toolbox: [{ kind: 'led', ledColor: 'red' }, { kind: 'led', ledColor: 'green' }],
+  goals: [
+    { id: 'red', label: t('The red LED at 5–20 mA, the supply in CV', 'Červená LED při 5–20 mA, zdroj v CV'), latch: true, met: (ctx) => psu(ctx).mode === 'cv' && ledAt(ctx, 'red', 0.005, 0.02) && !resistors(ctx.circuit).length },
+    { id: 'green', label: t('The green LED at 5–20 mA, the supply in CV', 'Zelená LED při 5–20 mA, zdroj v CV'), latch: true, met: (ctx) => psu(ctx).mode === 'cv' && ledAt(ctx, 'green', 0.005, 0.02) && !resistors(ctx.circuit).length },
+  ],
+  knowledge: [LED_KNEE_CARD, CV_CC_CARD, SUPPLY_CARD],
+  hint(ctx) {
+    const trouble = psuTrouble(ctx);
+    if (trouble) return trouble;
+    const set = psuSet(ctx);
+    const st = psu(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (done.has('red') && done.has('green')) return { level: 'good', text: t('Both knees found.', 'Obě kolena nalezena.') };
+    if (!leds(ctx.circuit).length) return { level: 'info', text: t(`Put the ${done.has('red') ? 'green' : 'red'} LED straight on the rails: + leg (the longer one) to +, the other to −.`, `Dej ${done.has('red') ? 'zelenou' : 'červenou'} LED přímo na lišty: nožičku + (delší) na +, druhou na −.`) };
+    if (!set.on) return { level: 'info', text: t('The output is off. Press OUT.', 'Výstup je vypnutý. Stiskni OUT.') };
+    if (set.limitA > 0.03 + 1e-9) return { level: 'warn', text: t(`Limit ${limitText(set.limitA)}: too much for an LED if you overshoot. Keep it at 30 mA or less.`, `Limit ${limitText(set.limitA)}: moc na LED, kdybys to přetáhl. Nech ho na 30 mA nebo méně.`) };
+    if (st.mode === 'cc') return { level: 'info', text: t(`CC: the LED wants more than the limit at ${vText(set.v)}, so the supply holds ${mAText(st.i)} and gives only ${vText(st.v)}. One tenth back down with ‹.`, `CC: LED chce při ${vText(set.v)} víc než limit, takže zdroj drží ${mAText(st.i)} a dává jen ${vText(st.v)}. O desetinu zpátky tlačítkem ‹.`) };
+    if (st.i < 0.005) return { level: 'info', text: `${vText(st.v)}: ${mAText(st.i)}. ` + (st.v < 1.5 ? t('Below the knee nothing flows. Turn it up: » a volt, › a tenth.', 'Pod kolenem neteče nic. Přidej: » o volt, › o desetinu.') : t('Almost there: › a tenth at a time.', 'Skoro tam: › po desetinách.')) };
+    if (st.i > 0.02) return { level: 'info', text: t(`${vText(st.v)}: ${mAText(st.i)}, a little too much. One tenth down.`, `${vText(st.v)}: ${mAText(st.i)}, trochu moc. O desetinu dolů.`) };
+    return { level: 'good', text: `${vText(st.v)}: ${mAText(st.i)}. ` + (!done.has('red') ? t('Is it the red one?', 'Je to ta červená?') : t('Now swap it for the green one and start low again.', 'Teď ji vyměň za zelenou a začni zase odspodu.')) };
+  },
+};
+
+export const PSU_LAMP: ChallengeDef = {
+  id: 'psu-lamp',
+  title: t('Not enough to light', 'Na rozsvícení málo'),
+  brief: t('A 6 V 50 mA bulb, the supply at 6 V with a 20 mA limit. Connect the bulb and read the displays: why does it stay dark? Then raise the limit until the bulb gets its full 6 V, but keep the limit at 100 mA or less.', 'Žárovka 6 V 50 mA, zdroj na 6 V s limitem 20 mA. Připoj žárovku a přečti displeje: proč zůstane tmavá? Pak zvyšuj limit, dokud žárovka nedostane plných 6 V, ale limit nech nejvýš na 100 mA.'),
+  success: t('At 20 mA the supply could not give 6 V: CC, barely a volt. Past 50 mA it gives everything the bulb wants and goes back to CV. A limit just above what the circuit needs: full power, and still a safety net.', 'Při 20 mA nemohl zdroj dát 6 V: CC, sotva volt. Nad 50 mA dá všechno, co žárovka chce, a vrátí se do CV. Limit kousek nad tím, co obvod potřebuje: plný výkon, a přitom pořád záchranná síť.'),
+  battery: labSupply(6, 0.02, true),
+  toolbox: [{ kind: 'lamp' }],
+  goals: [
+    { id: 'held', label: t('The bulb on 20 mA: CC, the voltage drops', 'Žárovka na 20 mA: CC, napětí spadne'), latch: true, met: (ctx) => bulbs(ctx.circuit).length > 0 && psu(ctx).mode === 'cc' && psu(ctx).v < 5 && psu(ctx).v > 0.3 },
+    { id: 'full', label: t('The bulb at 6 V in CV, limit 100 mA at most', 'Žárovka na 6 V v CV, limit nejvýš 100 mA'), latch: true, met: (ctx) => bulbs(ctx.circuit).some((p) => (ctx.sim.lamps.get(p.id)?.i ?? 0) > 0.045) && psu(ctx).mode === 'cv' && Math.abs(psu(ctx).v - 6) < 0.05 && psuSet(ctx).limitA <= 0.1 + 1e-9 },
+  ],
+  knowledge: [LAMP_CC_CARD, CV_CC_CARD, SUPPLY_CARD],
+  hint(ctx) {
+    const trouble = psuTrouble(ctx);
+    if (trouble) return trouble;
+    const set = psuSet(ctx);
+    const st = psu(ctx);
+    const done = ctx.latched ?? new Set<string>();
+    if (!bulbs(ctx.circuit).length) return { level: 'info', text: t('Put the bulb on the board, one leg on a strip joined to the + rail, the other to the − rail.', 'Dej žárovku na desku, jednu nožičku na pruh spojený s lištou +, druhou s lištou −.') };
+    if (!set.on) return { level: 'info', text: t('The output is off. Press OUT.', 'Výstup je vypnutý. Stiskni OUT.') };
+    if (Math.abs(set.v - 6) >= 0.005) return { level: 'info', text: t(`Keep the supply set to 6.00 V (now ${vText(set.v)}).`, `Nech zdroj nastavený na 6.00 V (teď ${vText(set.v)}).`) };
+    if (done.has('full')) return { level: 'good', text: t(`CV at ${vText(st.v)}, the bulb takes ${mAText(st.i)} of the ${limitText(set.limitA)} allowed.`, `CV na ${vText(st.v)}, žárovka bere ${mAText(st.i)} z povolených ${limitText(set.limitA)}.`) };
+    if (st.mode === 'cc') return { level: 'info', text: t(`CC: the supply holds ${mAText(st.i)}, and for that the bulb needs only ${vText(st.v)}. `, `CC: zdroj drží ${mAText(st.i)} a na to žárovce stačí jen ${vText(st.v)}. `) + (done.has('held') ? t('Raise the limit with the › under the amps.', 'Zvedni limit tlačítkem › pod ampéry.') : '') };
+    if (set.limitA > 0.1 + 1e-9) return { level: 'warn', text: t(`Bright, but the limit is ${limitText(set.limitA)}: no safety net left. Bring it down to 100 mA or less; the bulb only needs 50 mA.`, `Svítí, ale limit je ${limitText(set.limitA)}: žádná záchranná síť. Stáhni ho na 100 mA nebo méně; žárovka potřebuje jen 50 mA.`) };
+    if (!done.has('held')) return { level: 'info', text: t('Lit already: first see it held back. Turn the limit down to 20 mA and watch the volts.', 'Už svítí: nejdřív ji uviď přidušenou. Stáhni limit na 20 mA a sleduj volty.') };
+    return { level: 'info', text: t(`CV at ${vText(st.v)}, ${mAText(st.i)}.`, `CV na ${vText(st.v)}, ${mAText(st.i)}.`) };
+  },
+};
+
 export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
   [
+    PSU_SET,
+    PSU_LIMIT,
+    PSU_SHORT,
+    PSU_KNEE,
+    PSU_LAMP,
     VA_LINE,
     VA_KNEE,
     VA_ADD,

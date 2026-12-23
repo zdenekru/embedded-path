@@ -2376,7 +2376,120 @@ const PRT: QuestionGen[] = [
   },
 ];
 
+const PSU: QuestionGen[] = [
+  {
+    id: 'psu-cv',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const r = pick(rng, [100, 220, 470, 1000]);
+      const lim = pick(rng, [0.1, 0.2, 0.5]);
+      const ma = (v / r) * 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A lab supply is set to ${v} V with a ${lim * 1000} mA limit. A ${r} Ω resistor is connected across it. What current does the amps display show?`, `Laboratorní zdroj je nastavený na ${v} V s limitem ${lim * 1000} mA. Na výstup je připojený rezistor ${r} Ω. Jaký proud ukáže displej ampérů?`),
+        unit: 'mA',
+        answer: Math.min(ma, lim * 1000),
+        explain: ma <= lim * 1000
+          ? t(`${v} V / ${r} Ω = ${nice(ma)} mA, under the ${lim * 1000} mA limit: the supply stays in CV and the resistor takes what Ohm’s law says.`, `${v} V / ${r} Ω = ${nice(ma)} mA, pod limitem ${lim * 1000} mA: zdroj zůstane v CV a rezistor si vezme, co říká Ohmův zákon.`)
+          : t(`${v} V / ${r} Ω would be ${nice(ma)} mA, over the ${lim * 1000} mA limit: the supply goes CC and holds ${lim * 1000} mA.`, `${v} V / ${r} Ω by bylo ${nice(ma)} mA, nad limitem ${lim * 1000} mA: zdroj přejde do CC a drží ${lim * 1000} mA.`),
+      };
+    },
+  },
+  {
+    id: 'psu-cc-volts',
+    make(rng) {
+      const r = pick(rng, [47, 100, 150, 220]);
+      const ma = pick(rng, [10, 20, 30, 50]);
+      const v = (r * ma) / 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A lab supply set to 12 V with a ${ma} mA limit drives a ${r} Ω resistor and shows CC. What does its volts display show?`, `Laboratorní zdroj nastavený na 12 V s limitem ${ma} mA napájí rezistor ${r} Ω a ukazuje CC. Co ukáže displej voltů?`),
+        unit: 'V',
+        answer: v,
+        explain: t(`In CC the supply holds the current at the limit and gives only the voltage that current needs: V = I × R = ${ma} mA × ${r} Ω = ${nice(v)} V.`, `V CC drží zdroj proud na limitu a dává jen napětí, které ten proud potřebuje: U = I × R = ${ma} mA × ${r} Ω = ${nice(v)} V.`),
+      };
+    },
+  },
+  {
+    id: 'psu-short',
+    make(rng) {
+      const lim = pick(rng, [50, 100, 200, 500]);
+      return choice(
+        rng,
+        t(`A lab supply at 9 V with a ${lim} mA limit is shorted by a wire. What do its displays show?`, `Laboratorní zdroj na 9 V s limitem ${lim} mA se zkratuje drátem. Co ukážou jeho displeje?`),
+        t(`About 0 V and ${lim} mA, CC lit`, `Asi 0 V a ${lim} mA, svítí CC`),
+        [t(`9 V and ${lim} mA, CV lit`, `9 V a ${lim} mA, svítí CV`), t('9 V and several amps', '9 V a několik ampérů'), t('0 V and 0 mA: it switches itself off', '0 V a 0 mA: sám se vypne')],
+        t('A short wants endless current. The supply gives its limit and no more, so it goes CC, and a wire with that current across it has almost no voltage.', 'Zkrat chce nekonečný proud. Zdroj dá svůj limit a nic víc, takže přejde do CC, a na drátu s tím proudem není skoro žádné napětí.'),
+      );
+    },
+  },
+  {
+    id: 'psu-which-mode',
+    make: (rng) =>
+      choice(
+        rng,
+        t('A lab supply’s CC light comes on. What does that tell you?', 'Na laboratorním zdroji se rozsvítí kontrolka CC. Co ti to říká?'),
+        t('The load wants more current than the limit, so the voltage is lower than set', 'Zátěž chce víc proudu, než je limit, takže napětí je nižší, než je nastavené'),
+        [t('The output is off', 'Výstup je vypnutý'), t('The voltage is exactly what you set', 'Napětí je přesně takové, jaké jsi nastavil'), t('The supply is broken', 'Zdroj je rozbitý')],
+        t('CV and CC are the two things a supply can do. In CC it holds the current at the limit and the voltage falls to whatever that current needs.', 'CV a CC jsou dvě věci, které zdroj umí. V CC drží proud na limitu a napětí spadne na to, co ten proud potřebuje.'),
+      ),
+  },
+  {
+    id: 'psu-off',
+    make: (rng) =>
+      choice(
+        rng,
+        t('With OUT off, the supply’s displays show 5.00 V and 0.020 A. What reaches the board?', 'Při vypnutém OUT ukazují displeje zdroje 5.00 V a 0.020 A. Co jde do desky?'),
+        t('Nothing: those are the set voltage and the limit', 'Nic: to je nastavené napětí a limit'),
+        [t('5 V and 20 mA', '5 V a 20 mA'), t('5 V, but no current', '5 V, ale žádný proud'), t('20 mA, but no voltage', '20 mA, ale žádné napětí')],
+        t('With the output off, a supply shows what it is set to, so you can set it up before anything is connected. Press OUT and the displays show what really flows.', 'S vypnutým výstupem ukazuje zdroj, na co je nastavený, takže ho připravíš dřív, než je cokoli připojené. Stiskni OUT a displeje ukážou, co opravdu teče.'),
+      ),
+  },
+  {
+    id: 'psu-led-limit',
+    make(rng) {
+      const ma = pick(rng, [10, 15, 20]);
+      return choice(
+        rng,
+        t(`A red LED goes straight onto a lab supply at 5 V, with no resistor. Which setting keeps it alive and glowing at about ${ma} mA?`, `Červená LED jde přímo na laboratorní zdroj s 5 V, bez rezistoru. Které nastavení ji udrží naživu a svítící s asi ${ma} mA?`),
+        t(`Current limit ${ma} mA: the supply goes CC`, `Proudový limit ${ma} mA: zdroj přejde do CC`),
+        [t('Current limit 1 A: plenty of room', 'Proudový limit 1 A: spousta rezervy'), t('Nothing: 5 V is safe for an LED', 'Nic: 5 V je pro LED bezpečných'), t('Set 5 V and switch OUT on twice', 'Nastavit 5 V a dvakrát zapnout OUT')],
+        t('An LED takes whatever current it is given above its knee. With the limit at the current you want, the supply drops its voltage to about 2 V and holds that current.', 'LED si nad kolenem vezme jakýkoli proud, který dostane. S limitem na požadovaném proudu stáhne zdroj napětí asi na 2 V a ten proud drží.'),
+      );
+    },
+  },
+  {
+    id: 'psu-lamp',
+    make(rng) {
+      const lim = pick(rng, [10, 20, 30]);
+      return choice(
+        rng,
+        t(`A 6 V 50 mA bulb on a lab supply set to 6 V with a ${lim} mA limit stays dark. Why?`, `Žárovka 6 V 50 mA na laboratorním zdroji nastaveném na 6 V s limitem ${lim} mA zůstane tmavá. Proč?`),
+        t(`It needs 50 mA; the supply gives ${lim} mA in CC, at much less than 6 V`, `Potřebuje 50 mA; zdroj dá v CC ${lim} mA při mnohem menším napětí než 6 V`),
+        [t('6 V is too little for a 6 V bulb', '6 V je na žárovku 6 V málo'), t('The bulb is burnt out', 'Žárovka je spálená'), t('The supply needs a resistor in front of the bulb', 'Zdroj potřebuje před žárovkou rezistor')],
+        t('Raise the limit past 50 mA and the supply gives the full 6 V in CV. A limit a little above what the load needs is the sweet spot.', 'Zvedni limit nad 50 mA a zdroj dá plných 6 V v CV. Limit kousek nad tím, co zátěž potřebuje, je ideál.'),
+      );
+    },
+  },
+  {
+    id: 'psu-watts',
+    make(rng) {
+      const v = pick(rng, [5, 9, 12]);
+      const ma = pick(rng, [50, 100, 200]);
+      const w = (v * ma) / 1000;
+      return {
+        kind: 'number',
+        prompt: t(`A lab supply in CV shows ${v}.00 V and ${(ma / 1000).toFixed(3)} A. How many watts does it give the circuit?`, `Laboratorní zdroj v CV ukazuje ${v}.00 V a ${(ma / 1000).toFixed(3)} A. Kolik wattů dává obvodu?`),
+        unit: 'W',
+        answer: w,
+        explain: t(`P = V × I = ${v} V × ${ma} mA = ${nice(w)} W. The two displays together tell the power.`, `P = U × I = ${v} V × ${ma} mA = ${nice(w)} W. Oba displeje dohromady řeknou výkon.`),
+      };
+    },
+  },
+];
+
 export const QUIZ_BANKS: Record<string, QuizBank> = {
+  'lab-supply': { hexId: 'lab-supply', ask: 5, questions: PSU },
   protection: { hexId: 'protection', ask: 5, questions: PRT },
   terminals: { hexId: 'terminals', ask: 5, questions: TRM },
   'relay-logic': { hexId: 'relay-logic', ask: 5, questions: RLY },

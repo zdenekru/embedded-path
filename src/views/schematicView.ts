@@ -283,7 +283,7 @@ export class SchematicView {
       {
         id: BATTERY_ID,
         kind: 'battery',
-        label: 'B1',
+        label: circuit.battery.supply ? 'PSU' : 'B1',
         value: circuit.battery.mystery ? '? V~' : circuit.battery.ac?.tunable ? `~ ${hzText(circuit.battery.ac.hz)}` : circuit.battery.ac ? `${circuit.battery.volts} V~` : `${circuit.battery.volts} V`,
         nets: [nl.plus, nl.minus],
         x: X0,

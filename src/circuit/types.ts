@@ -104,6 +104,12 @@ export interface Battery {
   mystery?: boolean;
   /** Internal resistance in ohms; limits the current of a short circuit. */
   rInternal: number;
+  /**
+   * A lab power supply instead of a battery: `volts` is its set voltage (the player turns it), and
+   * it never gives more than `limitA`: past that it holds the current and lets the voltage drop
+   * (constant current, CC). `on`: the OUTPUT button; off, nothing comes out.
+   */
+  supply?: { limitA: number; on: boolean };
   plus: HoleId;
   minus: HoleId;
 }

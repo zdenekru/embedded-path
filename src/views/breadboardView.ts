@@ -17,7 +17,7 @@ import { buildNetlist } from '../circuit/netlist';
 import { DEFAULT_SPAN_COLS, findFreeSpot, isChip, legsValid, occupiedHoles, pinsOf } from '../circuit/rules';
 import { BATTERY_ID, type Battery, type LedColor, type Part, type PartKind } from '../circuit/types';
 import type { BenchActions, BenchState, PartSpec } from '../challenge/bench';
-import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, TRANSFORMER, fetModel, fetSpec, motorSpeed, type SimResult } from '../sim/analyze';
+import { LAMP, LED_MODEL, LIGHT_NAMES, NPN, POT, TRANSFORMER, fetModel, fetSpec, limitText, motorSpeed, type SimResult } from '../sim/analyze';
 import { t } from '../i18n';
 import { clear, h, s } from '../ui/dom';
 import { formatAmps, formatFarads, formatOhms, formatTurns, formatWatts, resistorBands } from '../ui/format';
@@ -29,6 +29,8 @@ import { PanZoom } from './panzoom';
 
 /** Fixed battery placement below the board (world units). */
 const BATTERY_BOX = { x: 60, y: 448, w: 180, h: 84 };
+/** The lab supply sits where the battery does, a little bigger (it stops short of the scope at x 262). */
+const SUPPLY_BOX = { x: 36, y: 448, w: 222, h: 104 };
 const BATTERY_TERMINALS = { plus: { x: 101, y: 440 }, minus: { x: 141, y: 440 } };
 // Extra room at the bottom keeps the battery (and meter) clear of the hint bar.
 const WORLD = { x: 20, y: 30, w: 620, h: 610 };
@@ -615,7 +617,7 @@ export class BreadboardView {
     const drag = this.drag;
     const { circuit, sim } = state;
 
-    this.partsLayer.append(drawBattery(circuit.battery, sim.short, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
+    this.partsLayer.append(drawBattery(circuit.battery, sim, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
 
     // Wires under components, like on a real board.
     const ordered = [...circuit.parts].sort((a, b) => Number(b.kind === 'wire') - Number(a.kind === 'wire'));
@@ -1320,7 +1322,9 @@ function drawPart(part: Part, o: DrawOpts): SVGGElement {
   return g;
 }
 
-function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SVGGElement {
+function drawBattery(battery: Battery, sim: SimResult, highlighted: boolean): SVGGElement {
+  if (battery.supply) return drawSupply(battery, sim, highlighted);
+  const short = sim.short;
   const { x, y, w, h: ht } = BATTERY_BOX;
   const volts = battery.volts;
   const g = s('g', { class: `battery${short ? ' short' : ''}${highlighted ? ' hovered' : ''}`, 'data-part-id': BATTERY_ID });
@@ -1384,6 +1388,60 @@ function drawBattery(battery: Battery, short: boolean, highlighted: boolean): SV
     s('text', { class: 'batt-pol', x: term.minus.x + 17, y: term.minus.y + 6, 'text-anchor': 'middle' }, '−'),
   );
   if (short) g.append(s('rect', { class: 'short-flash', x: x - 4, y: y - 4, width: w + 8, height: ht + 8, rx: 9 }));
+  return g;
+}
+
+/**
+ * The lab power supply in the battery's place: what comes out on two displays (volts, amps), the set
+ * voltage and the current limit under them, buttons for both, OUTPUT, and the CV / CC lights.
+ */
+function drawSupply(battery: Battery, sim: SimResult, highlighted: boolean): SVGGElement {
+  const { x, y, w, h: ht } = SUPPLY_BOX;
+  const sup = battery.supply!;
+  const st = sim.supply;
+  const on = sup.on && st !== undefined && st.mode !== 'off';
+  const g = s('g', { class: `battery psu${on ? ' psu-on' : ''}${highlighted ? ' hovered' : ''}`, 'data-part-id': BATTERY_ID });
+  const plus = holePos(battery.plus);
+  const minus = holePos(battery.minus);
+  const term = BATTERY_TERMINALS;
+  g.append(
+    s('path', { class: 'wire-body', stroke: '#C9281C', d: `M${term.plus.x} ${term.plus.y} C ${term.plus.x} ${term.plus.y - 28}, ${plus.x} ${plus.y + 26}, ${plus.x} ${plus.y}` }),
+    s('path', { class: 'wire-body', stroke: '#1F1F1F', d: `M${term.minus.x} ${term.minus.y} C ${term.minus.x} ${term.minus.y - 36}, ${minus.x} ${minus.y + 34}, ${minus.x} ${minus.y}` }),
+    s('circle', { class: 'pin', cx: plus.x, cy: plus.y, r: 2.4 }),
+    s('circle', { class: 'pin', cx: minus.x, cy: minus.y, r: 2.4 }),
+  );
+  if (highlighted) g.append(s('rect', { class: 'sel-outline', x: x - 8, y: y - 18, width: w + 16, height: ht + 26, rx: 10 }));
+  const vShown = on ? st!.v : battery.volts;
+  const aShown = on ? Math.max(0, st!.i) : sup.limitA;
+  const cc = on && st!.mode === 'cc';
+  g.append(
+    s('rect', { class: 'part-body', x, y, width: w, height: ht, rx: 6, fill: '#3B4148', filter: 'url(#bb-shadow)' }),
+    // Binding posts on the top edge: + red, − black.
+    s('rect', { x: term.plus.x - 8, y: term.plus.y - 4, width: 16, height: 12, rx: 3, fill: '#C9281C' }),
+    s('rect', { x: term.minus.x - 8, y: term.minus.y - 4, width: 16, height: 12, rx: 3, fill: '#2A2A2A', stroke: '#777', 'stroke-width': 1 }),
+    s('text', { class: 'batt-pol', x: term.plus.x - 15, y: term.plus.y + 6, 'text-anchor': 'middle' }, '+'),
+    s('text', { class: 'batt-pol', x: term.minus.x + 15, y: term.minus.y + 6, 'text-anchor': 'middle' }, '−'),
+    s('rect', { x: x + 8, y: y + 10, width: 100, height: 30, rx: 3, fill: '#0E1A12' }),
+    s('rect', { x: x + 114, y: y + 10, width: 100, height: 30, rx: 3, fill: '#1E0F0E' }),
+    s('text', { class: `psu-v${on ? '' : ' dim'}`, x: x + 92, y: y + 32, 'text-anchor': 'end' }, vShown.toFixed(2)),
+    s('text', { class: 'psu-unit', x: x + 96, y: y + 32 }, 'V'),
+    s('text', { class: `psu-a${on ? '' : ' dim'}${cc ? ' cc' : ''}`, x: x + 198, y: y + 32, 'text-anchor': 'end' }, aShown.toFixed(3)),
+    s('text', { class: 'psu-unit', x: x + 202, y: y + 32 }, 'A'),
+    s('text', { class: 'psu-small', x: x + 10, y: y + 52 }, t(`set ${battery.volts.toFixed(2)} V`, `nastaveno ${battery.volts.toFixed(2)} V`)),
+    s('text', { class: 'psu-small', x: x + 116, y: y + 52 }, t(`limit ${limitText(sup.limitA)}`, `limit ${limitText(sup.limitA)}`)),
+    dsoButton('psu:v:-1', x + 8, y + 58, 23, 22, '«', t('One volt less', 'O volt méně')),
+    dsoButton('psu:v:-0.1', x + 33, y + 58, 23, 22, '‹', t('A tenth of a volt less', 'O desetinu voltu méně')),
+    dsoButton('psu:v:+0.1', x + 58, y + 58, 23, 22, '›', t('A tenth of a volt more', 'O desetinu voltu více')),
+    dsoButton('psu:v:+1', x + 83, y + 58, 23, 22, '»', t('One volt more', 'O volt více')),
+    dsoButton('psu:i:-1', x + 114, y + 58, 23, 22, '‹', t('Lower current limit', 'Nižší proudový limit')),
+    dsoButton('psu:i:+1', x + 139, y + 58, 23, 22, '›', t('Higher current limit', 'Vyšší proudový limit')),
+    dsoButton('psu:out', x + 166, y + 58, 48, 22, 'OUT', t(sup.on ? 'Output on: press to switch it off' : 'Output off: press to switch it on', sup.on ? 'Výstup zapnutý: stiskem ho vypneš' : 'Výstup vypnutý: stiskem ho zapneš'), sup.on),
+    s('circle', { class: `psu-lamp cv${on && !cc ? ' lit' : ''}`, cx: x + 16, cy: y + 92, r: 4 }),
+    s('text', { class: 'psu-small', x: x + 24, y: y + 96 }, 'CV'),
+    s('circle', { class: `psu-lamp cc${cc ? ' lit' : ''}`, cx: x + 52, cy: y + 92, r: 4 }),
+    s('text', { class: 'psu-small', x: x + 60, y: y + 96 }, 'CC'),
+    s('text', { class: 'psu-small psu-name', x: x + w - 8, y: y + 96, 'text-anchor': 'end' }, t('LAB SUPPLY 0–30 V 3 A', 'LAB. ZDROJ 0–30 V 3 A')),
+  );
   return g;
 }
 

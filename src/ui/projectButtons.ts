@@ -111,6 +111,8 @@ function skippedNotes(skipped: Skipped): string[] {
         return t(`${n} setting${n === 1 ? '' : 's'} this version does not know; those parts keep their defaults${eg}`, `${n} ${csPlural(n, 'nastavení', 'nastavení', 'nastavení')}, které tato verze nezná; ty součástky mají výchozí hodnoty${eg}`);
       case 'ac':
         return t('The AC source, which you have not met yet: the 9 V battery powers the board instead', 'Střídavý zdroj, který ještě neznáš: desku místo něj napájí baterie 9 V');
+      case 'supply':
+        return t('The lab supply, which you have not met yet: the 9 V battery powers the board instead', 'Laboratorní zdroj, který ještě neznáš: desku místo něj napájí baterie 9 V');
       case 'instrument':
         return t(`An instrument you have not met yet${eg}`, `Přístroj, který ještě neznáš${eg}`);
       case 'power':

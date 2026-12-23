@@ -6,7 +6,7 @@
 import { MAX_BOARDS, COLS, isHole, parseHole } from '../circuit/breadboard';
 import type { Battery, LedColor, Part, PartKind } from '../circuit/types';
 import { HEXES } from '../map/hexes';
-import { FET_MODELS, LIGHT_LEVELS, REG_MODELS } from '../sim/analyze';
+import { FET_MODELS, LIGHT_LEVELS, REG_MODELS, SUPPLY, stepSupplyLimit, stepSupplyVolts } from '../sim/analyze';
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { t } from '../i18n';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
@@ -22,6 +22,8 @@ export interface SandboxKit {
   ac: boolean;
   /** A function generator too (a challenge had one). */
   gen?: boolean;
+  /** The lab supply has been met (Lab Supply). */
+  supply?: boolean;
   /** A heatsink for regulators has been met (Regulators: Heat). */
   heatsink?: boolean;
   /** How many challenges the kit was gathered from. */
@@ -100,6 +102,7 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
   const instruments = new Set<SandboxInstrument>(['none']);
   let ac = false;
   let gen = false;
+  let supply = false;
   let heatsink = false;
   const defs = challengeIds.map((id) => CHALLENGES[id]).filter(Boolean);
   for (const def of defs) {
@@ -113,11 +116,12 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
     if (def.meter) instruments.add(def.instrument === 'scope' ? (def.scopeSingle ? 'single' : 'scope') : def.instrument === 'tracer' ? 'tracer' : 'meter');
     if (def.battery.ac) ac = true;
     if (def.battery.ac?.tunable) gen = true;
+    if (def.battery.supply) supply = true;
     if (def.heatsink) heatsink = true;
   }
   const toolbox = [...tools.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || sortValue(a) - sortValue(b));
   const order: SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
-  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, gen, heatsink, from: defs.length };
+  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, gen, supply, heatsink, from: defs.length };
 }
 
 export const INSTRUMENT_NAMES: Record<SandboxInstrument, string> = {
@@ -253,7 +257,16 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
     battery.plus = BATTERY.plus;
     battery.minus = BATTERY.minus;
   }
-  const ac = isObj(b.ac) ? num(b.ac.hz) : undefined;
+  if (isObj(b.supply)) {
+    if (kit.supply) {
+      const v = num(b.volts);
+      battery.volts = v !== undefined && v >= 0 ? stepSupplyVolts(v, 0) : 5;
+      battery.rInternal = SUPPLY.cvOhms;
+      const lim = num(b.supply.limitA);
+      battery.supply = { limitA: lim !== undefined && lim > 0 ? stepSupplyLimit(lim, 0) : 0.1, on: b.supply.on === true };
+    } else skipped.add('supply');
+  }
+  const ac = isObj(b.ac) && !battery.supply ? num(b.ac.hz) : undefined;
   if (ac && ac > 0) {
     if (kit.ac) battery.ac = { hz: ac, ...(isObj(b.ac) && b.ac.tunable === true && kit.gen ? { tunable: true } : {}) };
     else skipped.add('ac');

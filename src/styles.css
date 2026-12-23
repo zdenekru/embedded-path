@@ -4472,6 +4472,47 @@ body.col-resizing .maker-workbench .panel {
   fill: #7CF29A;
 }
 
+/* Lab power supply */
+.psu-v,
+.psu-a {
+  font: 700 19px var(--mono, ui-monospace, monospace);
+}
+.psu-v {
+  fill: #7CF29A;
+}
+.psu-a {
+  fill: #FF8A65;
+}
+.psu-v.dim,
+.psu-a.dim {
+  opacity: 0.45;
+}
+.psu-unit {
+  font: 700 11px var(--mono, ui-monospace, monospace);
+  fill: #c9d6e2;
+}
+.battery .psu-small {
+  font: 600 10px var(--mono, ui-monospace, monospace);
+  fill: #c9d6e2;
+}
+.battery .psu-name {
+  font-size: 8.5px;
+  fill: #9aa7b3;
+}
+.psu-lamp {
+  fill: #23282d;
+  stroke: #6b747c;
+  stroke-width: 1;
+}
+.psu-lamp.cv.lit {
+  fill: #7CF29A;
+  stroke: #7CF29A;
+}
+.psu-lamp.cc.lit {
+  fill: #FF5A3C;
+  stroke: #FF5A3C;
+}
+
 /* Boxed film capacitor */
 .film-body {
   fill: #e2b33c;
