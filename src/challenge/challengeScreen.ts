@@ -29,12 +29,16 @@ import type { BenchActions, BenchState } from './bench';
 import { BENCH_SCOPE_FROM, type ChallengeDef, type GoalCtx, type ToolItem } from './challenges';
 import { csPlural, t } from '../i18n';
 import { projectButtons } from '../ui/projectButtons';
+import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
+import { challengesButton, practiceBefore, practiceDone, unlockNote, type OpenPractice } from '../practice/practiceUi';
 import { INSTRUMENT_NAMES, readSandboxProject, sandboxDef, sandboxProject, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
   toMenu(): void;
   toMap(justMastered?: string): void;
   toChallenge(hexId: string, challengeId: string): void;
+  /** A sandbox challenge, or the free sandbox (no id). */
+  toPractice?: OpenPractice;
 }
 
 export interface Screen {
@@ -63,7 +67,8 @@ export interface SandboxSetup {
   };
 }
 
-export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: ChallengeNav, sandbox?: SandboxSetup): Screen {
+/** `practice`: a Breadboard Sandbox challenge, played like a hex's but opened from the sandbox's list. */
+export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: ChallengeNav, sandbox?: SandboxSetup, practice = false): Screen {
   let instrument: SandboxInstrument = sandbox ? (sandbox.saved && sandbox.kit.instruments.includes(sandbox.saved.instrument) ? sandbox.saved.instrument : 'none') : 'none';
   if (sandbox) def = sandboxDef(sandbox.kit, instrument);
   const circuit: Circuit = { battery: { ...def.battery }, parts: [] };
@@ -444,7 +449,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       );
   function fillBrief(): HTMLElement {
     briefCard.append(
-      h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
+      h('div', { class: 'card-kicker' }, practice ? practiceKicker(def.id) : `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     );
@@ -550,6 +555,15 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   /** Dev mode: start just this challenge again, as if never played (intro included); the sandbox: an empty board. */
   function devRestartHere(): { title: string; run(): void } {
+    if (practice) {
+      return {
+        title: t('Dev mode: start this sandbox challenge again as if never played', 'Vývojářský režim: začít tuto výzvu sandboxu znovu, jako by nikdy nebyla hraná'),
+        run: () => {
+          store.forget(def.id);
+          nav.toPractice?.('bb', def.id);
+        },
+      };
+    }
     if (sandbox || !hex) {
       return {
         title: t('Dev mode: empty the sandbox board (the rest of the game stays)', 'Vývojářský režim: vyprázdnit desku sandboxu (zbytek hry zůstane)'),
@@ -591,7 +605,9 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   }
   // Dev mode only (npm run dev): finish the challenge without building anything.
   if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
-  const topbarEl = topbar({ crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [t('Map', 'Mapa'), t('Breadboard Sandbox', 'Sandbox s nepájivým polem')], onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() });
+  const crumbs = hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : practice ? [SANDBOX_NAMES.bb, `${practiceCode(def.id)} · ${def.title}`] : [t('Map', 'Mapa'), SANDBOX_NAMES.bb];
+  const lead = (sandbox || practice) && nav.toPractice ? [challengesButton('bb', nav.toPractice, practice ? def.id : undefined)] : [];
+  const topbarEl = topbar({ crumbs, lead, onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() });
   const el = h(
     'div',
     { class: 'screen challenge-screen' },
@@ -968,9 +984,17 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   /** Record the challenge as done and show the success dialog. */
   function finish(): void {
-    if (completedShown || !hex) return;
+    if (completedShown) return;
+    if (practice && nav.toPractice) {
+      completedShown = true;
+      const open = nav.toPractice;
+      practiceDone('bb', def.id, def.title, def.success, open, (next) => next && addNextButton(mapBtn, next));
+      return;
+    }
+    if (!hex) return;
     completedShown = true;
     playChime();
+    const before = practiceBefore();
     const wasMastered = store.isMastered(hex.id);
     store.complete(def.id);
     track(`challenge-complete/${def.id}`);
@@ -980,12 +1004,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const justMastered = hexDone && !wasMastered;
 
     window.setTimeout(() => {
-      const body = [
-        h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')),
+      const body: HTMLElement[] = [
+        h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Level completed', 'Úroveň dokončena')),
         h('h2', {}, justMastered ? hex.title : def.title),
         h('p', {}, def.success),
       ];
       if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
+      const note = unlockNote(before);
+      if (note) body.push(note);
       const keep = (): void => {
         if (next && !justMastered) addNextButton(mapBtn, () => nav.toChallenge(hex.id, next));
       };

@@ -168,7 +168,7 @@ function meterTrouble(ctx: GoalCtx): Hint | null {
 }
 
 /** Feedback on an LED circuit: burnt parts, shorts, polarity, brightness. */
-function circuitHint(ctx: GoalCtx): Hint {
+export function circuitHint(ctx: GoalCtx): Hint {
   const { sim, circuit: c } = ctx;
   const all = leds(c);
   if (sim.short) {
@@ -492,7 +492,7 @@ const safeLeds = (ctx: GoalCtx): Part[] => leds(ctx.circuit).filter((p) => ctx.s
 const anyHot = (ctx: GoalCtx): boolean => leds(ctx.circuit).some((p) => ctx.sim.led.get(p.id) === 'hot');
 
 /** Feedback that matters in every challenge before anything specific: shorts, smoke, burnt parts. */
-function troubleHint(ctx: GoalCtx): Hint | null {
+export function troubleHint(ctx: GoalCtx): Hint | null {
   const h = circuitHint(ctx);
   if (ctx.sim.short || ctx.sim.newlyBurnt.length || ctx.circuit.parts.some((p) => p.burnt)) return h;
   if (ctx.circuit.parts.some((p) => ctx.sim.hotResistors.has(p.id))) return h;
@@ -2770,7 +2770,7 @@ const signed = (v: number, digits: number): string => `${v < 0 ? '−' : ''}${Ma
 const diodes = (c: Circuit, kind: 'diode' | 'zener' = 'diode'): Part[] => c.parts.filter((p) => p.kind === kind && !p.burnt);
 const dState = (ctx: GoalCtx, p: Part): { i: number; v: number; power: number } => ctx.sim.diodes.get(p.id) ?? { i: 0, v: 0, power: 0 };
 const flipped = (p: Part): Part => ({ ...p, legs: [p.legs[1], p.legs[0]] });
-const AC_9V: Battery = { ...BATTERY, ac: { hz: 50 } };
+export const AC_9V: Battery = { ...BATTERY, ac: { hz: 50 } };
 /** The scope's trace, when its probes sit across `part`. */
 const traceAcross = (ctx: GoalCtx, part: Part | undefined): number[] | null => (part && probesAcross(ctx, part) ? ctx.sim.scope : null);
 const traceAcrossAnyResistor = (ctx: GoalCtx): number[] | null => {

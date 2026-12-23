@@ -13,9 +13,14 @@ import type { Board } from './model';
 import { pcbCtx, startBoard, type PcbChallengeDef } from './pcbChallenges';
 import { PcbView } from './pcbView';
 import { t } from '../i18n';
+import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
+import { challengesButton, practiceBefore, practiceDone, unlockNote } from '../practice/practiceUi';
 
-/** A PCB challenge: the board editor, with the brief, knowledge and goals underneath. */
-export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav): Screen {
+/**
+ * A PCB challenge: the board editor, with the brief, knowledge and goals underneath. Without a hex
+ * it is one of the PCB Maker's sandbox challenges.
+ */
+export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: ChallengeNav): Screen {
   const fresh = (): Board => startBoard(def);
   let completedShown = false;
 
@@ -50,8 +55,8 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     view.el,
   );
 
-  const index = hex.challenges.indexOf(def.id);
-  const total = hex.challenges.length;
+  const index = hex ? hex.challenges.indexOf(def.id) : 0;
+  const total = hex ? hex.challenges.length : 0;
   const goalsList = h('ul', { class: 'goals' });
   const footer = h(
     'footer',
@@ -59,7 +64,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     h(
       'div',
       { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}`),
+      h('div', { class: 'card-kicker' }, hex ? `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}` : practiceKicker(def.id)),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     ),
@@ -74,14 +79,16 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     'div',
     { class: 'screen challenge-screen pcb-screen' },
     topbar({
-      crumbs: [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`],
+      crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [SANDBOX_NAMES.pcb, `${practiceCode(def.id)} · ${def.title}`],
+      lead: !hex && nav.toPractice ? [challengesButton('pcb', nav.toPractice, def.id)] : [],
       onHome: nav.toMenu,
       extra: topExtra,
       devRestart: {
         title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
         run: () => {
           store.forget(def.id);
-          nav.toChallenge(hex.id, def.id);
+          if (hex) nav.toChallenge(hex.id, def.id);
+          else nav.toPractice?.('pcb', def.id);
         },
       },
     }),
@@ -102,7 +109,12 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
   function finish(): void {
     if (completedShown) return;
     completedShown = true;
+    if (!hex) {
+      if (nav.toPractice) practiceDone('pcb', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next));
+      return;
+    }
     playChime();
+    const before = practiceBefore();
     const wasMastered = store.isMastered(hex.id);
     store.complete(def.id);
     track(`challenge-complete/${def.id}`);
@@ -111,8 +123,10 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef, nav: ChallengeNav):
     const next = hex.challenges[index + 1] ?? (hexDone ? null : nextChallenge(hex, store.isCompleted));
     const justMastered = hexDone && !wasMastered;
     window.setTimeout(() => {
-      const body = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
+      const body: HTMLElement[] = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Level completed', 'Úroveň dokončena')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
       if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
+      const note = unlockNote(before);
+      if (note) body.push(note);
       const keep = (): void => {
         if (next && !justMastered) addNextButton(mapBtn, () => nav.toChallenge(hex.id, next));
       };

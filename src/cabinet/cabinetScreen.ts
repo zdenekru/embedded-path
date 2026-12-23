@@ -26,6 +26,8 @@ import { SHEET, SNAP, drawSchematic, type SchDraw } from './schematicDraw';
 import type { CabinetChallengeDef } from './rlyChallenges';
 import { cabinetProject, readCabinetProject } from './project';
 import { projectButtons } from '../ui/projectButtons';
+import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
+import { challengesButton, practiceBefore, practiceDone, unlockNote } from '../practice/practiceUi';
 
 /** The cabinet as the player left it, one per challenge (the setup comes from the def). */
 const saveKey = (id: string): string => `embedded-path/cabinet/${id}`;
@@ -76,8 +78,13 @@ type Sel = { kind: 'dev' | 'wire'; id: string } | null;
 /** What a press in the cabinet can hit; anything else is empty space (pan, or a tap that clears the selection). */
 const CAB_HITS = '[data-term], [data-act], [data-lock], [data-wire], [data-dev], [data-input], [data-rtest]';
 
-/** A cabinet challenge of a hex, or with no hex the Cabinet sandbox (no goals, nothing to finish). */
-export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav: ChallengeNav): Screen {
+/**
+ * A cabinet challenge of a hex; with no hex the Cabinet sandbox (no goals, nothing to finish), or
+ * with `practice` one of the Cabinet's sandbox challenges (goals, but no hex).
+ */
+export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav: ChallengeNav, practice = false): Screen {
+  /** Goals to meet: a hex's challenge or a sandbox challenge, not the free cabinet. */
+  const graded = Boolean(hex) || practice;
   const railCount = def.setup.rails ?? RAIL_COUNT;
   let st: CabinetState = loadCabinet(def) ?? freshCabinet(def.setup);
   // A part may have grown wider since the cabinet was kept: nothing may overlap.
@@ -181,7 +188,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     h(
       'section',
       { class: 'panel cab-panel' },
-      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEl, lockAll, ...(DEV_MODE && hex ? [solution] : []), clearBtn),
+      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEl, lockAll, ...(DEV_MODE && graded ? [solution] : []), clearBtn),
       cabStage,
       h('div', { class: 'cab-foot' }, t('Drag a part onto a rail, slide it along, 🔒 locks it · drag terminal → terminal to wire · tap a part or wire for its details · Space works the selected switch · Delete removes · drop a part on the bin to take it off', 'Přetáhni přístroj na lištu a posouvej ho, 🔒 ho zamkne · táhni ze svorky na svorku a vznikne vodič · klepnutím na přístroj nebo vodič uvidíš podrobnosti · mezerník ovládá vybraný spínač · Delete maže · přístroj puštěný na zásobník se sundá')),
     ),
@@ -196,18 +203,18 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   const index = hex ? hex.challenges.indexOf(def.id) : 0;
   const total = hex ? hex.challenges.length : 0;
-  const kicker = !hex ? t('Sandbox', 'Sandbox') : `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}`;
+  const kicker = practice ? practiceKicker(def.id) : !hex ? t('Sandbox', 'Sandbox') : `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}`;
   const footer = h(
     'footer',
-    { class: `challenge-info${hex ? '' : ' no-goals'}` },
+    { class: `challenge-info${graded ? '' : ' no-goals'}` },
     h('div', { class: 'card brief' }, h('div', { class: 'card-kicker' }, kicker), h('h2', {}, def.title), h('p', {}, def.brief)),
     knowledgeCarousel(def),
-    ...(hex ? [h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList)] : []),
+    ...(graded ? [h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList)] : []),
   );
 
   const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const topExtra = [mapBtn, calculatorButton()];
-  if (!hex) {
+  if (!graded) {
     // The sandbox: save the build to a file, open one.
     topExtra.unshift(
       ...projectButtons({
@@ -231,20 +238,22 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       }),
     );
   }
-  if (DEV_MODE && hex) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
+  if (DEV_MODE && graded) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen cab-screen' },
     topbar({
-      crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : [def.title],
+      crumbs: hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : practice ? [SANDBOX_NAMES.cab, `${practiceCode(def.id)} · ${def.title}`] : [def.title],
+      lead: !hex && nav.toPractice ? [challengesButton('cab', nav.toPractice, practice ? def.id : undefined)] : [],
       onHome: nav.toMenu,
       extra: topExtra,
-      devRestart: hex ? {
+      devRestart: graded ? {
         title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
         run: () => {
           store.forget(def.id);
           forgetCabinet(def.id);
-          nav.toChallenge(hex.id, def.id);
+          if (hex) nav.toChallenge(hex.id, def.id);
+          else nav.toPractice?.('cab', def.id);
         },
       } : undefined,
     }),
@@ -513,7 +522,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (st.dcFault) return { level: 'warn', text: t('The 24 V supply is shorted: its + touches − or something else. It comes back once the short is gone.', 'Zdroj 24 V je ve zkratu: jeho + se dotýká − nebo něčeho jiného. Jakmile zkrat zmizí, naběhne znovu.') };
     if (st.devs.some((d) => isBreaker(d.type) && d.st.burnt)) return { level: 'warn', text: t('A breaker burst on a short it could not break. Take it off and fit one that can break the current here (see the feed’s kA).', 'Jistič se roztrhl na zkratu, který nedokázal vypnout. Sundej ho a dej tam takový, který proud v tomhle místě vypne (viz kA u přívodu).') };
     if (st.devs.some((d) => d.st.burnt)) return { level: 'warn', text: t('A coil burnt out: it got the wrong voltage. Take it off and check what feeds it.', 'Cívka shořela: dostala špatné napětí. Sundej ji a zkontroluj, co ji napájí.') };
-    if (!hex) {
+    if (!graded) {
       const bad = st.wires.find((w) => !wireChecks(st)[w.id].ok);
       if (bad) return { level: 'warn', text: t(`Wire ${pad(bad.num)}: ${wireChecks(st)[bad.id].problems[0]}`, `Vodič ${pad(bad.num)}: ${wireChecks(st)[bad.id].problems[0]}`) };
       return { level: 'info', text: st.devs.every((d) => d.fixed) ? t('Drag the first part from the bin onto a rail.', 'Přetáhni první přístroj ze zásobníku na lištu.') : t('A free cabinet: no goals, just you and the parts.', 'Volná rozvodnice: žádné cíle, jen ty a přístroje.') };
@@ -527,9 +536,14 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   }
 
   function finish(): void {
-    if (completedShown || !hex) return;
+    if (completedShown || !graded) return;
     completedShown = true;
+    if (!hex) {
+      if (nav.toPractice) practiceDone('cab', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next));
+      return;
+    }
     playChime();
+    const before = practiceBefore();
     const wasMastered = store.isMastered(hex.id);
     store.complete(def.id);
     track(`challenge-complete/${def.id}`);
@@ -538,8 +552,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const next = hex.challenges[index + 1] ?? (hexDone ? null : nextChallenge(hex, store.isCompleted));
     const justMastered = hexDone && !wasMastered;
     window.setTimeout(() => {
-      const body = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Challenge complete', 'Výzva splněna')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
+      const body: HTMLElement[] = [h('div', { class: 'modal-kicker' }, justMastered ? t('Hex mastered', 'Hex zvládnut') : t('Level completed', 'Úroveň dokončena')), h('h2', {}, justMastered ? hex.title : def.title), h('p', {}, def.success)];
       if (justMastered) body.push(h('p', {}, t('New hexes have appeared on the map.', 'Na mapě se objevily nové hexy.')));
+      const note = unlockNote(before);
+      if (note) body.push(note);
       const keep = (): void => {
         if (next && !justMastered) addNextButton(mapBtn, () => nav.toChallenge(hex.id, next));
       };

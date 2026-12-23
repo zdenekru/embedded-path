@@ -14,6 +14,8 @@ export interface TopbarOptions {
   crumbs: string[];
   onHome(): void;
   extra?: HTMLElement[];
+  /** Buttons on the left, right after the title (the sandboxes' Challenges). */
+  lead?: HTMLElement[];
   /**
    * Dev mode: what Dev: Restart does on this screen. Inside a challenge, a test or the sandbox it
    * starts just that again; without it (menu, map) it wipes the whole game.
@@ -27,7 +29,7 @@ export function topbar(opts: TopbarOptions): HTMLElement {
   home.addEventListener('click', opts.onHome);
   const crumbs = h('div', { class: 'crumbs' }, opts.crumbs.join('  ›  '));
   const dev = DEV_MODE ? [devRestartButton(opts.devRestart)] : [];
-  return h('header', { class: 'topbar' }, home, crumbs, h('div', { class: 'spacer' }), ...dev, ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
+  return h('header', { class: 'topbar' }, home, ...(opts.lead ?? []), crumbs, h('div', { class: 'spacer' }), ...dev, ...(opts.extra ?? []), soundButton(), nightButton(), fullscreenButton());
 }
 
 /**

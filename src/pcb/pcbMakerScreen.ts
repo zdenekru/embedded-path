@@ -15,11 +15,15 @@ import { readNets, type Schematic } from './schematic';
 import { SchEditor } from './schEditor';
 import { csPlural, t } from '../i18n';
 
+import { challengesButton, type OpenPractice } from '../practice/practiceUi';
+
 export interface MakerNav {
   toMenu(): void;
   toMap(): void;
   /** Open the maker again from its saved state (after Dev: Restart). */
   reopen(): void;
+  /** One of the PCB Maker's sandbox challenges, or the maker itself (no id). */
+  toPractice?: OpenPractice;
 }
 
 /**
@@ -361,6 +365,7 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
     { class: 'screen challenge-screen pcb-screen maker-screen' },
     topbar({
       crumbs: [t('Map', 'Mapa'), t('PCB Maker', 'Návrhář DPS')],
+      lead: nav.toPractice ? [challengesButton('pcb', nav.toPractice)] : [],
       onHome: nav.toMenu,
       extra: [
         // Save the design to a file, open one.

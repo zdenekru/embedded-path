@@ -924,3 +924,9 @@ export const AZ_BOTH: PcbChallengeDef = {
 export const PCB_CHALLENGES: Record<string, PcbChallengeDef> = Object.fromEntries(
   [FLN_FIRST, FLN_PLACE, FLN_SMD, FLN_SIDES, ZON_POUR, ZON_BELOW, ZON_SLOT, THR_SOLID, THR_STARVED, STI_ISLAND, STI_BOTH, LAY_WIDE, LAY_FAN, LAY_BLINK, AZ_REFILL, AZ_PLANES, AZ_EDGE, AZ_BOTH].map((d) => [d.id, d]),
 );
+
+// ------------------------------------------------------------------ shared with the PCB Maker's sandbox challenges
+
+export { PLACED, ROUTED, CLEAN, POUR_GND, widePaths, layHint, zoneHint, fp, poured, groundBelow };
+export { PCB_CARD, RATSNEST_CARD, ROUTING_CARD, PLACEMENT_CARD, THT_SMD_CARD, SIZE_CARD, LAYERS_CARD, GROUND_CARD, POUR_CARD, ZONE_CLEARANCE_CARD, PLANE_CARD, CURRENT_CARD, WIDTH_TOOL_CARD, RETURN_CARD, IPC_CARD };
+export type { PowerPath };

@@ -57,7 +57,7 @@ export const allLocked: CabinetGoal = {
 
 export const BASIC_BIN: PartType[] = ['term', 'termN', 'termPE'];
 
-const coilOn = (st: CabinetState, type: PartType): boolean => st.devs.some((d) => d.type === type && d.st.coil);
+export const coilOn = (st: CabinetState, type: PartType): boolean => st.devs.some((d) => d.type === type && d.st.coil);
 
 /* ------------------------------------------------------------------ knowledge */
 
@@ -85,7 +85,7 @@ export const K_BREAKER: KnowledgeCard = {
   ),
   wiki: 'Circuit_breaker',
 };
-const K_RELAY: KnowledgeCard = {
+export const K_RELAY: KnowledgeCard = {
   title: t('Coil and contacts', 'Cívka a kontakty'),
   html: t(
     '<p>A relay’s <b>coil</b> (A1–A2) pulls its contacts over. Contact numbers tell what they do: <b>11-14</b> closes when the coil is on (NO), <b>11-12</b> opens (NC). In the schematic contacts are always drawn at rest, coil off.</p>',
@@ -117,7 +117,7 @@ export const K_GLAND: KnowledgeCard = {
   ),
   wiki: 'Cable_gland',
 };
-const K_HOLD: KnowledgeCard = {
+export const K_HOLD: KnowledgeCard = {
   title: t('Self-holding', 'Samodržení'),
   html: t(
     '<p>A push-button springs back. To keep a motor running, the contactor’s own <b>13-14</b> contact goes in parallel with START: once KM1 is in, it feeds its own coil. <b>STOP</b> is an NC button in series: pressing it breaks the hold. A power cut drops the coil too, and the motor does not restart by itself when power returns. That is the point.</p>',

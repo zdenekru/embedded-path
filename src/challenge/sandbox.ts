@@ -48,7 +48,7 @@ const KIND_ORDER: ToolItem['kind'][] = ['resistor', 'led', 'rgb', 'diode', 'zene
 const LED_ORDER = ['red', 'yellow', 'green', 'blue'];
 const FET_ORDER = ['2N7000', 'IRLZ44N', 'IRFZ44N', 'IRF9540N', '2N5457'];
 
-function toolKey(t: ToolItem): string {
+export function toolKey(t: ToolItem): string {
   if (t.kind === 'resistor') return `resistor:${t.ohms}`;
   if (t.kind === 'pot') return `pot:${t.ohms}`;
   if (t.kind === 'reg') return `reg:${t.model}`;
