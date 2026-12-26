@@ -5621,6 +5621,163 @@ body.col-resizing .maker-workbench .panel {
   cursor: pointer;
   touch-action: none;
 }
+.pl-temp {
+  font: 700 24px var(--mono);
+  fill: #fff;
+}
+
+/* ---- Structured Text: a clear text field over its own coloured copy ---- */
+.st-page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: max-content;
+  min-height: 100%;
+  font: 14px/22px var(--mono);
+}
+.st-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 10px 0 60px;
+  border-right: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  text-align: right;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.st-gutter span {
+  display: block;
+  min-width: 38px;
+  padding: 0 8px 0 6px;
+  border-left: 3px solid transparent;
+}
+.st-gutter .ran {
+  border-left-color: #2e9e3e;
+  color: var(--text);
+}
+.st-gutter .bad {
+  background: #c62828;
+  color: #fff;
+}
+.st-code {
+  display: grid;
+}
+.st-colour,
+.st-field {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 100%;
+  margin: 0;
+  padding: 10px 24px 60px 10px;
+  border: 0;
+  font: inherit;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+}
+.st-colour {
+  color: var(--text);
+  pointer-events: none;
+}
+.st-field {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--text);
+}
+.st-field::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.st-line {
+  height: 22px;
+}
+.st-row.bad {
+  text-decoration: underline wavy #e53935;
+  text-underline-offset: 4px;
+}
+.st-live {
+  color: #2e7d32;
+  font-style: normal;
+  font-size: 12px;
+}
+.st-k {
+  color: #8a3ea8;
+  font-weight: 600;
+}
+.st-t,
+.st-f {
+  color: #1565a8;
+}
+.st-i {
+  color: #a8560a;
+}
+.st-n {
+  color: #0b7a75;
+}
+.st-c {
+  color: var(--muted);
+  font-style: italic;
+}
+.st-b {
+  color: #e53935;
+}
+[data-theme='night'] .st-live {
+  color: #7fd486;
+}
+[data-theme='night'] .st-k {
+  color: #cf9be6;
+}
+[data-theme='night'] :is(.st-t, .st-f) {
+  color: #7db8ec;
+}
+[data-theme='night'] .st-i {
+  color: #eba35c;
+}
+[data-theme='night'] .st-n {
+  color: #67cdc4;
+}
+.st-pal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+.st-pal b {
+  font: 600 13px var(--mono);
+}
+.st-pal em {
+  justify-self: start;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: 700 10px/16px var(--font);
+}
+.st-pal small {
+  grid-column: 1 / -1;
+}
+.st-vars {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.st-var {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.plc-io .volts {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
 .plc-io {
   width: 100%;
   margin-top: 8px;
@@ -5712,6 +5869,33 @@ body.col-resizing .maker-workbench .panel {
   .plc-chips {
     flex-wrap: nowrap;
     overflow-x: auto;
+  }
+  /* 16 px: smaller, and the browser zooms in on the field. */
+  .st-page {
+    font-size: 16px;
+  }
+  .st-gutter span {
+    min-width: 30px;
+    padding: 0 5px 0 2px;
+  }
+  .st-pal {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    min-height: 34px;
+    padding: 2px 9px;
+    border-color: var(--border);
+  }
+  .st-names {
+    max-height: 206px;
+  }
+  .st-vars {
+    display: flex;
+    overflow-x: auto;
+  }
+  .st-var {
+    flex: none;
   }
   .plc-chip {
     flex: none;

@@ -1,11 +1,12 @@
 /**
- * PLC Workshop challenges (SBX-PLC-01 …): small machines to program in ladder logic, for practice.
+ * PLC Workshop challenges (SBX-PLC-01 …): small machines to program in ladder logic or Structured Text, for practice.
  * Each opens once the hex levels it leans on are finished (`after`, see practice.ts).
  */
 
 import { t } from '../i18n';
-import { belt, gate, panel, tank, trafficLight } from '../plc/plants';
+import { belt, gate, levelTank, oven, panel, tank, trafficLight } from '../plc/plants';
 import { BASE, CARDS, COUNTED, MORE, TIMED, blinks, type PlcChallengeDef } from '../plc/plcChallenges';
+import { ST_CARDS as ST, ST_WORDS } from '../plc/stChallenges';
 
 const { K_LADDER, K_SCAN, K_ANDOR, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_NCIN, K_STOPNC, K_SEQ } = CARDS;
 
@@ -286,5 +287,128 @@ export const PLC_PRACTICE: PlcPracticeDef[] = [
       { label: t('The next five strokes: it oils again, and again.', 'Dalších pět zdvihů: zase maže, a zase.'), met: (rig) => { const r = rig(); for (let n = 0; n < 3; n++) { for (let i = 0; i < 4; i++) if (r.tap('i1').on(1)) return false; if (!r.tap('i1', 100).on(1) || r.wait(2300).on(1)) return false; } return true; } },
     ],
     solve: 'DI1 CTU:C1:5:T1.Q = DO1\nC1.Q TON:T1:2000 =',
+  },
+  /* ---- Structured Text ---- */
+  {
+    id: plcId(17),
+    after: ['st-and-or'],
+    lang: 'st',
+    title: t('Two out of three', 'Dva ze tří'),
+    brief: t('Three smoke detectors S1–S3 (DI1–DI3) watch one hall. One alone may be wrong, so the siren P1 (DO1) sounds only when at least two of them report smoke.', 'Halu hlídají tři hlásiče kouře S1–S3 (DI1–DI3). Jeden sám se může mýlit, takže siréna P1 (DO1) houká, až když kouř hlásí aspoň dva z nich.'),
+    success: t('A vote. Aircraft and power stations decide in the same way.', 'Hlasování. Stejně se rozhodují letadla i elektrárny.'),
+    knowledge: [ST.K_LOGIC, ST.K_ST],
+    plant: panel('sbx-17', t('Smoke detectors', 'Hlásiče kouře'), [1, 2, 3].map((n) => ({ sym: `S${n}`, name: t(`detector ${n}`, `hlásič ${n}`), kind: 'switch' as const })), [{ sym: 'P1', name: t('siren', 'siréna'), kind: 'horn' }]),
+    words: ST_WORDS.W2,
+    pal: [],
+    goals: [
+      { label: t('None or one: silence.', 'Žádný nebo jeden: ticho.'), met: (rig) => !rig().on(1) && ['i1', 'i2', 'i3'].every((k) => !rig().set(k, 1).wait(50).on(1)) && rig().set('i1', 1).set('i2', 1).wait(50).on(1) },
+      { label: t('Any two, or all three: the siren.', 'Kterékoli dva, nebo všechny tři: siréna.'), met: (rig) => [['i1', 'i2'], ['i1', 'i3'], ['i2', 'i3'], ['i1', 'i2', 'i3']].every((ks) => { const r = rig(); ks.forEach((k) => r.set(k, 1)); return r.wait(50).on(1); }) },
+    ],
+    solve: 'DO1 := DI1 AND DI2 OR DI1 AND DI3 OR DI2 AND DI3;', // i18n-ignore (program text)
+  },
+  {
+    id: plcId(18),
+    after: ['st-and-or'],
+    lang: 'st',
+    title: t('Three switches, one light', 'Tři přepínače, jedno světlo'),
+    brief: t('A staircase with a switch on every floor: S1–S3 (DI1–DI3). Turning any of them, whichever way, always changes the light H1 (DO1). All three at 0: dark.', 'Schodiště s přepínačem v každém patře: S1–S3 (DI1–DI3). Otočení kteréhokoli z nich, kamkoli, vždycky změní světlo H1 (DO1). Všechny v poloze 0: nesvítí.'),
+    success: t('XOR in a row: TRUE for an odd number. In relays this takes special switches with six terminals.', 'XOR v řadě: TRUE při lichém počtu. Se skutečnými vypínači je na to potřeba zvláštní křížový.'),
+    knowledge: [ST.K_LOGIC, ST.K_ST],
+    plant: panel('sbx-18', t('Staircase', 'Schodiště'), [1, 2, 3].map((n) => ({ sym: `S${n}`, name: t(`floor ${n}`, `patro ${n}`), kind: 'switch' as const })), [{ sym: 'H1', name: t('light', 'světlo'), kind: 'lamp', tint: 'yellow' }]),
+    words: ST_WORDS.W2,
+    pal: [],
+    goals: [
+      { label: t('All at 0: dark. Any one at I: lit.', 'Všechny v poloze 0: tma. Kterýkoli v poloze I: světlo.'), met: (rig) => !rig().on(1) && ['i1', 'i2', 'i3'].every((k) => rig().set(k, 1).wait(50).on(1)) },
+      { label: t('Every further turn changes it.', 'Každé další otočení ho změní.'), met: (rig) => { const r = rig(); let lit = false; for (const k of ['i1', 'i2', 'i3', 'i1', 'i3', 'i2', 'i3']) { lit = !lit; if (r.set(k, r.m[k] ? 0 : 1).wait(50).on(1) !== lit) return false; } return true; } },
+    ],
+    solve: 'DO1 := DI1 XOR DI2 XOR DI3;',
+  },
+  {
+    id: plcId(19),
+    after: ['st-case'],
+    lang: 'st',
+    title: t('The code lock', 'Kódový zámek'),
+    brief: t('Three buttons, one code: S1, S3, S2 (DI1, DI3, DI2), in this order. Then the lock Y1 (DO1) opens for 3 seconds. A wrong button at any moment, and you start from the beginning.', 'Tři tlačítka, jeden kód: S1, S3, S2 (DI1, DI3, DI2), v tomhle pořadí. Pak se zámek Y1 (DO1) na 3 sekundy otevře. Špatné tlačítko kdykoli cestou a začínáš od začátku.'),
+    success: t('Every step knows the one key that leads on. All others lead back.', 'Každý krok zná jediné tlačítko, které vede dál. Všechna ostatní vedou zpátky.'),
+    knowledge: [ST.K_CASE, ST.K_TRIG, ST.K_TONST],
+    plant: panel('sbx-19', t('Code lock', 'Kódový zámek'), [1, 2, 3].map((n) => ({ sym: `S${n}`, name: String(n), kind: 'button' as const, tint: 'white' as const })), [{ sym: 'Y1', name: t('lock', 'zámek'), kind: 'lamp' }]),
+    words: ST_WORDS.N3,
+    pal: [],
+    goals: [
+      { label: t('1, 3, 2: open for 3 s, then locked again.', '1, 3, 2: na 3 s otevřeno, pak zase zamčeno.'), met: (rig) => { const r = rig().tap('i1').tap('i3'); return !r.on(1) && r.tap('i2').on(1) && r.always((x) => x.on(1), 2600) && !r.wait(500).on(1) && !r.tap('i2').on(1); } },
+      { label: t('Any other order: it stays shut.', 'Jakékoli jiné pořadí: zůstane zavřeno.'), met: (rig) => [[1, 2, 3], [2, 3, 1], [3, 1, 2], [1, 3, 3, 2], [1, 2, 3, 2], [3, 2]].every((code) => { const r = rig(); return code.every((n) => !r.tap(`i${n}`).on(1)); }) && rig().tap('i1').tap('i3').tap('i2').on(1) },
+      { label: t('After a mistake the right code works.', 'Po chybě správný kód funguje.'), met: (rig) => rig().tap('i1').tap('i2').tap('i1').tap('i3').tap('i2').on(1) },
+    ],
+    solve: 'VAR\n  p1, p2, p3 : R_TRIG;\n  T1 : TON;\n  step : INT;\nEND_VAR\n\np1(CLK := DI1);\np2(CLK := DI2);\np3(CLK := DI3);\nT1(IN := step = 3, PT := T#3s);\n\nCASE step OF\n  0:\n    IF p1.Q THEN step := 1; END_IF;\n  1:\n    IF p3.Q THEN step := 2;\n    ELSIF p2.Q THEN step := 0; END_IF;\n  2:\n    IF p2.Q THEN step := 3;\n    ELSIF p1.Q OR p3.Q THEN step := 0; END_IF;\n  3:\n    IF T1.Q THEN step := 0; END_IF;\nEND_CASE;\nDO1 := step = 3;', // i18n-ignore (program text)
+  },
+  {
+    id: plcId(20),
+    after: ['st-fan'],
+    lang: 'st',
+    title: t('Three speeds', 'Tři rychlosti'),
+    brief: t('A cooker hood with one button. Each press of S1 (DI1) takes the fan M1 (AO1) one speed up: 3 V, 6 V, 9 V, and after that off. H1 (DO1) is lit while it runs.', 'Digestoř s jedním tlačítkem. Každý stisk S1 (DI1) přidá ventilátoru M1 (AO1) jednu rychlost: 3 V, 6 V, 9 V a pak vypnuto. H1 (DO1) svítí, dokud běží.'),
+    success: t('One number is the speed, the voltage follows from it.', 'Jedno číslo je rychlost, napětí z něj vyplyne.'),
+    knowledge: [ST.K_AO, ST.K_INT, ST.K_TRIG, ST.K_CONV],
+    plant: panel('sbx-20', t('Cooker hood', 'Digestoř'), [{ sym: 'S1', name: t('speed', 'rychlost'), kind: 'button', tint: 'white' }], [{ sym: 'H1', name: t('runs', 'běží'), kind: 'lamp' }], { out: { sym: 'M1', name: t('fan', 'ventilátor'), kind: 'fan' } }),
+    words: ST_WORDS.A2,
+    pal: [],
+    goals: [
+      { label: t('Press by press: 3, 6, 9, 0, 3 V.', 'Stisk po stisku: 3, 6, 9, 0, 3 V.'), met: (rig) => { const r = rig(); return r.ao === 0 && [3, 6, 9, 0, 3].every((v) => Math.abs(r.tap('i1').ao - v) < 0.02); } },
+      { label: t('H1 is lit while the fan runs.', 'H1 svítí, dokud ventilátor běží.'), met: (rig) => { const r = rig(); return !r.on(1) && [true, true, true, false].every((v) => r.tap('i1').on(1) === v); } },
+    ],
+    solve: 'VAR\n  press : R_TRIG;\n  speed : INT;\nEND_VAR\n\npress(CLK := DI1);\nIF press.Q THEN\n  speed := speed + 1;\n  IF speed > 3 THEN\n    speed := 0;\n  END_IF;\nEND_IF;\nAO1 := INT_TO_REAL(speed) * 3.0;\nDO1 := speed > 0;',
+  },
+  {
+    id: plcId(21),
+    after: ['st-level'],
+    lang: 'st',
+    title: t('Twenty per cent more', 'O dvacet procent víc'),
+    brief: t('A press of S1 DOSE (DI1) adds 20 % of the tank to whatever is in it: the pump M1 (DO1) runs until B1 (AI1) is 2 V higher than it was at the press. Close the tap to see it clearly.', 'Stisk S1 DÁVKA (DI1) přidá k tomu, co v nádrži je, 20 % jejího objemu: čerpadlo M1 (DO1) běží, dokud není B1 (AI1) o 2 V výš, než bylo při stisku. Když zavřeš kohout, uvidíš to líp.'),
+    success: t('A variable that keeps where you started: that is all dosing is.', 'Proměnná, která si pamatuje, odkud se začínalo: to je celé dávkování.'),
+    knowledge: [ST.K_AI, ST.K_TRIG, ST.K_CONV],
+    plant: levelTank('sbx-21'),
+    words: ST_WORDS.A1,
+    pal: [],
+    goals: [
+      { label: t('Without a press the pump stands.', 'Bez stisku čerpadlo stojí.'), met: (rig) => { const r = rig().set('tap', 0); return r.always((x) => !x.on(1), 2000) && r.tap('s1', 100).on(1); } },
+      { label: t('One press: 20 % more, then it stops.', 'Jeden stisk: o 20 % víc, pak se zastaví.'), met: (rig) => { const r = rig().set('tap', 0); const a = r.m.level; r.tap('s1', 100).wait(4000); return Math.abs(r.m.level - a - 0.2) < 0.02 && !r.on(1); } },
+      { label: t('A second one, from the new level: 20 % again.', 'Druhý, už z nové hladiny: zase o 20 %.'), met: (rig) => { const r = rig().set('tap', 0).tap('s1', 100).wait(4000); const a = r.m.level; r.tap('s1', 600).wait(4000); return Math.abs(r.m.level - a - 0.2) < 0.02 && a > 0.25; } },
+    ],
+    solve: 'VAR\n  press : R_TRIG;\n  goal : REAL;\nEND_VAR\n\npress(CLK := DI1);\nIF press.Q THEN\n  goal := AI1 + 2.0;\n  DO1 := TRUE;\nEND_IF;\nIF AI1 >= goal THEN\n  DO1 := FALSE;\nEND_IF;',
+  },
+  {
+    id: plcId(22),
+    after: ['st-oven'],
+    lang: 'st',
+    title: t('Day and night', 'Den a noc'),
+    brief: t('The oven holds 30 °C at night, S1 (DI1) at 0, and 60 °C by day, S1 at I. The temperature is B1 (AI1), 0–10 V for 0–100 °C, the heater AO1. H1 (DO1) is lit while the temperature is within 5 °C of the one that is wanted.', 'Pec drží v noci 30 °C, S1 (DI1) v poloze 0, a ve dne 60 °C, S1 v poloze I. Teplotu dává B1 (AI1), 0–10 V pro 0–100 °C, topení řídí AO1. H1 (DO1) svítí, když je teplota do 5 °C od té požadované.'),
+    success: t('The controller stays the same, only the number it aims at changes.', 'Regulátor zůstává stejný, mění se jen číslo, na které míří.'),
+    knowledge: [ST.K_P, ST.K_AO, ST.K_AI],
+    plant: oven('sbx-22'),
+    words: ST_WORDS.A2,
+    pal: [],
+    goals: [
+      { label: t('Night: 26–34 °C.', 'Noc: 26–34 °C.'), met: (rig) => rig().wait(20000).always((x) => x.m.temp >= 26 && x.m.temp <= 34, 10000) },
+      { label: t('Day: 55–65 °C.', 'Den: 55–65 °C.'), met: (rig) => rig().set('s1', 1).wait(30000).always((x) => x.m.temp >= 55 && x.m.temp <= 65, 10000) },
+      { label: t('H1 is lit only near the wanted temperature.', 'H1 svítí jen blízko požadované teploty.'), met: (rig) => { const r = rig().set('s1', 1); return !r.wait(100).on(1) && r.wait(30000).on(1) && !r.set('s1', 0).wait(100).on(1) && r.until((x) => x.on(1), 30000) && r.m.temp < 36; } },
+    ],
+    solve: 'VAR\n  temp, want : REAL;\nEND_VAR\n\ntemp := AI1 * 10.0;\nIF DI1 THEN\n  want := 60.0;\nELSE\n  want := 30.0;\nEND_IF;\nAO1 := LIMIT(0.0, (want - temp) * 2.0, 10.0);\nDO1 := temp > want - 5.0 AND temp < want + 5.0;', // i18n-ignore (program text)
+  },
+  {
+    id: plcId(23),
+    after: ['st-level'],
+    lang: 'st',
+    title: t('A bar of lights', 'Světelný sloupec'),
+    brief: t('The four lights H1–H4 (DO1–DO4) show how far the knob R1 (AI1) is turned: from 2 V one is lit, from 4 V two, from 6 V three, from 8 V all four.', 'Čtyři světla H1–H4 (DO1–DO4) ukazují, jak daleko je otočený potenciometr R1 (AI1): od 2 V svítí jedno, od 4 V dvě, od 6 V tři, od 8 V všechna čtyři.'),
+    success: t('Four comparisons, and a meter without a needle.', 'Čtyři porovnání a měřidlo bez ručičky.'),
+    knowledge: [ST.K_AI, ST.K_CONV, ST.K_INT],
+    plant: panel('sbx-23', t('Bar of lights', 'Světelný sloupec'), [], [1, 2, 3, 4].map((n) => ({ sym: `H${n}`, name: `${n * 2} V`, kind: 'lamp' as const })), { knob: { sym: 'R1', name: t('knob', 'potenciometr') } }),
+    words: ST_WORDS.A1,
+    pal: [],
+    goals: [
+      { label: t('0 to 10 V: as many lights as it should be.', '0 až 10 V: pokaždé tolik světel, kolik má být.'), met: (rig) => { const r = rig(); return [0, 1, 3, 5, 7, 9, 10].every((v) => r.set('pot', v).wait(50).out.filter(Boolean).length === Math.min(4, Math.floor(v / 2))); } },
+      { label: t('They fill up from H1.', 'Plní se od H1.'), met: (rig) => { const r = rig(); return [1, 3, 5, 7, 9].every((v) => { r.set('pot', v).wait(50); return [1, 2, 3, 4].every((n) => r.on(n) === (v >= n * 2)); }); } },
+    ],
+    solve: 'DO1 := AI1 >= 2.0;\nDO2 := AI1 >= 4.0;\nDO3 := AI1 >= 6.0;\nDO4 := AI1 >= 8.0;',
   },
 ];

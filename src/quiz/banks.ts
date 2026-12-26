@@ -1,6 +1,7 @@
 import { choice, nice, pick, type QuestionGen, type QuizBank } from './quiz';
 import { csPlural, t } from '../i18n';
 import { LADDER_1_QUESTIONS, LADDER_2_QUESTIONS, PLC_QUESTIONS } from './plcBank';
+import { ST_1_QUESTIONS, ST_2_QUESTIONS, ST_3_QUESTIONS } from './stBank';
 
 /**
  * Question banks for the test diamonds, one per main hex (keyed by its id). Add questions freely:
@@ -2568,6 +2569,9 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   plc: { hexId: 'plc', ask: 5, questions: PLC_QUESTIONS },
   'ladder-1': { hexId: 'ladder-1', ask: 5, questions: LADDER_1_QUESTIONS },
   'ladder-2': { hexId: 'ladder-2', ask: 5, questions: LADDER_2_QUESTIONS },
+  'structured-text': { hexId: 'structured-text', ask: 5, questions: ST_1_QUESTIONS },
+  'structured-text-2': { hexId: 'structured-text-2', ask: 5, questions: ST_2_QUESTIONS },
+  'structured-text-3': { hexId: 'structured-text-3', ask: 5, questions: ST_3_QUESTIONS },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },

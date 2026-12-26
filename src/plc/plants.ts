@@ -21,8 +21,17 @@ export interface Io {
 export interface Control {
   key: string;
   label: string;
-  /** Held down (a push-button), or tapped over (a switch). */
-  kind: 'hold' | 'tap';
+  /** Held down (a push-button), tapped over (a switch), or a step up or down of a knob. */
+  kind: 'hold' | 'tap' | 'step';
+  /** For a step: which number it moves (0–10), and by how much. */
+  of?: string;
+  by?: number;
+}
+
+/** An analog terminal (AI1 or AO1): 0–10 V, and what the volts stand for. */
+export interface Analog {
+  sym: string;
+  name: string;
 }
 
 export interface Plant {
@@ -30,16 +39,20 @@ export interface Plant {
   title: string;
   inputs: Io[];
   outputs: Io[];
+  ain?: Analog;
+  aout?: Analog;
   controls: Control[];
   fresh(): PlantState;
   /** What the PLC's inputs see: true = 24 V on the terminal. */
   read(s: PlantState): boolean[];
-  /** Move the machine on by dt ms with these outputs. */
-  step(s: PlantState, out: readonly boolean[], dt: number): void;
+  /** Volts on AI1. */
+  ai?(s: PlantState): number;
+  /** Move the machine on by dt ms with these outputs (`ao`: volts on AO1). */
+  step(s: PlantState, out: readonly boolean[], dt: number, ao?: number): void;
   /** What went wrong with the machine, if anything did. */
   fault?(s: PlantState): string | null;
   /** The picture, in a 400 × 250 box. Controls carry data-ctl. */
-  draw(s: PlantState, out: readonly boolean[]): string;
+  draw(s: PlantState, out: readonly boolean[], ao?: number): string;
 }
 
 export const VIEW = { w: 400, h: 250 };
@@ -87,6 +100,21 @@ function horn(x: number, y: number, on: boolean, sym: string, name: string): str
     + T(x, y + 32, sym, 'pl-s') + T(x, y + 43, name);
 }
 
+/** A knob from 0 to 10 V, with − and + to turn it. */
+function dial(key: string, x: number, y: number, v: number, sym: string, name: string): string {
+  const step = (k: string, dx: number, c: string): string => `<g data-ctl="${key}${k}" class="pl-ctl"><title>${sym} ${name}: ${k}1 V</title><rect x="${x + dx - 14}" y="${y - 18}" width="28" height="36" fill="transparent"/><circle cx="${x + dx}" cy="${y}" r="10" fill="#fff" stroke="#6d7378"/><text x="${x + dx}" y="${y + 5}" font-size="15" text-anchor="middle" fill="#222">${c}</text></g>`;
+  return `<circle cx="${x}" cy="${y}" r="15" fill="#24272a" stroke="#6d7378" stroke-width="2"/><line x1="${x}" y1="${y}" x2="${x}" y2="${y - 13}" stroke="#fff" stroke-width="2.5" transform="rotate(${(v * 27 - 135).toFixed(0)} ${x} ${y})"/>`
+    + step('-', -30, '−') + step('+', 30, '+') + T(x, y - 21, `${v.toFixed(1)} V`, 'pl-n') + T(x, y + 29, sym, 'pl-s') + T(x, y + 40, name);
+}
+const dialSteps = (key: string, sym: string): Control[] => [{ key: `${key}-`, label: `${sym} −`, kind: 'step', of: key, by: -1 }, { key: `${key}+`, label: `${sym} +`, kind: 'step', of: key, by: 1 }];
+
+/** A round meter, 0–10. */
+function gauge(x: number, y: number, v: number, sym: string, name: string): string {
+  let g = `<circle cx="${x}" cy="${y}" r="21" fill="#fff" stroke="#333" stroke-width="2"/>`;
+  for (let i = 0; i <= 10; i += 2) g += `<line x1="${x}" y1="${y - 19}" x2="${x}" y2="${y - 14}" stroke="#333" transform="rotate(${i * 24 - 120} ${x} ${y})"/>`;
+  return g + `<line x1="${x}" y1="${y + 4}" x2="${x}" y2="${y - 16}" stroke="#c62828" stroke-width="2" transform="rotate(${(v * 24 - 120).toFixed(1)} ${x} ${y})"/><circle cx="${x}" cy="${y}" r="2.5" fill="#222"/>` + T(x, y + 16, v.toFixed(1), 'pl-n') + T(x, y + 32, sym, 'pl-s') + T(x, y + 43, name);
+}
+
 /* ------------------------------------------------------------------ the operator panel */
 
 export interface PanelIn {
@@ -106,8 +134,16 @@ export interface PanelOut {
   tint?: Tint;
 }
 
+/** What a panel can have on the analog terminals. */
+export interface PanelAnalog {
+  /** A knob on AI1. */
+  knob?: Analog;
+  /** A fan, or a meter, on AO1. */
+  out?: Analog & { kind: 'fan' | 'gauge' };
+}
+
 /** Buttons and switches on DI1…, lights, motors and horns on DO1…: a control panel. */
-export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[]): Plant {
+export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[], an: PanelAnalog = {}): Plant {
   const xs = (n: number): number[] => Array.from({ length: n }, (_, i) => 200 + (i - (n - 1) / 2) * 88);
   const cut = ins.findIndex((x) => x.cut);
   return {
@@ -115,10 +151,14 @@ export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[
     title,
     inputs: ins.map((x, i) => ({ n: i + 1, sym: x.sym, name: `${x.name} (${x.kind === 'switch' ? (x.nc ? t('contact, NC: 0 at I', 'kontakt, rozpínací: v poloze I je 0') : t('switch', 'přepínač')) : x.nc ? t('button, NC', 'tlačítko, rozpínací') : t('button, NO', 'tlačítko, spínací')})` })),
     outputs: outs.map((x, i) => ({ n: i + 1, sym: x.sym, name: x.name })),
-    controls: [...ins.map((x, i): Control => ({ key: `i${i + 1}`, label: `${x.sym} ${x.name}`, kind: x.kind === 'switch' ? 'tap' : 'hold' })), ...(cut >= 0 ? [{ key: 'cut', label: t(`Cut the wire of ${ins[cut].sym}`, `Přestřihnout vodič k ${ins[cut].sym}`), kind: 'tap' } as Control] : [])],
-    fresh: () => ({}),
+    controls: [...ins.map((x, i): Control => ({ key: `i${i + 1}`, label: `${x.sym} ${x.name}`, kind: x.kind === 'switch' ? 'tap' : 'hold' })), ...(cut >= 0 ? [{ key: 'cut', label: t(`Cut the wire of ${ins[cut].sym}`, `Přestřihnout vodič k ${ins[cut].sym}`), kind: 'tap' } as Control] : []), ...(an.knob ? dialSteps('pot', an.knob.sym) : [])],
+    ain: an.knob,
+    aout: an.out,
+    fresh: (): PlantState => (an.knob ? { pot: 0 } : {}),
+    ...(an.knob && { ai: (s: PlantState) => s.pot }),
     read: (s) => ins.map((x, i) => (i === cut && s.cut ? false : Boolean(s[`i${i + 1}`]) !== Boolean(x.nc))),
-    step(s, out, dt) {
+    step(s, out, dt, ao = 0) {
+      if (an.out?.kind === 'fan') s.fan = ((s.fan ?? 0) + ao * dt * 0.09) % 360;
       outs.forEach((x, i) => {
         if (x.kind !== 'motor' && x.kind !== 'fan') return;
         // A motor runs up and coasts down.
@@ -127,18 +167,26 @@ export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[
         s[`a${i}`] = ((s[`a${i}`] ?? 0) + s[`v${i}`] * dt * 0.7) % 360;
       });
     },
-    draw(s, out) {
+    draw(s, out, ao = 0) {
       const yo = 62;
       const yi = 168;
       let g = R(14, 10, 372, 230, '#dfe2e4', 'rx="8" stroke="#8d9296"') + `<line x1="30" y1="124" x2="370" y2="124" stroke="#b4b9bd"/>`;
-      xs(outs.length).forEach((x, i) => {
+      xs(outs.length + (an.out ? 1 : 0)).forEach((x, i) => {
         const o = outs[i];
+        if (!o) {
+          g += an.out!.kind === 'fan' ? motor(x, yo, s.fan ?? 0, ao > 0, an.out!.sym, `${an.out!.name} ${ao.toFixed(1)} V`, true) : gauge(x, yo, ao, an.out!.sym, an.out!.name);
+          return;
+        }
         g += o.kind === 'lamp' ? lamp(x, yo, o.tint ?? 'green', Boolean(out[i]), o.sym, o.name)
           : o.kind === 'horn' ? horn(x, yo, Boolean(out[i]), o.sym, o.name)
             : motor(x, yo, s[`a${i}`] ?? 0, Boolean(out[i]), o.sym, o.name, o.kind === 'fan');
       });
-      xs(ins.length).forEach((x, i) => {
+      xs(ins.length + (an.knob ? 1 : 0)).forEach((x, i) => {
         const b = ins[i];
+        if (!b) {
+          g += dial('pot', x, yi, s.pot, an.knob!.sym, an.knob!.name);
+          return;
+        }
         const on = Boolean(s[`i${i + 1}`]);
         g += b.kind === 'switch' ? knob(`i${i + 1}`, x, yi, on, b.sym, b.name) : button(`i${i + 1}`, x, yi, b.tint ?? (b.nc ? 'red' : 'green'), on, b.sym, b.name + (b.nc ? ' (NC)' : ''));
         if (i === cut) {
@@ -410,6 +458,123 @@ export function trafficLight(id: string): Plant {
         + T(332, 36, 'H1', 'pl-s', 'start') + T(332, 77, 'H2', 'pl-s', 'start') + T(332, 118, 'H3', 'pl-s', 'start')
         + `<g transform="translate(${x.toFixed(1)} 232)">${R(-30, -16, 60, 15, '#c0392b', 'rx="5"')}<path d="M-17 -15l7 -11h18l9 11z" fill="#cfe6f5" stroke="#8d1f1f"/><circle cx="-17" cy="0" r="6" fill="#222"/><circle cx="17" cy="0" r="6" fill="#222"/></g>`
         + knob('s1', 60, 60, Boolean(s.s1), 'S1', t('lights on', 'zapnout'));
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ analog: the tank with a level sensor */
+
+/** A tank whose sensor gives 0–10 V for 0–100 %. `waves`: the water is rough, and a meter in the control room (AO1) should be calm. */
+export function levelTank(id: string, waves = false): Plant {
+  const WAVE = 400;
+  const seen = (s: PlantState): number => Math.min(1, Math.max(0, s.level + (waves ? 0.09 * Math.sin((2 * Math.PI * (s.t ?? 0)) / WAVE) : 0)));
+  return {
+    id,
+    title: waves ? t('Rough water', 'Rozvlněná nádrž') : t('Tank with a level sensor', 'Nádrž se snímačem hladiny'),
+    inputs: waves ? [] : [{ n: 1, sym: 'S1', name: t('button DOSE (NO)', 'tlačítko DÁVKA (spínací)') }],
+    outputs: waves ? [] : [{ n: 1, sym: 'M1', name: t('pump that fills the tank', 'čerpadlo, které nádrž plní') }, { n: 2, sym: 'H2', name: t('red light', 'červené světlo') }],
+    ain: { sym: 'B1', name: t('level sensor: 0 V empty, 10 V full', 'snímač hladiny: 0 V prázdná, 10 V plná') },
+    ...(waves && { aout: { sym: 'P1', name: t('level meter in the control room, 0–10 V', 'ukazatel hladiny ve velínu, 0–10 V') } }),
+    controls: [...(waves ? [] : [{ key: 's1', label: t('S1 DOSE', 'S1 DÁVKA'), kind: 'hold' } as Control]), { key: 'tap', label: t('Tap open / closed', 'Kohout otevřený / zavřený'), kind: 'tap' }],
+    fresh: () => ({ level: waves ? 0.5 : 0.1, tap: waves ? 0 : 1, starts: 0, on: 0, t: 0 }),
+    read: (s) => [Boolean(s.s1), false, false, false],
+    ai: (s) => 10 * seen(s),
+    step(s, out, dt) {
+      s.t = (s.t ?? 0) + dt;
+      if (out[0] && !s.on) s.starts++;
+      s.on = out[0] ? 1 : 0;
+      s.level = Math.max(0, Math.min(1, s.level + (out[0] ? dt / 6000 : 0) - (s.tap ? dt / 16000 : 0)));
+      // Rough water comes and goes by itself: somebody else fills this one.
+      if (waves && !s.tap && s.level < 0.8) s.level += dt / 40000;
+      if (s.level >= 1) s.over = 1;
+      s.a = ((s.a ?? 0) + (out[0] ? dt * 0.7 : 0)) % 360;
+    },
+    fault: (s) => (s.over ? t('The tank ran over.', 'Nádrž přetekla.') : null),
+    draw(s, out, ao = 0) {
+      const [x, y, w, h] = [130, 24, 150, 170];
+      const wy = y + h * (1 - s.level);
+      const top = waves ? `M${x} ${y + h}V${wy.toFixed(1)}${[0, 1, 2, 3, 4].map((i) => `q15 ${(-24 * Math.sin((2 * Math.PI * (s.t ?? 0)) / WAVE) * (i % 2 ? -1 : 1)).toFixed(1)} 30 0`).join('')}V${y + h}Z` : `M${x} ${y + h}V${wy.toFixed(1)}h${w}V${y + h}Z`;
+      let g = R(0, 0, 400, 250, '#e3e8ea') + R(x, y, w, h, '#f6f9fa') + `<path d="${top}" fill="#5aaee0"/><path d="M${x} ${y - 4}V${y + h}H${x + w}V${y - 4}" fill="none" stroke="#4a5055" stroke-width="4"/>`;
+      for (let i = 0; i <= 10; i += 2) g += `<line x1="${x + 3}" y1="${y + h - (h * i) / 10}" x2="${x + 12}" y2="${y + h - (h * i) / 10}" stroke="#333"/>` + T(x + 15, y + h - (h * i) / 10 + 3.5, `${i * 10}`, 'pl-n', 'start');
+      g += R(x + w / 2 - 9, y - 16, 18, 16, '#2f353a', 'rx="2"') + `<line x1="${x + w / 2}" y1="${y}" x2="${x + w / 2}" y2="${wy.toFixed(1)}" stroke="#ff5145" stroke-dasharray="3 3"/>` + T(x + w / 2 + 14, y - 5, `B1 ${(10 * seen(s)).toFixed(1)} V`, 'pl-s', 'start');
+      if (waves) g += gauge(346, 66, ao, 'P1', t('level', 'hladina'));
+      else {
+        g += `<path d="M52 126V14H${x + 22}V${y + 4}" fill="none" stroke="#7d868d" stroke-width="7"/>` + (out[0] ? R(x + 19, y + 4, 6, Math.max(0, wy - y - 4), '#5aaee0') : '')
+          + motor(52, 136, s.a ?? 0, Boolean(out[0]), 'M1', t('pump', 'čerpadlo')) + button('s1', 346, 130, 'blue', Boolean(s.s1), 'S1', t('DOSE', 'DÁVKA')) + lamp(346, 46, 'red', Boolean(out[1]), 'H2', '');
+      }
+      return g + `<path d="M${x + w} ${y + h - 10}h34" stroke="#7d868d" stroke-width="7"/>` + (s.tap ? R(x + w + 31, y + h - 6, 5, 50, '#5aaee0') : '')
+        + `<g data-ctl="tap" class="pl-ctl"><title>${t('Open or close the tap', 'Otevřít nebo zavřít kohout')}</title><rect x="${x + w + 2}" y="${y + h - 32}" width="42" height="42" fill="transparent"/><circle cx="${x + w + 20}" cy="${y + h - 10}" r="7" fill="#c62828"/><rect x="${x + w + (s.tap ? 9 : 18)}" y="${y + h - (s.tap ? 12.5 : 22)}" width="${s.tap ? 22 : 5}" height="${s.tap ? 5 : 22}" fill="#8d1f1f"/></g>` + T(x + w + 64, y + h + 8, t('tap', 'kohout'));
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ analog: the oven */
+
+/** A drying oven: AO1 sets how hard the heater works, the sensor gives 0–10 V for 0–100 °C. */
+export function oven(id: string): Plant {
+  return {
+    id,
+    title: t('Drying oven', 'Sušicí pec'),
+    inputs: [{ n: 1, sym: 'S1', name: t('switch', 'přepínač') }],
+    outputs: [{ n: 1, sym: 'H1', name: t('green light', 'zelené světlo') }],
+    ain: { sym: 'B1', name: t('temperature sensor: 0–10 V for 0–100 °C', 'snímač teploty: 0–10 V pro 0–100 °C') },
+    aout: { sym: 'E1', name: t('heater power: 0–10 V for 0–100 %', 'výkon topení: 0–10 V pro 0–100 %') },
+    controls: [{ key: 's1', label: 'S1', kind: 'tap' }, { key: 'door', label: t('Open or close the door', 'Otevřít nebo zavřít dvířka'), kind: 'tap' }],
+    // temp: the air; coil: the heater itself, which stays hot for a while. top: the hottest it got.
+    fresh: () => ({ temp: 20, coil: 0, top: 20 }),
+    read: (s) => [Boolean(s.s1), false, false, false],
+    ai: (s) => s.temp / 10,
+    step(s, _out, dt, ao = 0) {
+      s.coil += ((ao / 10 - s.coil) * dt) / 700;
+      s.temp += dt * (s.coil * 0.008 - ((s.temp - 20) * (s.door ? 2.4 : 1)) / 10000);
+      s.top = Math.max(s.top, s.temp);
+    },
+    draw(s, out, ao = 0) {
+      const hot = Math.min(1, Math.max(0, s.coil));
+      let g = R(0, 0, 400, 250, '#e6e4df') + R(90, 24, 200, 176, '#8d9296', 'rx="8" stroke="#4a4f54"') + R(106, 40, 168, 124, `rgb(${Math.round(50 + hot * 130)},${Math.round(44 + hot * 26)},40)`, 'rx="4"');
+      g += [0, 1, 2, 3, 4].map((i) => `<path d="M${122 + i * 30} 156q6 -8 0 -16t0 -16" fill="none" stroke="rgb(${Math.round(110 + hot * 145)},${Math.round(90 + hot * 40)},60)" stroke-width="4"/>`).join('');
+      g += T(190, 96, `${s.temp.toFixed(1)} °C`, 'pl-temp') + T(190, 186, `E1 ${(ao * 10).toFixed(0)} %`, 'pl-w');
+      g += s.door ? `<path d="M106 40L78 56V180L106 164Z" fill="#b9c4cc" stroke="#4a4f54"/>` : R(106, 40, 168, 124, 'none', 'rx="4" stroke="#2f353a" stroke-width="4"');
+      g += `<g data-ctl="door" class="pl-ctl"><title>${t('Open or close the door', 'Otevřít nebo zavřít dvířka')}</title>${R(140, 208, 100, 30, '#fff', 'rx="5" stroke="#6d7378"')}<text x="190" y="227" font-size="11" text-anchor="middle" fill="#222">${s.door ? t('Close the door', 'Zavřít dvířka') : t('Open the door', 'Otevřít dvířka')}</text></g>`;
+      // The thermometer.
+      const y = 170 - s.temp * 1.3;
+      g += R(40, 40, 12, 130, '#fff', 'rx="5" stroke="#4a4f54"') + R(43, Math.max(40, y), 6, Number(Math.max(2, 174 - Math.max(40, y)).toFixed(1)), '#c62828') + `<circle cx="46" cy="176" r="9" fill="#c62828" stroke="#4a4f54"/>`;
+      for (const k of [0, 50, 100]) g += T(36, 174 - k * 1.3, String(k), 'pl-n', 'end');
+      return g + T(46, 204, 'B1', 'pl-s') + lamp(346, 50, 'green', Boolean(out[0]), 'H1', '') + knob('s1', 346, 150, Boolean(s.s1), 'S1', '');
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ analog: a valve driven to a place */
+
+/** A motor valve that opens and closes; its sensor says how far it is open, 0–10 V. */
+export function motorValve(id: string): Plant {
+  return {
+    id,
+    title: t('Motor valve', 'Ventil s motorem'),
+    inputs: [{ n: 1, sym: 'S1', name: t('switch: 0 a little, I a lot', 'přepínač: 0 málo, I hodně') }],
+    outputs: [{ n: 1, sym: 'K1', name: t('motor opens', 'motor otevírá') }, { n: 2, sym: 'K2', name: t('motor closes', 'motor zavírá') }],
+    ain: { sym: 'B1', name: t('position: 0 V closed, 10 V open', 'poloha: 0 V zavřeno, 10 V otevřeno') },
+    controls: [{ key: 's1', label: 'S1', kind: 'tap' }],
+    fresh: () => ({ pos: 0.5, v: 0, turns: 0, dir: 0 }),
+    read: (s) => [Boolean(s.s1), false, false, false],
+    ai: (s) => s.pos * 10,
+    step(s, out, dt) {
+      if (out[0] && out[1]) s.both = 1;
+      const d = out[0] && !out[1] ? 1 : out[1] && !out[0] ? -1 : 0;
+      if (d && d !== s.dir) s.turns++;
+      s.dir = d;
+      // The motor runs up and runs on a little.
+      s.v += ((d - s.v) * dt) / 80;
+      s.pos = Math.min(1, Math.max(0, s.pos + (s.v * dt) / 4000));
+    },
+    fault: (s) => (s.both ? t('K1 and K2 were on together: two phases shorted. Lock them out against each other.', 'K1 a K2 byly zapnuté současně: zkrat mezi fázemi. Zablokuj je navzájem.') : null),
+    draw(s, out) {
+      const gap = 56 * s.pos;
+      let g = R(0, 0, 400, 250, '#e3e8ea') + R(20, 140, 260, 60, '#7d868d') + R(20, 146, 260, 48, '#5aaee0') + R(138, 60, 24, 84, '#4a5055') + R(118, 24, 64, 40, out[0] || out[1] ? '#4f86b8' : '#7d868d', 'rx="6" stroke="#333"');
+      g += T(150, 49, out[0] ? '▲ K1' : out[1] ? '▼ K2' : 'M', 'pl-w') + R(142, 140 - gap, 16, 58, '#c0392b', 'stroke="#7d2822"');
+      g += R(244, 30, 14, 100, '#fff', 'stroke="#333"') + R(246, 128 - 96 * s.pos, 10, Number((96 * s.pos).toFixed(1)), '#4cff6a') + T(251, 24, `B1 ${(s.pos * 10).toFixed(1)} V`, 'pl-s');
+      return g + knob('s1', 346, 110, Boolean(s.s1), 'S1', '');
     },
   };
 }

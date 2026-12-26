@@ -8,14 +8,18 @@
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import type { ElType } from './ladder';
-import { belt, carPark, gate, panel, tank, trafficLight, type Plant } from './plants';
+import { belt, carPark, gate, levelTank, motorValve, oven, panel, tank, trafficLight, type Plant } from './plants';
 import type { Rig } from './rig';
+import { WORDS, type Word } from './st';
+import { ST_CARDS, ST_LEVELS, stWords } from './stChallenges';
 
 export interface PlcGoal {
   label: string;
   /** `rig` gives a fresh machine with the player's program, in RUN. */
-  met(rig: () => Rig): boolean;
+  met(rig: () => Rig, text: string): boolean;
 }
+
+export type PlcLang = 'ladder' | 'st';
 
 export interface PlcChallengeDef {
   id: string;
@@ -25,7 +29,13 @@ export interface PlcChallengeDef {
   intro?: { kicker: string; headline: string; body: string; tools: string[]; knowledge: string[] };
   knowledge: KnowledgeCard[];
   plant: Plant;
-  /** The elements in the palette. */
+  /** The language it is programmed in; ladder if left out. */
+  lang?: PlcLang;
+  /** Structured Text: what the level offers at least (words met in other levels come on top). */
+  words?: Word[];
+  /** Words that are new here. */
+  fresh?: Word[];
+  /** The elements in the palette (ladder). */
   pal: ElType[];
   /** Offers the memory bits M1–M8. */
   mem?: boolean;
@@ -659,17 +669,24 @@ export const PLC_LEVELS: PlcChallengeDef[] = [
   andOr, startStop, twoStations, gateDef, alarm, faultTrip, toggle, stepLights,
   startWarning, stairs, boxes, parking, blink, mixer, service, knock,
 ];
-export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries(PLC_LEVELS.map((d) => [d.id, d]));
+export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries([...PLC_LEVELS, ...ST_LEVELS].map((d) => [d.id, d]));
 
 /* ------------------------------------------------------------------ the free workshop */
 
 export const PLC_SANDBOX_ID = 'plc-sandbox';
 
 /** Everything the finished levels have handed out: elements in palette order, and whether memory bits are known. */
-export function plcKit(completed: (id: string) => boolean): { pal: ElType[]; mem: boolean } {
+export interface PlcKit {
+  pal: ElType[];
+  mem: boolean;
+  /** Structured Text: the words met. */
+  words: Word[];
+}
+export function plcKit(completed: (id: string) => boolean): PlcKit {
+  const words = stWords(completed);
   const done = PLC_LEVELS.filter((d) => completed(d.id));
   const met = new Set(done.flatMap((d) => d.pal));
-  return { pal: (['no', 'nc', 'p', 'n', 'coil', 'set', 'reset', 'ton', 'tof', 'ctu', 'ctud'] as ElType[]).filter((x) => met.has(x)), mem: done.some((d) => d.mem) };
+  return { pal: (['no', 'nc', 'p', 'n', 'coil', 'set', 'reset', 'ton', 'tof', 'ctu', 'ctud'] as ElType[]).filter((x) => met.has(x)), mem: done.some((d) => d.mem), words: WORDS.filter((w) => words.has(w)) };
 }
 
 /** The machines the free workshop can be wired to. */
@@ -681,15 +698,33 @@ export const FREE_PLANTS: Plant[] = [
   carPark('car-park'),
   trafficLight('traffic-light'),
 ];
+/** Machines on the analog terminals: for Structured Text only. */
+export const ANALOG_PLANTS: Plant[] = [
+  panel('free-analog', t('Knob, fan and buttons', 'Potenciometr, ventilátor a tlačítka'), [{ sym: 'S1', name: t('switch', 'přepínač'), kind: 'switch' }, { sym: 'S2', name: t('button', 'tlačítko'), kind: 'button', tint: 'blue' }], [{ sym: 'H1', name: t('green', 'zelená'), kind: 'lamp' }, { sym: 'H2', name: t('red', 'červená'), kind: 'lamp', tint: 'red' }], { knob: { sym: 'R1', name: t('knob', 'potenciometr') }, out: { sym: 'M1', name: t('fan', 'ventilátor'), kind: 'fan' } }),
+  levelTank('level-tank'),
+  oven('oven'),
+  motorValve('motor-valve'),
+];
 
-export function plcSandbox(kit: { pal: ElType[]; mem: boolean }, plantId?: string): PlcChallengeDef {
+/** Where the workshop keeps the program of a machine. */
+export const sandboxSlot = (plant: string, lang: PlcLang): string => `${PLC_SANDBOX_ID}/${plant}${lang === 'st' ? '-st' : ''}`;
+
+/** The languages the workshop can offer. */
+export const kitLangs = (kit: PlcKit): PlcLang[] => [...(kit.pal.length ? ['ladder' as const] : []), ...(kit.words.length ? ['st' as const] : [])];
+/** The machines for a language: the analog ones once the analog input is known. */
+export const freePlants = (kit: PlcKit, lang: PlcLang): Plant[] => (lang === 'st' && kit.words.includes('ai') ? [...FREE_PLANTS, ...ANALOG_PLANTS] : FREE_PLANTS);
+
+export function plcSandbox(kit: PlcKit, plantId?: string, lang: PlcLang = kitLangs(kit)[0] ?? 'ladder'): PlcChallengeDef {
+  const plants = freePlants(kit, lang);
   return {
     id: PLC_SANDBOX_ID,
     title: t('PLC Workshop', 'Dílna PLC'),
     brief: t('A Unipi Patron S107 and a machine of your choice: pick one above its picture. Program whatever you like with the elements you have met. Every machine keeps its own program.', 'Unipi Patron S107 a stroj podle tvého výběru: vyber si ho nad obrázkem. Naprogramuj, co chceš, prvky, které už znáš. Každý stroj si drží vlastní program.'),
+    lang,
+    words: kit.words,
     success: '',
-    knowledge: [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG],
-    plant: FREE_PLANTS.find((p) => p.id === plantId) ?? FREE_PLANTS[0],
+    knowledge: lang === 'st' ? Object.values(ST_CARDS) : [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG],
+    plant: plants.find((p) => p.id === plantId) ?? plants[0],
     pal: kit.pal,
     mem: kit.mem,
     goals: [],

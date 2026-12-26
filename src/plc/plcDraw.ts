@@ -168,7 +168,7 @@ export function drawLadder(prog: Program, o: { sel: string | null; arm: ElType |
 export const PATRON_VIEW = { w: 400, h: 132 };
 
 /** The front of the Patron S107: its terminals with what is wired to them, and its lights. */
-export function drawPatron(o: { di: readonly boolean[]; out: readonly boolean[]; run: boolean; blink: boolean; ins: Record<number, string>; outs: Record<number, string> }): string {
+export function drawPatron(o: { di: readonly boolean[]; out: readonly boolean[]; run: boolean; blink: boolean; ins: Record<number, string>; outs: Record<number, string>; ai?: number; ao?: number; ain?: string; aout?: string }): string {
   const R = (x: number, y: number, w: number, h: number, f: string, ex = ''): string => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${ex}/>`;
   const led = (x: number, y: number, on: boolean, c: string, name: string): string => (on ? `<circle cx="${x}" cy="${y}" r="8" fill="${c}" opacity=".4"/>` : '') + `<circle cx="${x}" cy="${y}" r="3.6" fill="${on ? c : '#4a4f54'}" stroke="#15181a" stroke-width=".6"/><text x="${x}" y="${y + 14}" text-anchor="middle" class="pl-w s">${name}</text>`;
   const term = (x: number, top: boolean, name: string, live: boolean, sym = ''): string => {
@@ -183,6 +183,7 @@ export function drawPatron(o: { di: readonly boolean[]; out: readonly boolean[];
   for (let i = 0; i < 4; i++) g += led(198 + i * 20, 60, Boolean(o.di[i]), '#5dff5d', String(i + 1)) + led(302 + i * 20, 60, Boolean(o.out[i]), '#5dff5d', String(i + 1));
   g += term(170, true, 'DIGND', false);
   for (let i = 0; i < 4; i++) g += term(204 + i * 32, true, `DI${i + 1}`, Boolean(o.di[i]), o.ins[i + 1]);
+  g += term(328, true, 'AI1', (o.ai ?? 0) > 0.05, o.ain) + term(355, true, 'AO1', (o.ao ?? 0) > 0.05, o.aout) + term(382, true, 'AGND', false);
   g += term(96, false, 'FBD', false);
   for (let i = 0; i < 4; i++) g += term(130 + i * 32, false, `DO${i + 1}`, Boolean(o.out[i]), o.outs[i + 1]);
   g += term(260, false, 'DOGND', false) + term(320, false, 'GND', false) + term(354, false, '+24V', true);

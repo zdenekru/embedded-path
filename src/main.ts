@@ -17,7 +17,7 @@ import { menuScreen } from './ui/menuScreen';
 import { cabinetScreen } from './cabinet/cabinetScreen';
 import { cabinetSandbox, cabinetSandboxBin } from './cabinet/sandbox';
 import { CAB_CHALLENGES } from './cabinet/cabChallenges';
-import { PLC_CHALLENGES, PLC_SANDBOX_ID, plcKit, plcSandbox } from './plc/plcChallenges';
+import { PLC_CHALLENGES, PLC_SANDBOX_ID, freePlants, kitLangs, plcKit, plcSandbox, sandboxSlot, type PlcLang } from './plc/plcChallenges';
 import { plcScreen } from './plc/plcScreen';
 import { loadProgram, saveProgram } from './plc/save';
 import { applyTheme } from './ui/theme';
@@ -117,15 +117,22 @@ function toCabinet(): void {
   show(cabinetScreen(cabinetSandbox(bin), null, sandboxNav));
 }
 
-/** The PLC Workshop: every ladder element met so far, on a machine of the player's choice (the last one kept). */
+/** The PLC Workshop: every ladder element and every word of Structured Text met so far, on a machine of the player's choice (the last one kept). */
 function toPlc(): void {
   const kit = plcKit(store.isCompleted);
-  if (!kit.pal.length) return;
+  const langs = kitLangs(kit);
+  if (!langs.length) return;
   const picked = `${PLC_SANDBOX_ID}-machine`;
-  show(plcScreen(plcSandbox(kit, loadProgram(picked) ?? undefined), null, sandboxNav, {
-    open: (plantId, program) => {
-      saveProgram(picked, plantId);
-      if (program !== undefined) saveProgram(`${PLC_SANDBOX_ID}/${plantId}`, program);
+  const spoken = `${PLC_SANDBOX_ID}-lang`;
+  const last = loadProgram(spoken) as PlcLang | null;
+  const lang = last && langs.includes(last) ? last : langs[0];
+  show(plcScreen(plcSandbox(kit, loadProgram(picked) ?? undefined, lang), null, sandboxNav, {
+    langs,
+    plants: freePlants(kit, lang),
+    open: (next) => {
+      if (next.plant) saveProgram(picked, next.plant);
+      if (next.lang) saveProgram(spoken, next.lang);
+      if (next.program !== undefined) saveProgram(sandboxSlot(next.plant ?? loadProgram(picked) ?? '', next.lang ?? lang), next.program);
       toPlc();
     },
   }));

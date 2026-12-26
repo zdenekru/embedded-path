@@ -12,7 +12,7 @@ import { PanZoom } from '../views/panzoom';
 import { encounteredChallenges } from '../challenge/sandbox';
 import { PCB_MAKER_GATE } from '../pcb/pcbMaker';
 import { cabinetSandboxBin } from '../cabinet/sandbox';
-import { PLC_CHALLENGES, plcKit } from '../plc/plcChallenges';
+import { PLC_CHALLENGES, kitLangs, plcKit } from '../plc/plcChallenges';
 import { addLine, anchorCenter, layoutProblems, lineKey, problemsIfMoved, type LayoutProblems, discardEdits, editing, finishEditing, hasChanges, lineProblem, moveMain, moveOffshoot, removeLine, restoreDraft, saveDraft, snapMain, snapOffshoot, startEditing } from './mapEdit';
 import { csPlural, t } from '../i18n';
 import { HEXES, HEX_SIZE, REALMS, cellCenter, challengeCode, realmCenter, realmOf, realmRadius, type RealmDef, completion, diamondPoints, hasContent, isCrowned, playableChildren, hexCenter, hexPoints, hexRadius, hexStatus, nextChallenge, type HexDef, type HexStatus } from './hexes';
@@ -79,7 +79,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
     content,
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
-  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : []), cabinetButton(nav.cabinet), ...(plcKit(store.isCompleted).pal.length ? [plcButton(nav.plc)] : [])), legend(), detail);
+  const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : []), cabinetButton(nav.cabinet), ...(kitLangs(plcKit(store.isCompleted)).length ? [plcButton(nav.plc)] : [])), legend(), detail);
   const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: [t('Map', 'Mapa')], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
 
   const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
@@ -720,11 +720,11 @@ function cabinetButton(open: () => void): HTMLButtonElement {
   return b;
 }
 
-/** The PLC Workshop: there once a ladder level is finished. */
+/** The PLC Workshop: there once a ladder or Structured Text level is finished. */
 function plcButton(open: () => void): HTMLButtonElement {
   const b = h(
     'button',
-    { class: 'map-sandbox map-plc', type: 'button', title: t('A free PLC: ladder logic for a machine you choose, with every element you have met', 'Volné PLC: žebříčková logika pro stroj, který si vybereš, se všemi prvky, které už znáš') },
+    { class: 'map-sandbox map-plc', type: 'button', title: t('A free PLC: ladder logic or Structured Text for a machine you choose, with everything you have met', 'Volné PLC: žebříček nebo strukturovaný text pro stroj, který si vybereš, se vším, co už znáš') },
     fragment(ICONS.ladder),
     h('span', {}, t('PLC Workshop', 'Dílna PLC')),
   );
