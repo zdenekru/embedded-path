@@ -10,7 +10,7 @@
  */
 
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
-import { settleParts, type CabinetState, type Device, type Wire, type WireBend } from './model';
+import { refitStrips, settleParts, type CabinetState, type Device, type Wire, type WireBend } from './model';
 import { COLORS, PARTS, SIZES, isJumper, type PartType, type WireColor } from './parts';
 
 /** Every part type there is: a new PartType fails to compile until it is listed here. */
@@ -148,6 +148,7 @@ export function readCabinetProject(data: unknown, fresh: CabinetState, bin: read
     maxNum = Math.max(maxNum, wnum);
     st.wires.push(w);
   }
+  refitStrips(st);
   // Markers: the cores from outside are numbered first; wires keep their numbers where they can.
   const coreMax = Math.max(0, ...st.cores.map((c) => c.num));
   let next = Math.max(coreMax, maxNum) + 1;

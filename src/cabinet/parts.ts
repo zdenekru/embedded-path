@@ -89,6 +89,8 @@ export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1',
 
 /** A terminal block with four clamps, two at each end. */
 export const isQuad = (type: PartType): boolean => type === 'term4' || type === 'termN4' || type === 'termPE4';
+/** Wires one clamp takes: a terminal block's push-in clamp one, a device's screw or cage clamp two (in a twin ferrule). */
+export const clampMax = (type: PartType): number => (isTerminal(type) ? 1 : 2);
 export const isTerminal = (type: PartType): boolean => type === 'term' || type === 'termN' || type === 'termPE' || isQuad(type);
 /** A green-yellow block: its foot joins it to the rail. */
 export const isPE = (type: PartType): boolean => type === 'termPE' || type === 'termPE4';

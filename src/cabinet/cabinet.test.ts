@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addDevice, addWire, bridgeOver, bridged, builder, devName, freeSpot, freshCabinet, jumperSpot, settleParts, type CabinetState } from './model';
+import { addDevice, addWire, bridgeOver, bridged, builder, clampFull, devName, freeSpot, freshCabinet, jumperSpot, refitStrips, settleParts, type CabinetState } from './model';
 import { breakers, burnt, earthedRails, lit, nets, simulate, tryOut, wireChecks, input, press, selector } from './sim';
 import { termsOf, bentPath } from './cabinetDraw';
 import { drawSchematic, pieces, schRoute, sheetRef, turnPin } from './schematicDraw';
 import { drawCabinet } from './cabinetDraw';
 import { CAB_CHALLENGES, type CabinetChallengeDef } from './cabChallenges';
 import { PARTS } from './parts';
+import { wiresOk } from './rlyChallenges';
 
 const C = CAB_CHALLENGES;
 function solved(def: CabinetChallengeDef): CabinetState {
@@ -318,7 +319,7 @@ describe('terminals and wires', () => {
     expect(st.devs).not.toContain(k);
   });
 
-  it('JCT-0-1: wire loops instead of bridges work, but every loop needs a twin ferrule', () => {
+  it('JCT-0-1: wire loops instead of bridges run the fans, but put two wires in one clamp', () => {
     const def = C['trm-comb-bridge'];
     const st = solved(def);
     for (const j of st.devs.filter((d) => d.type === 'jumper')) st.devs.splice(st.devs.indexOf(j), 1);
@@ -327,7 +328,36 @@ describe('terminals and wires', () => {
       addWire(st, `X2${g}2.t`, `X2${g}3.t`, g === 'N' ? 'lblue' : 'black', 1);
     }
     expect(tryOut(st, []).st.out.M3).toBe('on');
-    expect(unmet(def, st)).toEqual([def.goals.find((g) => /One wire per clamp/.test(g.label))!.label]);
+    expect(unmet(def, st)).toEqual([def.goals.find((g) => /One wire per clamp/.test(g.label))!.label, wiresOk.label]);
+  });
+
+  it('a terminal-block clamp takes one wire, a device’s two; the outside core counts', () => {
+    const st = freshCabinet(C['trm-b-or-c'].setup);
+    const b = builder(st);
+    const q = b.put('mcb1c', 0, 40);
+    const h = b.put('lamp', 1, 20);
+    expect(clampFull(st, 'X1L.t')).toBe(true); // the feed's own core
+    expect(clampFull(st, 'X1L.b')).toBe(false);
+    b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
+    expect(clampFull(st, 'X1L.b')).toBe(true);
+    expect(clampFull(st, `${q.id}.1`)).toBe(false);
+    const w = addWire(st, 'X1L.b', `${h.id}.X1`, 'black', 2.5);
+    expect(wireChecks(st)[w.id].problems.join()).toMatch(/one wire per clamp/);
+    addWire(st, `${q.id}.1`, `${h.id}.X1`, 'black', 2.5);
+    expect(clampFull(st, `${q.id}.1`)).toBe(true);
+  });
+
+  it('a cabinet kept from before the 4-conductor feed blocks: the second N wire moves to a free clamp', () => {
+    const def = C['trm-b-or-c'];
+    const st = solved(def);
+    dev(st, 'termN4').type = 'termN';
+    for (const w of st.wires) {
+      if (w.a === 'X1N.b2') w.a = 'X1N.b';
+      if (w.b === 'X1N.b2') w.b = 'X1N.b';
+    }
+    refitStrips(st);
+    expect(unmet(def, st)).toEqual([]);
+    expect(new Set(st.wires.flatMap((w) => [w.a, w.b]).filter((k) => k.startsWith('X1N.'))).size).toBe(2);
   });
 
   it("a motor's start trips a B6 but not a C10", () => {
@@ -394,7 +424,7 @@ describe('junctions', () => {
     for (const p of ts) for (const q of ts) if (p !== q) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(14);
   });
 
-  it('JCT-0-2: loops with twin ferrules run the pumps but are no junction; a grey block on N is caught', () => {
+  it('JCT-0-2: loops from block to block run the pumps but are no junction; a grey block on N is caught', () => {
     const def = C['jct-four-clamps'];
     const st = freshCabinet(def.setup);
     const b = builder(st);
@@ -407,7 +437,7 @@ describe('junctions', () => {
       b.wire(`X2N${i}.t`, `X2N${i + 1}.t`, 'lblue', 1);
     }
     expect(def.goals[0].met(st)).toBe(true);
-    expect(unmet(def, st)).toEqual([def.goals[1].label, def.goals[2].label]);
+    expect(unmet(def, st)).toEqual([def.goals[1].label, wiresOk.label]);
     const wrong = solved(def);
     dev(wrong, 'termN4').type = 'term4';
     expect(unmet(def, wrong)).toEqual([def.goals[1].label]);

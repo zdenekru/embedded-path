@@ -168,7 +168,7 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
     P('t', x, y, d.fixed ? dir : -1);
     P('b', x, y, dir);
     if (isQuad(d.type)) {
-      P('t2', x, y, -1);
+      P('t2', x, y, d.fixed ? dir : -1);
       P('b2', x, y, dir);
     }
     let s = sTerm(x, y, devName(d));

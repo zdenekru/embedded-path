@@ -64,7 +64,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: Challen
     h(
       'div',
       { class: 'card brief' },
-      h('div', { class: 'card-kicker' }, hex ? `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}` : practiceKicker(def.id)),
+      h('div', { class: 'card-kicker' }, hex ? `${total > 1 ? t(`Level ${index + 1} of ${total}`, `Úroveň ${index + 1} z ${total}`) : t('Level', 'Úroveň')} · ${challengeCode(hex, def.id)}` : practiceKicker(def.id)),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     ),
@@ -74,7 +74,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: Challen
 
   const mapBtn = iconButton(ICONS.map, t('Back to the map', 'Zpět na mapu'), () => nav.toMap(), { text: t('Map', 'Mapa') });
   const topExtra = [mapBtn, calculatorButton()];
-  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
+  if (DEV_MODE) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this level complete', 'Vývojářský režim: označit úroveň jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen pcb-screen' },
@@ -84,7 +84,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: Challen
       onHome: nav.toMenu,
       extra: topExtra,
       devRestart: {
-        title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
+        title: t('Dev mode: start again here as if never played (the rest of the game stays)', 'Vývojářský režim: začít tady znovu, jako by to nikdy nebylo hrané (zbytek hry zůstane)'),
         run: () => {
           store.forget(def.id);
           if (hex) nav.toChallenge(hex.id, def.id);
@@ -110,7 +110,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: Challen
     if (completedShown) return;
     completedShown = true;
     if (!hex) {
-      if (nav.toPractice) practiceDone('pcb', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next));
+      if (nav.toPractice) practiceDone('pcb', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next, 'challenge'));
       return;
     }
     playChime();
@@ -132,7 +132,7 @@ export function pcbScreen(def: PcbChallengeDef, hex: HexDef | null, nav: Challen
       };
       const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: keep }];
       if (next && !justMastered) {
-        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
+        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next Level', 'Další úroveň'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
       } else {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }

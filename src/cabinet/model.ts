@@ -5,7 +5,7 @@
  */
 
 import { t } from '../i18n';
-import { JUMPER_POLES, PARTS, hasLever, isJumper, isTerminal, type PartType, type WireColor } from './parts';
+import { JUMPER_POLES, PARTS, clampMax, hasLever, isJumper, isTerminal, type PartType, type WireColor } from './parts';
 
 /** What a feed or signal terminal brings: phases, N, PE, or a 24 V DC signal and its 0 V. */
 export type Src = 'L1' | 'L2' | 'L3' | 'N' | 'PE' | 'P24' | 'M0';
@@ -85,7 +85,7 @@ export interface StripTermDef {
   /** Device id, e.g. X1L1. */
   id: string;
   label: string;
-  type: 'term' | 'termN' | 'termPE';
+  type: 'term' | 'termN' | 'termPE' | 'term4' | 'termN4';
   src?: Src;
   gate?: string;
   power?: boolean;
@@ -341,9 +341,36 @@ export function addWire(st: CabinetState, a: string, b: string, color: WireColor
   return w;
 }
 
-/** Wires on a terminal (cores from outside count too: a clamp takes at most two). */
+/** Wires on a terminal (cores from outside count too). */
 export function wiresOn(st: CabinetState, key: string): number {
   return st.wires.filter((w) => w.a === key || w.b === key).length + st.cores.filter((c) => c.term === key).length;
+}
+
+/** Whether this terminal's clamp holds all it can. */
+export function clampFull(st: CabinetState, key: string): boolean {
+  const d = st.devs.find((x) => key.startsWith(`${x.id}.`));
+  return Boolean(d) && wiresOn(st, key) >= clampMax(d!.type);
+}
+
+/**
+ * A cabinet kept from before its strips changed: the strips' blocks get the type they have now, and
+ * a wire that shares a clamp moves to a free one of the same block (4-conductor blocks have spares).
+ */
+export function refitStrips(st: CabinetState): void {
+  const types = new Map(st.setup.strips.flatMap((x) => x.terms.map((y) => [y.id, y.type] as const)));
+  for (const d of st.devs) {
+    if (!d.fixed) continue;
+    d.type = types.get(d.id) ?? d.type;
+    const keys = [...PARTS[d.type].bot, ...PARTS[d.type].top].map((k) => `${d.id}.${k}`);
+    for (const k of keys) {
+      for (const w of st.wires.filter((x) => x.a === k || x.b === k)) {
+        const free = wiresOn(st, k) > 1 ? keys.find((q) => !wiresOn(st, q)) : undefined;
+        if (!free) break;
+        if (w.a === k) w.a = free;
+        else w.b = free;
+      }
+    }
+  }
 }
 
 export function removeDevice(st: CabinetState, d: Device): number {

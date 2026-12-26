@@ -36,18 +36,21 @@ export interface CabinetChallengeDef {
 export const FEED_1: CabinetSetup['feedText'] = '1/N/PE ~ 230 V 50 Hz';
 export const FEED_3: CabinetSetup['feedText'] = '3/N/PE ~ 400/230 V 50 Hz';
 
-/** A single-phase feed on X1 (L, N, PE), cable 3G2.5 through an M20 gland. */
-export const feed1 = (): StripDef => ({
+/** Added to a brief whose feed strip has a 4-conductor N block. */
+export const N_FOUR = t(' X1:N is a 4-conductor block: its clamps are joined inside, one wire goes into each.', ' X1:N je čtyřvodičová svorka: její vývody jsou uvnitř spojené a do každého patří jeden vodič.');
+
+/** A single-phase feed on X1 (L, N, PE), cable 3G2.5 through an M20 gland; `four`: the blocks with four clamps, where two wires start. */
+export const feed1 = (four: ('L' | 'N')[] = []): StripDef => ({
   name: 'X1', rail: 0, x: 0, ext: 'top', cable: { type: '3G2.5', gland: 'M20', dia: '6–13' },
   terms: [
-    { id: 'X1L', label: 'L', type: 'term', src: 'L1', core: { color: 'brown', cs: 2.5 } },
-    { id: 'X1N', label: 'N', type: 'termN', src: 'N', core: { color: 'lblue', cs: 2.5 } },
+    { id: 'X1L', label: 'L', type: four.includes('L') ? 'term4' : 'term', src: 'L1', core: { color: 'brown', cs: 2.5 } },
+    { id: 'X1N', label: 'N', type: four.includes('N') ? 'termN4' : 'termN', src: 'N', core: { color: 'lblue', cs: 2.5 } },
     { id: 'X1PE', label: 'PE', type: 'termPE', src: 'PE', core: { color: 'gy', cs: 2.5 } },
   ],
 });
 
 export const wiresOk: CabinetGoal = {
-  label: t('Every wire: the right colour, thick enough for its breaker, fits its terminals.', 'Každý vodič: správná barva, dost silný pro svůj jistič, vejde se do svorek.'),
+  label: t('Every wire: the right colour, thick enough for its breaker, fits its terminals, one per terminal-block clamp.', 'Každý vodič: správná barva, dost silný pro svůj jistič, vejde se do svorek, v každém vývodu svorky jen jeden.'),
   met: (st) => st.wires.length > 0 && Object.values(wireChecks(st)).every((c) => c.ok),
 };
 export const allLocked: CabinetGoal = {
@@ -243,7 +246,7 @@ const coilContact: CabinetChallengeDef = {
 const signalIn: CabinetChallengeDef = {
   id: 'rly-signal-in',
   title: t('Signal in', 'Signál zvenku'),
-  brief: t('A float switch B1 in the tank is only a contact: it closes when the water is up. Give it 24 V from a power supply G1 (fed with 230 V through F1, B6): +24 V out on X2:1, through the float, back on X2:2 to the coil of a 24 V interface relay K1, and from A2 back to G1’s −. K1’s contact then sends 230 V (through F1) to the pump panel on X3. Tap the tank to fill or drain it.', 'Plovákový spínač B1 v nádrži je jen kontakt: sepne, když je voda nahoře. Dej mu 24 V ze zdroje G1 (napájeného 230 V přes F1, B6): +24 V ven na X2:1, přes plovák, zpátky na X2:2 do cívky vazebního relé K1 na 24 V a z A2 zpět na − zdroje G1. Kontakt K1 pak pošle 230 V (přes F1) do rozvaděče čerpadla na X3. Klepnutím na nádrž ji napustíš nebo vypustíš.'),
+  brief: t('A float switch B1 in the tank is only a contact: it closes when the water is up. Give it 24 V from a power supply G1 (fed with 230 V through F1, B6): +24 V out on X2:1, through the float, back on X2:2 to the coil of a 24 V interface relay K1, and from A2 back to G1’s −. K1’s contact then sends 230 V (through F1) to the pump panel on X3. Tap the tank to fill or drain it.', 'Plovákový spínač B1 v nádrži je jen kontakt: sepne, když je voda nahoře. Dej mu 24 V ze zdroje G1 (napájeného 230 V přes F1, B6): +24 V ven na X2:1, přes plovák, zpátky na X2:2 do cívky vazebního relé K1 na 24 V a z A2 zpět na − zdroje G1. Kontakt K1 pak pošle 230 V (přes F1) do rozvaděče čerpadla na X3. Klepnutím na nádrž ji napustíš nebo vypustíš.') + N_FOUR,
   success: t('24 V out to the sensor, 24 V back to the coil, 230 V out to the pump panel, and the two sides never touch: that is what an interface relay is for.', '24 V ven ke snímači, 24 V zpět do cívky, 230 V ven do rozvaděče čerpadla a ty dvě strany se nikdy nedotknou: přesně k tomu je vazební relé.'),
   intro: {
     kicker: t('Relay Logic · Inputs', 'Reléová logika · Vstupy'),
@@ -257,7 +260,7 @@ const signalIn: CabinetChallengeDef = {
     fuseA: 16,
     feedText: FEED_1,
     strips: [
-      feed1(),
+      feed1(['N']),
       {
         name: 'X2', rail: 2, x: 100, ext: 'bot', cable: { type: '2×0.75', gland: 'M16', dia: '4.5–10' },
         terms: [
@@ -318,7 +321,7 @@ const signalIn: CabinetChallengeDef = {
     b.wire(`${k.id}.A2`, `${g.id}.-`, 'dblue', 0.5);
     b.wire(`${f.id}.2`, `${k.id}.11`, 'red', 1);
     b.wire(`${k.id}.14`, 'X3A.t', 'red', 0.75);
-    b.wire('X3N.t', 'X1N.b', 'lblue', 0.75);
+    b.wire('X3N.t', 'X1N.b2', 'lblue', 0.75);
   },
 };
 
@@ -430,13 +433,13 @@ const pumpOut = (terms: { id: string; label: string; type: 'term' | 'termN' | 't
 const selfHolding: CabinetChallengeDef = {
   id: 'rly-self-holding',
   title: t('Start, stop, hold', 'Start, stop, držet'),
-  brief: t('Pump M1 on X2 runs from contactor KM1 behind Q1 (C10). A green START button and a red STOP button control it through F1 (B6). One press of START keeps it running (KM1’s 13-14 holds the coil), STOP stops it, and after a power cut it must stay off.', 'Čerpadlo M1 na X2 běží přes stykač KM1 za Q1 (C10). Ovládá ho zelené tlačítko START a červené STOP přes F1 (B6). Jeden stisk START ho rozběhne natrvalo (kontakt 13-14 KM1 drží cívku), STOP ho zastaví a po výpadku proudu musí zůstat stát.'),
+  brief: t('Pump M1 on X2 runs from contactor KM1 behind Q1 (C10). A green START button and a red STOP button control it through F1 (B6). One press of START keeps it running (KM1’s 13-14 holds the coil), STOP stops it, and after a power cut it must stay off.', 'Čerpadlo M1 na X2 běží přes stykač KM1 za Q1 (C10). Ovládá ho zelené tlačítko START a červené STOP přes F1 (B6). Jeden stisk START ho rozběhne natrvalo (kontakt 13-14 KM1 drží cívku), STOP ho zastaví a po výpadku proudu musí zůstat stát.') + N_FOUR,
   success: t('The classic start–stop circuit: every machine with a motor has one.', 'Klasické zapojení start–stop: má ho každý stroj s motorem.'),
   knowledge: [K_HOLD, K_RELAY, K_BREAKER],
   setup: {
     fuseA: 16,
     feedText: FEED_1,
-    strips: [feed1(), pumpOut([{ id: 'X2L', label: 'L', type: 'term', power: true }, { id: 'X2N', label: 'N', type: 'termN' }, { id: 'X2PE', label: 'PE', type: 'termPE' }], '3G1.5')],
+    strips: [feed1(['N']), pumpOut([{ id: 'X2L', label: 'L', type: 'term', power: true }, { id: 'X2N', label: 'N', type: 'termN' }, { id: 'X2PE', label: 'PE', type: 'termPE' }], '3G1.5')],
     loads: [{ id: 'M1', name: 'M1', desc: t('pump 230 V', 'čerpadlo 230 V'), kind: 'pump1', pins: ['X2L.b', 'X2N.b'] }],
   },
   bin: ['mcb1c', 'mcb1', 'km', 'start', 'stop', 'lamp', ...BASIC_BIN],
@@ -484,7 +487,7 @@ const selfHolding: CabinetChallengeDef = {
     b.wire(`${start.id}.14`, `${km.id}.A1`, 'red', 1);
     b.wire(`${stop.id}.12`, `${km.id}.13`, 'red', 1);
     b.wire(`${km.id}.14`, `${km.id}.A1`, 'red', 1);
-    b.wire(`${km.id}.A2`, 'X1N.b', 'lblue', 1);
+    b.wire(`${km.id}.A2`, 'X1N.b2', 'lblue', 1);
   },
 };
 
@@ -493,13 +496,13 @@ const selfHolding: CabinetChallengeDef = {
 const interlock: CabinetChallengeDef = {
   id: 'rly-interlock',
   title: t('Never both', 'Nikdy obě'),
-  brief: t('Two pumps share one small feed: M1 on X2:1 through KM1, M2 on X2:2 through KM2, both behind Q1 (C10). Selector S1 asks for M1, S2 for M2, through F1 (B6). They must never run together: whichever starts first locks the other out, using each contactor’s NC contact 21-22.', 'Dvě čerpadla sdílí jeden slabý přívod: M1 na X2:1 přes KM1, M2 na X2:2 přes KM2, obě za Q1 (C10). Přepínač S1 chce M1, S2 chce M2, přes F1 (B6). Nikdy nesmí běžet spolu: které se rozběhne první, zablokuje druhé rozpínacím kontaktem 21-22 svého stykače.'),
+  brief: t('Two pumps share one small feed: M1 on X2:1 through KM1, M2 on X2:2 through KM2, both behind Q1 (C10). Selector S1 asks for M1, S2 for M2, through F1 (B6). They must never run together: whichever starts first locks the other out, using each contactor’s NC contact 21-22.', 'Dvě čerpadla sdílí jeden slabý přívod: M1 na X2:1 přes KM1, M2 na X2:2 přes KM2, obě za Q1 (C10). Přepínač S1 chce M1, S2 chce M2, přes F1 (B6). Nikdy nesmí běžet spolu: které se rozběhne první, zablokuje druhé rozpínacím kontaktem 21-22 svého stykače.') + N_FOUR,
   success: t('Two contactors that lock each other out: the same trick keeps a motor from running forward and back at once.', 'Dva stykače, které se navzájem blokují: stejný trik brání motoru běžet zároveň vpřed i vzad.'),
   knowledge: [K_LOCK, K_RELAY, K_COLOURS],
   setup: {
     fuseA: 16,
     feedText: FEED_1,
-    strips: [feed1(), pumpOut([{ id: 'X21', label: '1', type: 'term', power: true }, { id: 'X22', label: '2', type: 'term', power: true }, { id: 'X2N', label: 'N', type: 'termN' }, { id: 'X2PE', label: 'PE', type: 'termPE' }], '4G1.5')],
+    strips: [feed1(['N']), pumpOut([{ id: 'X21', label: '1', type: 'term', power: true }, { id: 'X22', label: '2', type: 'term', power: true }, { id: 'X2N', label: 'N', type: 'termN' }, { id: 'X2PE', label: 'PE', type: 'termPE' }], '4G1.5')],
     loads: [
       { id: 'M1', name: 'M1', desc: t('pump 1', 'čerpadlo 1'), kind: 'pump1', pins: ['X21.b', 'X2N.b'] },
       { id: 'M2', name: 'M2', desc: t('pump 2', 'čerpadlo 2'), kind: 'pump1', pins: ['X22.b', 'X2N.b'] },
@@ -554,7 +557,7 @@ const interlock: CabinetChallengeDef = {
     b.wire(`${k2.id}.22`, `${k1.id}.A1`, 'red', 1);
     b.wire(`${s2.id}.14`, `${k1.id}.21`, 'red', 1);
     b.wire(`${k1.id}.22`, `${k2.id}.A1`, 'red', 1);
-    b.wire(`${k1.id}.A2`, 'X1N.b', 'lblue', 1);
+    b.wire(`${k1.id}.A2`, 'X1N.b2', 'lblue', 1);
     b.wire(`${k2.id}.A2`, `${k1.id}.A2`, 'lblue', 1);
   },
 };

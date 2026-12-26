@@ -42,7 +42,7 @@ export function cabinetSandbox(bin: PartType[]): CabinetChallengeDef {
             { id: 'X1L1', label: 'L1', type: 'term', src: 'L1', core: { color: 'brown', cs: 4 } },
             { id: 'X1L2', label: 'L2', type: 'term', src: 'L2', core: { color: 'black', cs: 4 } },
             { id: 'X1L3', label: 'L3', type: 'term', src: 'L3', core: { color: 'grey', cs: 4 } },
-            { id: 'X1N', label: 'N', type: 'termN', src: 'N', core: { color: 'lblue', cs: 4 } },
+            { id: 'X1N', label: 'N', type: 'termN4', src: 'N', core: { color: 'lblue', cs: 4 } },
             { id: 'X1PE', label: 'PE', type: 'termPE', src: 'PE', core: { color: 'gy', cs: 4 } },
           ],
         },

@@ -8,7 +8,7 @@
 import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
-import { COLOR, PARTS, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, type WireColor } from './parts';
+import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, type WireColor } from './parts';
 import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
@@ -572,7 +572,7 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
     return need;
   };
   const perTerm: Record<string, number> = {};
-  for (const w of st.wires) for (const k of [w.a, w.b]) perTerm[k] = (perTerm[k] ?? 0) + 1;
+  for (const k of [...st.cores.map((c) => c.term), ...st.wires.flatMap((w) => [w.a, w.b])]) perTerm[k] = (perTerm[k] ?? 0) + 1;
   const res: Record<string, WireCheck> = {};
   const peWires: string[] = [];
   let powerNeed = 1;
@@ -621,6 +621,7 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       if (!e.d) continue;
       const [lo, hi] = clampRange(e.d.type, e.term);
       if (w.cs < lo || w.cs > hi) res[w.id].problems.push(t(`${devName(e.d)} ${e.term} clamps ${lo}–${hi} mm² only`, `${devName(e.d)} ${e.term} svírá jen ${lo}–${hi} mm²`));
+      if (perTerm[`${e.d.id}.${e.term}`] > clampMax(e.d.type)) res[w.id].problems.push(t(`shares a clamp of ${devName(e.d)}: a terminal block takes one wire per clamp`, `sdílí vývod ${devName(e.d)}: do každého vývodu svorky patří jeden vodič`));
     }
   }
   // PE as thick as the power wires it guards (at least 1 mm²).

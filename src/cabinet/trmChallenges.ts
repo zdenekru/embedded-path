@@ -11,7 +11,7 @@ import { t } from '../i18n';
 import { RAIL_MM, TERM_W, builder, type CabinetState, type StripDef, type StripTermDef } from './model';
 import { breakers, has, lit, nets, tryOut, wireChecks, type WireKind } from './sim';
 import {
-  BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_CABINET, K_COLOURS, allLocked, feed1, samePE, wiresOk,
+  BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_CABINET, K_COLOURS, N_FOUR, allLocked, feed1, samePE, wiresOk,
   type CabinetChallengeDef,
 } from './rlyChallenges';
 
@@ -48,8 +48,8 @@ const exact = (st: CabinetState, kinds: WireKind[]): boolean => {
 export const K_TERMINALS: KnowledgeCard = {
   title: t('Terminal blocks', 'Řadové svorky'),
   html: t(
-    '<p>Nothing from outside goes straight to a breaker or a contactor: every cable lands on a <b>terminal strip</b> first (X1, X2…). The strip is the cabinet’s border: you can test there, disconnect a motor, swap a cable, and the inside stays as it was.</p><ul><li><b>grey</b>: phases and signals</li><li><b>blue</b>: the neutral N</li><li><b>green-yellow</b>: PE; its foot also clamps onto the rail and earths it</li></ul><p>WAGO’s 2004 blocks are <b>push-in</b>: a solid wire or one with a ferrule just goes in; to pull it out, press the orange lever. One wire per clamp, or two in a <b>twin ferrule</b>.</p>',
-    '<p>Nic zvenku nevede rovnou do jističe nebo stykače: každý kabel nejdřív končí na <b>svorkovnici</b> (X1, X2…). Svorkovnice je hranice rozvaděče: dá se na ní měřit, odpojit motor, vyměnit kabel a uvnitř zůstane všechno, jak bylo.</p><ul><li><b>šedá</b>: fáze a signály</li><li><b>modrá</b>: střední vodič N</li><li><b>zelenožlutá</b>: PE; její patka se navíc sevře na lištu a uzemní ji</li></ul><p>Svorky WAGO 2004 jsou <b>push-in</b>: plný vodič nebo vodič s dutinkou se prostě zasune; ven ho dostaneš stiskem oranžové páčky. Jeden vodič na svorku, nebo dva v <b>dvojité dutince</b>.</p>',
+    '<p>Nothing from outside goes straight to a breaker or a contactor: every cable lands on a <b>terminal strip</b> first (X1, X2…). The strip is the cabinet’s border: you can test there, disconnect a motor, swap a cable, and the inside stays as it was.</p><ul><li><b>grey</b>: phases and signals</li><li><b>blue</b>: the neutral N</li><li><b>green-yellow</b>: PE; its foot also clamps onto the rail and earths it</li></ul><p>WAGO’s 2004 blocks are <b>push-in</b>: a solid wire or one with a ferrule just goes in; to pull it out, press the orange lever. <b>One wire per clamp</b>: where a potential needs more, there are longer blocks with four clamps joined inside. (A device’s own clamp may take two wires in a <b>twin ferrule</b>.)</p>',
+    '<p>Nic zvenku nevede rovnou do jističe nebo stykače: každý kabel nejdřív končí na <b>svorkovnici</b> (X1, X2…). Svorkovnice je hranice rozvaděče: dá se na ní měřit, odpojit motor, vyměnit kabel a uvnitř zůstane všechno, jak bylo.</p><ul><li><b>šedá</b>: fáze a signály</li><li><b>modrá</b>: střední vodič N</li><li><b>zelenožlutá</b>: PE; její patka se navíc sevře na lištu a uzemní ji</li></ul><p>Svorky WAGO 2004 jsou <b>push-in</b>: plný vodič nebo vodič s dutinkou se prostě zasune; ven ho dostaneš stiskem oranžové páčky. <b>Do každého vývodu jeden vodič</b>: kde jich potenciál potřebuje víc, jsou delší svorky se čtyřmi vývody uvnitř spojenými. (Vývod samotného přístroje snese dva vodiče ve <b>dvojité dutince</b>.)</p>',
   ),
   wiki: 'Terminal_block',
 };
@@ -220,14 +220,14 @@ const thickEnough: CabinetChallengeDef = {
 const bOrC: CabinetChallengeDef = {
   id: 'trm-b-or-c',
   title: t('B or C?', 'B, nebo C?'),
-  brief: t('Two breakers in the bin: F1, a B6, and Q1, a C10. Pump M1 on X2 (0.55 kW, about 4 A) and the pilot light H1, which shows the cabinet has power, each need one. Try the pump on the B6 first and watch what happens when it starts; then give each load the curve that suits it.', 'V zásobníku jsou dva jističe: F1, tedy B6, a Q1, tedy C10. Čerpadlo M1 na X2 (0.55 kW, asi 4 A) a signálka H1, která ukazuje, že je rozvaděč pod napětím, potřebují každé jeden. Nejdřív zkus čerpadlo na B6 a sleduj, co udělá jeho rozběh; pak dej každému spotřebiči charakteristiku, která mu sedí.'),
+  brief: t('Two breakers in the bin: F1, a B6, and Q1, a C10. Pump M1 on X2 (0.55 kW, about 4 A) and the pilot light H1, which shows the cabinet has power, each need one. Try the pump on the B6 first and watch what happens when it starts; then give each load the curve that suits it.', 'V zásobníku jsou dva jističe: F1, tedy B6, a Q1, tedy C10. Čerpadlo M1 na X2 (0.55 kW, asi 4 A) a signálka H1, která ukazuje, že je rozvaděč pod napětím, potřebují každé jeden. Nejdřív zkus čerpadlo na B6 a sleduj, co udělá jeho rozběh; pak dej každému spotřebiči charakteristiku, která mu sedí.') + N_FOUR,
   success: t('C for the motor, which pulls hard when it starts; B for the light, which never does. In Circuit Breakers you meet D, and protection in depth.', 'C pro motor, který se při rozběhu pořádně napije; B pro světlo, které to nikdy nedělá. V hexu Jističe poznáš D a ochrany podrobně.'),
   knowledge: [K_CURVES, K_BREAKER, K_SECTION],
   setup: {
     rails: 2,
     fuseA: 16,
     feedText: FEED_1,
-    strips: [feed1(), lnpe('X2', 1, 1.5)],
+    strips: [feed1(['N']), lnpe('X2', 1, 1.5)],
     loads: [{ id: 'M1', name: 'M1', desc: t('pump 230 V · 0.55 kW', 'čerpadlo 230 V · 0.55 kW'), kind: 'pump1', pins: ['X2L.b', 'X2N.b'] }],
   },
   bin: ['mcb1', 'mcb1c', 'lamp', ...BASIC_BIN],
@@ -260,7 +260,7 @@ const bOrC: CabinetChallengeDef = {
     b.wire(`${q.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X2N.t', 'X1N.b', 'lblue', 1);
     b.wire(`${f.id}.2`, `${h.id}.X1`, 'red', 0.75);
-    b.wire(`${h.id}.X2`, 'X1N.b', 'lblue', 0.75);
+    b.wire(`${h.id}.X2`, 'X1N.b2', 'lblue', 0.75);
   },
 };
 

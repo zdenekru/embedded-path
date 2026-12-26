@@ -163,7 +163,7 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
       [
         h('div', { class: 'modal-kicker' }, t('Library', 'Knihovna')),
         h('h2', {}, t('Add a symbol', 'Přidat značku')),
-        h('p', { class: 'muted small' }, t('Double-click a part, then move it on the schematic and tap to put it down (R or Space turns it). Its footprint appears beside the board. Every PCB challenge you finish adds its parts here.', 'Dvojklikni na součástku, přesuň ji ve schématu a ťuknutím ji polož (R nebo mezerník ji otočí). Její pouzdro se objeví vedle desky. Každá dokončená výzva DPS sem přidá své součástky.')),
+        h('p', { class: 'muted small' }, t('Double-click a part, then move it on the schematic and tap to put it down (R or Space turns it). Its footprint appears beside the board. Every PCB level you finish adds its parts here.', 'Dvojklikni na součástku, přesuň ji ve schématu a ťuknutím ji polož (R nebo mezerník ji otočí). Její pouzdro se objeví vedle desky. Každá dokončená úroveň DPS sem přidá své součástky.')),
         filter,
         list,
         h('div', { class: 'desk-row' }, h('span', { class: 'desk-label' }, t('Value', 'Hodnota')), valueSel),
@@ -354,7 +354,7 @@ export function pcbMakerScreen(kit: MakerKit, saved: MakerSave | null, nav: Make
       h('div', { class: 'card-kicker' }, t('PCB Maker', 'Návrhář DPS')),
       h('h2', {}, t('Your own design', 'Tvůj vlastní návrh')),
       h('p', {}, t('Draw the circuit on the left, lay out the board on the right: each symbol’s footprint waits beside the board, and the wires become its ratsnest. Nothing is graded; both are kept for next time.', 'Vlevo nakresli obvod, vpravo navrhni desku: pouzdro každé značky čeká vedle desky a z vodičů se stanou vzdušné spoje (ratsnest). Nic se nehodnotí; obojí zůstane uložené na příště.')),
-      h('p', { class: 'muted' }, t(`${kit.library.length} part${kit.library.length === 1 ? '' : 's'} in the library. Every PCB challenge you finish adds its parts, every PCB hex its tools.`, `${kit.library.length} ${csPlural(kit.library.length, 'součástka', 'součástky', 'součástek')} v knihovně. Každá dokončená výzva DPS přidá své součástky, každý hex DPS své nástroje.`)),
+      h('p', { class: 'muted' }, t(`${kit.library.length} part${kit.library.length === 1 ? '' : 's'} in the library. Every PCB level you finish adds its parts, every PCB hex its tools.`, `${kit.library.length} ${csPlural(kit.library.length, 'součástka', 'součástky', 'součástek')} v knihovně. Každá dokončená úroveň DPS přidá své součástky, každý hex DPS své nástroje.`)),
     ),
     h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Your tools', 'Tvoje nástroje')), h('ul', { class: 'maker-tools' }, ...toolNames.map((x) => h('li', {}, x)))),
     h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Design check', 'Kontrola návrhu')), checkList),

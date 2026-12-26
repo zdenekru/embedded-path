@@ -12,7 +12,7 @@ import { freshCabinet } from '../cabinet/model';
 import { simulate as simCabinet, wireChecks } from '../cabinet/sim';
 import { BB_NEEDS, BB_PRACTICE, bbId } from './bbPractice';
 import { PCB_PRACTICE, pcbId } from './pcbPractice';
-import { CAB_PRACTICE } from './cabPractice';
+import { CAB_PRACTICE, cabId } from './cabPractice';
 import { PRACTICE, SANDBOX_KINDS, newlyUnlocked, nextPractice, practiceCode, unlockedPractice } from './practice';
 
 // ---------------------------------------------------------------- breadboard parts
@@ -323,6 +323,14 @@ describe('unlocking', () => {
     expect(pcb.has(pcbId(5)) || pcb.has(pcbId(7))).toBe(false);
     const cab = unlockedPractice({ isCompleted: (x) => x === 'rly-first-rail', isMastered: () => false });
     expect([...cab].filter((x) => x.startsWith('sbx-cab'))).toEqual(['sbx-cab-01']);
+    // The Junctions hex opens its own: a star, a shared N, four pumps (24 V waits for the power supply, RLY-0-3).
+    const jct = ['trm-terminal-strip', 'trm-thick-enough', 'trm-b-or-c', 'trm-comb-bridge', 'jct-four-clamps', 'jct-more-ways', 'trm-plastic-case'];
+    const after = (done: string[]) => unlockedPractice({ isCompleted: (x) => done.includes(x), isMastered: () => false });
+    const trm = after(jct.slice(0, 3));
+    expect([7, 8, 9, 10].some((n) => trm.has(cabId(n)))).toBe(false);
+    const open = after(jct);
+    expect([7, 8, 9].every((n) => open.has(cabId(n)))).toBe(true);
+    expect(open.has(cabId(10))).toBe(false);
   });
 
   it('next goes to the next open challenge not done yet', () => {

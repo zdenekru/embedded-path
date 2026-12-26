@@ -15,9 +15,9 @@ import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../u
 import { ICONS } from '../ui/icons';
 import { playChime, playClick, playFuse, setMotorHum } from '../ui/sound';
 import { PanZoom } from '../views/panzoom';
-import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, isQuad, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
+import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, isQuad, isTerminal, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
 import {
-  RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, devName, devW, freeSpot, freshCabinet, jumperSpot, removeDevice, settleParts, splitKey, wiresOn,
+  RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, clampFull, devName, devW, freeSpot, freshCabinet, jumperSpot, refitStrips, removeDevice, settleParts, splitKey,
   type CabinetState, type Device,
 } from './model';
 import { kindName, simulate, wireChecks, type SimResult } from './sim';
@@ -44,7 +44,9 @@ function loadCabinet(def: CabinetChallengeDef): CabinetState | null {
     const keep = new Set(devs.map((d) => d.id));
     const wires = st.wires.filter((w) => keep.has(w.a.split('.')[0]) && keep.has(w.b.split('.')[0]));
     if (def.setup.strips.some((x) => x.terms.some((y) => !keep.has(y.id)))) return null;
-    return { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {}, alarms: [] };
+    const kept: CabinetState = { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {}, alarms: [] };
+    refitStrips(kept);
+    return kept;
   } catch {
     return null;
   }
@@ -217,7 +219,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   const index = hex ? hex.challenges.indexOf(def.id) : 0;
   const total = hex ? hex.challenges.length : 0;
-  const kicker = practice ? practiceKicker(def.id) : !hex ? t('Sandbox', 'Sandbox') : `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex, def.id)}`;
+  const kicker = practice ? practiceKicker(def.id) : !hex ? t('Sandbox', 'Sandbox') : `${total > 1 ? t(`Level ${index + 1} of ${total}`, `Úroveň ${index + 1} z ${total}`) : t('Level', 'Úroveň')} · ${challengeCode(hex, def.id)}`;
   const footer = h(
     'footer',
     { class: `challenge-info${graded ? '' : ' no-goals'}` },
@@ -252,7 +254,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       }),
     );
   }
-  if (DEV_MODE && graded) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
+  if (DEV_MODE && graded) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this level complete', 'Vývojářský režim: označit úroveň jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const el = h(
     'div',
     { class: 'screen challenge-screen cab-screen' },
@@ -262,7 +264,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       onHome: nav.toMenu,
       extra: topExtra,
       devRestart: graded ? {
-        title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
+        title: t('Dev mode: start again here as if never played (the rest of the game stays)', 'Vývojářský režim: začít tady znovu, jako by to nikdy nebylo hrané (zbytek hry zůstane)'),
         run: () => {
           store.forget(def.id);
           forgetCabinet(def.id);
@@ -555,7 +557,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (completedShown || !graded) return;
     completedShown = true;
     if (!hex) {
-      if (nav.toPractice) practiceDone('cab', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next));
+      if (nav.toPractice) practiceDone('cab', def.id, def.title, def.success, nav.toPractice, (next) => next && addNextButton(mapBtn, next, 'challenge'));
       return;
     }
     playChime();
@@ -577,7 +579,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       };
       const buttons: ModalAction[] = [{ label: t('Keep tinkering', 'Ještě si hrát'), onClick: keep }];
       if (next && !justMastered) {
-        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
+        buttons.push({ label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() }, { label: t('Next Level', 'Další úroveň'), primary: true, onClick: () => nav.toChallenge(hex.id, next) });
       } else {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
       }
@@ -703,7 +705,12 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       const a = dg.from;
       if (b && b !== a) {
         if (st.wires.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a))) toast(t('Those two are already wired', 'Tyhle dvě svorky už jsou propojené'));
-        else if (wiresOn(st, a) >= 2 || wiresOn(st, b) >= 2) toast(t('A clamp takes at most two wires (in a twin ferrule)', 'Do svorky se vejdou nejvýš dva vodiče (ve dvojité dutince)'));
+        else if (clampFull(st, a) || clampFull(st, b)) {
+          const d = st.devs.find((x) => (clampFull(st, a) ? a : b).startsWith(`${x.id}.`))!;
+          toast(isTerminal(d.type)
+            ? t(`That clamp of ${devName(d)} is taken: a terminal block takes one wire per clamp`, `Tenhle vývod ${devName(d)} je obsazený: do každého vývodu svorky patří jeden vodič`)
+            : t('A device’s clamp takes at most two wires (in a twin ferrule)', 'Do vývodu přístroje se vejdou nejvýš dva vodiče (ve dvojité dutince)'));
+        }
         else {
           const w = addWire(st, a, b, tool.color, tool.cs);
           sel = { kind: 'wire', id: w.id };

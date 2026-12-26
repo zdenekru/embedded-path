@@ -2035,7 +2035,7 @@ const TRM: QuestionGen[] = [
   {
     id: 'trm-clamp',
     make: (rng) =>
-      choice(rng, t('How many wires may go into one push-in clamp of a terminal block?', 'Kolik vodičů smí do jedné push-in svorky?'), t('One, or two in a twin ferrule', 'Jeden, nebo dva ve dvojité dutince'), [t('As many as fit', 'Kolik se jich vejde'), t('Two, always without ferrules', 'Dva, vždy bez dutinek'), t('Three, if they are thin', 'Tři, pokud jsou tenké')], t('A clamp holds one conductor. Two wires need a twin ferrule, crimped together, so neither can slip out. To share a terminal along a row, use a comb bridge instead.', 'Svorka drží jeden vodič. Dva vodiče potřebují dvojitou dutinku, zalisovanou dohromady, aby ani jeden nevyklouzl. Ke sdílení svorky po řadě slouží místo toho hřebenový můstek.')),
+      choice(rng, t('How many wires may go into one push-in clamp of a terminal block?', 'Kolik vodičů smí do jedné push-in svorky?'), t('One', 'Jeden'), [t('As many as fit', 'Kolik se jich vejde'), t('Two, always without ferrules', 'Dva, vždy bez dutinek'), t('Three, if they are thin', 'Tři, pokud jsou tenké')], t('One wire, one clamp. When a potential needs more clamps, take a block with four of them (2004-14xx), or join neighbouring blocks with a comb bridge.', 'Jeden vodič, jeden vývod. Když potenciál potřebuje víc vývodů, vezmi svorku se čtyřmi (2004-14xx), nebo spoj sousední svorky hřebenovým můstkem.')),
   },
   {
     id: 'trm-feed',

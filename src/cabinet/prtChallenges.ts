@@ -10,7 +10,7 @@ import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import { RAIL_MM, TERM_W, builder, type CabinetState, type Device, type StripDef } from './model';
 import { burnt, each, has, input, lit, tryOut } from './sim';
-import { BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_COLOURS, K_THREE, allLocked, feed1, wiresOk, type CabinetChallengeDef } from './rlyChallenges';
+import { BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_COLOURS, K_THREE, N_FOUR, allLocked, feed1, wiresOk, type CabinetChallengeDef } from './rlyChallenges';
 import { K_CURVES, K_SECTION, core, lnpe, outStrip } from './trmChallenges';
 import { K_JUMPER } from './jctChallenges';
 import { isBreaker, isRcd, type PartType } from './parts';
@@ -18,13 +18,13 @@ import { isBreaker, isRcd, type PartType } from './parts';
 /* ------------------------------------------------------------------ shared pieces */
 
 /** A three-phase feed on X1 (L1 L2 L3 N PE), its cores this thick. */
-const feed3 = (cs: number, cable: StripDef['cable']): StripDef => ({
+const feed3 = (cs: number, cable: StripDef['cable'], fourN = false): StripDef => ({
   name: 'X1', rail: 0, x: 0, ext: 'top', cable,
   terms: [
     { id: 'X1L1', label: 'L1', type: 'term', src: 'L1', core: { color: 'brown', cs } },
     { id: 'X1L2', label: 'L2', type: 'term', src: 'L2', core: { color: 'black', cs } },
     { id: 'X1L3', label: 'L3', type: 'term', src: 'L3', core: { color: 'grey', cs } },
-    { id: 'X1N', label: 'N', type: 'termN', src: 'N', core: { color: 'lblue', cs } },
+    { id: 'X1N', label: 'N', type: fourN ? 'termN4' : 'termN', src: 'N', core: { color: 'lblue', cs } },
     { id: 'X1PE', label: 'PE', type: 'termPE', src: 'PE', core: { color: 'gy', cs } },
   ],
 });
@@ -115,7 +115,7 @@ export const K_MOTOR: KnowledgeCard = {
 const overload: CabinetChallengeDef = {
   id: 'prt-overload',
   title: t('Overload', 'Přetížení'),
-  brief: t('A workshop: heater E1 on X2 (2 kW, 8.7 A) and two pumps M1, M2 on X3 (3 A each). Someone ran all three through one C10 and it trips after a few minutes, every day. Try it first: wire everything through one C10, switch the feed on, and watch. Then share the loads among breakers so that all three run together and nothing trips. A 20 A fuse guards the feed.', 'Dílna: topení E1 na X2 (2 kW, 8.7 A) a dvě čerpadla M1, M2 na X3 (každé 3 A). Někdo pustil všechny tři přes jeden C10 a ten každý den po pár minutách vypadne. Nejdřív to zkus: zapoj všechno přes jeden C10, zapni přívod a sleduj. Pak rozděl spotřebiče mezi jističe tak, aby běžely všechny tři zároveň a nic nevypadlo. Přívod jistí pojistka 20 A.'),
+  brief: t('A workshop: heater E1 on X2 (2 kW, 8.7 A) and two pumps M1, M2 on X3 (3 A each). Someone ran all three through one C10 and it trips after a few minutes, every day. Try it first: wire everything through one C10, switch the feed on, and watch. Then share the loads among breakers so that all three run together and nothing trips. A 20 A fuse guards the feed.', 'Dílna: topení E1 na X2 (2 kW, 8.7 A) a dvě čerpadla M1, M2 na X3 (každé 3 A). Někdo pustil všechny tři přes jeden C10 a ten každý den po pár minutách vypadne. Nejdřív to zkus: zapoj všechno přes jeden C10, zapni přívod a sleduj. Pak rozděl spotřebiče mezi jističe tak, aby běžely všechny tři zároveň a nic nevypadlo. Přívod jistí pojistka 20 A.') + N_FOUR,
   success: t('8.7 A on one C10, 6 A on the other: each breaker carries what it can hold all day. Adding up the loads is the first job of every circuit.', '8.7 A na jednom C10, 6 A na druhém: každý jistič nese, co vydrží celý den. Sečíst spotřebiče je první práce u každého obvodu.'),
   intro: {
     kicker: t('Automation · Circuit Breakers', 'Automatizace · Jističe'),
@@ -134,7 +134,7 @@ const overload: CabinetChallengeDef = {
         name: 'X1', rail: 0, x: 0, ext: 'top', cable: { type: '3G4', gland: 'M20', dia: '6–13' },
         terms: [
           { id: 'X1L', label: 'L', type: 'term', src: 'L1', core: { color: 'brown', cs: 4 } },
-          { id: 'X1N', label: 'N', type: 'termN', src: 'N', core: { color: 'lblue', cs: 4 } },
+          { id: 'X1N', label: 'N', type: 'termN4', src: 'N', core: { color: 'lblue', cs: 4 } },
           { id: 'X1PE', label: 'PE', type: 'termPE', src: 'PE', core: { color: 'gy', cs: 4 } },
         ],
       },
@@ -184,7 +184,7 @@ const overload: CabinetChallengeDef = {
     b.wire(`${q1.id}.2`, 'X2L.t', 'black', 1);
     b.wire(`${q2.id}.2`, 'X31.t', 'black', 1);
     b.wire('X1N.b', 'X2N.t', 'lblue', 1);
-    b.wire('X1N.b', 'X3N.t', 'lblue', 1);
+    b.wire('X1N.b2', 'X3N.t', 'lblue', 1);
   },
 };
 
@@ -236,14 +236,14 @@ const dCurve: CabinetChallengeDef = {
 const selectivity: CabinetChallengeDef = {
   id: 'prt-selectivity',
   title: t('Selectivity', 'Selektivita'),
-  brief: t('Pumps M1 and M2 hang on X2 (4 A each); pilot light H1 shows the cabinet has power. Everything goes through a main breaker Q1, a 3-pole C16. Behind it each pump and the light get a breaker of their own, so a fault in one switches off only that one. Then try it: set off a short in a pump’s cable, out by the pump. Only its own breaker may trip.', 'Čerpadla M1 a M2 visí na X2 (každé 4 A); signálka H1 ukazuje, že je rozvaděč pod napětím. Všechno jde přes hlavní jistič Q1, 3pólový C16. Za ním dostane každé čerpadlo i signálka vlastní jistič, aby porucha v jednom vypnula jen ten jeden. Pak to vyzkoušej: venku u čerpadla vyvolej zkrat v jeho kabelu. Vypadnout smí jen jeho vlastní jistič.'),
+  brief: t('Pumps M1 and M2 hang on X2 (4 A each); pilot light H1 shows the cabinet has power. Everything goes through a main breaker Q1, a 3-pole C16. Behind it each pump and the light get a breaker of their own, so a fault in one switches off only that one. Then try it: set off a short in a pump’s cable, out by the pump. Only its own breaker may trip.', 'Čerpadla M1 a M2 visí na X2 (každé 4 A); signálka H1 ukazuje, že je rozvaděč pod napětím. Všechno jde přes hlavní jistič Q1, 3pólový C16. Za ním dostane každé čerpadlo i signálka vlastní jistič, aby porucha v jednom vypnula jen ten jeden. Pak to vyzkoušej: venku u čerpadla vyvolej zkrat v jeho kabelu. Vypadnout smí jen jeho vlastní jistič.') + N_FOUR,
   success: t('A short in M2’s cable: Q3 trips, Q1 holds, M1 pumps on and H1 stays lit. The fault stays where it happened.', 'Zkrat v kabelu M2: vypadne Q3, Q1 vydrží, M1 čerpá dál a H1 svítí. Porucha zůstala tam, kde vznikla.'),
   knowledge: [K_SELECT, K_OVERLOAD, K_THREE],
   setup: {
     rails: 2,
     fuseA: 25,
     feedText: FEED_3,
-    strips: [feed3(4, { type: '5G4', gland: 'M25', dia: '9–17' }), twoOut('X2', 1, 1.5)],
+    strips: [feed3(4, { type: '5G4', gland: 'M25', dia: '9–17' }, true), twoOut('X2', 1, 1.5)],
     loads: [
       { id: 'M1', name: 'M1', desc: t('pump · 4 A', 'čerpadlo · 4 A'), kind: 'pump1', pins: ['X21.b', 'X2N.b'], fault: 'fault1' },
       { id: 'M2', name: 'M2', desc: t('pump · 4 A', 'čerpadlo · 4 A'), kind: 'pump1', pins: ['X22.b', 'X2N.b'], fault: 'fault2' },
@@ -299,7 +299,7 @@ const selectivity: CabinetChallengeDef = {
     b.wire(`${q3.id}.2`, 'X22.t', 'black', 1);
     b.wire(`${f1.id}.2`, `${h1.id}.X1`, 'red', 0.75);
     b.wire(`${h1.id}.X2`, 'X1N.b', 'lblue', 0.75);
-    b.wire('X1N.b', 'X2N.t', 'lblue', 1);
+    b.wire('X1N.b2', 'X2N.t', 'lblue', 1);
   },
 };
 
@@ -404,14 +404,14 @@ const rcd30: CabinetChallengeDef = {
 const rcdN: CabinetChallengeDef = {
   id: 'prt-rcd-n',
   title: t('N through the RCD', 'N přes chránič'),
-  brief: t('Two garden pumps on X2, M1 and M2, share one RCD Q1, each behind its own C10. The cabinet light H1 (F1, B6) must not go dark when someone outside touches a pump, so it stays in front of the RCD. Mind where each N comes from: the pumps’ N from the RCD’s N output, H1’s from X1:N.', 'Dvě zahradní čerpadla na X2, M1 a M2, sdílejí jeden proudový chránič Q1, každé za vlastním C10. Signálka H1 (F1, B6) nesmí zhasnout, když venku někdo sáhne na čerpadlo, takže zůstane před chráničem. Hlídej, odkud bere který obvod N: čerpadla z výstupu N chrániče, H1 z X1:N.'),
+  brief: t('Two garden pumps on X2, M1 and M2, share one RCD Q1, each behind its own C10. The cabinet light H1 (F1, B6) must not go dark when someone outside touches a pump, so it stays in front of the RCD. Mind where each N comes from: the pumps’ N from the RCD’s N output, H1’s from X1:N.', 'Dvě zahradní čerpadla na X2, M1 a M2, sdílejí jeden proudový chránič Q1, každé za vlastním C10. Signálka H1 (F1, B6) nesmí zhasnout, když venku někdo sáhne na čerpadlo, takže zůstane před chráničem. Hlídej, odkud bere který obvod N: čerpadla z výstupu N chrániče, H1 z X1:N.') + t(' X1:L and X1:N are 4-conductor blocks: the clamps of each are joined inside, one wire goes into each clamp.', ' X1:L a X1:N jsou čtyřvodičové svorky: vývody každé jsou uvnitř spojené a do každého vývodu patří jeden vodič.'),
   success: t('L and N of each circuit together: the pumps both behind the RCD, H1 both in front of it. A touch outside darkens the garden, not the cabinet.', 'L a N každého obvodu pohromadě: čerpadla obojí za chráničem, H1 obojí před ním. Dotyk venku zhasne zahradu, ne rozvaděč.'),
   knowledge: [K_RCD_N, K_RCD, K_BREAKER],
   setup: {
     rails: 2,
     fuseA: 16,
     feedText: FEED_1,
-    strips: [feed1(), twoOut('X2', 1, 1.5)],
+    strips: [feed1(['L', 'N']), twoOut('X2', 1, 1.5)],
     loads: [
       { id: 'M1', name: 'M1', desc: t('pond pump · 1.2 A', 'jezírkové čerpadlo · 1.2 A'), kind: 'pump1', pins: ['X21.b', 'X2N.b'], amps: 1.2, leak: 'leak1' },
       { id: 'M2', name: 'M2', desc: t('fountain pump · 1.2 A', 'čerpadlo fontány · 1.2 A'), kind: 'pump1', pins: ['X22.b', 'X2N.b'], amps: 1.2, leak: 'leak2' },
@@ -462,7 +462,7 @@ const rcdN: CabinetChallengeDef = {
     const f1 = b.put('mcb1', 0, 98);
     const h1 = b.put('lamp', 0, 118);
     b.wire('X1L.b', `${q1.id}.1`, 'black', 2.5);
-    b.wire('X1L.b', `${f1.id}.1`, 'black', 2.5);
+    b.wire('X1L.b2', `${f1.id}.1`, 'black', 2.5);
     b.wire(`${q1.id}.2`, `${q2.id}.1`, 'black', 2.5);
     b.wire(`${q2.id}.1`, `${q3.id}.1`, 'black', 2.5);
     b.wire(`${q2.id}.2`, 'X21.t', 'black', 1);
@@ -470,7 +470,7 @@ const rcdN: CabinetChallengeDef = {
     b.wire('X1N.b', `${q1.id}.3`, 'lblue', 1);
     b.wire(`${q1.id}.4`, 'X2N.t', 'lblue', 1);
     b.wire(`${f1.id}.2`, `${h1.id}.X1`, 'red', 0.75);
-    b.wire(`${h1.id}.X2`, 'X1N.b', 'lblue', 0.75);
+    b.wire(`${h1.id}.X2`, 'X1N.b2', 'lblue', 0.75);
   },
 };
 

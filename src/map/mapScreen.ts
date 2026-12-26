@@ -403,13 +403,13 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       } else if (st === 'locked') {
         parts.push(h('p', { class: 'muted' }, t(`Master ${parentTitle} first to unlock it.`, `Nejdřív zvládni hex ${parentTitle}, tím se odemkne.`)));
       } else if (st === 'soon') {
-        parts.push(h('p', { class: 'muted' }, hex.parent ? t('Its challenges are not built yet.', 'Jeho výzvy ještě nejsou hotové.') : t('This hex is revealed, but its challenges are not built yet.', 'Tento hex je odkrytý, ale jeho výzvy ještě nejsou hotové.')));
+        parts.push(h('p', { class: 'muted' }, hex.parent ? t('Its levels are not built yet.', 'Jeho úrovně ještě nejsou hotové.') : t('This hex is revealed, but its levels are not built yet.', 'Tento hex je odkrytý, ale jeho úrovně ještě nejsou hotové.')));
       }
     }
     if (DEV_MODE && hasContent(hex) && st !== 'fog' && st !== 'mastered') {
       // Dev mode only: complete every challenge of this hex at once.
       parts.push(
-        iconButton(ICONS.check, t('Dev mode: complete all challenges of this hex', 'Vývojářský režim: splnit všechny výzvy tohoto hexu'), () => {
+        iconButton(ICONS.check, t('Dev mode: complete all levels of this hex', 'Vývojářský režim: splnit všechny úrovně tohoto hexu'), () => {
           for (const id of hex.challenges) store.complete(id);
           store.master(hex.id);
           nav.refresh(hex.id, hex.id);
@@ -576,7 +576,7 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
     : st === 'mastered'
       ? t('mastered', 'zvládnutý')
       : st === 'available'
-        ? t(`${progress[0]} of ${progress[1]} challenges done`, `hotovo ${progress[0]} z ${progress[1]} ${progress[1] === 1 ? 'výzvy' : 'výzev'}`)
+        ? t(`${progress[0]} of ${progress[1]} levels done`, `hotovo ${progress[0]} z ${progress[1]} ${progress[1] === 1 ? 'úrovně' : 'úrovní'}`)
         : st === 'locked'
           ? t('locked', 'zamčený')
           : t('coming soon', 'již brzy');
@@ -658,7 +658,7 @@ function progressBadge(): HTMLElement {
   const pct = total ? Math.floor((done / total) * 100) : 0;
   return h(
     'div',
-    { class: 'map-progress', title: t(`${done} of ${total} challenges and tests done`, `Hotovo ${done} z ${total} výzev a testů`), 'aria-label': t(`${pct} percent complete: ${done} of ${total} challenges and tests`, `Hotovo ${pct} procent: ${done} z ${total} výzev a testů`) },
+    { class: 'map-progress', title: t(`${done} of ${total} levels and tests done`, `Hotovo ${done} z ${total} úrovní a testů`), 'aria-label': t(`${pct} percent complete: ${done} of ${total} levels and tests`, `Hotovo ${pct} procent: ${done} z ${total} úrovní a testů`) },
     h('div', { class: 'map-progress-num' }, `${pct}`, h('span', {}, ' %')),
     h('div', { class: 'map-progress-label' }, t('complete', 'hotovo')),
     h('div', { class: 'map-progress-bar' }, h('div', { class: 'map-progress-fill', style: `width:${(done / Math.max(total, 1)) * 100}%` })),
@@ -708,7 +708,7 @@ function cabinetButton(open: () => void): HTMLButtonElement {
       class: 'map-sandbox map-cabinet',
       type: 'button',
       disabled: !unlocked,
-      title: unlocked ? t('A free electrical cabinet with every part you have met so far', 'Volná rozvodnice se všemi přístroji, které už znáš') : t('Finish a cabinet challenge (Automation) to open the Cabinet', 'Splň výzvu s rozvaděčem (Automatizace) a Rozvodnice se otevře'),
+      title: unlocked ? t('A free electrical cabinet with every part you have met so far', 'Volná rozvodnice se všemi přístroji, které už znáš') : t('Finish a cabinet level (Automation) to open the Cabinet', 'Splň úroveň s rozvaděčem (Automatizace) a Rozvodnice se otevře'),
     },
     fragment(unlocked ? ICONS.cabinet : ICONS.lock),
     h('span', {}, t('Cabinet', 'Rozvodnice')),
@@ -726,7 +726,7 @@ function sandboxButton(open: () => void): HTMLButtonElement {
       class: 'map-sandbox',
       type: 'button',
       disabled: !unlocked,
-      title: unlocked ? t('A free breadboard with every part and tool you have met so far', 'Volné nepájivé pole se všemi součástkami a nástroji, které už znáš') : t('Finish a challenge to open the Breadboard Sandbox', 'Splň nějakou výzvu a otevře se Sandbox s nepájivým polem'),
+      title: unlocked ? t('A free breadboard with every part and tool you have met so far', 'Volné nepájivé pole se všemi součástkami a nástroji, které už znáš') : t('Finish a level to open the Breadboard Sandbox', 'Splň nějakou úroveň a otevře se Sandbox s nepájivým polem'),
     },
     fragment(unlocked ? ICONS.sandbox : ICONS.lock),
     h('span', {}, t('Breadboard Sandbox', 'Sandbox s nepájivým polem')),

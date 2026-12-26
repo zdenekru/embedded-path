@@ -53,12 +53,15 @@ function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonEleme
 }
 
 /**
- * After "Keep tinkering": a Next challenge button beside the Map button in the top bar, so the
+ * After "Keep tinkering": a Next Level button (in a sandbox: Next challenge) beside the Map button in the top bar, so the
  * way on stays one tap away. Adding it twice does nothing.
  */
-export function addNextButton(mapBtn: HTMLElement, go: () => void): void {
+export function addNextButton(mapBtn: HTMLElement, go: () => void, what: 'level' | 'challenge' = 'level'): void {
   if (mapBtn.parentElement?.querySelector('.next-challenge')) return;
-  mapBtn.after(iconButton(ICONS.chevronRight, t('Go on to the next challenge', 'Pokračovat další výzvou'), go, { text: t('Next challenge', 'Další výzva'), cls: 'primary next-challenge' }));
+  const [title, text] = what === 'level'
+    ? [t('Go on to the next level', 'Pokračovat další úrovní'), t('Next Level', 'Další úroveň')]
+    : [t('Go on to the next challenge', 'Pokračovat další výzvou'), t('Next challenge', 'Další výzva')];
+  mapBtn.after(iconButton(ICONS.chevronRight, title, go, { text, cls: 'primary next-challenge' }));
 }
 
 export function iconButton(icon: string, label: string, onClick: () => void, opts: { text?: string; cls?: string } = {}): HTMLButtonElement {

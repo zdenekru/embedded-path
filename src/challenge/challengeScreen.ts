@@ -332,11 +332,11 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter));
   const resetBtn = iconButton(
     ICONS.reset,
-    prebuilt ? t('Reset this challenge', 'Obnovit tuto výzvu') : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
+    prebuilt ? (practice ? t('Reset this challenge', 'Obnovit tuto výzvu') : t('Reset this level', 'Obnovit tuto úroveň')) : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
     () => {
       modal(
         [
-          h('h2', {}, prebuilt ? t('Reset this challenge?', 'Obnovit tuto výzvu?') : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
+          h('h2', {}, prebuilt ? (practice ? t('Reset this challenge?', 'Obnovit tuto výzvu?') : t('Reset this level?', 'Obnovit tuto úroveň?')) : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
           h('p', {}, prebuilt ? t('The board, the meter and your progress on this attempt go back to the start.', 'Deska, multimetr i tvůj postup v tomto pokusu se vrátí na začátek.') : sandbox ? t('All parts and wires will be removed. The source and the instrument stay.', 'Všechny součástky a dráty zmizí. Zdroj a přístroj zůstanou.') : t('All parts and wires will be removed. The battery stays.', 'Všechny součástky a dráty zmizí. Baterie zůstane.')),
         ],
         [
@@ -442,8 +442,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
           h('h2', {}, def.title),
           h('p', {}, def.brief),
           h('p', { class: 'muted' }, t(
-            `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} challenges. Every challenge you finish can add more.`,
-            `${sandbox.kit.toolbox.length} ${csPlural(sandbox.kit.toolbox.length, 'součástka', 'součástky', 'součástek')} z ${sandbox.kit.from} ${sandbox.kit.from === 1 ? 'výzvy' : 'výzev'}. Každá další splněná výzva může přidat další.`,
+            `${sandbox.kit.toolbox.length} parts from ${sandbox.kit.from} level${sandbox.kit.from === 1 ? '' : 's'}. Every level you finish can add more.`,
+            `${sandbox.kit.toolbox.length} ${csPlural(sandbox.kit.toolbox.length, 'součástka', 'součástky', 'součástek')} z ${sandbox.kit.from} ${sandbox.kit.from === 1 ? 'úrovně' : 'úrovní'}. Každá další splněná úroveň může přidat další.`,
           )),
         ),
         ...(sandbox.kit.ac || sandbox.kit.supply ? [deskCard()] : []),
@@ -457,7 +457,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       );
   function fillBrief(): HTMLElement {
     briefCard.append(
-      h('div', { class: 'card-kicker' }, practice ? practiceKicker(def.id) : `${total > 1 ? t(`Challenge ${index + 1} of ${total}`, `Výzva ${index + 1} z ${total}`) : t('Challenge', 'Výzva')} · ${challengeCode(hex!, def.id)}`),
+      h('div', { class: 'card-kicker' }, practice ? practiceKicker(def.id) : `${total > 1 ? t(`Level ${index + 1} of ${total}`, `Úroveň ${index + 1} z ${total}`) : t('Level', 'Úroveň')} · ${challengeCode(hex!, def.id)}`),
       h('h2', {}, def.title),
       linkPartNumbers(h('p', {}, def.brief)),
     );
@@ -590,7 +590,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       };
     }
     return {
-      title: t('Dev mode: start this challenge again as if never played (the rest of the game stays)', 'Vývojářský režim: začít tuto výzvu znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
+      title: t('Dev mode: start this level again as if never played (the rest of the game stays)', 'Vývojářský režim: začít tuto úroveň znovu, jako by nikdy nebyla hraná (zbytek hry zůstane)'),
       run: () => {
         store.forget(def.id);
         nav.toChallenge(hex.id, def.id);
@@ -619,7 +619,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     );
   }
   // Dev mode only (npm run dev): finish the challenge without building anything.
-  if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this challenge complete', 'Vývojářský režim: označit výzvu jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
+  if (DEV_MODE && !sandbox) topExtra.unshift(iconButton(ICONS.check, t('Dev mode: mark this level complete', 'Vývojářský režim: označit úroveň jako splněnou'), () => finish(), { text: t('Dev: finish', 'Dev: dokončit'), cls: 'dev' }));
   const crumbs = hex ? [`${hex.code} · ${hex.title}`, `${challengeCode(hex, def.id)} · ${def.title}`] : practice ? [SANDBOX_NAMES.bb, `${practiceCode(def.id)} · ${def.title}`] : [t('Map', 'Mapa'), SANDBOX_NAMES.bb];
   const lead = (sandbox || practice) && nav.toPractice ? [challengesButton('bb', nav.toPractice, practice ? def.id : undefined)] : [];
   const topbarEl = topbar({ crumbs, lead, onHome: nav.toMenu, extra: topExtra, devRestart: devRestartHere() });
@@ -1003,7 +1003,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     if (practice && nav.toPractice) {
       completedShown = true;
       const open = nav.toPractice;
-      practiceDone('bb', def.id, def.title, def.success, open, (next) => next && addNextButton(mapBtn, next));
+      practiceDone('bb', def.id, def.title, def.success, open, (next) => next && addNextButton(mapBtn, next, 'challenge'));
       return;
     }
     if (!hex) return;
@@ -1034,7 +1034,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       if (next && !justMastered) {
         buttons.push(
           { label: t('Back to the map', 'Zpět na mapu'), onClick: () => nav.toMap() },
-          { label: t('Next challenge', 'Další výzva'), primary: true, onClick: () => nav.toChallenge(hex.id, next) },
+          { label: t('Next Level', 'Další úroveň'), primary: true, onClick: () => nav.toChallenge(hex.id, next) },
         );
       } else {
         buttons.push({ label: t('Back to the map', 'Zpět na mapu'), primary: true, onClick: () => nav.toMap(justMastered ? hex.id : undefined) });
@@ -1284,7 +1284,7 @@ function buildToolbox(
     { class: `toolbox${def.toolbox.length === 0 ? ' empty' : ''}`, 'aria-label': t('Parts bin', 'Zásobník součástek') },
     ...(extras?.instruments ? [extras.instruments] : []),
     h('div', { class: 'toolbox-title' }, t('Parts bin', 'Zásobník součástek')),
-    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, extras ? t('Finish challenges to fill the bin.', 'Plň výzvy a zásobník se naplní.') : t('No parts needed this time.', 'Tentokrát žádné součástky nepotřebuješ.')),
+    def.toolbox.length > 0 ? list : h('div', { class: 'toolbox-tip' }, extras ? t('Finish levels to fill the bin.', 'Plň úrovně a zásobník se naplní.') : t('No parts needed this time.', 'Tentokrát žádné součástky nepotřebuješ.')),
     ...tips,
   );
 }

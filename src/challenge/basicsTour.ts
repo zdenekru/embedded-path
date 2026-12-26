@@ -76,24 +76,24 @@ export function basicsTour(ctx: BasicsTourCtx): TourStep[] {
     {
       title: t('Top bar', 'Horní lišta'),
       text: t(
-        'Where you are: the hex and the challenge. On the right: <b>Map</b> takes you back to the map of hexes, the calculator helps with Ohm’s law, and the last buttons switch sound, night mode and full screen.',
-        'Kde právě jsi: hex a výzva. Vpravo: <b>Mapa</b> tě vrátí na mapu hexů, kalkulačka pomůže s Ohmovým zákonem a poslední tlačítka přepínají zvuk, noční režim a celou obrazovku.',
+        'Where you are: the hex and the level. On the right: <b>Map</b> takes you back to the map of hexes, the calculator helps with Ohm’s law, and the last buttons switch sound, night mode and full screen.',
+        'Kde právě jsi: hex a úroveň. Vpravo: <b>Mapa</b> tě vrátí na mapu hexů, kalkulačka pomůže s Ohmovým zákonem a poslední tlačítka přepínají zvuk, noční režim a celou obrazovku.',
       ),
       target: () => ctx.topbar,
     },
     {
       title: t('Your task', 'Tvůj úkol'),
-      text: t('What this challenge asks of you. Read it first: it often holds the numbers you need.', 'Co po tobě tahle výzva chce. Přečti si to jako první: často tu jsou čísla, která budeš potřebovat.'),
+      text: t('What this level asks of you. Read it first: it often holds the numbers you need.', 'Co po tobě tahle úroveň chce. Přečti si to jako první: často tu jsou čísla, která budeš potřebovat.'),
       target: () => ctx.brief,
     },
     {
       title: t('Lessons', 'Lekce'),
-      text: t('Short cards with what you need to know for this challenge. Use the arrows to page through them; the link opens Wikipedia for more.', 'Krátké karty s tím, co k této výzvě potřebuješ vědět. Šipkami mezi nimi listuješ, odkaz otevře Wikipedii, pokud chceš víc.'),
+      text: t('Short cards with what you need to know for this level. Use the arrows to page through them; the link opens Wikipedia for more.', 'Krátké karty s tím, co k této úrovni potřebuješ vědět. Šipkami mezi nimi listuješ, odkaz otevře Wikipedii, pokud chceš víc.'),
       target: () => ctx.knowledge,
     },
     {
       title: t('Goals', 'Cíle'),
-      text: t('Each goal ticks itself off as soon as your circuit meets it. When all are ticked, the challenge is done.', 'Každý cíl se sám odškrtne, jakmile ho tvůj obvod splní. Když jsou odškrtnuté všechny, výzva je hotová.'),
+      text: t('Each goal ticks itself off as soon as your circuit meets it. When all are ticked, the level is done.', 'Každý cíl se sám odškrtne, jakmile ho tvůj obvod splní. Když jsou odškrtnuté všechny, úroveň je hotová.'),
       target: () => ctx.goals,
     },
     {
@@ -115,7 +115,7 @@ export function basicsTour(ctx: BasicsTourCtx): TourStep[] {
     },
     {
       title: t('Parts bin', 'Zásobník součástek'),
-      text: t('Every part this challenge gives you. You take them from here and put them on the breadboard.', 'Všechny součástky, které ti tahle výzva dává. Odsud je bereš a pokládáš na nepájivé pole.'),
+      text: t('Every part this level gives you. You take them from here and put them on the breadboard.', 'Všechny součástky, které ti tahle úroveň dává. Odsud je bereš a pokládáš na nepájivé pole.'),
       enter: () => ctx.showView('bb'),
       target: () => ctx.toolbox(),
     },

@@ -120,7 +120,7 @@ function skippedNotes(skipped: Skipped): string[] {
       case 'copper':
         return t(`${n} track${n === 1 ? '' : 's'}, via${n === 1 ? '' : 's'} or zone${n === 1 ? '' : 's'} that could not be read`, `${n} ${csPlural(n, 'spoj, prokov nebo zóna', 'spoje, prokovy nebo zóny', 'spojů, prokovů nebo zón')}, které nejde přečíst`);
       case 'unmet':
-        return t(`${n} part${n === 1 ? '' : 's'} you have not met yet: finish more cabinet challenges${eg}`, `${n} ${csPlural(n, 'přístroj', 'přístroje', 'přístrojů')}, které ještě neznáš: splň další výzvy s rozvaděčem${eg}`);
+        return t(`${n} part${n === 1 ? '' : 's'} you have not met yet: finish more cabinet levels${eg}`, `${n} ${csPlural(n, 'přístroj', 'přístroje', 'přístrojů')}, které ještě neznáš: splň další úrovně s rozvaděčem${eg}`);
       case 'room':
         return t(`${n} part${n === 1 ? '' : 's'} with no room left on the rail, with their wires${eg}`, `${n} ${csPlural(n, 'přístroj', 'přístroje', 'přístrojů')}, pro které na liště nezbylo místo, i s vodiči${eg}`);
       case 'moved':

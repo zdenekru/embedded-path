@@ -13,7 +13,7 @@ import { BASIC_BIN, FEED_1, allLocked, feed1, wiresOk, type CabinetChallengeDef,
 import { breakers, has, tryOut, wireChecks } from './sim';
 import { K_RAIL, K_SECTION, K_TERMINALS, core, joined, outStrip } from './trmChallenges';
 
-const FOUR_BIN: PartType[] = ['term4', 'termN4', 'termPE4'];
+export const FOUR_BIN: PartType[] = ['term4', 'termN4', 'termPE4'];
 
 /* ------------------------------------------------------------------ shared pieces */
 
@@ -24,30 +24,25 @@ const noTwins: CabinetGoal = {
   met: (st) => has(st, 'jumper') && oneWireEach(st),
 };
 
-const oneWire: CabinetGoal = {
-  label: t('One wire per clamp: no twin ferrules.', 'Jeden vodič do každého vývodu: žádné dvojité dutinky.'),
-  met: oneWireEach,
-};
-
 /** The terminal blocks the player put on this potential. */
 const blocksOn = (st: CabinetState, key: string) => st.devs.filter((d) => isTerminal(d.type) && !d.fixed && joined(st, `${d.id}.t`, key));
 
 /** L branches on grey 4-conductor blocks and N on blue ones, exactly `n` of each and no other block between. */
-const branched = (st: CabinetState, n: number): boolean =>
+export const branched = (st: CabinetState, n: number): boolean =>
   ([['X21.t', 'term4'], ['X2N1.t', 'termN4']] as const).every(([key, type]) => {
     const on = blocksOn(st, key);
     return on.length === n && on.every((d) => d.type === type);
   }) && !joined(st, 'X21.t', 'X2N1.t');
 
 /** Every load runs through Q1. */
-const allRun = (names: string[]) => (st: CabinetState): boolean => {
+export const allRun = (names: string[]) => (st: CabinetState): boolean => {
   const on = tryOut(st, []);
   const off = tryOut(st, [breakers('mcb1c', false)]).st;
   return has(st, 'mcb1c') && !on.bad && names.every((m) => on.st.out[m] === 'on' && off.out[m] === 'off');
 };
 
 /** The blocks on this potential sit side by side under one comb bridge. */
-const bridgedPair = (st: CabinetState, key: string): boolean => {
+export const bridgedPair = (st: CabinetState, key: string): boolean => {
   const over = blocksOn(st, key).map((d) => bridgeOver(st, d));
   return over.length > 0 && over[0] !== null && over.every((j) => j === over[0]);
 };
@@ -65,8 +60,8 @@ export const K_JUMPER: KnowledgeCard = {
 export const K_FOUR: KnowledgeCard = {
   title: t('The 4-conductor block', 'Čtyřvodičová svorka'),
   html: t(
-    '<p>A through block has one clamp at each end. Its longer sibling, the <b>4-conductor block</b>, has two at each end, and inside one copper bar joins all four: <b>four clamps, one potential</b>. One wire in, three out: a junction on the rail.</p><ul><li><b>2004-1401</b> grey: a phase or a signal</li><li><b>2004-1404</b> blue: N</li><li><b>2004-1407</b> green-yellow: PE, and its foot earths the rail</li></ul><p>All the current of the branches comes in through one clamp, 32 A at most. It is as wide as the other 2004 blocks (6.2 mm), so the same comb bridges fit.</p>',
-    '<p>Průchozí svorka má na každém konci jeden vývod. Její delší sestra, <b>čtyřvodičová svorka</b>, má na každém konci dva a uvnitř všechny čtyři spojuje jeden měděný pásek: <b>čtyři vývody, jeden potenciál</b>. Jeden vodič dovnitř, tři ven: rozbočka na liště.</p><ul><li><b>2004-1401</b> šedá: fáze nebo signál</li><li><b>2004-1404</b> modrá: N</li><li><b>2004-1407</b> zelenožlutá: PE a její patka uzemní lištu</li></ul><p>Všechen proud větví přichází jedním vývodem, nejvýš 32 A. Je stejně široká jako ostatní svorky 2004 (6.2 mm), takže do ní pasují stejné hřebenové můstky.</p>',
+    '<p>A through block has one clamp at each end, and a clamp takes one wire. Its longer sibling, the <b>4-conductor block</b>, has two at each end, and inside one copper bar joins all four: <b>four clamps, one potential</b>. One wire in, three out: a junction on the rail.</p><ul><li><b>2004-1401</b> grey: a phase or a signal</li><li><b>2004-1404</b> blue: N</li><li><b>2004-1407</b> green-yellow: PE, and its foot earths the rail</li></ul><p>All the current of the branches comes in through one clamp, 32 A at most. It is as wide as the other 2004 blocks (6.2 mm), so the same comb bridges fit.</p>',
+    '<p>Průchozí svorka má na každém konci jeden vývod a do vývodu patří jeden vodič. Její delší sestra, <b>čtyřvodičová svorka</b>, má na každém konci dva a uvnitř všechny čtyři spojuje jeden měděný pásek: <b>čtyři vývody, jeden potenciál</b>. Jeden vodič dovnitř, tři ven: rozbočka na liště.</p><ul><li><b>2004-1401</b> šedá: fáze nebo signál</li><li><b>2004-1404</b> modrá: N</li><li><b>2004-1407</b> zelenožlutá: PE a její patka uzemní lištu</li></ul><p>Všechen proud větví přichází jedním vývodem, nejvýš 32 A. Je stejně široká jako ostatní svorky 2004 (6.2 mm), takže do ní pasují stejné hřebenové můstky.</p>',
   ),
   wiki: 'Terminal_block',
 };
@@ -96,7 +91,7 @@ const combBridge: CabinetChallengeDef = {
   intro: {
     kicker: t('Automation · Junctions', 'Automatizace · Rozbočení'),
     headline: t('The comb bridge', 'Hřebenový můstek'),
-    body: t('Many loads, one feed: the same L, N or PE has to reach a whole row of terminals. Wire loops from one block to the next would crowd every clamp with two wires. A comb bridge does it in one push.', 'Hodně spotřebičů, jeden přívod: stejná L, N nebo PE se musí dostat na celou řadu svorek. Smyčky z drátu ze svorky na svorku by do každé svorky nacpaly dva vodiče. Hřebenový můstek to udělá jedním zatlačením.'),
+    body: t('Many loads, one feed: the same L, N or PE has to reach a whole row of terminals. A wire loop from block to block would need a second wire in the same clamp, and a clamp takes only one. A comb bridge does it in one push.', 'Hodně spotřebičů, jeden přívod: stejná L, N nebo PE se musí dostat na celou řadu svorek. Smyčka z drátu ze svorky na svorku by potřebovala druhý vodič v tomtéž vývodu, a do toho se vejde jen jeden. Hřebenový můstek to udělá jedním zatlačením.'),
     tools: [t('Comb bridge WAGO 2004-4xx: drop it on terminal blocks side by side', 'Hřebenový můstek WAGO 2004-4xx: pusť ho na svorky vedle sebe'), t('Tap it: − and + set its poles (2 to 10)', 'Klepni na něj: − a + nastaví počet pólů (2 až 10)')],
     knowledge: [t('Bridging terminal blocks', 'Propojování řadových svorek'), t('One wire per clamp', 'Jeden vodič na svorku')],
   },
@@ -151,7 +146,7 @@ const combBridge: CabinetChallengeDef = {
 /* ------------------------------------------------------------------ JCT-0-2, JCT-0-3 */
 
 /** Loads 1…n, each with its own L, N and PE side by side: the same potential is never next door, so no comb bridge reaches it. */
-const mixedStrip = (n: number): StripDef => outStrip('X2', 1, { type: `${n} × 3G1`, gland: `${n} × M16`, dia: '4.5–10' },
+export const mixedStrip = (n: number): StripDef => outStrip('X2', 1, { type: `${n} × 3G1`, gland: `${n} × M16`, dia: '4.5–10' },
   Array.from({ length: n }, (_, k) => k + 1).flatMap((i): StripTermDef[] => [
     { id: `X2${i}`, label: String(i), type: 'term', power: true, core: core('term', 1) },
     { id: `X2N${i}`, label: `N${i}`, type: 'termN', core: core('termN', 1) },
@@ -159,7 +154,7 @@ const mixedStrip = (n: number): StripDef => outStrip('X2', 1, { type: `${n} × 3
   ]));
 
 /** n loads side by side at the bottom of the sheet, `pitch` apart. */
-function mixedSheet(n: number, pitch: number, title: string, slots: CabinetChallengeDef['sch']['slots']): CabinetChallengeDef['sch'] {
+export function mixedSheet(n: number, pitch: number, title: string, slots: CabinetChallengeDef['sch']['slots']): CabinetChallengeDef['sch'] {
   const idx = Array.from({ length: n }, (_, k) => k);
   const dx = Math.min(30, (pitch - 14) / 3);
   const x0 = 60;
@@ -206,7 +201,6 @@ const fourClamps: CabinetChallengeDef = {
   goals: [
     { label: t('All three pumps run while Q1 (C10) is on, none when it is off.', 'Všechna tři čerpadla běží, když je Q1 (C10) zapnutý, žádné, když je vypnutý.'), met: allRun(THREE) },
     { label: t('L branches on one grey 4-conductor block, N on one blue one.', 'L se rozbočuje na jedné šedé čtyřvodičové svorce, N na jedné modré.'), met: (st) => branched(st, 1) },
-    oneWire,
     wiresOk,
     allLocked,
   ],
@@ -247,7 +241,6 @@ const moreWays: CabinetChallengeDef = {
       label: t('Two grey 4-conductor blocks share L, two blue ones share N, each pair joined by a comb bridge.', 'Dvě šedé čtyřvodičové svorky rozvádějí L, dvě modré N a každou dvojici spojuje hřebenový můstek.'),
       met: (st) => branched(st, 2) && ['X21.t', 'X2N1.t'].every((k) => bridgedPair(st, k)),
     },
-    oneWire,
     wiresOk,
     allLocked,
   ],
