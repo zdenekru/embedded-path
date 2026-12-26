@@ -116,6 +116,13 @@ const MAIN: HexDef[] = [
   { id: 'motor-control', code: 'MTR', realm: 'automation', q: 0, r: -1, title: t('Motor Control', 'Řízení motorů'), blurb: t('Start, stop and protect a motor: contactors, overload relays and the classic start–stop circuit.', 'Rozběhni, zastav a ochraň motor: stykače, nadproudová relé a klasické zapojení start–stop.'), requires: ['plc'], phase: 7, challenges: ['mtr-dol', 'mtr-overload', 'mtr-two-places', 'mtr-plc-feedback'] },
   { id: 'pneumatics', code: 'PNU', realm: 'automation', q: 2, r: -2, title: t('Pneumatics', 'Pneumatika'), blurb: t('Compressed air does the pushing: valves switch it, cylinders move, and end-position sensors report back.', 'Práci odvede stlačený vzduch: ventily ho přepínají, válce se pohybují a snímače koncových poloh hlásí zpět.'), requires: ['plc'], phase: 7, challenges: ['pnu-first-air', 'pnu-double', 'pnu-speed', 'pnu-force', 'pnu-plc'] },
   { id: 'safety', code: 'SAF', realm: 'automation', q: -1, r: -1, title: t('Machine Safety', 'Bezpečnost strojů'), blurb: t('Machines that stop when they must: emergency stops, guard doors and circuits that fail safe.', 'Stroje, které se zastaví, když musí: nouzové zastavení, ochranné kryty a obvody, které při poruše přejdou do bezpečného stavu.'), requires: ['motor-control'], phase: 7, challenges: ['saf-broken-wire', 'saf-guard', 'saf-two-contactors', 'saf-plc-watch'] },
+  // The outer ring: placed, not built yet.
+  { id: 'modbus-rtu', code: 'RTU', realm: 'automation', q: -2, r: 2, title: t('Modbus RTU', 'Modbus RTU'), blurb: t('The same registers on two wires: RS-485, station numbers, baud rate and parity, and the resistor at each end of the line.', 'Stejné registry po dvou vodičích: RS-485, čísla stanic, rychlost a parita a odpor na každém konci vedení.'), requires: ['modbus-tcp'], phase: 7, challenges: [] },
+  { id: 'hmi', code: 'HMI', realm: 'automation', q: -1, r: 3, title: 'HMI', blurb: t('The screen on the cabinet door: lights, buttons, numbers and alarms that read your PLC and tell people what the machine is doing.', 'Obrazovka na dveřích rozvaděče: kontrolky, tlačítka, čísla a alarmy, které čtou tvoje PLC a říkají lidem, co stroj právě dělá.'), requires: ['modbus-tcp'], phase: 7, challenges: [] },
+  { id: 'analog-signals', code: 'ANS', realm: 'automation', q: 1, r: 2, title: t('Analog Signals', 'Analogové signály'), blurb: t('Pressure, level and temperature as a current: 4–20 mA, why zero is not zero, a broken wire that gives itself away, and scaling to real units.', 'Tlak, hladina a teplota jako proud: 4–20 mA, proč nula není nula, přerušený vodič, který se sám prozradí, a přepočet na skutečné jednotky.'), requires: ['sensors'], phase: 7, challenges: [] },
+  { id: 'frequency-converter', code: 'VFD', realm: 'automation', q: -1, r: -2, title: t('Frequency Converter', 'Frekvenční měnič'), blurb: t('A motor at any speed: wire the converter, give it the motor’s nameplate, set its ramps, then drive it from a PLC.', 'Motor s libovolnými otáčkami: zapoj měnič, zadej mu štítek motoru, nastav rampy a pak ho řiď z PLC.'), requires: ['motor-control'], phase: 7, challenges: [] },
+  { id: 'cabinet-design', code: 'CBD', realm: 'automation', q: -2, r: -1, title: t('Cabinet Design', 'Návrh rozvaděče'), blurb: t('From an empty sheet to a finished cabinet: add up the loads, choose the supply and the breakers, keep it cool, and draw it so that others can read it.', 'Od prázdného výkresu k hotovému rozvaděči: sečti spotřebiče, vyber zdroj a jističe, uhlídej teplotu a nakresli ho tak, aby se v něm vyznali i ostatní.'), requires: ['safety'], phase: 7, challenges: [] },
+  { id: 'motion', code: 'MTN', realm: 'automation', q: 3, r: -2, title: t('Motion', 'Polohování'), blurb: t('A cylinder knows two ends, a drive stops anywhere: encoders, steppers and servos, finding home, and moving to an exact place.', 'Válec zná jen dva konce, pohon zastaví kdekoli: enkodéry, krokové motory a serva, hledání výchozí polohy a přejezd na přesné místo.'), requires: ['pneumatics'], phase: 7, challenges: [] },
   // Analog Devices, opened by Transistors.
   { id: 'op-amps', code: 'OPA', realm: 'analog', q: 0, r: 0, title: t('Op-Amps', 'Operační zesilovače'), blurb: t('The operational amplifier: two inputs, one output, a huge gain. Supplies, the output that cannot pass the rails, and the two golden rules.', 'Operační zesilovač: dva vstupy, jeden výstup, obrovské zesílení. Napájení, výstup, který nepřekročí napájecí napětí, a dvě zlatá pravidla.'), requires: [], phase: 7, challenges: [] },
   { id: 'comparators', code: 'CMP', realm: 'analog', q: -1, r: 0, title: t('Comparators', 'Komparátory'), blurb: t('An op-amp with no feedback: its output slams to one rail or the other as one input passes the other. Thresholds, light and temperature switches.', 'Operační zesilovač bez zpětné vazby: jeho výstup skočí k jednomu nebo druhému napájení, jakmile jeden vstup přeroste druhý. Prahy, spínače podle světla a teploty.'), requires: ['op-amps'], phase: 7, challenges: [] },
@@ -296,7 +303,7 @@ const QUIZZES: [string, number][] = [
   ['protection', 4],
   ['plc', 2],
   ['ladder-1', 2],
-  ['ladder-2', 2],
+  ['ladder-2', 3],
   ['structured-text', 2],
   ['structured-text-2', 3],
   ['structured-text-3', 2],
@@ -304,7 +311,7 @@ const QUIZZES: [string, number][] = [
   ['function-blocks-2', 5],
   ['function-blocks-3', 0],
   ['sensors', 1],
-  ['modbus-tcp', 3],
+  ['modbus-tcp', 2],
   ['motor-control', 4],
   ['pneumatics', 1],
   ['safety', 2],
@@ -545,7 +552,7 @@ export function hexPoints(size = HEX_SIZE): string {
 }
 
 /** Room between the outermost hex of a world and the edge of its big hex (the title sits there). */
-const REALM_MARGIN = 150;
+const REALM_MARGIN = 215;
 /** Gap between two big hexes. */
 const REALM_GAP = 48;
 
