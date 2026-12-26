@@ -1,5 +1,5 @@
 /**
- * The Code window of the cabinet: the program editor (ladder or Structured Text), RUN and STOP, the
+ * The Code window of the cabinet: the program editor (ladder, Structured Text or function blocks), RUN and STOP, the
  * controller's front and the machine it controls. The program talks to the machine only through the
  * wires of the cabinet: `host.wire` says what arrives at the other end.
  */
@@ -11,6 +11,8 @@ import { ICONS } from '../ui/icons';
 import { playClick } from '../ui/sound';
 import { store } from '../state/store';
 import type { Hint } from './editor';
+import { readFbd } from './fbd';
+import { fbdEditor } from './fbdEditor';
 import { SCAN_MS } from './ladder';
 import { ladderEditor } from './ladderEditor';
 import type { PlcChallengeDef } from './plcChallenges';
@@ -62,7 +64,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
   const st = def.lang === 'st';
   /** No machine of its own (the free cabinet's motors and floats): only the terminals. */
   const bare = !def.plant.draw(def.plant.fresh(), [false, false, false, false], 0);
-  const rig = new Rig(def.plant, st ? compile('').prog! : []);
+  const rig = new Rig(def.plant, st ? compile('').prog! : def.lang === 'fbd' ? readFbd('') : []);
   if (st) rig.st!.watch();
   rig.run = false;
   let met: boolean[] = [];
@@ -112,7 +114,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
   /* ---------------------------------------------------------------- pieces of the window */
 
   const hintEl = h('div', { class: 'hint plc-hint', role: 'status', 'aria-live': 'polite' });
-  const ed = (st ? stEditor : ladderEditor)({
+  const ed = (st ? stEditor : def.lang === 'fbd' ? fbdEditor : ladderEditor)({
     def, rig, syms, toast: host.toast, check, changed,
     words: new Set([...(def.words ?? []), ...stWords(store.isCompleted)]),
     text: loadProgram(saveId) ?? def.start ?? '',

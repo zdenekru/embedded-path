@@ -1,6 +1,7 @@
 import { choice, nice, pick, type QuestionGen, type QuizBank } from './quiz';
 import { csPlural, t } from '../i18n';
 import { LADDER_1_QUESTIONS, LADDER_2_QUESTIONS, PLC_QUESTIONS } from './plcBank';
+import { FB_1_QUESTIONS, FB_2_QUESTIONS, FB_3_QUESTIONS } from './fbdBank';
 import { ST_1_QUESTIONS, ST_2_QUESTIONS, ST_3_QUESTIONS } from './stBank';
 
 /**
@@ -2598,6 +2599,9 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'structured-text': { hexId: 'structured-text', ask: 5, questions: ST_1_QUESTIONS },
   'structured-text-2': { hexId: 'structured-text-2', ask: 5, questions: ST_2_QUESTIONS },
   'structured-text-3': { hexId: 'structured-text-3', ask: 5, questions: ST_3_QUESTIONS },
+  'function-blocks': { hexId: 'function-blocks', ask: 5, questions: FB_1_QUESTIONS },
+  'function-blocks-2': { hexId: 'function-blocks-2', ask: 5, questions: FB_2_QUESTIONS },
+  'function-blocks-3': { hexId: 'function-blocks-3', ask: 5, questions: FB_3_QUESTIONS },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },

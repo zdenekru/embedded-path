@@ -291,5 +291,5 @@ const bigLoad: CabinetChallengeDef = {
   },
 };
 
-/** The levels that end with the wiring, and every ladder and Structured Text level: wiring first, then its program. */
+/** The levels that end with the wiring, and every ladder, Structured Text and Function Block level: wiring first, then its program. */
 export const PLC_CABINET: CabinetChallengeDef[] = [wire, twoIo, bigLoad, ...Object.values(PLC_CHALLENGES).map(plcCabinetDef)];

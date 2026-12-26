@@ -522,6 +522,8 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
       h('p', {}, realm.blurb),
     ];
     if (built.length) {
+      const { done, total, pct } = percentDone(realm);
+      parts.push(h('p', { class: 'small' }, t(`${pct} % complete: ${done} of ${total} levels and tests.`, `Hotovo ${pct} %: ${done} z ${total} úrovní a testů.`)));
       parts.push(h('p', { class: 'small' }, t(`${built.filter((x) => mastered(x.id)).length} of ${built.length} hexes mastered.`, `Zvládnuto ${built.filter((x) => mastered(x.id)).length} z ${built.length} ${built.length === 1 ? 'hexu' : 'hexů'}.`)));
     } else {
       parts.push(h('p', { class: 'muted' }, t('Its hexes are not built yet.', 'Jeho hexy ještě nejsou hotové.')));
@@ -555,11 +557,13 @@ function drawRealm(realm: RealmDef, selected: boolean): SVGGElement {
   g.append(s('polygon', { class: 'realm-tile', points: hexPoints(R) }), s('polygon', { class: 'realm-inner', points: hexPoints(R - 16) }));
   // The title sits just under the top corner; a tap on it opens the world's card.
   const y = -R + 160;
-  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': t(`World ${realm.code} ${realm.title}`, `Svět ${realm.code} ${realm.title}`) });
+  const { pct } = percentDone(realm);
+  const label = s('g', { class: 'realm-label', 'data-realm': realm.id, role: 'button', tabindex: 0, 'aria-label': t(`World ${realm.code} ${realm.title}, ${pct} percent complete`, `Svět ${realm.code} ${realm.title}, hotovo ${pct} procent`) });
   label.append(
-    s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: 104, rx: 16 }),
+    s('rect', { class: 'realm-hit', x: -280, y: y - 64, width: 560, height: 142, rx: 16 }),
     s('text', { class: 'realm-code', y: y - 28, 'text-anchor': 'middle' }, realm.code),
     s('text', { class: 'realm-title', y: y + 22, 'text-anchor': 'middle' }, realm.title),
+    s('text', { class: 'realm-pct', y: y + 62, 'text-anchor': 'middle' }, t(`${pct} % complete`, `hotovo ${pct} %`)),
   );
   g.append(label);
   return g;
@@ -603,9 +607,11 @@ function drawHex(hex: HexDef, st: HexStatus, selected: boolean, reveal: string, 
   } else {
     // Small side hexes may also break a long word after its hyphen ("Change-" / "over").
     const words = side && hex.title.length > 9 && !hex.title.includes(' ') ? hex.title.split(/(?<=-)/) : hex.title.split(' ');
+    // A number stays with the word before it: "Function / Blocks 1".
+    const cut = /^\d+$/.test(words[words.length - 1]) ? Math.max(1, words.length - 2) : Math.ceil(words.length / 2);
     const lines =
       words.length > 1 && hex.title.length > (side ? 6 : 10)
-        ? [words.slice(0, Math.ceil(words.length / 2)).join(words[0].endsWith('-') ? '' : ' '), words.slice(Math.ceil(words.length / 2)).join(' ')]
+        ? [words.slice(0, cut).join(words[0].endsWith('-') ? '' : ' '), words.slice(cut).join(' ')]
         : [hex.title];
     const lineH = side ? 12 : 17;
     const titleTop = (-(lines.length - 1) / 2) * lineH + (side ? 3 : 4);
@@ -652,10 +658,15 @@ function crown(y: number): SVGGElement {
   );
 }
 
+/** How much is done, in the whole game or in one world. */
+function percentDone(realm?: RealmDef): { done: number; total: number; pct: number } {
+  const { done, total } = completion((id) => store.isMastered(id), (id) => store.isCompleted(id), realm);
+  return { done, total, pct: total ? Math.floor((done / total) * 100) : 0 };
+}
+
 /** Top left: how much of the whole game is done. */
 function progressBadge(): HTMLElement {
-  const { done, total } = completion((id) => store.isMastered(id), (id) => store.isCompleted(id));
-  const pct = total ? Math.floor((done / total) * 100) : 0;
+  const { done, total, pct } = percentDone();
   return h(
     'div',
     { class: 'map-progress', title: t(`${done} of ${total} levels and tests done`, `Hotovo ${done} z ${total} úrovní a testů`), 'aria-label': t(`${pct} percent complete: ${done} of ${total} levels and tests`, `Hotovo ${pct} procent: ${done} z ${total} úrovní a testů`) },

@@ -1357,6 +1357,11 @@ p {
   letter-spacing: 0.04em;
   fill: rgba(255, 255, 255, 0.82);
 }
+.realm-pct {
+  font: 600 28px var(--font);
+  letter-spacing: 0.03em;
+  fill: rgba(var(--realm), 0.95);
+}
 
 .hex {
   cursor: pointer;
@@ -5722,6 +5727,171 @@ body.col-resizing .maker-workbench .panel {
 .ld-drop:hover circle:not(.hit),
 .ld-drop.near circle:not(.hit) {
   fill: var(--good);
+}
+.fb-svg {
+  --fb-num: #a05a00;
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-theme='night'] .fb-svg {
+  --fb-num: #f0b45a;
+}
+.fb-line,
+.fb-el {
+  cursor: pointer;
+}
+.fb-reach {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+}
+.fb-w {
+  fill: none;
+  stroke: var(--sch-line);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.fb-w.num {
+  stroke: var(--fb-num);
+  stroke-width: 3.2;
+}
+.fb-w.back {
+  stroke-dasharray: 6 4;
+}
+.fb-w.on {
+  stroke: var(--good);
+  stroke-width: 3.2;
+}
+.fb-w.num.on {
+  stroke: var(--fb-num);
+}
+.fb-line:hover .fb-reach {
+  stroke: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.fb-line.selected .fb-reach {
+  stroke: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.fb-line.gone {
+  opacity: 0.15;
+}
+.fb-dot {
+  fill: var(--sch-line);
+  pointer-events: none;
+}
+.fb-dot.on {
+  fill: var(--good);
+}
+.fb-dot.num {
+  fill: var(--fb-num);
+}
+.fb-box {
+  fill: var(--surface);
+  stroke: var(--sch-line);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.fb-box.num {
+  stroke: var(--fb-num);
+}
+.fb-box.on {
+  fill: color-mix(in srgb, var(--good) 30%, var(--surface));
+  stroke: var(--good);
+}
+.fb-el:hover .fb-box {
+  stroke-width: 2.2;
+}
+.fb-el.selected .fb-box {
+  stroke: var(--accent);
+  stroke-width: 2.6;
+}
+.fb-el text {
+  pointer-events: none;
+}
+.fb-v {
+  font: 700 13px var(--mono);
+  fill: var(--sch-text);
+}
+.fb-v.big {
+  font-size: 18px;
+}
+.fb-v.unset {
+  fill: var(--bad);
+  font-size: 16px;
+}
+.fb-n,
+.fb-at {
+  font: 11px var(--mono);
+  fill: var(--sch-muted);
+}
+.fb-at {
+  font-size: 9px;
+  paint-order: stroke;
+  stroke: var(--sch-paper);
+  stroke-width: 3px;
+}
+.fb-n.val {
+  fill: var(--sch-text);
+  font-weight: 700;
+}
+.fb-n.live {
+  fill: var(--good);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--sch-paper);
+  stroke-width: 3px;
+}
+.fb-n[data-live] {
+  stroke: none;
+}
+.fb-pin {
+  cursor: crosshair;
+}
+.fb-end,
+.fb-bubble {
+  fill: var(--sch-line);
+  stroke: transparent;
+  stroke-width: 10;
+}
+.fb-bubble {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 1.8;
+}
+.fb-pin.free .fb-end {
+  fill: var(--sch-paper);
+  stroke: var(--sch-line);
+  stroke-width: 1.4;
+}
+.fb-pin:hover .fb-end,
+.fb-pin.from .fb-end,
+.fb-pin.from .fb-bubble {
+  fill: var(--accent);
+}
+.fb-pin.open .fb-end,
+.fb-pin.open .fb-bubble {
+  fill: var(--good);
+  stroke: color-mix(in srgb, var(--good) 45%, transparent);
+  stroke-width: 7;
+}
+.fb-pull {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.4;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+.fb-pull.ok {
+  stroke: var(--good);
+  stroke-dasharray: none;
+}
+.armed .fb-svg {
+  cursor: copy;
+}
+.armed .fb-el,
+.armed .fb-line {
+  pointer-events: none;
 }
 .plc-ghost {
   position: fixed;

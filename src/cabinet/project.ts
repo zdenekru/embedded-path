@@ -11,6 +11,7 @@
 
 import { parse, toText } from '../plc/ladder';
 import type { Plant } from '../plc/plants';
+import { fbdText, parseFbd } from '../plc/fbd';
 import type { PlcLang } from '../plc/plcChallenges';
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { refitStrips, settleParts, type CabinetState, type Device, type Wire, type WireBend } from './model';
@@ -70,6 +71,10 @@ export function projectPlc(data: unknown, machines: readonly Plant[], langs: rea
   const text = str(plc.program);
   if (!lang || text === undefined) return { machine, lang, skipped: 0 };
   if (lang === 'st') return { machine, lang, program: text, skipped: 0 };
+  if (lang === 'fbd') {
+    const got = parseFbd(text);
+    return { machine, lang, program: fbdText(got.blocks), skipped: got.skipped };
+  }
   const got = parse(text);
   return { machine, lang, program: toText(got.prog), skipped: got.skipped };
 }

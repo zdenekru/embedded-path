@@ -8,7 +8,7 @@ const met = (d: PlcChallengeDef, text: string): boolean[] => {
   const { prog } = parse(text);
   return d.goals.map((g) => g.met(() => Rig.scene(d.plant, prog), text));
 };
-const ALL: PlcChallengeDef[] = [...PLC_LEVELS, ...PLC_PRACTICE.filter((d) => d.lang !== 'st')];
+const ALL: PlcChallengeDef[] = [...PLC_LEVELS, ...PLC_PRACTICE.filter((d) => !d.lang || d.lang === 'ladder')];
 const def = (id: string): PlcChallengeDef => ALL.find((d) => d.id === id)!;
 
 describe('PLC levels and challenges', () => {
@@ -102,7 +102,7 @@ describe('PLC levels and challenges', () => {
 
   it('hands out its elements level by level', () => {
     expect(plcKit(() => false).pal).toEqual([]);
-    expect(plcKit((id) => id === 'plc-first-rung')).toEqual({ pal: ['no', 'nc', 'coil'], mem: false, words: [] });
+    expect(plcKit((id) => id === 'plc-first-rung')).toEqual({ pal: ['no', 'nc', 'coil'], mem: false, words: [], fbs: [] });
     expect(plcKit(() => true).pal).toHaveLength(11);
   });
 

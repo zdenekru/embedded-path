@@ -1,5 +1,6 @@
-/** What the PLC screen asks of the editor of a language: ladder (ladderEditor.ts) or Structured Text (stEditor.ts). */
+/** What the PLC screen asks of the editor of a language: ladder (ladderEditor.ts), Structured Text (stEditor.ts) or function blocks (fbdEditor.ts). */
 
+import type { FbdProgram } from './fbd';
 import type { Program } from './ladder';
 import type { PlcChallengeDef } from './plcChallenges';
 import type { Rig } from './rig';
@@ -35,7 +36,7 @@ export interface ProgramEditor {
   stage: HTMLElement;
   undoBtn: HTMLButtonElement;
   /** Null: there is a mistake in it, the PLC cannot take it. */
-  program(): Program | StProgram | null;
+  program(): Program | StProgram | FbdProgram | null;
   text(): string;
   /** Another program in its place; Undo brings the old one back. */
   load(text: string): void;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLC_PRACTICE } from '../practice/plcPractice';
 import { compile } from '../plc/st';
+import { readFbd } from '../plc/fbd';
 import { parse } from '../plc/ladder';
 import { ANALOG_PLANTS, FREE_PLANTS, PLC_CHALLENGES } from '../plc/plcChallenges';
 import { Rig, type Link } from '../plc/rig';
@@ -28,7 +29,7 @@ const plcOf = (st: CabinetState) => st.devs.find((d) => d.type === 'patron')!;
 /** The cabinet between a program and its machine, as the screen wires them. */
 function live(d: CabinetChallengeDef, st: CabinetState): Rig {
   const p = d.plc!;
-  const rig = new Rig(p.plant, p.lang === 'st' ? compile(p.solve, new Set(p.words)).prog! : parse(p.solve).prog);
+  const rig = new Rig(p.plant, p.lang === 'st' ? compile(p.solve, new Set(p.words)).prog! : p.lang === 'fbd' ? readFbd(p.solve) : parse(p.solve).prog);
   const load = st.setup.loads[0];
   const bits = (m = 0): boolean[] => [0, 1, 2, 3].map((i) => Boolean(m & (1 << i)));
   const tick = rig.tick.bind(rig);

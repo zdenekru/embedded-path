@@ -52,14 +52,14 @@ describe('the game in Czech', () => {
   });
 
   it('writes every PLC level, challenge and machine in Czech', async () => {
-    const { PLC_LEVELS, FREE_PLANTS, ANALOG_PLANTS } = await import('../plc/plcChallenges');
+    const { PLC_LEVELS, FBD_LEVELS, FREE_PLANTS, ANALOG_PLANTS } = await import('../plc/plcChallenges');
     const { ST_LEVELS } = await import('../plc/stChallenges');
     const { PLC_PRACTICE } = await import('../practice/plcPractice');
-    for (const c of [...PLC_LEVELS, ...ST_LEVELS, ...PLC_PRACTICE]) {
+    for (const c of [...PLC_LEVELS, ...ST_LEVELS, ...FBD_LEVELS, ...PLC_PRACTICE]) {
       const texts = [c.title, c.brief, c.success, ...c.goals.map((g) => g.label), ...(c.intro ? [c.intro.kicker, c.intro.headline, c.intro.body, ...c.intro.tools, ...c.intro.knowledge] : []), ...c.knowledge.flatMap((k) => [k.title, k.html])];
       for (const s of texts) expect(broken(s), `${c.id}: ${s}`).toBe(false);
     }
-    for (const p of [...PLC_LEVELS, ...ST_LEVELS, ...PLC_PRACTICE].map((c) => c.plant).concat(FREE_PLANTS, ANALOG_PLANTS)) {
+    for (const p of [...PLC_LEVELS, ...ST_LEVELS, ...FBD_LEVELS, ...PLC_PRACTICE].map((c) => c.plant).concat(FREE_PLANTS, ANALOG_PLANTS)) {
       for (const s of [p.title, ...[...p.inputs, ...p.outputs].map((x) => x.name), ...p.controls.map((x) => x.label), p.draw(p.fresh(), [true, true, false, false])]) expect(broken(s), `${p.id}: ${s}`).toBe(false);
     }
     expect(PLC_LEVELS[0].title).toBe('První příčky');

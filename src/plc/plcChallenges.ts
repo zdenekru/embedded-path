@@ -7,6 +7,8 @@
 
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
+import { FB_TYPES, type FbType } from './fbd';
+import { FBD_CARDS, fbdLevels } from './fbdChallenges';
 import type { ElType } from './ladder';
 import { belt, carPark, gate, levelTank, motorValve, oven, panel, tank, trafficLight, type Plant } from './plants';
 import type { Rig } from './rig';
@@ -19,7 +21,7 @@ export interface PlcGoal {
   met(rig: () => Rig, text: string): boolean;
 }
 
-export type PlcLang = 'ladder' | 'st';
+export type PlcLang = 'ladder' | 'st' | 'fbd';
 
 export interface PlcChallengeDef {
   id: string;
@@ -37,6 +39,8 @@ export interface PlcChallengeDef {
   fresh?: Word[];
   /** The elements in the palette (ladder). */
   pal: ElType[];
+  /** The blocks in the palette (function blocks). */
+  fbs?: FbType[];
   /** Offers the memory bits M1–M8. */
   mem?: boolean;
   goals: PlcGoal[];
@@ -669,7 +673,9 @@ export const PLC_LEVELS: PlcChallengeDef[] = [
   andOr, startStop, twoStations, gateDef, alarm, faultTrip, toggle, stepLights,
   startWarning, stairs, boxes, parking, blink, mixer, service, knock,
 ];
-export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries([...PLC_LEVELS, ...ST_LEVELS].map((d) => [d.id, d]));
+/** Some of them are ladder or Structured Text levels once more, in blocks. */
+export const FBD_LEVELS: PlcChallengeDef[] = fbdLevels([...PLC_LEVELS, ...ST_LEVELS]);
+export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries([...PLC_LEVELS, ...ST_LEVELS, ...FBD_LEVELS].map((d) => [d.id, d]));
 
 /* ------------------------------------------------------------------ the PLC of the free cabinet */
 
@@ -681,12 +687,15 @@ export interface PlcKit {
   mem: boolean;
   /** Structured Text: the words met. */
   words: Word[];
+  /** Function blocks: the blocks met. */
+  fbs: FbType[];
 }
 export function plcKit(completed: (id: string) => boolean): PlcKit {
   const words = stWords(completed);
   const done = PLC_LEVELS.filter((d) => completed(d.id));
   const met = new Set(done.flatMap((d) => d.pal));
-  return { pal: (['no', 'nc', 'p', 'n', 'coil', 'set', 'reset', 'ton', 'tof', 'ctu', 'ctud'] as ElType[]).filter((x) => met.has(x)), mem: done.some((d) => d.mem), words: WORDS.filter((w) => words.has(w)) };
+  const fbs = new Set(FBD_LEVELS.filter((d) => completed(d.id)).flatMap((d) => d.fbs ?? []));
+  return { pal: (['no', 'nc', 'p', 'n', 'coil', 'set', 'reset', 'ton', 'tof', 'ctu', 'ctud'] as ElType[]).filter((x) => met.has(x)), mem: done.some((d) => d.mem), words: WORDS.filter((w) => words.has(w)), fbs: FB_TYPES.filter((x) => fbs.has(x)) };
 }
 
 /** The machines that can stand outside the free cabinet. */
@@ -698,7 +707,7 @@ export const FREE_PLANTS: Plant[] = [
   carPark('car-park'),
   trafficLight('traffic-light'),
 ];
-/** Machines on the analog terminals: for Structured Text only. */
+/** Machines on the analog terminals: for Structured Text and function blocks. */
 export const ANALOG_PLANTS: Plant[] = [
   panel('free-analog', t('Knob, fan and buttons', 'Potenciometr, ventilátor a tlačítka'), [{ sym: 'S1', name: t('switch', 'přepínač'), kind: 'switch' }, { sym: 'S2', name: t('button', 'tlačítko'), kind: 'button', tint: 'blue' }], [{ sym: 'H1', name: t('green', 'zelená'), kind: 'lamp' }, { sym: 'H2', name: t('red', 'červená'), kind: 'lamp', tint: 'red' }], { knob: { sym: 'R1', name: t('knob', 'potenciometr') }, out: { sym: 'M1', name: t('fan', 'ventilátor'), kind: 'fan' } }),
   levelTank('level-tank'),
@@ -707,12 +716,12 @@ export const ANALOG_PLANTS: Plant[] = [
 ];
 
 /** Where the free cabinet keeps the program for a machine. */
-export const sandboxSlot = (plant: string, lang: PlcLang): string => `${PLC_SANDBOX_ID}/${plant}${lang === 'st' ? '-st' : ''}`;
+export const sandboxSlot = (plant: string, lang: PlcLang): string => `${PLC_SANDBOX_ID}/${plant}${lang === 'ladder' ? '' : `-${lang}`}`;
 
 /** The languages a free PLC can be programmed in. */
-export const kitLangs = (kit: PlcKit): PlcLang[] => [...(kit.pal.length ? ['ladder' as const] : []), ...(kit.words.length ? ['st' as const] : [])];
+export const kitLangs = (kit: PlcKit): PlcLang[] => [...(kit.pal.length ? ['ladder' as const] : []), ...(kit.words.length ? ['st' as const] : []), ...(kit.fbs.length ? ['fbd' as const] : [])];
 /** The machines the free cabinet can have outside: the analog ones once the analog input is known. */
-export const freePlants = (kit: PlcKit): Plant[] => (!kitLangs(kit).length ? [] : kit.words.includes('ai') ? [...FREE_PLANTS, ...ANALOG_PLANTS] : FREE_PLANTS);
+export const freePlants = (kit: PlcKit): Plant[] => (!kitLangs(kit).length ? [] : kit.words.includes('ai') || kit.fbs.includes('num') ? [...FREE_PLANTS, ...ANALOG_PLANTS] : FREE_PLANTS);
 
 /** No machine for the PLC: its terminals go to whatever the player wires them to. */
 export const BARE: Plant = {
@@ -739,6 +748,7 @@ export function plcSandbox(kit: PlcKit, plant: Plant | null, lang: PlcLang): Plc
     knowledge: langCards(lang),
     plant: plant ?? BARE,
     pal: kit.pal,
+    fbs: kit.fbs,
     mem: kit.mem,
     goals: [],
     solve: '',
@@ -746,7 +756,7 @@ export function plcSandbox(kit: PlcKit, plant: Plant | null, lang: PlcLang): Plc
 }
 
 /** What there is to read about a language. */
-export const langCards = (lang: PlcLang): KnowledgeCard[] => (lang === 'st' ? Object.values(ST_CARDS) : [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG]);
+export const langCards = (lang: PlcLang): KnowledgeCard[] => (lang === 'st' ? Object.values(ST_CARDS) : lang === 'fbd' ? Object.values(FBD_CARDS) : [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG]);
 
 export const CARDS = { K_NCIN, K_STATIONS, K_SEQ, K_TICK, K_LADDER, K_SCAN, K_ANDOR, K_STOPNC, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_CTUD };
 export { BASE, MORE, TIMED, COUNTED };

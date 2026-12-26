@@ -541,7 +541,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     };
   }
 
-  const langName = (l: PlcLang | 'none' | 'fbd'): string => (l === 'ladder' ? t('Ladder diagram', 'Žebříček') : l === 'st' ? t('Structured Text', 'Strukturovaný text') : l === 'fbd' ? t('Function blocks', 'Funkční bloky') : t('No program', 'Bez programu'));
+  const langName = (l: PlcLang | 'none'): string => (l === 'ladder' ? t('Ladder diagram', 'Žebříček') : l === 'st' ? t('Structured Text', 'Strukturovaný text') : l === 'fbd' ? t('Function blocks', 'Funkční bloky') : t('No program', 'Bez programu'));
 
   /** The Code window comes with the PLC and goes with it. */
   function syncPlc(): void {
@@ -590,9 +590,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   /** The free cabinet: which language the PLC is programmed in. */
   function chooser(): HTMLElement {
     const f = free!;
-    const card = (id: PlcLang | 'none' | 'fbd', text: string, ok: boolean): HTMLElement => {
+    const card = (id: PlcLang | 'none', text: string, ok: boolean): HTMLElement => {
       const b = h('button', { type: 'button', class: `code-choice${f.lang === id ? ' on' : ''}`, disabled: !ok }, h('b', {}, langName(id)), h('span', {}, text));
-      b.addEventListener('click', () => reopen({ lang: id as PlcLang | 'none' }));
+      b.addEventListener('click', () => reopen({ lang: id }));
       return b;
     };
     const locked = t('opens with its first level on the map', 'otevře se s první úrovní na mapě');
@@ -602,7 +602,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       h('h3', {}, t('How will you program A1?', 'V čem budeš A1 programovat?')),
       card('ladder', f.langs.includes('ladder') ? t('contacts and coils on rungs', 'kontakty a cívky na příčkách') : locked, f.langs.includes('ladder')),
       card('st', f.langs.includes('st') ? t('written lines: IF, timers, numbers', 'psané řádky: IF, časovače, čísla') : locked, f.langs.includes('st')),
-      card('fbd', t('not in the game yet', 've hře zatím není'), false),
+      card('fbd', f.langs.includes('fbd') ? t('boxes joined by lines', 'krabičky spojené čarami') : locked, f.langs.includes('fbd')),
       card('none', t('DirectSwitch: each output copies the input of the same number', 'DirectSwitch: každý výstup kopíruje vstup se stejným číslem'), true),
     );
   }

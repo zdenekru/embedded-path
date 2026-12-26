@@ -1,8 +1,12 @@
 /** A PLC with a program, wired to a machine: the running level uses one, and the goals play scenes on another. */
 
+import { FbdRun, type FbdProgram } from './fbd';
 import { SCAN_MS, freshPlc, outputs, scan, type PlcState, type Program } from './ladder';
 import type { Plant, PlantState } from './plants';
 import { StRun, type StErr, type StProgram } from './st';
+
+/** A program in any of the languages. */
+export type AnyProgram = Program | StProgram | FbdProgram;
 
 /** The analog terminals work in volts, 0–10 V in 4096 steps (12 bits). */
 const adc = (v: number): number => Math.round((Math.min(10, Math.max(0, Number.isFinite(v) ? v : 0)) / 10) * 4095) / 409.5;
@@ -24,8 +28,10 @@ export class Rig {
   link: Link | null = null;
   /** A ladder program's bits, timers and counters. */
   plc: PlcState = freshPlc();
-  /** Structured Text: the program at work. Null with a ladder. */
+  /** Structured Text: the program at work. Null in another language. */
   st: StRun | null = null;
+  /** Function blocks: the program at work. */
+  fbd: FbdRun | null = null;
   m: PlantState;
   run = true;
   /** Time since the start, ms. */
@@ -33,25 +39,29 @@ export class Rig {
 
   private ladder: Program = [];
 
-  constructor(readonly plant: Plant, prog: Program | StProgram) {
+  constructor(readonly plant: Plant, prog: AnyProgram) {
     this.m = plant.fresh();
     this.prog = prog;
   }
 
-  get prog(): Program | StProgram {
-    return this.st?.program ?? this.ladder;
+  get prog(): AnyProgram {
+    return this.st?.program ?? this.fbd?.program ?? this.ladder;
   }
   /** Another program, also while it runs: what both of them know keeps its value. */
-  set prog(p: Program | StProgram) {
+  set prog(p: AnyProgram) {
     if (Array.isArray(p)) {
       this.ladder = p;
+      this.st = this.fbd = null;
+    } else if (p.lang === 'fbd') {
       this.st = null;
+      if (this.fbd) this.fbd.swap(p);
+      else this.fbd = new FbdRun(p);
     } else if (this.st) this.st.swap(p);
     else this.st = new StRun(p);
   }
 
   /** A rig for a goal's scene: the PLC has been in RUN for a moment before anyone touches the machine. */
-  static scene(plant: Plant, prog: Program | StProgram): Rig {
+  static scene(plant: Plant, prog: AnyProgram): Rig {
     return new Rig(plant, prog).wait(50);
   }
 
@@ -61,11 +71,11 @@ export class Rig {
   }
   /** The outputs as they are at the terminals: all off in STOP. */
   get out(): boolean[] {
-    return this.live ? this.st?.out ?? outputs(this.plc) : [false, false, false, false];
+    return this.live ? this.st?.out ?? this.fbd?.out ?? outputs(this.plc) : [false, false, false, false];
   }
   /** Volts on AO1. */
   get ao(): number {
-    return this.live && this.st ? adc(this.st.ao) : 0;
+    return this.live ? adc(this.st?.ao ?? this.fbd?.ao ?? 0) : 0;
   }
   /** Volts on AI1. */
   get ai(): number {
@@ -90,6 +100,7 @@ export class Rig {
   tick(): void {
     if (this.live) {
       if (this.st) this.st.scan(this.di, this.ai, SCAN_MS);
+      else if (this.fbd) this.fbd.scan(this.di, this.ai, SCAN_MS);
       else scan(this.ladder, this.plc, this.di);
     }
     this.plant.step(this.m, this.works, SCAN_MS, this.volts);
@@ -100,6 +111,7 @@ export class Rig {
   setRun(on: boolean): void {
     if (on && !this.run) {
       this.plc = freshPlc();
+      if (this.fbd) this.fbd = new FbdRun(this.fbd.program);
       if (this.st) {
         const watched = this.st.watched;
         this.st = new StRun(this.st.program);

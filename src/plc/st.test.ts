@@ -247,7 +247,7 @@ describe('Structured Text levels and challenges', () => {
     expect(kitLangs(st)).toEqual(['st']);
     expect(freePlants(st)).toEqual(FREE_PLANTS);
     const all = plcKit(() => true);
-    expect(kitLangs(all)).toEqual(['ladder', 'st']);
+    expect(kitLangs(all)).toEqual(['ladder', 'st', 'fbd']);
     expect(freePlants(all)).toEqual([...FREE_PLANTS, ...ANALOG_PLANTS]);
     expect(plcSandbox(all, ANALOG_PLANTS[0], 'st').plant).toBe(ANALOG_PLANTS[0]);
     expect(plcSandbox(all, null, 'ladder').plant).toBe(BARE);

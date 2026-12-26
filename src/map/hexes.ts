@@ -108,8 +108,10 @@ const MAIN: HexDef[] = [
   { id: 'structured-text', code: 'STA', realm: 'automation', q: -1, r: 0, title: t('Structured Text 1', 'Strukturovaný text 1'), blurb: t('The same controller, programmed in words: one line instead of a rung, AND, OR and NOT, IF, THEN and ELSE, and variables with names of your own.', 'Stejný automat, programovaný slovy: řádek místo příčky, AND, OR a NOT, IF, THEN a ELSE a proměnné, kterým dáš vlastní jména.'), requires: ['plc'], phase: 7, challenges: ['st-first', 'st-and-or', 'st-if', 'st-elsif', 'st-var'] },
   { id: 'structured-text-2', code: 'STB', realm: 'automation', q: -2, r: 0, title: t('Structured Text 2', 'Strukturovaný text 2'), blurb: t('Numbers, time and steps: count and compare, timers in text, and CASE, which turns a program into a sequence.', 'Čísla, čas a kroky: počítej a porovnávej, časovače v textu a CASE, který z programu udělá posloupnost.'), requires: ['structured-text'], phase: 7, challenges: ['st-count', 'st-ton', 'st-case', 'st-boxer'] },
   { id: 'structured-text-3', code: 'STC', realm: 'automation', q: -2, r: 1, title: t('Structured Text 3', 'Strukturovaný text 3'), blurb: t('Volts instead of yes and no: the analog input and output, a controller that holds a temperature, arrays, loops, and blocks you write yourself.', 'Volty místo ano a ne: analogový vstup a výstup, regulátor, který drží teplotu, pole, smyčky a bloky, které si napíšeš.'), requires: ['structured-text-2'], phase: 7, challenges: ['st-level', 'st-fan', 'st-oven', 'st-waves', 'st-motors'] },
-  { id: 'function-blocks', code: 'FBD', realm: 'automation', q: 2, r: -1, title: t('Function Blocks', 'Funkční bloky'), blurb: t('Function Block Diagram: logic as boxes joined by lines, gates, timers and counters wired on the screen.', 'Function Block Diagram: logika jako krabičky spojené čarami, hradla, časovače a čítače propojené na obrazovce.'), requires: ['plc'], phase: 7, challenges: [] },
-  { id: 'sensors', code: 'SNS', realm: 'automation', q: 1, r: 1, title: t('Sensors', 'Snímače'), blurb: t('How a machine knows where things are: limit switches, proximity and light-barrier sensors, and the signal each one gives.', 'Jak stroj ví, kde co je: koncové spínače, přibližovací snímače a světelné závory a signál, který každý z nich dává.'), requires: ['relay-logic'], phase: 7, challenges: [] },
+  { id: 'function-blocks', code: 'FBA', realm: 'automation', q: 2, r: -1, title: t('Function Blocks 1', 'Funkční bloky 1'), blurb: t('The same controller, programmed as a drawing: gates as boxes, lines between them, and a line that runs back and remembers.', 'Stejný automat, programovaný jako výkres: hradla jako krabičky, mezi nimi čáry a čára, která vede zpátky a pamatuje si.'), requires: ['plc'], phase: 7, challenges: ['fbd-first', 'fbd-airlock', 'fbd-select', 'fbd-start-stop'] },
+  { id: 'function-blocks-2', code: 'FBB', realm: 'automation', q: 2, r: 0, title: t('Function Blocks 2', 'Funkční bloky 2'), blurb: t('Boxes with a clock and a number inside: timers in a row, a pulse of the right length, and counters that go up and down.', 'Krabičky, ve kterých jsou hodiny a číslo: časovače za sebou, impulz správné délky a čítače nahoru i dolů.'), requires: ['function-blocks'], phase: 7, challenges: ['fbd-warning', 'fbd-run-on', 'fbd-pulse', 'fbd-boxes', 'fbd-buffer'] },
+  { id: 'function-blocks-3', code: 'FBC', realm: 'automation', q: 1, r: 1, title: t('Function Blocks 3', 'Funkční bloky 3'), blurb: t('Lines that carry volts: compare them, choose, limit, do sums, and draw a controller the way engineers have for a hundred years.', 'Čáry, které nesou volty: porovnávej, vybírej, omezuj, počítej a nakresli regulátor tak, jak se kreslí už sto let.'), requires: ['function-blocks-2'], phase: 7, challenges: ['fbd-level', 'fbd-night', 'fbd-places', 'fbd-oven'] },
+  { id: 'sensors', code: 'SNS', realm: 'automation', q: 0, r: 2, title: t('Sensors', 'Snímače'), blurb: t('How a machine knows where things are: limit switches, proximity and light-barrier sensors, and the signal each one gives.', 'Jak stroj ví, kde co je: koncové spínače, přibližovací snímače a světelné závory a signál, který každý z nich dává.'), requires: ['relay-logic'], phase: 7, challenges: [] },
   { id: 'motor-control', code: 'MTR', realm: 'automation', q: 0, r: -1, title: t('Motor Control', 'Řízení motorů'), blurb: t('Start, stop and protect a motor: contactors, overload relays and the classic start–stop circuit.', 'Rozběhni, zastav a ochraň motor: stykače, nadproudová relé a klasické zapojení start–stop.'), requires: ['plc'], phase: 7, challenges: [] },
   { id: 'pneumatics', code: 'PNU', realm: 'automation', q: 2, r: -2, title: t('Pneumatics', 'Pneumatika'), blurb: t('Compressed air does the pushing: valves switch it, cylinders move, and end-position sensors report back.', 'Práci odvede stlačený vzduch: ventily ho přepínají, válce se pohybují a snímače koncových poloh hlásí zpět.'), requires: ['plc'], phase: 7, challenges: [] },
   { id: 'safety', code: 'SAF', realm: 'automation', q: -1, r: -1, title: t('Machine Safety', 'Bezpečnost strojů'), blurb: t('Machines that stop when they must: emergency stops, guard doors and circuits that fail safe.', 'Stroje, které se zastaví, když musí: nouzové zastavení, ochranné kryty a obvody, které při poruše přejdou do bezpečného stavu.'), requires: ['motor-control'], phase: 7, challenges: [] },
@@ -215,6 +217,12 @@ const SIDES: [string, number, string, string, string, string, string[]?][] = [
   ['structured-text-2', 2, 'st-sums', 'STB-2', t('Doing Sums', 'Počítání'), t('The rest after dividing, and time you can add up like money.', 'Zbytek po dělení a čas, který jde sčítat jako peníze.'), ['st-mod', 'st-paid']],
   ['structured-text-3', 1, 'st-own', 'STC-1', t('Your Own Tools', 'Vlastní nástroje'), t('A FUNCTION that converts any range, and a ramp that starts a fan gently.', 'FUNCTION, která přepočte jakýkoli rozsah, a rampa, která zlehka rozběhne ventilátor.'), ['st-function', 'st-ramp']],
   ['structured-text-3', 2, 'st-compare', 'STC-2', t('Records and Near Misses', 'Rekordy a dost blízko'), t('MAX keeps the strongest gust, ABS says when a valve is close enough.', 'MAX si pamatuje nejsilnější náraz, ABS řekne, kdy je ventil dost blízko.'), ['st-peak', 'st-valve']],
+  ['function-blocks', 0, 'fb-flipflops', 'FBA-1', t('Memory in a Box', 'Paměť v krabičce'), t('SR and RS: one bit of memory in one block, and the number that says who wins.', 'SR a RS: jeden bit paměti v jednom bloku a číslo, které říká, kdo vyhraje.'), ['fbd-alarm', 'fbd-tank']],
+  ['function-blocks', 1, 'fb-edges', 'FBA-2', t('Edges and Bubbles', 'Hrany a kolečka'), t('A press that counts once, and a colleague’s sheet with three small mistakes.', 'Stisk, který platí jednou, a list od kolegy se třemi malými chybami.'), ['fbd-toggle', 'fbd-fix']],
+  ['function-blocks-2', 0, 'fb-sequences', 'FBB-1', t('Timers as a Team', 'Časovače v týmu'), t('Two timers in a ring make a beacon, four in rows start and stop three belts in order.', 'Dva časovače v kruhu udělají maják, čtyři v řadách rozjedou a zastaví tři pásy ve správném pořadí.'), ['fbd-blink', 'fbd-belts']],
+  ['function-blocks-2', 1, 'fb-counting', 'FBB-2', t('Counting Everything', 'Počítat se dá všechno'), t('Hours of running, and presses of a button that also clears the count.', 'Hodiny chodu i stisky tlačítka, které počet zároveň nuluje.'), ['fbd-service', 'fbd-one-button']],
+  ['function-blocks-3', 0, 'fb-loops', 'FBC-1', t('Numbers in a Ring', 'Čísla v kruhu'), t('An adder that feeds itself: it calms a trembling needle and remembers how bright the light was.', 'Sčítačka, která krmí sama sebe: uklidní třesoucí se ručičku a pamatuje si, jak jasné bylo světlo.'), ['fbd-waves', 'fbd-dimmer']],
+  ['function-blocks-3', 1, 'fb-control', 'FBC-2', t('Closing the Loop', 'Uzavřená smyčka'), t('A valve that stops where it should, and an oven that holds fifty degrees exactly.', 'Ventil, který zastaví tam, kde má, a pec, která drží přesně padesát stupňů.'), ['fbd-valve', 'fbd-exact']],
   ['sensors', 0, 'proximity', 'SNS-1', t('Proximity', 'Bezdotykové snímače'), t('Sensors that notice metal or objects without touching them: inductive and capacitive.', 'Snímače, které zaznamenají kov nebo předmět bez dotyku: indukční a kapacitní.')],
   ['sensors', 1, 'npn-pnp', 'SNS-2', t('NPN or PNP', 'NPN, nebo PNP'), t('Sinking or sourcing: wire a three-wire sensor to the right kind of input.', 'Spínání k zemi, nebo k plusu: připoj třívodičový snímač ke správnému typu vstupu.')],
   ['motor-control', 3, 'reversing', 'MTR-1', t('Reversing', 'Reverzace'), t('Two contactors swap two phases: forward and back, never both.', 'Dva stykače prohodí dvě fáze: dopředu a dozadu, nikdy obojí naráz.')],
@@ -291,6 +299,9 @@ const QUIZZES: [string, number][] = [
   ['structured-text', 2],
   ['structured-text-2', 2],
   ['structured-text-3', 2],
+  ['function-blocks', 0],
+  ['function-blocks-2', 0],
+  ['function-blocks-3', 0],
   ['sensors', 1],
   ['motor-control', 4],
   ['pneumatics', 1],
@@ -379,12 +390,14 @@ export function isCrowned(hex: HexDef, mastered: (id: string) => boolean): boole
 
 /**
  * How much of the game is done: every challenge and every test diamond counts once. A challenge
- * of a mastered hex counts as done (dev mode can master a hex without playing it).
+ * of a mastered hex counts as done (dev mode can master a hex without playing it). With a realm,
+ * only that world is counted.
  */
-export function completion(mastered: (id: string) => boolean, completed: (challengeId: string) => boolean): { done: number; total: number } {
+export function completion(mastered: (id: string) => boolean, completed: (challengeId: string) => boolean, realm?: RealmDef): { done: number; total: number } {
   let done = 0;
   let total = 0;
   for (const hex of HEXES) {
+    if (realm && realmOf(hex) !== realm) continue;
     if (hex.quiz) {
       if (!hasContent(hex)) continue;
       total++;

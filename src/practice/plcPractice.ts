@@ -1,12 +1,13 @@
 /**
- * The Cabinet's PLC challenges (SBX-PLC-01 …): small machines to wire to a PLC and program in ladder logic or Structured Text, for practice.
+ * The Cabinet's PLC challenges (SBX-PLC-01 …): small machines to wire to a PLC and program in ladder logic, Structured Text or Function Blocks, for practice.
  * Each opens once the hex levels it leans on are finished (`after`, see practice.ts).
  */
 
 import { t } from '../i18n';
 import { belt, gate, levelTank, oven, panel, tank, trafficLight } from '../plc/plants';
 import { BASE, CARDS, COUNTED, MORE, TIMED, blinks, type PlcChallengeDef } from '../plc/plcChallenges';
-import { ST_CARDS as ST, ST_WORDS } from '../plc/stChallenges';
+import { ST_CARDS as ST, ST_LEVELS, ST_WORDS } from '../plc/stChallenges';
+import { fbdPractice } from './fbdPractice';
 
 const { K_LADDER, K_SCAN, K_ANDOR, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_NCIN, K_STOPNC, K_SEQ } = CARDS;
 
@@ -19,7 +20,7 @@ export interface PlcPracticeDef extends PlcChallengeDef {
 
 const PANEL = t('Control panel', 'Ovládací panel');
 
-export const PLC_PRACTICE: PlcPracticeDef[] = [
+const LADDER_AND_TEXT: PlcPracticeDef[] = [
   {
     id: plcId(1),
     after: ['plc-first-rung'],
@@ -412,3 +413,5 @@ export const PLC_PRACTICE: PlcPracticeDef[] = [
     solve: 'DO1 := AI1 >= 2.0;\nDO2 := AI1 >= 4.0;\nDO3 := AI1 >= 6.0;\nDO4 := AI1 >= 8.0;',
   },
 ];
+
+export const PLC_PRACTICE: PlcPracticeDef[] = [...LADDER_AND_TEXT, ...fbdPractice([...LADDER_AND_TEXT, ...ST_LEVELS])];
