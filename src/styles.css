@@ -1614,6 +1614,21 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+.menu-refresh {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-refresh-note {
+  font-size: 13px;
+}
+
+.menu-refresh-note:empty {
+  display: none;
+}
+
 .tagline {
   color: var(--text-2);
   line-height: 1.5;

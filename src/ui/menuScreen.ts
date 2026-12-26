@@ -5,6 +5,7 @@ import { clearMaker } from '../pcb/pcbMaker';
 import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
 import { h, s } from './dom';
+import { refreshButton } from './refresh';
 import { VERSION } from '../version';
 import { LANGS, chooseLang, lang, t } from '../i18n';
 
@@ -56,6 +57,7 @@ export function menuScreen(nav: MenuNav): Screen {
         h('a', { href: 'https://github.com/zdenekru/embedded-path/blob/main/DISCLAIMER.md', target: '_blank', rel: 'noopener' }, t('Disclaimer', 'Prohlášení')),
       ),
       h('div', { class: 'menu-version muted' }, t(`Version ${VERSION}`, `Verze ${VERSION}`)),
+      refreshButton(),
     ),
   );
   return { el, destroy: () => undefined };
