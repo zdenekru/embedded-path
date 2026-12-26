@@ -20,7 +20,7 @@ import {
   RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, clampFull, devName, devW, freeSpot, freshCabinet, jumperSpot, refitStrips, removeDevice, settleParts, splitKey,
   type CabinetState, type Device,
 } from './model';
-import { kindName, simulate, wireChecks, type SimResult } from './sim';
+import { colorNames, kindName, simulate, wireChecks, type SimResult } from './sim';
 import { BOUNDS, RAILS, RX0, SC, drawCabinet, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
 import { SHEET, SNAP, drawSchematic, type SchDraw } from './schematicDraw';
 import type { CabinetChallengeDef } from './rlyChallenges';
@@ -443,9 +443,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         [t('Wire', 'Vodič'), `${COLOR[w.color].name}, ${mm2(w.cs)}, H07V-K`],
         [t('Ferrules', 'Dutinky'), `${size(w.cs).ferName}${c.twin ? t(' · twin ferrule (two wires in one clamp)', ' · dvojitá dutinka (dva vodiče v jedné svorce)') : ''}`],
         [t('Markers', 'Bužírky'), t(`“${pad(w.num)}” at both ends`, `„${pad(w.num)}“ na obou koncích`)],
-        [t('Circuit', 'Obvod'), kindName(c.kind)],
+        [t('Circuit', 'Obvod'), kindName(c.kind, c.pole)],
         [t('Protected by', 'Jistí ho'), c.prot ?? '–'],
-        [t('Needs', 'Potřebuje'), c.color ? `${COLOR[c.color].name.toLowerCase()}, ≥ ${mm2(c.need)}` : '–'],
+        [t('Needs', 'Potřebuje'), c.color ? `${colorNames(c)}, ≥ ${mm2(c.need)}` : '–'],
       ];
       infoEl.innerHTML = `<h4>${t('Wire', 'Vodič')} ${pad(w.num)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
         + `<div class="${c.ok ? 'cab-ok' : 'cab-bad'}">${c.ok ? t('✓ fine', '✓ v pořádku') : c.problems.map((m) => `✗ ${m}`).join('<br>')}</div>`;

@@ -500,6 +500,10 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   } else if (l.kind === 'coil') {
     s += `<rect x="${cx - 30}" y="${cy - 14}" width="60" height="28" rx="3" fill="#2f3337"/><circle cx="${cx}" cy="${cy}" r="8" fill="${on ? '#9dff9d' : '#2d6a35'}"/>`
       + (on ? `<circle cx="${cx}" cy="${cy}" r="12" fill="#7dff7d" opacity=".55" filter="url(#cab-glow)"/>` : '');
+  } else if (l.kind === 'led24') {
+    if (on) s += `<rect x="${cx - 36}" y="${cy - 16}" width="72" height="32" rx="8" fill="#ffe9a0" opacity=".7" filter="url(#cab-glow)"/>`;
+    s += `<rect x="${cx - 32}" y="${cy - 12}" width="64" height="24" rx="5" fill="#2f3337" stroke="#888"/>`
+      + [-21, -7, 7, 21].map((dx) => `<circle cx="${cx + dx}" cy="${cy}" r="4.5" fill="${on ? '#fff3c0' : '#6d6a58'}"/>`).join('');
   } else {
     const up = Boolean(l.input && st.inputs[l.input]);
     s += `<g data-input="${l.input}"><title>${up ? t('Let the water out: the float drops', 'Vypustit vodu: plovák klesne') : t('Fill the tank: the float rises', 'Napustit nádrž: plovák stoupne')}</title>`
@@ -509,7 +513,7 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
       + `<ellipse cx="${x + 30}" cy="${up ? y + 16 : y + 38}" rx="9" ry="5" fill="#f2c200"/>`
       + `<text x="${x + 68}" y="${y + 30}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">${up ? t('UP', 'NAHOŘE') : t('DOWN', 'DOLE')}</text></g>`;
   }
-  const state = l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : on ? t('running', 'běží') : part ? t('one phase missing: weak', 'chybí fáze: slabě') : t('off', 'stojí');
+  const state = l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : l.kind === 'led24' ? (on ? t('shining', 'svítí') : st.out[l.id] === 'rev' ? t('+ and − swapped: dark', 'prohozené + a −: nesvítí') : t('dark', 'nesvítí')) : on ? t('running', 'běží') : part ? t('one phase missing: weak', 'chybí fáze: slabě') : t('off', 'stojí');
   s += `<text x="${cx}" y="${y + 70}" font-size="10" text-anchor="middle" fill="#eee" font-weight="600">${l.name} · ${l.desc}</text>`;
   s += `<text x="${cx}" y="${y + 83}" font-size="9.5" text-anchor="middle" fill="${on ? '#ffb27a' : '#aaa'}">${state}</text>`;
   // What the player can set off out here: one button per thing, red while it is happening.

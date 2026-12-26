@@ -32,7 +32,8 @@ function load(): SaveData {
       merged.completed = [...merged.completed, 'first-light-led'];
     }
     // Terminals & Wires gave two of its levels to the new hex Junctions (2026-12-26): whoever had done the rest has mastered it.
-    if (!merged.mastered.includes('terminals') && ['trm-terminal-strip', 'trm-thick-enough', 'trm-b-or-c'].every((c) => merged.completed.includes(c))) {
+    // The comb bridge tells such an old save apart: today it opens only once Terminals & Wires (four levels) is mastered.
+    if (!merged.mastered.includes('terminals') && ['trm-terminal-strip', 'trm-comb-bridge', 'trm-thick-enough', 'trm-b-or-c'].every((c) => merged.completed.includes(c))) {
       merged.mastered = [...merged.mastered, 'terminals'];
     }
     return merged;

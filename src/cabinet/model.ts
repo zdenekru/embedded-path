@@ -107,7 +107,7 @@ export interface StripDef {
   terms: StripTermDef[];
 }
 
-export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'float';
+export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'led24' | 'float';
 
 /** Something outside the cabinet, on a strip's outer side. */
 export interface LoadDef {
@@ -117,7 +117,7 @@ export interface LoadDef {
   /** What it is (translated). */
   desc: string;
   kind: LoadKind;
-  /** Terminal keys it hangs on (outer side of a strip): heater U V W, pump / coil L N. */
+  /** Terminal keys it hangs on (outer side of a strip): heater U V W, pump / coil L N, 24 V light + −. */
   pins: string[];
   /** A float switch (input): the input it drives. */
   input?: string;
@@ -167,7 +167,7 @@ export interface CabinetState {
   /** Inputs from outside (float switch up). */
   inputs: Record<string, boolean>;
   /** What each load outside does. */
-  out: Record<string, 'on' | 'part' | 'off'>;
+  out: Record<string, 'on' | 'part' | 'rev' | 'off'>;
   seq: number;
   /** Schematic symbols the player moved, by piece key. */
   schPos: Record<string, { x: number; y: number }>;

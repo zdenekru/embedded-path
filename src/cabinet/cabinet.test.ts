@@ -130,10 +130,44 @@ describe('cabinet challenges', () => {
     for (const d of st2.devs) d.locked = true;
     const r = tryOut(st2, []);
     expect(dev(r.st, 'relay24').st.burnt).toBe(true);
-    // A 24 V signal wire must be dark blue.
-    const w = st.wires.find((x) => x.a.endsWith('.+'))!;
-    w.color = 'red';
-    expect(wireChecks(st)[w.id].ok).toBe(false);
+    // 24 V DC: plus red or dark blue, minus black or dark blue; the signal behind the float still counts as plus.
+    const ok = (find: (x: (typeof st.wires)[number]) => boolean) => {
+      const w = st.wires.find(find)!;
+      return (['red', 'black', 'dblue', 'lblue', 'orange'] as const).filter((c) => ((w.color = c), wireChecks(st)[w.id].ok));
+    };
+    expect(ok((x) => x.a.endsWith('.+'))).toEqual(['red', 'dblue']);
+    expect(ok((x) => x.a === 'X2B.t')).toEqual(['red', 'dblue']);
+    expect(ok((x) => x.b.endsWith('.-'))).toEqual(['black', 'dblue']);
+  });
+
+  it('TRM-0-4: 24 V lights need the right polarity, and plus and minus their own colours', () => {
+    const def = C['trm-dc-colours'];
+    const st = solved(def);
+    const met = () => def.goals.map((g) => g.met(st));
+    expect(met().every(Boolean)).toBe(true);
+    const plus = st.wires.filter((w) => w.a.endsWith('.+'));
+    const minus = st.wires.filter((w) => w.a.endsWith('.-'));
+    const paint = (p: 'red' | 'dblue', m: 'black' | 'dblue') => {
+      for (const w of plus) w.color = p;
+      for (const w of minus) w.color = m;
+    };
+    paint('red', 'black');
+    expect(met().every(Boolean)).toBe(true);
+    paint('dblue', 'black');
+    expect(met().every(Boolean)).toBe(true);
+    // Both dark blue: allowed by the rules, but not told apart.
+    paint('dblue', 'dblue');
+    expect(met()).toEqual([true, true, false, true, true, true]);
+    // Two systems mixed: plus once red, once dark blue.
+    paint('red', 'black');
+    plus[0].color = 'dblue';
+    expect(met()[2]).toBe(false);
+    // Swapped at X2: P1 stays dark, nothing trips.
+    paint('red', 'black');
+    [plus[0].b, minus[0].b] = [minus[0].b, plus[0].b];
+    const r = tryOut(st, []);
+    expect([r.bad, r.st.out.P1, r.st.out.E1]).toEqual([false, 'rev', 'on']);
+    expect(met()[0]).toBe(false);
   });
 
   it('RLY-0-4: three phases run the heater; a short trips, a coil between phases burns', () => {

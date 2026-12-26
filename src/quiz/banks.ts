@@ -2014,8 +2014,34 @@ const FI: QuestionGen[] = [
   },
 ];
 
-/** TRM-T: terminals and wires. Terminal blocks, cross-sections, B/C/D curves and inrush. */
+/** TRM-T: terminals and wires. Terminal blocks, cross-sections, B/C/D curves and inrush, DC colours. */
 const TRM: QuestionGen[] = [
+  {
+    id: 'trm-dc-colour',
+    make(rng) {
+      const [q, ans, wrong, why] = pick(rng, [
+        [
+          t('A three-wire sensor cable has a brown, a blue and a black core. Where does the blue one go?', 'Kabel třívodičového snímače má hnědou, modrou a černou žílu. Kam patří modrá?'),
+          t('To 0 V (−)', 'Na 0 V (−)'),
+          [t('To +24 V', 'Na +24 V'), t('To the neutral N', 'Na střední vodič N'), t('To the PLC input', 'Na vstup PLC')],
+          t('Sensor cables: brown +, blue −, black the signal. Here blue is the minus of the 24 V, not the neutral.', 'Kabely snímačů: hnědá +, modrá −, černá signál. Modrá je tu minus 24 V, ne střední vodič.'),
+        ],
+        [
+          t('You open an unknown cabinet and see a red wire. What does it carry?', 'Otevřeš neznámý rozvaděč a vidíš červený vodič. Co nese?'),
+          t('Perhaps 230 V, perhaps +24 V: check the schematic and measure', 'Možná 230 V, možná +24 V: podívej se do schématu a změř to'),
+          [t('Always +24 V: safe to touch', 'Vždycky +24 V: dá se na něj sáhnout'), t('Always the neutral', 'Vždycky střední vodič'), t('Nothing: red is a spare wire', 'Nic: červená je rezervní vodič')],
+          t('Red marks AC control circuits (230 V) and in many cabinets also the plus of 24 V DC. A colour is a hint, never a proof.', 'Červená značí ovládací obvody AC (230 V) a v mnoha rozvaděčích i plus 24 V DC. Barva je nápověda, nikdy důkaz.'),
+        ],
+        [
+          t('In a cabinet all the 24 V wires, plus and minus, are dark blue. What does that tell you?', 'V rozvaděči jsou všechny vodiče 24 V, plus i minus, tmavě modré. Co ti to říká?'),
+          t('They belong to a DC control circuit; the pole is on the markers and in the schematic', 'Patří do ovládacího obvodu DC; pól najdeš na bužírkách a ve schématu'),
+          [t('Whoever wired it made a mistake', 'Kdo to zapojoval, udělal chybu'), t('They are all neutrals', 'Všechny jsou střední vodiče'), t('Plus and minus may be swapped freely', 'Plus a minus se dají libovolně prohodit')],
+          t('IEC 60204-1 recommends blue for DC control circuits: the colour names the circuit, not the pole.', 'IEC 60204-1 doporučuje pro ovládací obvody DC modrou: barva říká, který je to obvod, ne který pól.'),
+        ],
+      ] as [string, string, string[], string][]);
+      return choice(rng, q, ans, wrong, why);
+    },
+  },
   {
     id: 'trm-block',
     make(rng) {
@@ -2208,7 +2234,7 @@ const RLY: QuestionGen[] = [
     make(rng) {
       const [what, ans, why] = pick(rng, [
         [t('a 230 V AC control circuit (a coil fed through a push-button)', 'ovládací obvod 230 V AC (cívka napájená přes tlačítko)'), t('red', 'červená'), t('IEC 60204-1: red marks AC control circuits. Red says “this is still mains voltage” even though it is only a control wire.', 'IEC 60204-1: červená značí ovládací obvody AC. Červená říká „pořád je to síťové napětí“, i když jde jen o ovládací vodič.')],
-        [t('a 24 V DC control circuit', 'ovládací obvod 24 V DC'), t('dark blue', 'tmavě modrá'), t('IEC 60204-1: dark blue marks DC control circuits, safe extra-low voltage, so they are never mixed up with the red AC control.', 'IEC 60204-1: tmavě modrá značí ovládací obvody DC, bezpečné malé napětí, aby se nikdy nepletly s červeným ovládáním AC.')],
+        [t('a 24 V DC control circuit, plus and minus alike', 'ovládací obvod 24 V DC, plus i minus stejně'), t('dark blue', 'tmavě modrá'), t('IEC 60204-1 recommends blue for DC control circuits, whichever the pole; workshops take dark blue, because light blue is N. Many panels use red for + and black for − instead.', 'IEC 60204-1 doporučuje pro ovládací obvody DC modrou, ať je to kterýkoli pól; dílny berou tmavě modrou, protože světle modrá je N. Mnoho rozvaděčů má místo toho + červeně a − černě.')],
         [t('the power circuit to a motor', 'silový obvod k motoru'), t('black', 'černá'), t('IEC 60204-1: power circuits, AC or DC, are black.', 'IEC 60204-1: silové obvody, AC i DC, jsou černé.')],
         [t('the protective earth', 'ochranný vodič'), t('green-yellow', 'zelenožlutá'), t('Green-yellow is reserved for PE, everywhere and always: nothing else may ever wear it.', 'Zelenožlutá patří jen PE, všude a vždy: nic jiného ji nesmí nosit.')],
         [t('the neutral N', 'střední vodič N'), t('light blue', 'světle modrá'), t('Light blue is the neutral (IEC 60445).', 'Světle modrá je střední vodič (IEC 60445).')],

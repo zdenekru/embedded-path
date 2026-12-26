@@ -383,6 +383,7 @@ function loads(st: CabinetState, layout: SchLayout): string {
     else if (l.kind === 'xfmr') s += `<circle cx="${cx}" cy="${cy - 6}" r="8"/><circle cx="${cx}" cy="${cy + 6}" r="8"/>`;
     else if (l.kind === 'pump1' || l.kind === 'motor3') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, l.kind === 'motor3' ? '3~' : '1~', 'tn');
     else if (l.kind === 'coil') s += `<rect x="${cx - 9}" y="${cy - 6}" width="18" height="12"/>`;
+    else if (l.kind === 'led24') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + L(cx - 6.4, cy - 6.4, cx + 6.4, cy + 6.4) + L(cx - 6.4, cy + 6.4, cx + 6.4, cy - 6.4);
     else s += on ? L(cx, cy - 20, cx, cy + 20) + L(cx - 3, cy - 8, cx + 3, cy - 8) : sNO(cx, cy, {});
     s += `<text x="${x + 4}" y="${y + h - 4}" class="tn">${l.name} · ${l.desc}</text></g>`;
   }

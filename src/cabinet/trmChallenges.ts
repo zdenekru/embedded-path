@@ -1,6 +1,7 @@
 /**
  * Terminals & Wires (TRM), the first hex of Automation, built in the electrical cabinet:
- * TRM-0-1 terminal strips, TRM-0-2 cross-sections, TRM-0-3 B or C.
+ * TRM-0-1 terminal strips, TRM-0-2 cross-sections, TRM-0-3 B or C,
+ * TRM-0-4 the colours of 24 V DC.
  * Joining and branching wires has its own hex, Junctions (jctChallenges.ts).
  * Each brings its terminal strips and cables, the loads outside, the parts bin, the schematic
  * layout, its goals and a panel builder's answer.
@@ -76,6 +77,23 @@ export const K_CURVES: KnowledgeCard = {
     '<p>Jistič vypíná dvěma způsoby: <b>tepelně</b>, pomalu, při přetížení, a <b>elektromagneticky</b>, okamžitě, při zkratu. Písmeno říká, kde začíná okamžité vypnutí:</p><ul><li><b>B</b>: 3–5× jmenovitý proud: světla, zásuvky, dlouhé kabely</li><li><b>C</b>: 5–10×: motory, čerpadla, ventilátory</li><li><b>D</b>: 10–20×: transformátory, svářečky, velký záběrový proud</li></ul><p>Motor si při rozběhu na okamžik vezme 5–8× svůj provozní proud. Čerpadlo 4 A na B6: 7 × 4 = 28 A, víc než 3 × 6 = 18 A, a B6 může vypadnout při každém rozběhu.</p>',
   ),
   wiki: 'Circuit_breaker',
+};
+
+const K_DC: KnowledgeCard = {
+  title: t('Plus and minus: which colour?', 'Plus a minus: jaká barva?'),
+  html: t(
+    '<p>There is no single answer. You will meet all of these:</p><ul><li><b>Machine cabinets</b>: IEC 60204-1 recommends <b>blue</b> for DC control circuits. It says <i>which circuit</i>, not which pole: plus and minus may both be blue. Workshops take <b>dark</b> blue, because light blue is N.</li><li><b>IEC 60445</b>, for DC conductors: <b>red</b> is plus, <b>white</b> is minus.</li><li><b>Electronics, batteries, cars</b>: <b>red</b> plus, <b>black</b> minus.</li><li><b>Sensor cables</b>: <b>brown</b> plus, <b>blue</b> minus, black the signal.</li></ul><p>In this game the plus may be <b>red</b> or <b>dark blue</b>, the minus <b>black</b> or <b>dark blue</b>.</p>',
+    '<p>Jediná správná odpověď neexistuje. Potkáš všechny tyhle:</p><ul><li><b>Rozvaděče strojů</b>: IEC 60204-1 doporučuje pro ovládací obvody DC <b>modrou</b>. Říká, <i>který je to obvod</i>, ne který pól: plus i minus můžou být modré. Dílny berou <b>tmavě</b> modrou, protože světle modrá je N.</li><li><b>IEC 60445</b> pro stejnosměrné vodiče: <b>červená</b> je plus, <b>bílá</b> minus.</li><li><b>Elektronika, baterie, auta</b>: <b>červená</b> plus, <b>černá</b> minus.</li><li><b>Kabely snímačů</b>: <b>hnědá</b> plus, <b>modrá</b> minus, černá signál.</li></ul><p>V téhle hře smí být plus <b>červený</b> nebo <b>tmavě modrý</b>, minus <b>černý</b> nebo <b>tmavě modrý</b>.</p>',
+  ),
+  wiki: 'Electrical_wiring',
+};
+const K_ONE_SYSTEM: KnowledgeCard = {
+  title: t('One cabinet, one system', 'Jeden rozvaděč, jeden systém'),
+  html: t(
+    '<p>The colours matter less than keeping to them. Choose one pair, use it in the whole cabinet and write it on the drawing. In somebody else’s cabinet follow theirs.</p><p><b>Red is not always 24 V.</b> In the same cabinet red also marks AC control circuits: the red wire from F1 to G1 carries 230 V, the red wire from G1’s + carries 24 V. Black can be a power circuit just as well as 0 V. A colour is a hint: read the marker, look at the schematic and <b>measure</b> before you touch.</p><p>Swapped poles: an LED light only stays dark, but electronics without protection against it can be destroyed.</p>',
+    '<p>Na barvách záleží míň než na tom, aby ses jich držel. Vyber jednu dvojici, použij ji v celém rozvaděči a napiš ji do výkresu. V cizím rozvaděči se drž té jejich.</p><p><b>Červená není vždycky 24 V.</b> Ve stejném rozvaděči značí i ovládací obvody AC: červený vodič z F1 do G1 nese 230 V, červený z + zdroje G1 nese 24 V. A černá může být silový obvod stejně dobře jako 0 V. Barva je jen nápověda: přečti bužírku, podívej se do schématu a než sáhneš, <b>změř to</b>.</p><p>Prohozené póly: LED světlo jen nesvítí, ale elektroniku bez ochrany proti přepólování to může zničit.</p>',
+  ),
+  wiki: 'Electrical_polarity',
 };
 
 /* ------------------------------------------------------------------ TRM-0-1 */
@@ -264,4 +282,91 @@ const bOrC: CabinetChallengeDef = {
   },
 };
 
-export const TRM_CHALLENGES: CabinetChallengeDef[] = [terminalStrip, thickEnough, bOrC];
+/* ------------------------------------------------------------------ TRM-0-4 */
+
+/** +, − out to a 24 V light: grey blocks for both, the cable's cores brown and blue. */
+const plusMinus = (name: string, x: number): StripDef => outStrip(name, 1, { type: '2×0.75', gland: 'M16', dia: '4.5–10' }, [
+  { id: `${name}P`, label: '+', type: 'term', core: core('term', 0.75) },
+  { id: `${name}M`, label: '−', type: 'term', core: core('term', 0.75, 'lblue') },
+], x);
+
+/** Every plus wire in one colour, every minus wire in another. */
+const polesApart = (st: CabinetState): boolean => {
+  const c = wireChecks(st);
+  const colours = (pole: '+' | '-') => new Set(st.wires.filter((w) => c[w.id].pole === pole).map((w) => w.color));
+  const plus = colours('+');
+  const minus = colours('-');
+  return plus.size === 1 && minus.size === 1 && [...plus][0] !== [...minus][0];
+};
+
+const LIGHTS = ['P1', 'E1'];
+const dcColours: CabinetChallengeDef = {
+  id: 'trm-dc-colours',
+  title: t('Plus and minus', 'Plus a mínus'),
+  brief: t('Power supply G1 turns 230 V into 24 V DC. Feed it through F1 (B6): L in red (230 V control), N in light blue. Then take its + and − to two 24 V lights: beacon P1 on X2 and work light E1 on X3. Pick one colour for every plus wire and another for every minus wire, so that anyone can tell them apart: plus in red or dark blue, minus in black or dark blue. Two wires may share a clamp of G1.', 'Zdroj G1 dělá z 230 V stejnosměrných 24 V. Napájej ho přes F1 (B6): L červeně (ovládání 230 V), N světle modře. Pak veď jeho + a − ke dvěma světlům na 24 V: k majáku P1 na X2 a k pracovnímu světlu E1 na X3. Vyber jednu barvu pro všechny vodiče plus a jinou pro všechny vodiče minus, aby je každý rozeznal: plus červeně nebo tmavě modře, minus černě nebo tmavě modře. Do jedné svorky G1 smí dva vodiče.'),
+  success: t('Both lights shine, and one look tells plus from minus. The next person to open this cabinet will thank you, and still measure first.', 'Obě světla svítí a stačí jeden pohled, aby bylo jasné, co je plus a co minus. Kdo rozvaděč otevře po tobě, poděkuje ti, a stejně si to nejdřív změří.'),
+  intro: {
+    kicker: t('Terminals & Wires · 24 V DC', 'Svorky a vodiče · 24 V DC'),
+    headline: t('Which colour is plus?', 'Jakou barvu má plus?'),
+    body: t('Sensors, PLCs and small relays run on 24 V DC, and DC has a plus and a minus that must not be swapped. Ask three electricians which colours they use and you may hear three answers: dark blue for both, red and black, red and white. Each has a reason. Here you meet them, choose your own pair and keep to it.', 'Snímače, PLC a malá relé běží na 24 V DC a stejnosměrné napětí má plus a minus, které se nesmí prohodit. Zeptej se tří elektrikářů na barvy a možná uslyšíš tři odpovědi: tmavě modrá na obojí, červená a černá, červená a bílá. Každá má svůj důvod. Tady je poznáš, vybereš si vlastní dvojici a budeš se jí držet.'),
+    tools: [t('Power supply: 230 V AC in, 24 V DC out', 'Napájecí zdroj: 230 V AC dovnitř, 24 V DC ven'), t('Two 24 V LED lights: they shine only the right way round', 'Dvě LED světla na 24 V: svítí jen při správné polaritě')],
+    knowledge: [t('What the standards say about DC colours', 'Co o barvách DC říkají normy'), t('What you meet in workshops, electronics and sensor cables', 'Co potkáš v dílnách, v elektronice a v kabelech snímačů'), t('Why red alone does not tell you the voltage', 'Proč ti samotná červená neřekne, jaké je tam napětí')],
+  },
+  knowledge: [K_DC, K_ONE_SYSTEM, K_COLOURS],
+  setup: {
+    rails: 2,
+    fuseA: 16,
+    feedText: FEED_1,
+    strips: [feed1(), plusMinus('X2', 60), plusMinus('X3', 150)],
+    loads: [
+      { id: 'P1', name: 'P1', desc: t('LED beacon 24 V', 'LED maják 24 V'), kind: 'led24', pins: ['X2P.b', 'X2M.b'] },
+      { id: 'E1', name: 'E1', desc: t('LED light 24 V', 'LED světlo 24 V'), kind: 'led24', pins: ['X3P.b', 'X3M.b'] },
+    ],
+  },
+  bin: ['mcb1', 'psu', ...BASIC_BIN],
+  sch: {
+    title: t('=A1 24 V lights · TRM-0-4', '=A1 světla 24 V · TRM-0-4'),
+    fixed: {
+      X1L: { x: 60, y: 50, dir: 1 }, X1PE: { x: 110, y: 50, dir: 1 }, X1N: { x: 260, y: 50, dir: 1 },
+      // The minus terminals sit lower, so the plus and minus lines run apart.
+      X2P: { x: 90, y: 330, dir: -1 }, X2M: { x: 150, y: 370, dir: -1 }, X3P: { x: 270, y: 330, dir: -1 }, X3M: { x: 330, y: 370, dir: -1 },
+    },
+    slots: { mcb1: [{ x: 60, y: 130 }], psu: [{ x: 200, y: 220 }] },
+    loads: {
+      P1: { box: { x: 55, y: 400, w: 130, h: 50 }, lines: [[[90, 330], [90, 400]], [[150, 370], [150, 400]]] },
+      E1: { box: { x: 235, y: 400, w: 130, h: 50 }, lines: [[[270, 330], [270, 400]], [[330, 370], [330, 400]]] },
+    },
+  },
+  goals: [
+    {
+      label: t('P1 and E1 get 24 V the right way round: + to +, − to −.', 'P1 i E1 mají 24 V se správnou polaritou: + na +, − na −.'),
+      met: (st) => ((r) => !r.bad && LIGHTS.every((l) => r.st.out[l] === 'on'))(tryOut(st, [])),
+    },
+    {
+      label: t('G1 is fed through F1 (B6): F1 off, both lights dark.', 'G1 je napájený přes F1 (B6): F1 vypnutý, obě světla zhasnou.'),
+      met: (st) => has(st, 'mcb1') && LIGHTS.every((l) => tryOut(st, []).st.out[l] === 'on' && tryOut(st, [breakers('mcb1', false)]).st.out[l] === 'off'),
+    },
+    {
+      label: t('Plus and minus told apart: all plus wires in one colour, all minus wires in another.', 'Plus a minus se dají rozeznat: všechny vodiče plus jednou barvou, všechny minus jinou.'),
+      met: polesApart,
+    },
+    wiresOk,
+    allLocked,
+    { label: t('Switch the feed on: both lights shine.', 'Zapni přívod: obě světla svítí.'), met: (st) => st.feed && !st.fuse && LIGHTS.every((l) => st.out[l] === 'on') },
+  ],
+  solve(st) {
+    const b = builder(st);
+    const f = b.put('mcb1', 0, 40);
+    const g = b.put('psu', 0, 80);
+    b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 0.75);
+    b.wire(`${g.id}.N`, 'X1N.b', 'lblue', 0.75);
+    for (const x of ['X2', 'X3']) {
+      b.wire(`${g.id}.+`, `${x}P.t`, 'red', 0.75);
+      b.wire(`${g.id}.-`, `${x}M.t`, 'dblue', 0.75);
+    }
+    st.feed = true;
+  },
+};
+
+export const TRM_CHALLENGES: CabinetChallengeDef[] = [terminalStrip, thickEnough, bOrC, dcColours];

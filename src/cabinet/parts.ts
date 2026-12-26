@@ -133,16 +133,16 @@ export interface ColorDef {
 /** Wire colours inside a machine's cabinet: IEC 60204-1 §13.2 (and IEC 60445 for N and PE). */
 export const COLORS: ColorDef[] = [
   {
-    id: 'black', hex: '#1d1d1d', name: t('Black', 'Černá'), use: t('power circuits, AC and DC', 'silové obvody, AC i DC'),
-    why: t('IEC 60204-1 §13.2.4: black is the colour of the main circuits that feed the loads. Everything that is not black is something else: control, neutral, earth.', 'IEC 60204-1 čl. 13.2.4: černá je barva hlavních obvodů, které napájejí spotřebiče. Co není černé, je něco jiného: ovládání, nulák, ochrana.'),
+    id: 'black', hex: '#1d1d1d', name: t('Black', 'Černá'), use: t('power circuits; also 0 V (−) of 24 V DC', 'silové obvody; také 0 V (−) u 24 V DC'),
+    why: t('IEC 60204-1 §13.2.4: black is the colour of the main circuits that feed the loads. On the 24 V DC side black is also the usual minus, as in electronics; the game accepts it there.', 'IEC 60204-1 čl. 13.2.4: černá je barva hlavních obvodů, které napájejí spotřebiče. Na straně 24 V DC je černá taky obvyklý minus, jako v elektronice; tam ji hra bere.'),
   },
   {
-    id: 'red', hex: '#c62828', name: t('Red', 'Červená'), use: t('AC control circuits', 'ovládací obvody AC'),
-    why: t('IEC 60204-1 §13.2.4: control circuits on AC. The wires are thin, but they still carry 230 V: red warns whoever opens the cabinet that the control circuit can kill too.', 'IEC 60204-1 čl. 13.2.4: ovládací obvody na střídavé napětí. Vodiče jsou tenké, ale je na nich pořád 230 V: červená varuje každého, kdo rozvaděč otevře, že i ovládání může zabít.'),
+    id: 'red', hex: '#c62828', name: t('Red', 'Červená'), use: t('AC control circuits; also +24 V DC', 'ovládací obvody AC; také +24 V DC'),
+    why: t('IEC 60204-1 §13.2.4: control circuits on AC. The wires are thin, but they still carry 230 V: red warns whoever opens the cabinet that the control circuit can kill too. Red is also the usual plus of 24 V DC and the game accepts it there, so never trust the colour alone: measure.', 'IEC 60204-1 čl. 13.2.4: ovládací obvody na střídavé napětí. Vodiče jsou tenké, ale je na nich pořád 230 V: červená varuje každého, kdo rozvaděč otevře, že i ovládání může zabít. Červená je taky obvyklý plus u 24 V DC a hra ji tam bere, takže nikdy nevěř jen barvě: změř to.'),
   },
   {
-    id: 'dblue', hex: '#1f3b94', name: t('Dark blue', 'Tmavě modrá'), use: t('DC control circuits (24 V)', 'ovládací obvody DC (24 V)'),
-    why: t('IEC 60204-1 §13.2.4: control circuits on DC, mostly 24 V for sensors, PLC inputs and relay coils. Dark blue, so it is never mistaken for the light-blue neutral.', 'IEC 60204-1 čl. 13.2.4: ovládací obvody na stejnosměrné napětí, většinou 24 V pro snímače, vstupy PLC a cívky relé. Tmavě modrá, aby se nikdy nepletla se světle modrým nulákem.'),
+    id: 'dblue', hex: '#1f3b94', name: t('Dark blue', 'Tmavě modrá'), use: t('DC control circuits (24 V), plus or minus', 'ovládací obvody DC (24 V), plus i minus'),
+    why: t('IEC 60204-1 §13.2.4 recommends blue for control circuits on DC, mostly 24 V for sensors, PLC inputs and relay coils. It marks the circuit, not the polarity. Dark is workshop practice, so it is never mistaken for the light-blue neutral.', 'IEC 60204-1 čl. 13.2.4 doporučuje modrou pro ovládací obvody na stejnosměrné napětí, většinou 24 V pro snímače, vstupy PLC a cívky relé. Značí obvod, ne polaritu. Tmavý odstín je zvyk dílen, aby se nikdy nepletla se světle modrým nulákem.'),
   },
   {
     id: 'lblue', hex: '#4ea6e0', name: t('Light blue', 'Světle modrá'), use: t('neutral N', 'střední vodič N'),

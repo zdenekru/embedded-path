@@ -183,9 +183,9 @@ export const INRUSH = 7;
 /** Running current of a pump outside (0.55 kW, 230 V) unless its load says otherwise, A. */
 export const PUMP_A = 4;
 /** Running current of each kind of load when its def gives none, A (three-phase: per phase). */
-export const LOAD_A: Record<LoadKind, number> = { heater3: 13, heater1: 8.7, pump1: PUMP_A, motor3: 4.8, xfmr: 4.3, coil: 0, float: 0 };
+export const LOAD_A: Record<LoadKind, number> = { heater3: 13, heater1: 8.7, pump1: PUMP_A, motor3: 4.8, xfmr: 4.3, coil: 0, led24: 0, float: 0 };
 /** Switch-on current of each kind, × its running current: motors about 7, a transformer's core up to 15 and more. */
-export const LOAD_INRUSH: Record<LoadKind, number> = { heater3: 1, heater1: 1, pump1: INRUSH, motor3: INRUSH, xfmr: 15, coil: 1, float: 1 };
+export const LOAD_INRUSH: Record<LoadKind, number> = { heater3: 1, heater1: 1, pump1: INRUSH, motor3: INRUSH, xfmr: 15, coil: 1, led24: 1, float: 1 };
 /** A jammed motor draws this many times its rated current. */
 export const JAM = 1.2;
 /**
@@ -521,7 +521,11 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
   }
   for (const l of st.setup.loads) {
     if (l.kind === 'float') continue;
-    if (threePhase(l)) {
+    if (l.kind === 'led24') {
+      // A 24 V LED light cares which way round it is: plus on its first pin.
+      const [p, m] = l.pins.map((k) => potential(srcs, uf, k));
+      st.out[l.id] = p === 'P24' && m === 'M0' ? 'on' : p === 'M0' && m === 'P24' ? 'rev' : 'off';
+    } else if (threePhase(l)) {
       const phases = new Set(l.pins.map((k) => potential(srcs, uf, k)).filter((p): p is Src => p !== null && PH.includes(p)));
       st.out[l.id] = phases.size === 3 ? 'on' : phases.size === 2 ? 'part' : 'off';
     } else {
@@ -542,6 +546,10 @@ export interface WireCheck {
   /** What protects it, e.g. "Q1 C16". */
   prot: string | null;
   color: WireColor | null;
+  /** Other colours that pass too (24 V DC: red for plus, black for minus). */
+  also: WireColor[];
+  /** 24 V DC: which side of the supply it belongs to. */
+  pole: '+' | '-' | null;
   /** Least cross-section, mm². */
   need: number;
   ok: boolean;
@@ -550,7 +558,11 @@ export interface WireCheck {
   twin: boolean;
 }
 
-export function kindName(k: WireKind): string {
+/** The colours a wire may have, e.g. "red or dark blue". */
+export const colorNames = (c: WireCheck): string => [...c.also, ...(c.color ? [c.color] : [])].map((x) => COLOR[x].name.toLowerCase()).join(t(' or ', ' nebo '));
+
+export function kindName(k: WireKind, pole: WireCheck['pole'] = null): string {
+  if (k === 'dc' && pole) return pole === '+' ? t('plus of the 24 V DC (+24 V)', 'plus 24 V DC (+24 V)') : t('minus of the 24 V DC (0 V)', 'minus 24 V DC (0 V)');
   switch (k) {
     case 'PE': return t('protective earth', 'ochranný vodič');
     case 'N': return t('neutral', 'střední vodič');
@@ -610,6 +622,8 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
     let kind: WireKind = 'open';
     let prot: string | null = null;
     let color: WireColor | null = null;
+    let also: WireColor[] = [];
+    let pole: WireCheck['pole'] = null;
     let need = 0;
     if (s.has('PE')) {
       kind = 'PE';
@@ -622,7 +636,10 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       need = Math.max(0.75, ...ends.map((e) => loadN(e.d, e.term)));
     } else if (s.has('P24') || s.has('M0')) {
       kind = 'dc';
+      // Dark blue goes for both; red for plus and black for minus are just as common in workshops.
       color = 'dblue';
+      also = [...(s.has('P24') ? ['red' as const] : []), ...(s.has('M0') ? ['black' as const] : [])];
+      pole = s.has('P24') && s.has('M0') ? null : s.has('P24') ? '+' : '-';
       need = 0.5;
     } else if (PH.some((p) => s.has(p))) {
       kind = 'feed';
@@ -639,7 +656,7 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       need = Math.max(sizeFor(p.rating ?? 0), kind === 'control' ? 0.75 : 0);
       if (kind === 'power') powerNeed = Math.max(powerNeed, need);
     }
-    res[w.id] = { kind, prot, color, need, ok: true, problems: [], twin: [w.a, w.b].some((k) => perTerm[k] > 1) };
+    res[w.id] = { kind, prot, color, also, pole, need, ok: true, problems: [], twin: [w.a, w.b].some((k) => perTerm[k] > 1) };
     for (const e of ends) {
       if (!e.d) continue;
       const [lo, hi] = clampRange(e.d.type, e.term);
@@ -654,7 +671,7 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
     const pre: string[] = [];
     if (c.kind === 'open') pre.push(t('not connected to the feed, a signal or a breaker yet', 'zatím nevede k přívodu, signálu ani jističi'));
     else {
-      if (c.color && w.color !== c.color) pre.push(t(`should be ${COLOR[c.color].name.toLowerCase()}: ${kindName(c.kind)}`, `má být ${COLOR[c.color].name.toLowerCase()}: ${kindName(c.kind)}`));
+      if (c.color && w.color !== c.color && !c.also.includes(w.color)) pre.push(t(`should be ${colorNames(c)}: ${kindName(c.kind, c.pole)}`, `má být ${colorNames(c)}: ${kindName(c.kind, c.pole)}`));
       if (w.cs < c.need) {
         pre.push(c.prot
           ? t(`${w.cs} mm² is too thin: ${c.prot} lets through more than its ${size(w.cs).amp} A; needs ${c.need} mm²`, `${w.cs} mm² je moc tenký: ${c.prot} pustí víc než jeho ${size(w.cs).amp} A; potřeba ${c.need} mm²`)

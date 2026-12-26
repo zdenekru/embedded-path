@@ -75,8 +75,8 @@ export const K_CABINET: KnowledgeCard = {
 export const K_COLOURS: KnowledgeCard = {
   title: t('Wire colours', 'Barvy vodičů'),
   html: t(
-    '<p>IEC 60204-1 gives every circuit in a machine its colour:</p><ul><li><b>black</b>: power circuits</li><li><b>red</b>: AC control circuits (still 230 V!)</li><li><b>dark blue</b>: DC control circuits (24 V)</li><li><b>light blue</b>: neutral N</li><li><b>green-yellow</b>: protective earth PE, nothing else, ever</li></ul><p>Pick a colour in the wire tool and it tells you why.</p>',
-    '<p>IEC 60204-1 dává každému obvodu stroje jeho barvu:</p><ul><li><b>černá</b>: silové obvody</li><li><b>červená</b>: ovládací obvody AC (pořád 230 V!)</li><li><b>tmavě modrá</b>: ovládací obvody DC (24 V)</li><li><b>světle modrá</b>: střední vodič N</li><li><b>zelenožlutá</b>: ochranný vodič PE, nikdy nic jiného</li></ul><p>Vyber barvu v nástroji pro vodiče a řekne ti proč.</p>',
+    '<p>IEC 60204-1 recommends a colour for every circuit in a machine:</p><ul><li><b>black</b>: power circuits</li><li><b>red</b>: AC control circuits (still 230 V!)</li><li><b>dark blue</b>: DC control circuits (24 V); red for + and black for − pass too</li><li><b>light blue</b>: neutral N</li><li><b>green-yellow</b>: protective earth PE, nothing else, ever</li></ul><p>Pick a colour in the wire tool and it tells you why.</p>',
+    '<p>IEC 60204-1 doporučuje pro každý obvod stroje barvu:</p><ul><li><b>černá</b>: silové obvody</li><li><b>červená</b>: ovládací obvody AC (pořád 230 V!)</li><li><b>tmavě modrá</b>: ovládací obvody DC (24 V); projde i červená pro + a černá pro −</li><li><b>světle modrá</b>: střední vodič N</li><li><b>zelenožlutá</b>: ochranný vodič PE, nikdy nic jiného</li></ul><p>Vyber barvu v nástroji pro vodiče a řekne ti proč.</p>',
   ),
   wiki: 'Electrical_wiring',
 };
@@ -99,8 +99,8 @@ export const K_RELAY: KnowledgeCard = {
 export const K_SIGNAL: KnowledgeCard = {
   title: t('Signals at 24 V', 'Signály na 24 V'),
   html: t(
-    '<p>A sensor has no power of its own: a <b>float switch</b> is only a contact that closes when the water lifts it. The cabinet’s <b>24 V DC power supply</b> sends +24 V out to it, and what comes back drives a coil. 24 V is safe to touch and easy to carry on thin cable.</p><p>An <b>interface relay</b> with a 24 V coil turns that signal into a contact that can switch 230 V. The two sides never meet: put 230 V on the 24 V coil and it burns. DC control wires are <b>dark blue</b>.</p>',
-    '<p>Snímač nemá vlastní energii: <b>plovákový spínač</b> je jen kontakt, který sepne, když ho voda zvedne. <b>Napájecí zdroj 24 V DC</b> v rozvaděči mu pošle +24 V a to, co se vrátí, napájí cívku. 24 V je bezpečné na dotyk a snadno se vede tenkým kabelem.</p><p><b>Vazební relé</b> s cívkou na 24 V udělá z toho signálu kontakt, který spíná 230 V. Obě strany se nikdy nepotkají: dej na cívku 24 V napětí 230 V a shoří. Ovládací vodiče DC jsou <b>tmavě modré</b>.</p>',
+    '<p>A sensor has no power of its own: a <b>float switch</b> is only a contact that closes when the water lifts it. The cabinet’s <b>24 V DC power supply</b> sends +24 V out to it, and what comes back drives a coil. 24 V is safe to touch and easy to carry on thin cable.</p><p>An <b>interface relay</b> with a 24 V coil turns that signal into a contact that can switch 230 V. The two sides never meet: put 230 V on the 24 V coil and it burns. Wire the plus in <b>red</b> or <b>dark blue</b>, the minus in <b>black</b> or <b>dark blue</b>.</p>',
+    '<p>Snímač nemá vlastní energii: <b>plovákový spínač</b> je jen kontakt, který sepne, když ho voda zvedne. <b>Napájecí zdroj 24 V DC</b> v rozvaděči mu pošle +24 V a to, co se vrátí, napájí cívku. 24 V je bezpečné na dotyk a snadno se vede tenkým kabelem.</p><p><b>Vazební relé</b> s cívkou na 24 V udělá z toho signálu kontakt, který spíná 230 V. Obě strany se nikdy nepotkají: dej na cívku 24 V napětí 230 V a shoří. Plus zapojuj <b>červeně</b> nebo <b>tmavě modře</b>, minus <b>černě</b> nebo <b>tmavě modře</b>.</p>',
   ),
   wiki: 'Float_switch',
 };
@@ -253,7 +253,7 @@ const signalIn: CabinetChallengeDef = {
     headline: t('A signal from outside', 'Signál zvenku'),
     body: t('Not everything that comes into a cabinet is power. Sensors send signals, usually at 24 V DC, and the 24 V comes from the cabinet itself: a power supply sends it out, the sensor’s contact sends it back. Here a float switch tells you the tank is full, and the cabinet has to pass that on to a pump at 230 V.', 'Ne všechno, co přichází do rozvaděče, je napájení. Snímače posílají signály, většinou 24 V DC, a těch 24 V dává sám rozvaděč: zdroj je pošle ven a kontakt snímače je vrátí zpátky. Tady ti plovákový spínač hlásí plnou nádrž a rozvaděč to musí předat čerpadlu na 230 V.'),
     tools: [t('Power supply 24 V DC', 'Napájecí zdroj 24 V DC'), t('Interface relay with a 24 V DC coil', 'Vazební relé s cívkou 24 V DC'), t('A signal input (X2) and an output (X3)', 'Signálový vstup (X2) a výstup (X3)'), t('The tank: tap it to move the float', 'Nádrž: klepnutím pohneš plovákem')],
-    knowledge: [t('A sensor gets its 24 V from the cabinet', 'Snímač dostává 24 V z rozvaděče'), t('24 V DC signals and dark-blue wires', 'Signály 24 V DC a tmavě modré vodiče'), t('Keeping 24 V and 230 V apart', 'Oddělení 24 V a 230 V')],
+    knowledge: [t('A sensor gets its 24 V from the cabinet', 'Snímač dostává 24 V z rozvaděče'), t('24 V DC signals and their wire colours', 'Signály 24 V DC a barvy jejich vodičů'), t('Keeping 24 V and 230 V apart', 'Oddělení 24 V a 230 V')],
   },
   knowledge: [K_SIGNAL, K_RELAY, K_GLAND],
   setup: {
