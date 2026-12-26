@@ -183,7 +183,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   const schStage = h('div', { class: 'stage cab-sch-stage' }, schSvg);
   const workbench = h(
     'div',
-    { class: 'cab-bench' },
+    { class: 'cab-bench', 'data-view': 'cab' },
     h('section', { class: 'panel cab-side' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Parts', 'Přístroje'))), h('div', { class: 'cab-scroll' }, binEl, toolEl), infoEl),
     h(
       'section',
@@ -200,6 +200,20 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     ),
   );
   applySplit();
+
+  // Narrow screens show one of these at a time (see .cab-tabs in styles.css).
+  const tabs = ([
+    ['cab', t('Cabinet', 'Rozvaděč')],
+    ['sch', t('Schematic', 'Schéma')],
+    ['info', t('Details', 'Podrobnosti')],
+  ] as const).map(([view, text]) => {
+    const b = h('button', { class: `tab cab-tab-${view}`, type: 'button', role: 'tab', 'aria-selected': String(view === 'cab') }, text);
+    b.addEventListener('click', () => {
+      workbench.dataset.view = view;
+      for (const x of tabs) x.setAttribute('aria-selected', String(x === b));
+    });
+    return b;
+  });
 
   const index = hex ? hex.challenges.indexOf(def.id) : 0;
   const total = hex ? hex.challenges.length : 0;
@@ -257,6 +271,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         },
       } : undefined,
     }),
+    h('div', { class: 'view-tabs cab-tabs', role: 'tablist' }, ...tabs),
     workbench,
     footer,
   );
@@ -774,6 +789,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   };
   window.addEventListener('pointermove', onWinMove);
   window.addEventListener('pointerup', onWinUp);
+  // On a phone a swipe along the parts strip scrolls it: the browser takes the finger over.
+  const onWinCancel = (): void => {
+    if (drag?.kind !== 'new') return;
+    drag = null;
+    drawCab();
+  };
+  window.addEventListener('pointercancel', onWinCancel);
 
   /* ------------------------------------------------------------ schematic: drag symbols and wires */
   const snap = (v: number): number => Math.round(v / SNAP) * SNAP;
@@ -1000,6 +1022,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     destroy() {
       window.removeEventListener('pointermove', onWinMove);
       window.removeEventListener('pointerup', onWinUp);
+      window.removeEventListener('pointercancel', onWinCancel);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('keyup', onKeyUp);
       setMotorHum(0);

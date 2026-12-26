@@ -277,6 +277,25 @@ p {
 
 .view-tabs {
   display: none;
+  flex: none;
+  gap: 4px;
+  padding: 8px 8px 0;
+}
+
+.tab {
+  flex: 1;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  font: 600 14px var(--font);
+}
+
+.tab[aria-selected='true'] {
+  background: var(--topbar);
+  border-color: var(--topbar);
+  color: var(--topbar-text);
 }
 
 .workbench {
@@ -1910,25 +1929,6 @@ p {
 
   .view-tabs {
     display: flex;
-    flex: none;
-    gap: 4px;
-    padding: 8px 8px 0;
-  }
-
-  .tab {
-    flex: 1;
-    height: 38px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text-2);
-    font: 600 14px var(--font);
-  }
-
-  .tab[aria-selected='true'] {
-    background: var(--topbar);
-    border-color: var(--topbar);
-    color: var(--topbar-text);
   }
 
   .workbench {
@@ -1997,9 +1997,15 @@ p {
   }
 
   .map-legend {
-    top: 84px;
-    bottom: auto;
     left: 12px;
+    right: 12px;
+    bottom: 12px;
+    justify-content: center;
+  }
+
+  /* The hex's card opens in the same place. */
+  .map-stage:has(.hex-detail:not([hidden])) .map-legend {
+    display: none;
   }
 
   .map-corner {
@@ -2023,7 +2029,7 @@ p {
     gap: 6px;
   }
 
-  .panel-head .btn span {
+  .panel-head .btn:not(.cab-switch) span {
     display: none;
   }
 
@@ -5060,16 +5066,127 @@ body.col-resizing .maker-workbench .panel {
   stroke: var(--accent);
 }
 
+/* No room for both drawings side by side: tabs switch between them. */
 @media (max-width: 1100px) {
+  .cab-tabs {
+    display: flex;
+  }
   .cab-bench {
     grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
-  .cab-split {
+  .cab-split,
+  .cab-bench:not([data-view='sch']) .cab-right,
+  .cab-bench[data-view='sch'] .cab-panel {
     display: none;
   }
-  .cab-right {
-    grid-column: 1 / -1;
-    min-height: 520px;
+}
+@media (min-width: 901px) {
+  /* The parts column shows the details all the time. */
+  .cab-tab-info {
+    display: none;
+  }
+}
+
+/* Phones: one view at a time. The cabinet keeps its parts and the wire tool in two strips below
+   it; the third tab has the whole wire tool and the details of what is selected. */
+@media (max-width: 900px) {
+  .cab-bench {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    row-gap: 8px;
+    padding: 8px;
+  }
+  .cab-bench[data-view='info'],
+  .cab-bench[data-view='sch'] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .cab-bench[data-view='info'] .cab-panel,
+  .cab-bench[data-view='info'] .cab-bin,
+  .cab-bench[data-view='sch'] .cab-side,
+  .cab-bench[data-view='cab'] .cab-info,
+  .cab-side .panel-head,
+  .cab-panel .panel-title,
+  .cab-panel .panel-sub,
+  .cab-foot {
+    display: none;
+  }
+  .cab-bench[data-view='cab'] .cab-side {
+    order: 1;
+  }
+  .cab-bench[data-view='info'] .cab-scroll {
+    flex: none;
+  }
+  .cab-bench[data-view='info'] .cab-info {
+    flex: 1;
+    max-height: none;
+  }
+  .cab-bench[data-view='cab'] .cab-scroll {
+    flex: none;
+    overflow: hidden;
+  }
+  .cab-bin {
+    display: flex;
+    overflow-x: auto;
+  }
+  .cab-bin .cab-h {
+    display: none;
+  }
+  /* Swipe along the strip to scroll it, drag a part up to take it out. */
+  .cab-bin-item {
+    flex: none;
+    gap: 6px;
+    padding: 6px 10px;
+    touch-action: pan-x;
+  }
+  .cab-bin-name {
+    max-width: 130px;
+  }
+  .cab-bin-spec,
+  .cab-bin-pn {
+    display: none;
+  }
+  .cab-bench[data-view='cab'] .cab-tool {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--border);
+  }
+  .cab-bench[data-view='cab'] .cab-tool-head {
+    display: contents;
+  }
+  .cab-bench[data-view='cab'] .cab-tool-head > :not(button),
+  .cab-bench[data-view='cab'] .cab-lbl,
+  .cab-bench[data-view='cab'] .cab-why {
+    display: none;
+  }
+  .cab-bench[data-view='cab'] .cab-tool-head > button {
+    order: 1;
+    flex: none;
+  }
+  .cab-bench[data-view='cab'] .cab-row {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cab-bench[data-view='cab'] .cab-swatch {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+  /* The cross-section stays readable, also beside Remove. */
+  .cab-bench[data-view='cab'] .cab-cs-row {
+    flex: 1 0 86px;
+  }
+  .cab-bench[data-view='cab'] .cab-fer {
+    display: none;
+  }
+  .cab-bench[data-view='cab'] .cab-cs-select {
+    padding: 5px 2px 5px 6px;
   }
 }
 
