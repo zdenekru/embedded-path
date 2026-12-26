@@ -314,7 +314,7 @@ const signalIn: CabinetChallengeDef = {
     const g = b.put('psu', 0, 60);
     const k = b.put('relay24', 1, 20);
     b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 1);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 1);
     b.wire(`${g.id}.N`, 'X1N.b', 'lblue', 0.75);
     b.wire(`${g.id}.+`, 'X2A.t', 'dblue', 0.5);
     b.wire('X2B.t', `${k.id}.A1`, 'dblue', 0.5);

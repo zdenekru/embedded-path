@@ -114,7 +114,7 @@ const wire: CabinetChallengeDef = {
     const k = b.put('relay24', 1, 120);
     const h1 = b.put('lamp', 1, 150);
     b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 0.75);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 0.75);
     b.wire(`${g.id}.N`, 'X1N.b', 'lblue', 0.75);
     b.wire(`${g.id}.+`, `${a.id}.P24`, 'dblue', 0.75);
     b.wire(`${g.id}.-`, `${a.id}.GND`, 'dblue', 0.75);
@@ -187,7 +187,7 @@ const twoIo: CabinetChallengeDef = {
     const h1 = b.put('lamp', 2, 70);
     const h2 = b.put('lampRed', 2, 96);
     b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 0.75);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 0.75);
     b.wire(`${g.id}.N`, 'X1N.b', 'lblue', 0.75);
     b.wire(`${g.id}.+`, `${a.id}.P24`, 'dblue', 0.75);
     b.wire(`${g.id}.-`, `${a.id}.GND`, 'dblue', 0.75);
@@ -273,7 +273,7 @@ const bigLoad: CabinetChallengeDef = {
     b.wire(`${km.id}.2`, 'X2L.t', 'black', 1);
     b.wire('X2N.t', 'X1N.b', 'lblue', 1);
     b.wire(`${q.id}.2`, `${f.id}.1`, 'black', 1);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 0.75);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 0.75);
     b.wire(`${g.id}.N`, 'X1N.b2', 'lblue', 0.75);
     b.wire(`${g.id}.+`, `${a.id}.P24`, 'dblue', 0.75);
     b.wire(`${g.id}.-`, `${a.id}.GND`, 'dblue', 0.75);

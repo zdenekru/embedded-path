@@ -134,7 +134,7 @@ export interface ColorDef {
 export const COLORS: ColorDef[] = [
   {
     id: 'black', hex: '#1d1d1d', name: t('Black', 'Černá'), use: t('power circuits; also 0 V (−) of 24 V DC', 'silové obvody; také 0 V (−) u 24 V DC'),
-    why: t('IEC 60204-1 §13.2.4: black is the colour of the main circuits that feed the loads. On the 24 V DC side black is also the usual minus, as in electronics; the game accepts it there.', 'IEC 60204-1 čl. 13.2.4: černá je barva hlavních obvodů, které napájejí spotřebiče. Na straně 24 V DC je černá taky obvyklý minus, jako v elektronice; tam ji hra bere.'),
+    why: t('IEC 60204-1 §13.2.4: black is the colour of the main circuits that feed the loads, and of the 230 V into a power supply. On the 24 V DC side black is also the usual minus, as in electronics; the game accepts it there.', 'IEC 60204-1 čl. 13.2.4: černá je barva hlavních obvodů, které napájejí spotřebiče, a taky přívodu 230 V do zdroje. Na straně 24 V DC je černá taky obvyklý minus, jako v elektronice; tam ji hra bere.'),
   },
   {
     id: 'red', hex: '#c62828', name: t('Red', 'Červená'), use: t('AC control circuits; also +24 V DC', 'ovládací obvody AC; také +24 V DC'),

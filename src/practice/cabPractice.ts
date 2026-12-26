@@ -470,7 +470,7 @@ const c10: CabinetChallengeDef = {
     const k = [b.put('relay24', 1, 50), b.put('relay24', 1, 90)];
     const s = [b.put('sel', 2, 10), b.put('sel', 2, 80)];
     b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 1);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 1);
     b.wire('X1N.b', `${g.id}.N`, 'lblue', 0.75);
     b.wire(`${g.id}.+`, `${plus.id}.t`, 'dblue', 0.5);
     b.wire(`${g.id}.-`, `${minus.id}.t`, 'dblue', 0.5);

@@ -140,6 +140,24 @@ describe('cabinet challenges', () => {
     expect(ok((x) => x.b.endsWith('.-'))).toEqual(['black', 'dblue']);
   });
 
+  it('the 230 V into a power supply is a power circuit: black, while the contact it shares F1 with stays red', () => {
+    const st = solved(C['rly-signal-in']);
+    const toPsu = st.wires.find((w) => w.b.endsWith('.L'))!;
+    const toContact = st.wires.find((w) => w.b.endsWith('.11'))!;
+    expect(wireChecks(st)[toPsu.id]).toMatchObject({ kind: 'power', color: 'black', ok: true });
+    expect(wireChecks(st)[toContact.id]).toMatchObject({ kind: 'control', color: 'red', ok: true });
+    toPsu.color = 'red';
+    expect(wireChecks(st)[toPsu.id].ok).toBe(false);
+    // Through a terminal block: black all the way.
+    const t4 = solved(C['trm-dc-colours']);
+    const w = t4.wires.find((x) => x.b.endsWith('.L'))!;
+    const x = addDevice(t4, 'term', 0, 180);
+    const psu = w.b;
+    w.b = `${x.id}.t`;
+    const on = addWire(t4, `${x.id}.b`, psu, 'black', 0.75);
+    expect([w, on].map((y) => wireChecks(t4)[y.id].ok)).toEqual([true, true]);
+  });
+
   it('TRM-0-4: 24 V lights need the right polarity, and plus and minus their own colours', () => {
     const def = C['trm-dc-colours'];
     const st = solved(def);

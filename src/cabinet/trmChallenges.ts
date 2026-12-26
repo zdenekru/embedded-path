@@ -90,8 +90,8 @@ const K_DC: KnowledgeCard = {
 const K_ONE_SYSTEM: KnowledgeCard = {
   title: t('One cabinet, one system', 'Jeden rozvaděč, jeden systém'),
   html: t(
-    '<p>The colours matter less than keeping to them. Choose one pair, use it in the whole cabinet and write it on the drawing. In somebody else’s cabinet follow theirs.</p><p><b>Red is not always 24 V.</b> In the same cabinet red also marks AC control circuits: the red wire from F1 to G1 carries 230 V, the red wire from G1’s + carries 24 V. Black can be a power circuit just as well as 0 V. A colour is a hint: read the marker, look at the schematic and <b>measure</b> before you touch.</p><p>Swapped poles: an LED light only stays dark, but electronics without protection against it can be destroyed.</p>',
-    '<p>Na barvách záleží míň než na tom, aby ses jich držel. Vyber jednu dvojici, použij ji v celém rozvaděči a napiš ji do výkresu. V cizím rozvaděči se drž té jejich.</p><p><b>Červená není vždycky 24 V.</b> Ve stejném rozvaděči značí i ovládací obvody AC: červený vodič z F1 do G1 nese 230 V, červený z + zdroje G1 nese 24 V. A černá může být silový obvod stejně dobře jako 0 V. Barva je jen nápověda: přečti bužírku, podívej se do schématu a než sáhneš, <b>změř to</b>.</p><p>Prohozené póly: LED světlo jen nesvítí, ale elektroniku bez ochrany proti přepólování to může zničit.</p>',
+    '<p>The colours matter less than keeping to them. Choose one pair, use it in the whole cabinet and write it on the drawing. In somebody else’s cabinet follow theirs.</p><p><b>Red is not always 24 V.</b> In the same cabinet red also marks AC control circuits: a red wire to a contactor’s coil carries 230 V, the red wire from G1’s + carries 24 V. Black too: from F1 to G1 it is a power circuit at 230 V, from G1’s − it is 0 V. A colour is a hint: read the marker, look at the schematic and <b>measure</b> before you touch.</p><p>Swapped poles: an LED light only stays dark, but electronics without protection against it can be destroyed.</p>',
+    '<p>Na barvách záleží míň než na tom, aby ses jich držel. Vyber jednu dvojici, použij ji v celém rozvaděči a napiš ji do výkresu. V cizím rozvaděči se drž té jejich.</p><p><b>Červená není vždycky 24 V.</b> Ve stejném rozvaděči značí i ovládací obvody AC: červený vodič k cívce stykače nese 230 V, červený z + zdroje G1 nese 24 V. S černou je to stejné: z F1 do G1 je to silový obvod na 230 V, z − zdroje G1 je to 0 V. Barva je jen nápověda: přečti bužírku, podívej se do schématu a než sáhneš, <b>změř to</b>.</p><p>Prohozené póly: LED světlo jen nesvítí, ale elektroniku bez ochrany proti přepólování to může zničit.</p>',
   ),
   wiki: 'Electrical_polarity',
 };
@@ -303,7 +303,7 @@ const LIGHTS = ['P1', 'E1'];
 const dcColours: CabinetChallengeDef = {
   id: 'trm-dc-colours',
   title: t('Plus and minus', 'Plus a mínus'),
-  brief: t('Power supply G1 turns 230 V into 24 V DC. Feed it through F1 (B6): L in red (230 V control), N in light blue. Then take its + and − to two 24 V lights: beacon P1 on X2 and work light E1 on X3. Pick one colour for every plus wire and another for every minus wire, so that anyone can tell them apart: plus in red or dark blue, minus in black or dark blue. Two wires may share a clamp of G1.', 'Zdroj G1 dělá z 230 V stejnosměrných 24 V. Napájej ho přes F1 (B6): L červeně (ovládání 230 V), N světle modře. Pak veď jeho + a − ke dvěma světlům na 24 V: k majáku P1 na X2 a k pracovnímu světlu E1 na X3. Vyber jednu barvu pro všechny vodiče plus a jinou pro všechny vodiče minus, aby je každý rozeznal: plus červeně nebo tmavě modře, minus černě nebo tmavě modře. Do jedné svorky G1 smí dva vodiče.'),
+  brief: t('Power supply G1 turns 230 V into 24 V DC. Feed it through F1 (B6): L in black (what feeds a power supply is a power circuit), N in light blue. Then take its + and − to two 24 V lights: beacon P1 on X2 and work light E1 on X3. Pick one colour for every plus wire and another for every minus wire, so that anyone can tell them apart: plus in red or dark blue, minus in black or dark blue. Two wires may share a clamp of G1.', 'Zdroj G1 dělá z 230 V stejnosměrných 24 V. Napájej ho přes F1 (B6): L černě (napájení zdroje je silový obvod), N světle modře. Pak veď jeho + a − ke dvěma světlům na 24 V: k majáku P1 na X2 a k pracovnímu světlu E1 na X3. Vyber jednu barvu pro všechny vodiče plus a jinou pro všechny vodiče minus, aby je každý rozeznal: plus červeně nebo tmavě modře, minus černě nebo tmavě modře. Do jedné svorky G1 smí dva vodiče.'),
   success: t('Both lights shine, and one look tells plus from minus. The next person to open this cabinet will thank you, and still measure first.', 'Obě světla svítí a stačí jeden pohled, aby bylo jasné, co je plus a co minus. Kdo rozvaděč otevře po tobě, poděkuje ti, a stejně si to nejdřív změří.'),
   intro: {
     kicker: t('Terminals & Wires · 24 V DC', 'Svorky a vodiče · 24 V DC'),
@@ -359,7 +359,7 @@ const dcColours: CabinetChallengeDef = {
     const f = b.put('mcb1', 0, 40);
     const g = b.put('psu', 0, 80);
     b.wire('X1L.b', `${f.id}.1`, 'black', 2.5);
-    b.wire(`${f.id}.2`, `${g.id}.L`, 'red', 0.75);
+    b.wire(`${f.id}.2`, `${g.id}.L`, 'black', 0.75);
     b.wire(`${g.id}.N`, 'X1N.b', 'lblue', 0.75);
     for (const x of ['X2', 'X3']) {
       b.wire(`${g.id}.+`, `${x}P.t`, 'red', 0.75);

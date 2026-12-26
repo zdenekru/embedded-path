@@ -8,7 +8,7 @@
 import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
-import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, termLabel, type WireColor } from './parts';
+import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, isTerminal, size, sizeFor, termLabel, type WireColor } from './parts';
 import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
@@ -574,12 +574,14 @@ export function kindName(k: WireKind, pole: WireCheck['pole'] = null): string {
   }
 }
 
-/** A terminal of a power circuit: a power breaker, a contactor's main contact, a load's output terminal. */
+/** A terminal of a power circuit: a power breaker, a contactor's main contact, a load's output terminal,
+ * a power supply's 230 V input (IEC 60204-1 counts what feeds the control supply as a power circuit). */
 function powerTerm(d: Device | undefined, term: string): boolean {
   if (!d) return false;
   if (d.type === 'mcb3' || d.type === 'mcb3n' || d.type === 'mcb1c' || d.type === 'mcb1d' || d.type === 'mpcb') return true;
   if (d.type === 'rcd') return term === '1' || term === '2';
   if (d.type === 'km') return ['1', '2', '3', '4', '5', '6'].includes(term);
+  if (d.type === 'psu') return term === 'L';
   return Boolean(d.fixed && d.power);
 }
 
@@ -608,6 +610,9 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
   };
   const perTerm: Record<string, number> = {};
   for (const k of [...st.cores.map((c) => c.term), ...st.wires.flatMap((w) => [w.a, w.b])]) perTerm[k] = (perTerm[k] ?? 0) + 1;
+  /** Nets that feed a power supply: a wire from a breaker through a terminal block to it may be the shared trunk of power and control. */
+  const psuNets = new Set(st.devs.filter((d) => d.type === 'psu').map((d) => uf.f(`${d.id}.L`)));
+  const passes = (d: Device | undefined): boolean => Boolean(d && (isBreaker(d.type) || isTerminal(d.type)));
   const res: Record<string, WireCheck> = {};
   const peWires: string[] = [];
   let powerNeed = 1;
@@ -653,6 +658,7 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       // A motor breaker can be turned up to the top of its range: the wire must take that.
       prot = p.adjust ? `${b.name} ${p.pn} ≤ ${p.rating} A` : `${b.name} ${p.curve}${p.rating}`;
       color = kind === 'control' ? 'red' : 'black';
+      if (kind === 'control' && psuNets.has(r) && ends.every((e) => passes(e.d))) also = ['black'];
       need = Math.max(sizeFor(p.rating ?? 0), kind === 'control' ? 0.75 : 0);
       if (kind === 'power') powerNeed = Math.max(powerNeed, need);
     }
