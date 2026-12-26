@@ -38,9 +38,10 @@ describe('hex map layout', () => {
   it('lists only challenges that exist (breadboard, PCB, cabinet or PLC)', async () => {
     const { CHALLENGES } = await import('../challenge/challenges');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
+    const { AIR_CHALLENGES } = await import('../air/airChallenges');
     const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const { PLC_CHALLENGES } = await import('../plc/plcChallenges');
-    for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c] ?? CAB_CHALLENGES[c] ?? PLC_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
+    for (const x of HEXES) for (const c of x.challenges) expect(Boolean(CHALLENGES[c] ?? PCB_CHALLENGES[c] ?? CAB_CHALLENGES[c] ?? PLC_CHALLENGES[c] ?? AIR_CHALLENGES[c]), `${x.id}: ${c}`).toBe(true);
   });
 
   it('gives every main hex with challenges exactly one test diamond, with a question bank', () => {

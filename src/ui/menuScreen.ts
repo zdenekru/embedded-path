@@ -2,6 +2,7 @@ import { track } from '../analytics';
 import type { Screen } from '../challenge/challengeScreen';
 import { clearSandbox } from '../challenge/sandbox';
 import { clearMaker } from '../pcb/pcbMaker';
+import { clearAir } from '../air/airSave';
 import { clearPrograms } from '../plc/save';
 import { store } from '../state/store';
 import { fullscreenButton, modal, nightButton, soundButton } from './chrome';
@@ -31,6 +32,7 @@ export function menuScreen(nav: MenuNav): Screen {
           clearSandbox();
           clearMaker();
           clearPrograms();
+          clearAir();
           reset.hidden = true;
           play.textContent = t('Start', 'Začít');
         },

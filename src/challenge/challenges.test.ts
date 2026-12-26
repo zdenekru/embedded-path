@@ -696,11 +696,12 @@ describe('Datasheets', () => {
     const { DATASHEETS, PART_NUMBERS, partNumbersIn } = await import('../circuit/datasheets');
     const { HEXES } = await import('../map/hexes');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
+    const { AIR_CHALLENGES } = await import('../air/airChallenges');
     const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const { PLC_CHALLENGES } = await import('../plc/plcChallenges');
     const { PLC_PRACTICE } = await import('../practice/plcPractice');
     const texts: string[] = [];
-    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE]) {
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
       texts.push(def.title, def.brief, def.success, ...def.knowledge.flatMap((k) => [k.title, k.html]));
       if (def.intro) texts.push(def.intro.headline, def.intro.body, ...def.intro.tools, ...def.intro.knowledge);
     }
@@ -721,10 +722,11 @@ describe('Datasheets', () => {
   it('Wikipedia links explain the topic, never a single part (parts get their datasheet)', async () => {
     const { DATASHEETS } = await import('../circuit/datasheets');
     const { PCB_CHALLENGES } = await import('../pcb/pcbChallenges');
+    const { AIR_CHALLENGES } = await import('../air/airChallenges');
     const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const { PLC_CHALLENGES } = await import('../plc/plcChallenges');
     const { PLC_PRACTICE } = await import('../practice/plcPractice');
-    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE]) {
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
       for (const card of def.knowledge) {
         const article = decodeURIComponent(card.wiki.split('#')[0]).toUpperCase();
         for (const pn of Object.keys(DATASHEETS)) expect(article.includes(pn.toUpperCase()), `${def.id} “${card.title}” links to ${card.wiki}`).toBe(false);

@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { belt, gate, levelTank, oven, panel, tank, trafficLight } from '../plc/plants';
 import { BASE, CARDS, COUNTED, MORE, TIMED, blinks, type PlcChallengeDef } from '../plc/plcChallenges';
 import { ST_CARDS as ST, ST_LEVELS, ST_WORDS } from '../plc/stChallenges';
+import { AIR_PRACTICE } from './airPractice';
 import { fbdPractice } from './fbdPractice';
 
 const { K_LADDER, K_SCAN, K_ANDOR, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_NCIN, K_STOPNC, K_SEQ } = CARDS;
@@ -414,4 +415,4 @@ const LADDER_AND_TEXT: PlcPracticeDef[] = [
   },
 ];
 
-export const PLC_PRACTICE: PlcPracticeDef[] = [...LADDER_AND_TEXT, ...fbdPractice([...LADDER_AND_TEXT, ...ST_LEVELS])];
+export const PLC_PRACTICE: PlcPracticeDef[] = [...LADDER_AND_TEXT, ...fbdPractice([...LADDER_AND_TEXT, ...ST_LEVELS]), ...AIR_PRACTICE];

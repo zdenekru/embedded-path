@@ -6249,3 +6249,226 @@ body.col-resizing .maker-workbench .panel {
     flex: none;
   }
 }
+
+/* ===================================================================== the air bench (Pneumatics) */
+
+.air-bench {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-bottom: 8px;
+}
+.air-bench .btn[hidden] {
+  display: none;
+}
+.air-strip {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.air-slide {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.air-slide input {
+  width: 130px;
+  height: 28px;
+  accent-color: var(--primary);
+}
+.air-slide b {
+  min-width: 58px;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.air-hold {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.air-hold:active {
+  background: var(--good);
+  color: #fff;
+}
+.air-screen > .hint {
+  position: static;
+  flex: none;
+  margin: 0 16px 10px;
+}
+.air-parts {
+  font-size: 13px;
+  color: var(--text-2);
+}
+.air-parts summary {
+  cursor: pointer;
+}
+.air-parts ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.air-svg {
+  --l: #2a2f33;
+  --hose: #8b949b;
+  --air: #2f8bff;
+}
+.air-svg.plan {
+  --l: var(--sch-line);
+  --hose: var(--sch-muted);
+}
+.air-l {
+  fill: none;
+  stroke: var(--l);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.air-f {
+  fill: var(--l);
+}
+.air-box {
+  fill: var(--sch-paper);
+  stroke: var(--l);
+  stroke-width: 1.8;
+}
+.air-box.on {
+  fill: color-mix(in srgb, var(--sch-paper) 84%, var(--air));
+}
+.air-box.hot {
+  fill: color-mix(in srgb, var(--sch-paper) 50%, #ffc020);
+}
+.air-frame {
+  fill: none;
+  stroke: var(--sch-muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 9 4 2 4;
+}
+.air-in {
+  fill: var(--air);
+}
+.air-spring .air-l {
+  stroke: #59616a;
+}
+.air-id,
+.air-n,
+.air-p {
+  font: 700 15px var(--font);
+  fill: var(--sch-text);
+  pointer-events: none;
+}
+.air-n {
+  font: 600 13px var(--mono);
+  fill: var(--sch-muted);
+}
+.air-p {
+  font-size: 13px;
+  fill: var(--sch-volt);
+}
+.air-svg:not(.plan) :is(.air-id, .air-n) {
+  fill: var(--desk-text);
+}
+.air-svg:not(.plan) .air-id.dark {
+  fill: #22282c;
+}
+.air-svg:not(.plan) .air-p {
+  fill: #8fc3ff;
+}
+.air-y {
+  font: 700 14px var(--font);
+  fill: #fff;
+}
+.air-hose .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+}
+.air-hose .line {
+  fill: none;
+  stroke: var(--hose);
+  stroke-width: 7;
+  stroke-linejoin: round;
+}
+.plan .air-hose .line {
+  stroke-width: 2.4;
+}
+.air-hose.full .line {
+  stroke: var(--air);
+}
+.air-hose.sel .line {
+  stroke: #ff9a3c;
+}
+.air-hose,
+.air-ctl {
+  cursor: pointer;
+}
+.air-port {
+  fill: #3a4046;
+  stroke: #e8ecef;
+  stroke-width: 1.6;
+  cursor: crosshair;
+}
+.plan .air-port {
+  fill: var(--sch-line);
+  stroke: var(--sch-paper);
+}
+.air-port.free {
+  fill: var(--sch-paper);
+  stroke: var(--sch-volt);
+  stroke-width: 2.4;
+}
+.air-port.from {
+  fill: #ff9a3c;
+}
+.air-drag {
+  fill: none;
+  stroke: #ff9a3c;
+  stroke-width: 4;
+  stroke-dasharray: 8 5;
+  pointer-events: none;
+}
+.air-leak path {
+  fill: none;
+  stroke: #ff6a5c;
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: air-leak 0.35s infinite alternate;
+}
+@keyframes air-leak {
+  to {
+    opacity: 0.35;
+  }
+}
+.air-case {
+  fill: #d9843b;
+  stroke: #8a4d17;
+}
+.air-wall {
+  fill: #6d767d;
+}
+.air-lcd {
+  fill: #1d2421;
+  stroke: #6d767d;
+}
+.air-lcd-t {
+  font: 700 17px var(--mono);
+  fill: #7dffa0;
+}
+@media (max-width: 900px) {
+  .air-bench {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+  }
+  .air-strip {
+    margin: 0 8px 8px;
+    padding: 6px 10px;
+    gap: 4px 12px;
+  }
+  .air-screen > .hint {
+    margin: 0 8px 8px;
+  }
+}

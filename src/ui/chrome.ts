@@ -1,5 +1,6 @@
 import { clearSandbox } from '../challenge/sandbox';
 import { clearMaker } from '../pcb/pcbMaker';
+import { clearAir } from '../air/airSave';
 import { clearCabinets } from '../cabinet/model';
 import { clearPrograms } from '../plc/save';
 import { DEV_MODE } from '../devMode';
@@ -48,6 +49,7 @@ function devRestartButton(scoped?: TopbarOptions['devRestart']): HTMLButtonEleme
       clearMaker();
       clearCabinets();
       clearPrograms();
+      clearAir();
       location.reload();
     },
     { text: t('Dev: Restart', 'Dev: Znovu'), cls: 'dev' },

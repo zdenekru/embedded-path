@@ -5,6 +5,8 @@
  * Every goal plays a scene with the player's program on a machine of its own (rig.ts).
  */
 
+import { airLevels } from './airLevels';
+import { pair, press } from './airPlants';
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import { FB_TYPES, type FbType } from './fbd';
@@ -667,11 +669,12 @@ const knock: PlcChallengeDef = {
   solve: 'DI1 = S:M1\nM1 !C1.Q TON:T1:3000 =\nC1.Q TON:T2:2000 =\n(T1.Q | T2.Q) = R:M1 M2\nDI1 CTU:C1:3:M2 = DO1',
 };
 
-/** In the order they are played: PLC, PLC-1, LDA, LDA-1, LDA-2, LDB, LDB-1, LDB-2. */
+/** In the order they are played: PLC, PLC-1, LDA, LDA-1, LDA-2, LDB, LDB-1, LDB-2; then those of Pneumatics. */
 export const PLC_LEVELS: PlcChallengeDef[] = [
   firstRung, lastWins, fixAddress, fixNc,
   andOr, startStop, twoStations, gateDef, alarm, faultTrip, toggle, stepLights,
   startWarning, stairs, boxes, parking, blink, mixer, service, knock,
+  ...airLevels({ K_HOLD, K_LOCK, K_SR, K_ANDOR }, BASE, MORE),
 ];
 /** Some of them are ladder or Structured Text levels once more, in blocks. */
 export const FBD_LEVELS: PlcChallengeDef[] = fbdLevels([...PLC_LEVELS, ...ST_LEVELS]);
@@ -706,6 +709,9 @@ export const FREE_PLANTS: Plant[] = [
   belt('belt'),
   carPark('car-park'),
   trafficLight('traffic-light'),
+  press('press', { by: 'button' }),
+  press('press-two', { by: 'two' }),
+  pair('clamp-drill', 'drill'),
 ];
 /** Machines on the analog terminals: for Structured Text and function blocks. */
 export const ANALOG_PLANTS: Plant[] = [

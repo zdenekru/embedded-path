@@ -59,30 +59,30 @@ export const VIEW = { w: 400, h: 250 };
 
 /* ------------------------------------------------------------------ drawing helpers */
 
-const T = (x: number, y: number, txt: string, cls = 'pl-t', anchor = 'middle'): string => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${txt}</text>`;
-const R = (x: number, y: number, w: number, h: number, fill: string, ex = ''): string => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w}" height="${h}" fill="${fill}" ${ex}/>`;
+export const T = (x: number, y: number, txt: string, cls = 'pl-t', anchor = 'middle'): string => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}">${txt}</text>`;
+export const R = (x: number, y: number, w: number, h: number, fill: string, ex = ''): string => `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w}" height="${h}" fill="${fill}" ${ex}/>`;
 const glow = (x: number, y: number, r: number, c: string): string => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity=".35"/>`;
 
-type Tint = 'green' | 'red' | 'white' | 'yellow' | 'blue' | 'black';
+export type Tint = 'green' | 'red' | 'white' | 'yellow' | 'blue' | 'black';
 const TINT: Record<Tint, [on: string, off: string]> = {
   green: ['#4cff6a', '#2c6b38'], red: ['#ff5145', '#7d2822'], white: ['#ffffff', '#9a9c9e'], yellow: ['#ffcf33', '#80681c'], blue: ['#5bb0ff', '#28527c'], black: ['#3a3d40', '#202224'],
 };
 const FACE: Record<Tint, string> = { green: '#2e9e3e', red: '#d32f2f', white: '#e8e8e6', yellow: '#e0b020', blue: '#2f73b8', black: '#2b2e31' };
 
-function button(key: string, x: number, y: number, c: Tint, down: boolean, sym: string, name: string): string {
+export function button(key: string, x: number, y: number, c: Tint, down: boolean, sym: string, name: string): string {
   return `<g data-ctl="${key}" class="pl-ctl"><title>${sym} ${name}: ${t('hold to press', 'podrž pro stisk')}</title><rect x="${x - 26}" y="${y - 22}" width="52" height="62" fill="transparent"/>`
     + `<circle cx="${x}" cy="${y}" r="17" fill="#c9cdd0" stroke="#6d7378"/><circle cx="${x}" cy="${y + (down ? 1 : 0)}" r="${down ? 11.5 : 13}" fill="${FACE[c]}" stroke="${down ? '#000' : '#fff'}" stroke-opacity=".5" stroke-width="1.5"/>`
     + T(x, y + 29, sym, 'pl-s') + T(x, y + 40, name) + '</g>';
 }
 
-function knob(key: string, x: number, y: number, on: boolean, sym: string, name: string): string {
+export function knob(key: string, x: number, y: number, on: boolean, sym: string, name: string): string {
   return `<g data-ctl="${key}" class="pl-ctl"><title>${sym} ${name}: ${t('tap to turn', 'klepnutím otočíš')}</title><rect x="${x - 26}" y="${y - 22}" width="52" height="62" fill="transparent"/>`
     + `<circle cx="${x}" cy="${y}" r="17" fill="#c9cdd0" stroke="#6d7378"/><circle cx="${x}" cy="${y}" r="13" fill="#24272a"/>`
     + `<g transform="rotate(${on ? 45 : -45} ${x} ${y})"><rect x="${x - 3.5}" y="${y - 13}" width="7" height="26" rx="3" fill="#4a4f54"/><rect x="${x - 1}" y="${y - 12}" width="2" height="9" fill="#fff"/></g>`
     + T(x - 17, y - 14, '0', 'pl-n') + T(x + 17, y - 14, 'I', 'pl-n') + T(x, y + 29, sym, 'pl-s') + T(x, y + 40, name) + '</g>';
 }
 
-function lamp(x: number, y: number, c: Tint, on: boolean, sym: string, name: string): string {
+export function lamp(x: number, y: number, c: Tint, on: boolean, sym: string, name: string): string {
   return (on ? glow(x, y, 27, TINT[c][0]) : '') + `<circle cx="${x}" cy="${y}" r="16" fill="#c9cdd0" stroke="#6d7378"/><circle cx="${x}" cy="${y}" r="12.5" fill="${TINT[c][on ? 0 : 1]}" stroke="#111" stroke-opacity=".4"/>`
     + (on ? `<ellipse cx="${x - 4}" cy="${y - 5}" rx="4" ry="2.5" fill="#fff" opacity=".7"/>` : '') + T(x, y + 29, sym, 'pl-s') + T(x, y + 40, name);
 }
@@ -94,7 +94,7 @@ function motor(x: number, y: number, turn: number, on: boolean, sym: string, nam
     + T(x, y + 32, sym, 'pl-s') + T(x, y + 43, name);
 }
 
-function horn(x: number, y: number, on: boolean, sym: string, name: string): string {
+export function horn(x: number, y: number, on: boolean, sym: string, name: string): string {
   return `<path d="M${x - 14} ${y - 5}h9l12 -9v28l-12 -9h-9z" fill="${on ? '#ffcf33' : '#7d868d'}" stroke="#333"/>`
     + (on ? [6, 11, 16].map((r) => `<path d="M${x + 7 + r * 0.6} ${y - r}a${r * 1.4} ${r * 1.4} 0 0 1 0 ${2 * r}" fill="none" stroke="#e0a020" stroke-width="2"/>`).join('') : '')
     + T(x, y + 32, sym, 'pl-s') + T(x, y + 43, name);

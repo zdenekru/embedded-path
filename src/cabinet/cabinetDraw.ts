@@ -549,7 +549,7 @@ function field(st: CabinetState): string {
     loads.forEach((l, i) => {
       const bx = start + i * span;
       s += `<path d="M${gx} ${b + 28} L${gx} ${b + 32} Q${gx} ${b + 38} ${bx + 55} ${b + 38} L${bx + 55} ${b + 42}" fill="none" stroke="#55595d" stroke-width="7"/>`;
-      if (l.io) s += `<text x="16" y="${b + 66}" font-size="13" font-weight="700" fill="#e6e9eb">${l.name}</text><rect x="${MACHINE_BOX.x - 4}" y="${b + 38}" width="${MACHINE_BOX.w + 8}" height="${MACHINE_BOX.h + 8}" rx="8" fill="#55595d"/>`;
+      if (l.io) s += `<text x="16" y="${b + 66}" font-size="13" font-weight="700" fill="#e6e9eb">${l.name}</text><rect x="${MACHINE_BOX.x - 4}" y="${b + 38}" width="${MACHINE_BOX.w + 8}" height="${MACHINE_BOX.h + 8}" rx="8" fill="#c9cdd0"/>`;
       else s += loadArt(st, l, bx, b + 42);
     });
   }

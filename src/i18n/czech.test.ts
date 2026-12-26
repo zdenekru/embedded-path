@@ -51,6 +51,17 @@ describe('the game in Czech', () => {
     expect(CAB['rly-first-rail'].title).toBe('První lišta');
   });
 
+  it('writes every air level and its parts in Czech', async () => {
+    const { AIR_LEVELS } = await import('../air/airChallenges');
+    const { PRODUCTS } = await import('../air/air');
+    for (const c of AIR_LEVELS) {
+      const texts = [c.title, c.brief, c.success, c.tip, ...c.goals.map((g) => g.label), ...(c.intro ? [c.intro.kicker, c.intro.headline, c.intro.body, ...c.intro.tools, ...c.intro.knowledge] : []), ...c.knowledge.flatMap((k) => [k.title, k.html])];
+      for (const s of texts) expect(broken(s), `${c.id}: ${s}`).toBe(false);
+    }
+    for (const p of Object.values(PRODUCTS)) expect(broken(`${p.name} ${p.what}`), p.name).toBe(false);
+    expect(AIR_LEVELS[1].title).toBe('Tlačit i táhnout');
+  });
+
   it('writes every PLC level, challenge and machine in Czech', async () => {
     const { PLC_LEVELS, FBD_LEVELS, FREE_PLANTS, ANALOG_PLANTS } = await import('../plc/plcChallenges');
     const { ST_LEVELS } = await import('../plc/stChallenges');

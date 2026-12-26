@@ -85,6 +85,13 @@ export function playFuse(): void {
   hiss(ac, t, 0.35, 0.22, 5000);
 }
 
+/** A valve letting the air of a cylinder out through its silencer. */
+export function playAir(): void {
+  const ac = audio();
+  if (!ac) return;
+  hiss(ac, ac.currentTime + 0.005, 0.22, 0.12, 3800);
+}
+
 /** The dial clicking into a position. */
 export function playClick(): void {
   const ac = audio();

@@ -14,6 +14,8 @@ import { makerFromBreadboard } from './pcb/fromBreadboard';
 import { PCB_MAKER_GATE, loadMaker, makerKit, saveMaker } from './pcb/pcbMaker';
 import { pcbMakerScreen } from './pcb/pcbMakerScreen';
 import { menuScreen } from './ui/menuScreen';
+import { AIR_CHALLENGES } from './air/airChallenges';
+import { airScreen } from './air/airScreen';
 import { cabinetScreen } from './cabinet/cabinetScreen';
 import { cabinetSandbox, cabinetSandboxBin } from './cabinet/sandbox';
 import { CAB_CHALLENGES } from './cabinet/cabChallenges';
@@ -65,6 +67,11 @@ function toChallenge(hexId: string, challengeId: string): void {
   const board = PCB_CHALLENGES[challengeId];
   if (hex && board) {
     show(pcbScreen(board, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+    return;
+  }
+  const air = AIR_CHALLENGES[challengeId];
+  if (hex && air) {
+    show(airScreen(air, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
     return;
   }
   const cab = CAB_CHALLENGES[challengeId];
