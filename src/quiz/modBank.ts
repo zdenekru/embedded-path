@@ -121,4 +121,49 @@ export const MODBUS_QUESTIONS: QuestionGen[] = [
       [t('Open port 502 to the internet', 'Otevřít port 502 do internetu'), t('Open port 502, but keep the address secret', 'Otevřít port 502, ale adresu tajit'), t('Set a Modbus password', 'Nastavit v Modbusu heslo')],
       t('Modbus has no password: whoever reaches the device can use it. So nobody from outside may reach it.', 'Modbus žádné heslo nemá: kdo se k zařízení dostane, může ho používat. Zvenku se k němu proto nesmí dostat nikdo.')),
   },
+  {
+    id: 'mod-setpoint',
+    make(rng) {
+      const v = pick(rng, [15, 25, 35, 45, 70, 85]);
+      return {
+        kind: 'number',
+        prompt: t(`A valve takes its setpoint in tenths of a percent. You want it ${v} % open. Which number do you write?`, `Ventil bere žádanou polohu v desetinách procenta. Chceš ho otevřít na ${v} %. Jaké číslo zapíšeš?`),
+        unit: '',
+        answer: v * 10,
+        tolerance: 0,
+        explain: t(`${v} % is ${v * 10} tenths of a percent.`, `${v} % je ${v * 10} desetin procenta.`),
+      };
+    },
+  },
+  {
+    id: 'mod-status-bits',
+    make(rng) {
+      const set = pick(rng, [[0, 1], [0, 3], [1, 2], [0, 1, 3], [0, 2, 3], [1, 4]]);
+      const sum = set.reduce((a, b) => a + (1 << b), 0);
+      return {
+        kind: 'number',
+        prompt: t(`In a status register these bits are 1 and all others 0: ${set.join(', ')}. Bits count from 0. Which number do you read?`, `Ve stavovém registru jsou v jedničce tyto bity a ostatní v nule: ${set.join(', ')}. Bity se počítají od 0. Jaké číslo přečteš?`),
+        unit: '',
+        answer: sum,
+        tolerance: 0,
+        explain: t(`Bit 0 is worth 1, each next one twice as much: ${set.map((b) => 1 << b).join(' + ')} = ${sum}.`, `Bit 0 má váhu 1, každý další dvakrát větší: ${set.map((b) => 1 << b).join(' + ')} = ${sum}.`),
+      };
+    },
+  },
+  {
+    id: 'mod-echo',
+    make: (rng) => choice(rng,
+      t('You write a setpoint with function 06 and the valve sends the same message back. What do you know for sure?', 'Funkcí 06 zapíšeš žádanou polohu a ventil pošle zpátky stejnou zprávu. Co víš jistě?'),
+      t('The order has arrived', 'Povel dorazil'),
+      [t('The valve has reached the position', 'Ventil dojel na polohu'), t('The valve is moving', 'Ventil se pohybuje'), t('The order was refused', 'Povel byl odmítnut')],
+      t('The echo only confirms the write. Read the position back to see what the valve did.', 'Ozvěna jen potvrzuje zápis. Co ventil udělal, poznáš, až si přečteš polohu.')),
+  },
+  {
+    id: 'mod-estop',
+    make: (rng) => choice(rng,
+      t('Which signal must never depend on Modbus?', 'Který signál nesmí nikdy záviset na Modbusu?'),
+      t('The emergency stop', 'Nouzové zastavení'),
+      [t('The operating hours', 'Provozní hodiny'), t('The setpoint of a valve', 'Žádaná poloha ventilu'), t('The pressure in a chamber', 'Tlak v komoře')],
+      t('A cable can be pulled out and a message can get lost. The emergency stop has wires of its own to a safety relay.', 'Kabel jde vytáhnout a zpráva se může ztratit. Nouzové zastavení má vlastní vodiče do bezpečnostního relé.')),
+  },
 ];

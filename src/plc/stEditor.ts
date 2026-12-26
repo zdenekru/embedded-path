@@ -67,7 +67,7 @@ export function stEditor(host: EditorHost): ProgramEditor {
   let text = host.text;
   let done: { text: string; prog: StProgram | null; error: StErr | null } | null = null;
   const built = (): { prog: StProgram | null; error: StErr | null } => {
-    if (done?.text !== text) done = { text, ...compile(text, words) };
+    if (done?.text !== text) done = { text, ...compile(text, words, def.plant.net?.vars) };
     return done;
   };
   let undo: { text: string; caret: number }[] = [];

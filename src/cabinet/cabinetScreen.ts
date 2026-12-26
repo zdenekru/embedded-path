@@ -28,8 +28,9 @@ import type { CabinetChallengeDef } from './rlyChallenges';
 import { cabinetProject, projectPlc, readCabinetProject } from './project';
 import { netPanel, type NetPanel } from '../net/netPanel';
 import { codePanel, TRY, type CodePanel } from '../plc/codePanel';
-import { langCards, plcSandbox, sandboxSlot, type PlcKit, type PlcLang } from '../plc/plcChallenges';
-import type { Plant } from '../plc/plants';
+import { inLang, langCards, langsOf, plcSandbox, sandboxSlot, type PlcChallengeDef, type PlcKit, type PlcLang } from '../plc/plcChallenges';
+import type { Plant, PlantState } from '../plc/plants';
+import { rowsLive, type Live, type Power } from '../net/net';
 import type { Link } from '../plc/rig';
 import { saveProgram } from '../plc/save';
 import { cabinetSandbox } from './sandbox';
@@ -522,8 +523,19 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   /* ------------------------------------------------------------ the network */
 
+  /** The machine's devices on the network, as they are while no program is running. */
+  const still = def.plc?.plant.fresh();
+  const machineNow = (): PlantState => panel?.machine() ?? still!;
+  const live = (): Live | undefined => {
+    const net = def.plc?.plant.net;
+    return net && { regs: (n) => net.regs(machineNow(), n.id), write: (n, addr, value) => net.write(machineNow(), n.id, addr, value) };
+  };
+  const netPower = (): Power => ({ sw: st.devs.some((d) => d.type === 'esw' && d.st.lit), plc: st.devs.some((d) => d.type === 'patron' && d.st.lit) });
   const network: NetPanel | null = def.net && def.setup.net
     ? netPanel({
+      power: netPower,
+      live,
+      vars: def.plc?.plant.net?.vars ?? [],
       net: () => st.net!,
       setup: def.setup.net,
       notes: def.net.notes,
@@ -577,10 +589,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       out: machine ? [1, 2, 3, 4].map((n) => at(outKey(machine, n))) : mask(a?.st.dout),
       ai: Boolean(machine && at(outKey(machine, 'ai'))),
       ao: Boolean(machine && at(outKey(machine, 'ao'))),
+      ...(def.plc?.plant.net && { net: rowsLive(st.net!, st.setup.net!, netPower(), def.plc.plant.net.vars) }),
     };
   }
 
   const langName = (l: PlcLang | 'none'): string => (l === 'ladder' ? t('Ladder diagram', 'Žebříček') : l === 'st' ? t('Structured Text', 'Strukturovaný text') : l === 'fbd' ? t('Function blocks', 'Funkční bloky') : t('No program', 'Bez programu'));
+
+  const levelLang = (d: PlcChallengeDef): PlcLang => langsOf(d).find((l) => l === st.lang) ?? d.lang ?? 'ladder';
 
   /** The Code window comes with the PLC and goes with it. */
   function syncPlc(): void {
@@ -595,16 +610,28 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       return;
     }
     const lang = free ? free.lang : def.plc?.lang ?? 'ladder';
-    const own = def.plc ?? (free && lang && lang !== 'none' ? plcSandbox(free.kit, free.machine, lang) : null);
+    const own = (def.plc && inLang(def.plc, levelLang(def.plc))) ?? (free && lang && lang !== 'none' ? plcSandbox(free.kit, free.machine, lang) : null);
     if (own) {
-      const slot = free ? sandboxSlot(own.plant.id, own.lang ?? 'ladder') : def.id;
+      const slot = free ? sandboxSlot(own.plant.id, own.lang ?? 'ladder') : `${def.id}${def.plc?.also && own.lang ? `-${own.lang}` : ''}`;
       const bar: HTMLElement[] = [h('span', { class: 'code-lang' }, langName(own.lang ?? 'ladder')), feedEls[1]];
       if (free) {
         const pick = h('select', { class: 'plc-pick', 'aria-label': t('Language', 'Jazyk') }, ...[...free.langs, 'none' as const].map((l) => h('option', { value: l, selected: l === lang }, langName(l))));
         pick.addEventListener('change', () => reopen({ lang: pick.value as PlcLang | 'none' }));
         bar[0] = pick;
       }
-      if (DEV_MODE && def.plc) bar.push(btn(t('Dev: Solution', 'Dev: Řešení'), t('Dev mode: load a right program', 'Vývojářský režim: nahrát správný program'), () => panel?.load(def.plc!.solve), 'dev'));
+      if (def.plc?.also) {
+        const pick = h('select', { class: 'plc-pick', 'aria-label': t('Language', 'Jazyk') }, ...langsOf(def.plc).map((l) => h('option', { value: l, selected: l === (own.lang ?? 'ladder') }, langName(l))));
+        // Each language keeps a program of its own.
+        pick.addEventListener('change', () => {
+          st.lang = pick.value;
+          panel?.destroy();
+          panel = null;
+          codeBody.replaceChildren();
+          update();
+        });
+        bar[0] = pick;
+      }
+      if (DEV_MODE && def.plc) bar.push(btn(t('Dev: Solution', 'Dev: Řešení'), t('Dev mode: load a right program', 'Vývojářský režim: nahrát správný program'), () => panel?.load(own.solve), 'dev'));
       panel = codePanel(own, slot, { toast, wire, goals: renderGoals, blocked, drawn: drawMachine, machineShown: () => Boolean(machine) && shown().includes('cab'), bar });
       codeBody.append(panel.el);
       panel.start();

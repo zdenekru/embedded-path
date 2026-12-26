@@ -12,6 +12,8 @@
  * and an input may name a terminal or a number: `b3 OR DI1 b4`, `=AO1 #5`.
  */
 
+import { NET_VAR } from './ladder';
+
 export type FbType =
   | 'in' | 'num' | 'out'
   | 'not' | 'and' | 'or' | 'xor'
@@ -104,7 +106,7 @@ export interface FbdProgram {
 export const MAX_MS = 3_600_000;
 export const MAX_PV = 9999;
 export const MAX_NUM = 9999;
-const analog = (v: string): boolean => v[0] === 'A';
+const analog = (v: string): boolean => /^A[IO]1$/.test(v);
 
 export const pinsIn = (x: Block): Pin[] => {
   const s = SPEC[x.t].ins;
@@ -212,8 +214,9 @@ export function fbdText(blocks: readonly Block[]): string {
   }).join('\n');
 }
 
-const READ = /^(DI[1-4]|DO[1-4]|AI1)$/;
-const WRITE = /^(DO[1-4]|AO1)$/;
+// Besides the terminals: variables of the network (AtSpeed), as in ladder.ts.
+const READ = /^(DI[1-4]|DO[1-4]|AI1|[A-Z][a-z][A-Za-z]{1,10})$/;
+const WRITE = /^(DO[1-4]|AO1|[A-Z][a-z][A-Za-z]{1,10})$/;
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
 /** Reads a program; what it cannot read is skipped and counted, never thrown (saves from other versions). */
@@ -436,6 +439,8 @@ export class FbdRun {
   out = [false, false, false, false];
   /** Volts on AO1. */
   ao = 0;
+  /** Variables of the network. */
+  net: Record<string, boolean> = {};
 
   constructor(private prog: FbdProgram) {
     for (const x of prog.blocks) this.st[x.id] = fresh(x);
@@ -447,9 +452,11 @@ export class FbdRun {
   /** The sheet changed while it runs: blocks that are still there keep what they remember. */
   swap(prog: FbdProgram): void {
     const old = this.st;
+    const before = new Set(this.prog.blocks.filter((x) => x.t === 'out').map((x) => x.v));
     this.st = {};
     for (const x of prog.blocks) this.st[x.id] = old[x.id]?.t === x.t ? old[x.id] : fresh(x);
     this.prog = prog;
+    for (const v of Object.keys(this.net)) if (before.has(v) && !prog.blocks.some((x) => x.t === 'out' && x.v === v)) this.net[v] = false;
     if (!prog.blocks.some((x) => x.t === 'out' && x.v === 'AO1')) this.ao = 0;
     this.out = this.out.map((on, i) => on && prog.blocks.some((x) => x.t === 'out' && x.v === `DO${i + 1}`));
   }
@@ -472,10 +479,11 @@ export class FbdRun {
     };
     const pt = x.k;
     switch (x.t) {
-      case 'in': return q(!x.v ? 0 : x.v === 'AI1' ? ai : (x.v[1] === 'I' ? di : was)[Number(x.v[2]) - 1] ?? false);
+      case 'in': return q(!x.v ? 0 : NET_VAR.test(x.v) ? this.net[x.v] ?? false : x.v === 'AI1' ? ai : (x.v[1] === 'I' ? di : was)[Number(x.v[2]) - 1] ?? false);
       case 'num': return q(x.k);
       case 'out':
         if (x.v === 'AO1') this.ao = Number.isFinite(p[0]) ? p[0] : 0;
+        else if (NET_VAR.test(x.v)) this.net[x.v] = Boolean(p[0]);
         else if (x.v) this.out[Number(x.v[2]) - 1] = Boolean(p[0]);
         return;
       case 'not': return q(!p[0]);

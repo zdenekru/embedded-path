@@ -9,6 +9,7 @@ import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import type { PlcChallengeDef } from '../plc/plcChallenges';
 import type { Plant } from '../plc/plants';
+import { linkUp, plug, rowOk, type NetSetup } from '../net/net';
 import { RAIL_MM, TERM_W, builder, contactKey, outKey, type CabinetSetup, type CabinetState, type LoadDef, type StripDef, type StripTermDef } from './model';
 import { FEED_1, allLocked, feed1, wiresOk, type CabinetChallengeDef, type CabinetGoal } from './rlyChallenges';
 import type { SchLayout, SchPin } from './schematicDraw';
@@ -136,19 +137,53 @@ export function wiringGoals(plant: Plant, load: LoadDef): CabinetGoal[] {
   return [...goals, withPlc(wiresOk), withPlc(allLocked)];
 }
 
+/* ---- a machine on the network: the switch is there and wired, A1's cable and its table are the player's ---- */
+
+const LAN = { mask: '255.255.255.0' };
+const plantNet = (): NetSetup => ({
+  nodes: [
+    { id: 'A1', name: 'A1', desc: 'PLC', model: 'patron', ip: '192.168.1.50', ...LAN }, // i18n-ignore (the same in both)
+    { id: 'P1', name: 'P1', desc: t('pump', 'vývěva'), model: 'pump', ip: '192.168.1.41', ...LAN },
+    { id: 'Y1', name: 'Y1', desc: t('valve', 'ventil'), model: 'valve', ip: '192.168.1.40', ...LAN },
+  ],
+  cables: [['P1:lan', 'sw:2'], ['Y1:lan', 'sw:3'], ['pc:lan', 'sw:5']],
+  tool: { ip: '192.168.1.41', count: 5, fmt: 'u16' },
+});
+const powered = (st: CabinetState): { sw: boolean; plc: boolean } => {
+  const { devs } = tryOut(st, []).st;
+  const lit = (type: string): boolean => devs.some((d) => d.type === type && Boolean(d.st.lit));
+  return { sw: lit('esw'), plc: lit('patron') };
+};
+function netGoals(plant: Plant): CabinetGoal[] {
+  const rows = (dir: 'in' | 'out') => (st: CabinetState): boolean => plant.net!.vars.every((v) => v.dir !== dir || rowOk(st.net!, v));
+  const names = (dir: 'in' | 'out'): string => plant.net!.vars.filter((v) => v.dir === dir).map((v) => v.v).join(', ');
+  return [
+    {
+      label: t('A1, P1 and Y1 are plugged into the switch and all of them have a link.', 'A1, P1 i Y1 jsou zapojené do switche a všechny mají spojení.'),
+      met: (st) => {
+        const p = powered(st);
+        return ['A1', 'P1', 'Y1'].every((id) => linkUp(st.net!, st.setup.net!, `${id}:lan`, p) && st.net!.cables.some((c) => [c.a, c.b].includes(`${id}:lan`) && [c.a, c.b].some((k) => k.startsWith('sw:'))));
+      },
+    },
+    { label: t(`The PLC’s table, what it reads: ${names('in')}.`, `Tabulka PLC, co čte: ${names('in')}.`), met: rows('in') },
+    { label: t(`The PLC’s table, what it writes: ${names('out')}.`, `Tabulka PLC, co zapisuje: ${names('out')}.`), met: rows('out') },
+  ];
+}
+
 export function plcCabinetDef(def: PlcChallengeDef): CabinetChallengeDef {
   const { plant } = def;
   const { strip, load } = plantStrip(plant, 1);
   const analog = Boolean(plant.ain || plant.aout);
   const setup: CabinetSetup = {
-    rails: 2, fuseA: 16, feedText: FEED_1, strips: [feed1(), strip], loads: [load],
+    rails: 2, fuseA: 16, feedText: FEED_1, strips: [feed1(), strip], loads: [load], ...(plant.net && { net: plantNet() }),
     // The 230 V side is the same in every level and was learnt before: it is there from the start.
     pre: {
-      parts: [{ id: 'F1', type: 'mcb1', rail: 0, x: 30 }, { id: 'G1', type: 'psu', rail: 0, x: 70 }],
+      parts: [{ id: 'F1', type: 'mcb1', rail: 0, x: 30 }, { id: 'G1', type: 'psu', rail: 0, x: 70 }, ...(plant.net ? [{ id: 'KF1', type: 'esw' as const, rail: 0, x: 145 }] : [])],
       wires: [
         { a: 'X1L.b', b: 'F1.1', color: 'black', cs: 2.5 },
         { a: 'F1.2', b: 'G1.L', color: 'black', cs: 0.75 },
         { a: 'G1.N', b: 'X1N.b', color: 'lblue', cs: 0.75 },
+        ...(plant.net ? [{ a: 'G1.+', b: 'KF1.V1+', color: 'red' as const, cs: 0.75 }, { a: 'G1.-', b: 'KF1.V1-', color: 'dblue' as const, cs: 0.75 }] : []),
       ],
     },
   };
@@ -161,15 +196,16 @@ export function plcCabinetDef(def: PlcChallengeDef): CabinetChallengeDef {
     intro: def.intro,
     knowledge: [...def.knowledge, ...(analog ? [K_ANALOG_WIRE] : []), K_WIRE_PLC],
     setup,
-    bin: ['mcb1', 'psu', 'patron', 'term4', 'term', 'termN', 'termPE'],
+    bin: ['mcb1', 'psu', 'patron', ...(plant.net ? ['esw' as const] : []), 'term4', 'term', 'termN', 'termPE'],
     sch: {
       title: `=A1 PLC · ${plant.title}`,
       fixed: { X1L: { x: 48, y: 45, dir: 1 }, X1N: { x: 84, y: 45, dir: 1 }, X1PE: { x: 138, y: 45, dir: 1 }, ...sheet.fixed },
-      slots: { mcb1: [{ x: 48, y: 110 }], psu: [{ x: 60, y: 225 }], 'patron:pwr': [{ x: 48, y: 365 }], 'patron:in': [{ x: 170, y: 365 }], 'patron:out': [{ x: 310, y: 365 }], 'patron:ana': [{ x: 484, y: 365 }], term4: [0, 1, 2, 3, 4, 5].map((i) => ({ x: 60 + i * 50, y: 450 })), term: [0, 1, 2, 3, 4, 5].map((i) => ({ x: 60 + i * 50, y: 490 })) },
+      slots: { mcb1: [{ x: 48, y: 110 }], psu: [{ x: 60, y: 225 }], ...(plant.net && { esw: [{ x: 84, y: 450 }] }), 'patron:pwr': [{ x: plant.net ? 112 : 48, y: 365 }], 'patron:in': [{ x: 170, y: 365 }], 'patron:out': [{ x: 310, y: 365 }], 'patron:ana': [{ x: 484, y: 365 }], term4: [0, 1, 2, 3, 4, 5].map((i) => ({ x: 60 + i * 50, y: plant.net ? 520 : 450 })), term: [0, 1, 2, 3, 4, 5].map((i) => ({ x: 60 + i * 50, y: plant.net ? 560 : 490 })) },
       loads: { [MACHINE]: sheet.load },
       dense: 'X2',
     },
-    goals: wiringGoals(plant, load),
+    goals: [...wiringGoals(plant, load), ...(plant.net ? netGoals(plant) : [])],
+    ...(plant.net && { net: { notes: [], open: ['net', 'cab'] as ('cab' | 'net')[] } }),
     plc: def,
     solve(st) {
       const b = builder(st);
@@ -177,8 +213,9 @@ export function plcCabinetDef(def: PlcChallengeDef): CabinetChallengeDef {
       const w = (x: string, y: string, color: 'red' | 'dblue' | 'black' = 'dblue'): void => b.wire(x, y, color, 0.75);
       w('G1.+', `${a}.P24`, 'red');
       w('G1.-', `${a}.GND`);
-      w('G1.+', 'X2P.t', 'red');
-      w('G1.-', `${a}.DIGND`);
+      // With the network switch G1's clamps are full: its own go on from there.
+      w(plant.net ? 'KF1.V1+' : 'G1.+', 'X2P.t', 'red');
+      w(plant.net ? 'KF1.V1-' : 'G1.-', `${a}.DIGND`);
       if (plant.outputs.length) {
         w(`${a}.P24`, `${a}.FBD`, 'red');
         w(`${a}.GND`, `${a}.DOGND`);
@@ -191,6 +228,10 @@ export function plcCabinetDef(def: PlcChallengeDef): CabinetChallengeDef {
       for (const o of plant.outputs) w(`X2O${o.n}.t`, `${a}.DO${o.n}`);
       if (plant.ain) w('X2AI.t', `${a}.AI`);
       if (plant.aout) w('X2AO.t', `${a}.AO`);
+      if (plant.net) {
+        plug(st.net!, 'A1:lan', 'sw:1');
+        st.net!.map = Object.fromEntries(plant.net.vars.map(({ v, node, addr, bit, on }) => [v, { node, addr, bit, on }]));
+      }
       st.feed = true;
     },
   };

@@ -5819,6 +5819,7 @@ body.col-resizing .maker-workbench .panel {
   font: 700 13px var(--mono);
   fill: var(--sch-text);
 }
+.fb-v.long { font-size: 10px; }
 .fb-v.big {
   font-size: 18px;
 }
@@ -6599,6 +6600,33 @@ body.col-resizing .maker-workbench .panel {
   min-height: 32px;
   font-size: 13px;
 }
+.net-win .panel-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.net-slot [hidden] { display: none; }
+.net-plan .net-art { fill: #fff; font-size: 10px; font-weight: 700; }
+.net-plan .net-art.dark { fill: #23282c; font-size: 9px; }
+.net-maprow {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.net-mapname {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  padding-bottom: 4px;
+}
+.net-mapname b { font-family: var(--mono); }
+.net-mapname small { color: var(--text-2); }
+.net-mapstate {
+  padding-top: 4px;
+  font-size: 12.5px;
+  color: var(--good);
+}
+.net-mapstate.bad { color: var(--warn); }
 .net-result { padding-top: 12px; }
 .net-msg {
   margin: 0;
@@ -6676,7 +6704,7 @@ body.col-resizing .maker-workbench .panel {
 .net-f.fn, .net-dot.fn { --f: #d08a1c; }
 .net-f.addr, .net-dot.addr { --f: #2f7fd0; }
 .net-f.qty, .net-dot.qty, .net-f.bytes, .net-dot.bytes { --f: #1c9aa0; }
-.net-f.data, .net-dot.data { --f: #3a9d45; }
+.net-f.data, .net-dot.data, .net-f.value, .net-dot.value { --f: #3a9d45; }
 .net-f.ex, .net-dot.ex { --f: #d04a3a; }
 .net-dot {
   display: inline-block;

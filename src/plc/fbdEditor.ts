@@ -122,7 +122,7 @@ export function fbdEditor(host: EditorHost): ProgramEditor {
     live = {
       net: [...svg.querySelectorAll('[data-net]')].map((x) => [x, ...pair(x, 'data-net')]),
       // Volts are neither on nor off: their terminals stay as they are.
-      io: [...svg.querySelectorAll('[data-io]')].map((x): [Element, Block] => [x, byId(x.getAttribute('data-io'))!]).filter(([, x]) => !x.v.startsWith('A')),
+      io: [...svg.querySelectorAll('[data-io]')].map((x): [Element, Block] => [x, byId(x.getAttribute('data-io'))!]).filter(([, x]) => !/^A[IO]1$/.test(x.v)),
       time: [...svg.querySelectorAll('[data-live]')].map((x) => [x, byId(x.getAttribute('data-live'))!]),
       val: [...svg.querySelectorAll('[data-val]')].map((x) => [x, ...pair(x, 'data-val')]),
     };
@@ -150,9 +150,10 @@ export function fbdEditor(host: EditorHost): ProgramEditor {
   function terminals(x: FbType): string[] {
     const outs = def.plant.outputs.map((p) => `DO${p.n}`);
     const num = kit.includes('num');
+    const nets = (dir: 'in' | 'out'): string[] => (def.plant.net?.vars ?? []).filter((v) => v.dir === dir).map((v) => v.v);
     return x === 'in'
-      ? [...def.plant.inputs.map((p) => `DI${p.n}`), ...(num && def.plant.ain ? ['AI1'] : []), ...outs]
-      : [...outs, ...(num && def.plant.aout ? ['AO1'] : [])];
+      ? [...def.plant.inputs.map((p) => `DI${p.n}`), ...(num && def.plant.ain ? ['AI1'] : []), ...nets('in'), ...outs, ...nets('out')]
+      : [...outs, ...nets('out'), ...(num && def.plant.aout ? ['AO1'] : [])];
   }
 
   /** Puts the block in hand down with its middle at p. */

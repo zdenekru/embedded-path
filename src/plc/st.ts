@@ -38,6 +38,8 @@ interface Ctx {
   ai: number;
   dout: boolean[];
   ao: number;
+  /** Variables of the network, by their name in small letters. */
+  net: Record<string, boolean>;
   now: number;
   steps: number;
   /** The loop at work: the line to blame when it never ends. */
@@ -214,10 +216,16 @@ interface FnDef {
 const EXIT = Symbol('exit');
 const RETURN = Symbol('return');
 
-/** Text into a program, or the first thing wrong with it. `words`: what may be used (all, if left out). */
-export function compile(text: string, words?: ReadonlySet<Word>): { prog: StProgram | null; error: StErr | null } {
+/** A variable that comes (in) or goes (out) over the network. */
+export interface NetName {
+  v: string;
+  dir: 'in' | 'out';
+}
+
+/** Text into a program, or the first thing wrong with it. `words`: what may be used (all, if left out); `net`: the network's variables, there without declaring them. */
+export function compile(text: string, words?: ReadonlySet<Word>, net: readonly NetName[] = []): { prog: StProgram | null; error: StErr | null } {
   try {
-    return { prog: new Compiler(text, words).program(), error: null };
+    return { prog: new Compiler(text, words, net).program(), error: null };
   } catch (e) {
     if (e instanceof CompileError) return { prog: null, error: { line: e.line, msg: e.message } };
     throw e;
@@ -232,7 +240,7 @@ class Compiler {
   private readonly fns = new Map<string, FnDef>();
   private loops = 0;
 
-  constructor(text: string, private readonly words?: ReadonlySet<Word>) {
+  constructor(text: string, private readonly words: ReadonlySet<Word> | undefined, private readonly net: readonly NetName[]) {
     this.toks = tokens(text).filter((x) => x.k !== 'note');
     const last = text.split('\n').length;
     this.toks.push({ k: 'end', s: '', line: this.toks.length ? this.toks[this.toks.length - 1].line : last, at: text.length });
@@ -344,7 +352,7 @@ class Compiler {
         if (type.k === 'FB' || type.k === 'ARRAY') this.fail(t('Only a plain variable takes a starting value.', 'Počáteční hodnotu může mít jen obyčejná proměnná.'), at);
         const e = this.fit(this.expr(), type, at);
         try {
-          init = e.ev({ di: [], ai: 0, dout: [], ao: 0, now: 0, steps: 0, loop: 0, seen: null }, {});
+          init = e.ev({ di: [], ai: 0, dout: [], ao: 0, net: {}, now: 0, steps: 0, loop: 0, seen: null }, {});
         } catch {
           init = undefined;
         }
@@ -368,6 +376,7 @@ class Compiler {
     const k = x.s.toLowerCase();
     if (KEYWORDS.has(k) || TYPES.has(k) || FUNCTIONS.has(k)) this.fail(t(`${x.s} is a word of the language: choose another name.`, `${x.s} je slovo jazyka: zvol jiné jméno.`), x.line);
     if (IO.test(k) || k === 'ai1' || k === 'ao1') this.fail(t(`${x.s} is a terminal of the PLC: it is there without declaring it.`, `${x.s} je svorka PLC: je k dispozici i bez deklarace.`), x.line);
+    if (this.net.some((n) => n.v.toLowerCase() === k)) this.fail(t(`${x.s} is a variable of the network: it is there without declaring it.`, `${x.s} je síťová proměnná: je k dispozici i bez deklarace.`), x.line);
     if (this.scope.vars.has(k) || this.fbs.has(k) || this.fns.has(k)) this.fail(t(`The name ${x.s} is taken already.`, `Jméno ${x.s} už je obsazené.`), x.line);
     return x;
   }
@@ -770,6 +779,9 @@ class Compiler {
       this.need('ao', 'AO1', x.line);
       return { name: x.s, type: Q, get: (c) => c.ao, set: (c, _f, v) => void (c.ao = Number(v)) };
     }
+    const nv = this.scope.vars.has(k) ? undefined : this.net.find((n) => n.v.toLowerCase() === k);
+    if (nv?.dir === 'in') this.fail(t(`${x.s} comes from the network: the program can only read it.`, `${x.s} přichází ze sítě: program ji může jen číst.`), x.line);
+    if (nv) return { name: x.s, type: B, get: (c) => c.net[k] ?? false, set: (c, _f, v) => void (c.net[k] = Boolean(v)) };
     const v = this.scope.vars.get(k);
     if (!v) this.unknown(x);
     if (v.readOnly) this.fail(t(`${x.s} is an input of this block: it can only be read here.`, `${x.s} je vstup tohoto bloku: tady se dá jen číst.`), x.line);
@@ -805,7 +817,7 @@ class Compiler {
   private unknown(x: Tok): never {
     const k = x.s.toLowerCase();
     if (/^d[io]\d+$/.test(k) || /^a[io]\d+$/.test(k)) this.fail(t(`The Patron S107 has no ${x.s}: DI1–DI4, DO1–DO4, AI1 and AO1.`, `Patron S107 nemá ${x.s}: má DI1–DI4, DO1–DO4, AI1 a AO1.`), x.line); // i18n-ignore (part name inside)
-    const near = [...[...this.scope.vars.values()].map((v) => v.name), 'DI1', 'DI2', 'DI3', 'DI4', 'DO1', 'DO2', 'DO3', 'DO4', 'AI1', 'AO1'].find((v) => dist(v.toLowerCase(), k) === 1);
+    const near = [...[...this.scope.vars.values()].map((v) => v.name), ...this.net.map((n) => n.v), 'DI1', 'DI2', 'DI3', 'DI4', 'DO1', 'DO2', 'DO3', 'DO4', 'AI1', 'AO1'].find((v) => dist(v.toLowerCase(), k) === 1);
     const hint = near ? t(` Did you mean ${near}?`, ` Nemá tam být ${near}?`) : this.words && !this.words.has('var') ? '' : t(` Declare it under VAR.`, ' Založ ho ve VAR.');
     this.fail(t(`Nothing here is called ${x.s}.`, `Nic se tu nejmenuje ${x.s}.`) + hint, x.line);
   }
@@ -940,6 +952,7 @@ class Compiler {
     }
     if (k === 'ai1') return this.need('ai', 'AI1', x.line), { t: Q, ev: (c) => c.ai };
     if (k === 'ao1') return this.need('ao', 'AO1', x.line), { t: Q, ev: (c) => c.ao };
+    if (!this.scope.vars.has(k) && this.net.some((n) => n.v.toLowerCase() === k)) return { t: B, ev: (c) => c.net[k] ?? false };
     const v = this.scope.vars.get(k);
     if (!v) this.unknown(x);
     if (v.type.k === 'ARRAY') {
@@ -1067,7 +1080,7 @@ export class StRun {
   frame: Frame;
   /** What stopped the PLC, if something did (an endless loop, a division by zero). */
   fault: StErr | null = null;
-  private readonly c: Ctx = { di: [], ai: 0, dout: [false, false, false, false], ao: 0, now: 0, steps: 0, loop: 0, seen: null };
+  private readonly c: Ctx = { di: [], ai: 0, dout: [false, false, false, false], ao: 0, net: {}, now: 0, steps: 0, loop: 0, seen: null };
 
   constructor(private prog: StProgram) {
     this.frame = prog.fresh();
@@ -1088,6 +1101,9 @@ export class StRun {
   }
   get ao(): number {
     return this.c.ao;
+  }
+  get net(): Record<string, boolean> {
+    return this.c.net;
   }
   get program(): StProgram {
     return this.prog;

@@ -219,8 +219,10 @@ export function toText(prog: Program): string {
   return prog.map((r) => `${ser(r.logic)} = ${r.outs.map(elText).join(' ')}`.trim()).join('\n');
 }
 
-const VAR = /^(DI[1-4]|DO[1-4]|M[1-8]|T[1-4]\.Q|C[1-4]\.QD?)$/;
-const COIL_VAR = /^(DO[1-4]|M[1-8])$/;
+/** A variable that comes or goes over the network (AtSpeed): never looks like a terminal, a memory bit or a block. */
+export const NET_VAR = /^[A-Z][a-z][A-Za-z]{1,10}$/;
+const VAR = /^(DI[1-4]|DO[1-4]|M[1-8]|T[1-4]\.Q|C[1-4]\.QD?|[A-Z][a-z][A-Za-z]{1,10})$/;
+const COIL_VAR = /^(DO[1-4]|M[1-8]|[A-Z][a-z][A-Za-z]{1,10})$/;
 export const MAX_MS = 3_600_000;
 export const MAX_PV = 9999;
 

@@ -159,7 +159,7 @@ export function drawFbd(prog: FbdProgram, o: FbdDrawOptions): FbdDraw {
       const d = x.t === 'in' ? `M0 0H${g.w - 12}L${g.w} 20L${g.w - 12} 40H0Z` : `M0 0H${g.w}V40H0L12 20Z`;
       const mid = x.t === 'in' ? 25 : 35;
       const sym = o.sym[x.v] ?? '';
-      s += `<path class="fb-box io" data-io="${x.id}" d="${d}"/>` + T(mid, sym ? 17 : 24, x.v || '?', `fb-v${x.v ? '' : ' unset'}`) + (sym ? T(mid, 31, sym, 'fb-n') : '');
+      s += `<path class="fb-box io" data-io="${x.id}" d="${d}"/>` + T(mid, sym ? 17 : 24, x.v || '?', `fb-v${x.v ? '' : ' unset'}${x.v.length > 5 ? ' long' : ''}`) + (sym ? T(mid, 31, sym, 'fb-n') : '');
     } else if (x.t === 'num') s += `<rect class="fb-box num" width="${g.w}" height="${g.h}" rx="9"/>` + T(g.w / 2, 14, String(Number(x.k.toFixed(4))), 'fb-v');
     else {
       s += `<rect class="fb-box" width="${g.w}" height="${g.h}" rx="3"/>`;

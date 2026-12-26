@@ -17,7 +17,7 @@ import { SCAN_MS } from './ladder';
 import { ladderEditor } from './ladderEditor';
 import type { PlcChallengeDef } from './plcChallenges';
 import { PATRON_VIEW, drawPatron } from './plcDraw';
-import { VIEW, type Control } from './plants';
+import { VIEW, type Control, type PlantState } from './plants';
 import { Rig, type Link } from './rig';
 import { loadProgram, saveProgram } from './save';
 import { compile } from './st';
@@ -44,6 +44,8 @@ export interface CodePanel {
   el: HTMLElement;
   /** Each goal of the program, and last that it was tried on the machine. */
   met(): boolean[];
+  /** The machine as it is now. */
+  machine(): PlantState;
   /** The wiring changed: look again at what comes through. */
   rewire(): void;
   hasControl(key: string): boolean;
@@ -78,6 +80,8 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
   for (const x of def.plant.outputs) syms[`DO${x.n}`] = x.sym;
   if (def.plant.ain) syms.AI1 = def.plant.ain.sym;
   if (def.plant.aout) syms.AO1 = def.plant.aout.sym;
+  const nets = def.plant.net?.vars ?? [];
+  for (const x of nets) syms[x.v] = '';
   const bySym = (list: { n: number; sym: string }[]): Record<number, string> => Object.fromEntries(list.map((x) => [x.n, x.sym]));
 
   /* ---------------------------------------------------------------- the wiring */
@@ -139,7 +143,8 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
   }, { text: t('Reset machine', 'Stroj znovu'), cls: 'small' });
   const ioList = h('table', { class: 'plc-io' });
   ioList.innerHTML = [...def.plant.inputs.map((x) => ({ ...x, v: `DI${x.n}` })), ...def.plant.outputs.map((x) => ({ ...x, v: `DO${x.n}` }))].map((x) => `<tr data-io="${x.v}"><td class="v">${x.v}</td><td class="s">${x.sym}</td><td>${x.name}</td></tr>`).join('')
-    + [{ v: 'AI1', a: def.plant.ain }, { v: 'AO1', a: def.plant.aout }].map(({ v, a }) => (a ? `<tr data-io="${v}"><td class="v">${v}</td><td class="s">${a.sym}</td><td>${a.name} <b class="volts"></b></td></tr>` : '')).join('');
+    + [{ v: 'AI1', a: def.plant.ain }, { v: 'AO1', a: def.plant.aout }].map(({ v, a }) => (a ? `<tr data-io="${v}"><td class="v">${v}</td><td class="s">${a.sym}</td><td>${a.name} <b class="volts"></b></td></tr>` : '')).join('')
+    + nets.map((x) => `<tr data-io="${x.v}"><td class="v" colspan="2">${x.v}</td><td>${x.what}</td></tr>`).join('');
 
   // No room for the program and the machine side by side: these two switch between them.
   const views = (['prog', 'machine'] as const).map((view) => {
@@ -262,13 +267,13 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
     }
     ioList.querySelectorAll('[data-io]').forEach((row) => {
       const v = row.getAttribute('data-io')!;
-      if (v[0] === 'A') {
+      if (v === 'AI1' || v === 'AO1') {
         const cell = row.querySelector('.volts')!;
         const txt = `${(v === 'AI1' ? rig.ai : rig.ao).toFixed(2)} V`;
         if (cell.textContent !== txt) cell.textContent = txt;
         return;
       }
-      row.classList.toggle('on', (v[1] === 'I' ? di : out)[Number(v[2]) - 1]);
+      row.classList.toggle('on', /^D[IO]\d$/.test(v) ? (v[1] === 'I' ? di : out)[Number(v[2]) - 1] : run && rig.bit(v));
     });
   }
 
@@ -283,7 +288,8 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
     let n = 0;
     for (; acc >= SCAN_MS; acc -= SCAN_MS) {
       // Without power nothing moves; a contact worked by hand is told by press().
-      if (!rig.link?.on) continue;
+      // Devices on the network have a supply of their own and go on by themselves.
+      if (!rig.link?.on && !nets.length) continue;
       rig.tick();
       rewire();
       n++;
@@ -335,6 +341,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
       check();
       paint(true);
     },
+    machine: () => rig.m,
     hasControl: (key) => Boolean(ctl(key)),
     press,
     release,

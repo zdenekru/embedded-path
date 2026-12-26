@@ -2,6 +2,8 @@
 
 import { FbdRun, type FbdProgram } from './fbd';
 import { SCAN_MS, freshPlc, outputs, scan, type PlcState, type Program } from './ladder';
+import { WRITABLE } from '../net/devices';
+import type { MapRow } from '../net/net';
 import type { Plant, PlantState } from './plants';
 import { StRun, type StErr, type StProgram } from './st';
 
@@ -21,7 +23,12 @@ export interface Link {
   /** Whether the 0–10 V wires arrive. */
   ai: boolean;
   ao: boolean;
+  /** The lines of the PLC's table whose device answers, by variable. */
+  net?: Record<string, MapRow>;
 }
+
+/** How often the PLC goes through its table, ms. */
+export const POLL_MS = 100;
 
 export class Rig {
   /** Left out: wired as it should be (a goal's scene). */
@@ -38,6 +45,7 @@ export class Rig {
   now = 0;
 
   private ladder: Program = [];
+  private pollAt = 0;
 
   constructor(readonly plant: Plant, prog: AnyProgram) {
     this.m = plant.fresh();
@@ -96,12 +104,46 @@ export class Rig {
     return this.out[n - 1];
   }
 
+  /** A network variable of the program, by its name. */
+  bit(v: string): boolean {
+    return Boolean(this.st ? this.st.net[v.toLowerCase()] : this.fbd ? this.fbd.net[v] : this.plc.bits[v]);
+  }
+  private setBit(v: string, on: boolean): void {
+    if (this.st) this.st.net[v.toLowerCase()] = on;
+    else if (this.fbd) this.fbd.net[v] = on;
+    else this.plc.bits[v] = on;
+  }
+  /** Goes through the table one way: read before the scan, written after it. A line that gets no answer leaves everything as it was. */
+  private poll(dir: 'in' | 'out'): void {
+    const { net } = this.plant;
+    for (const v of net?.vars ?? []) {
+      if (v.dir !== dir) continue;
+      const row = this.link?.net ? this.link.net[v.v] : v;
+      if (!row) continue;
+      const regs = net!.regs(this.m, row.node);
+      if (dir === 'in') {
+        const x = regs.get(row.addr);
+        if (x !== undefined) this.setBit(v.v, Boolean((x >> row.bit) & 1));
+      } else {
+        const value = this.bit(v.v) ? row.on : 0;
+        const range = WRITABLE[net!.models[row.node]]?.[row.addr];
+        if (range && value >= range[0] && value <= range[1]) net!.write(this.m, row.node, row.addr, value);
+      }
+    }
+  }
+
   /** One scan of the PLC, then the machine moves on by as much. */
   tick(): void {
     if (this.live) {
+      const due = this.now >= this.pollAt;
+      if (due) {
+        this.pollAt = this.now + POLL_MS;
+        this.poll('in');
+      }
       if (this.st) this.st.scan(this.di, this.ai, SCAN_MS);
       else if (this.fbd) this.fbd.scan(this.di, this.ai, SCAN_MS);
       else scan(this.ladder, this.plc, this.di);
+      if (due) this.poll('out');
     }
     this.plant.step(this.m, this.works, SCAN_MS, this.volts);
     this.now += SCAN_MS;
@@ -110,6 +152,7 @@ export class Rig {
   /** STOP → RUN starts with everything cleared, like a PLC after power-up. */
   setRun(on: boolean): void {
     if (on && !this.run) {
+      this.pollAt = this.now;
       this.plc = freshPlc();
       if (this.fbd) this.fbd = new FbdRun(this.fbd.program);
       if (this.st) {

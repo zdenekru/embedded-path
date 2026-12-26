@@ -1,11 +1,13 @@
 /**
  * Modbus TCP (MBT), built in the electrical cabinet with its Network window: MBT-0-1 cables and
- * addresses, MBT-0-2 the register that is one too high, MBT-0-3 a pressure in three registers.
+ * addresses, MBT-0-2 the register that is one too high, MBT-0-3 a pressure in three registers,
+ * MBT-0-4 writing to a valve.
  */
 
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import { alive, linkUp, noteOk, plug, reach, readKey, world, type NetNode, type NetSetup, type NetState, type Note } from '../net/net';
+import { K_VALVE } from '../plc/netLevels';
 import { builder, type CabinetSetup, type CabinetState } from './model';
 import type { PartType } from './parts';
 import { BASIC_BIN, FEED_1, feed1, type CabinetChallengeDef, type CabinetGoal } from './rlyChallenges';
@@ -225,4 +227,46 @@ const threeRegisters: CabinetChallengeDef = {
   },
 };
 
-export const MOD_CHALLENGES: CabinetChallengeDef[] = [hello, oneTooHigh, threeRegisters];
+/* ------------------------------------------------------------------ MBT-0-4 */
+
+const K_WRITE: KnowledgeCard = {
+  title: t('Writing: the echo is not the deed', 'Zápis: ozvěna není čin'),
+  html: t(
+    '<p>Function <b>06</b> writes one register: its address and the new value. (Function 16 writes several at once.) The device answers with <b>the very same message</b>, byte for byte.</p><p>That echo says only: <i>your order has arrived</i>. Whether the valve moved, the echo does not know. So after each write <b>read back</b> what really happened: the position, not the setpoint.</p>',
+    '<p>Funkce <b>06</b> zapíše jeden registr: jeho adresu a novou hodnotu. (Funkce 16 jich zapíše víc najednou.) Zařízení odpoví <b>úplně stejnou zprávou</b>, bajt po bajtu.</p><p>Ta ozvěna říká jen: <i>povel dorazil</i>. Jestli se ventil pohnul, ozvěna neví. Po každém zápisu si proto <b>přečti zpátky</b>, co se opravdu stalo: polohu, ne žádanou polohu.</p>',
+  ),
+  wiki: 'Modbus', // i18n-ignore (article name)
+};
+const Y1: NetNode = { id: 'Y1', name: 'Y1', desc: t('valve', 'ventil'), model: 'valve', ip: '192.168.1.40', mask: '255.255.255.0' };
+const REFUSED = note('refused', t('Asked for 120 %, Y1 answers with exception No.', 'Na žádost o 120 % odpoví Y1 výjimkou č.'), '', (_net, v) => v === 3);
+
+const openValve: CabinetChallengeDef = {
+  id: 'mod-open-valve',
+  title: t('Open the valve', 'Otevři ventil'),
+  brief: t(
+    'Valve Y1 sits between the vacuum pump and the chamber, and it takes orders over the network. Open it to 60 %: with function 06 write the setpoint into register 0, in tenths of a percent. Then read register 1: is the valve really there? If it is not, its manual, the first card under Knowledge, says why. When it stands at 60 %, try to open it to 120 % and note down what it says to that.',
+    'Ventil Y1 sedí mezi vývěvou a komorou a povely bere po síti. Otevři ho na 60 %: funkcí 06 zapiš do registru 0 žádanou polohu v desetinách procenta. Pak přečti registr 1: je tam ventil doopravdy? Jestli ne, jeho návod, první karta ve Znalostech, řekne proč. Až bude stát na 60 %, zkus ho otevřít na 120 % a zapiš si, co na to řekne.',
+  ),
+  success: t('It said yes, and did nothing: from now on you will always read back. And a number outside its range it refused by itself; not every device is so polite.', 'Řekl ano, a neudělal nic: odteď si polohu vždycky přečteš zpátky. A číslo mimo rozsah sám odmítl; tak slušné není každé zařízení.'),
+  knowledge: [K_VALVE, K_WRITE, K_FRAME, K_NO_LOCK],
+  setup: setup({ nodes: [Y1], cables: [['Y1:lan', 'sw:1'], ['pc:lan', 'sw:5']], tool: { ip: Y1.ip, addr: 0, count: 1, fmt: 'u16' } }, true),
+  bin: BIN,
+  sch: sheet,
+  net: { notes: [REFUSED], open: ['net'] },
+  goals: [
+    { label: t('The setpoint of Y1 is 60.0 %.', 'Žádaná poloha Y1 je 60,0 %.'), met: (st) => st.net!.valves?.Y1?.sp === 600 },
+    { label: t('Y1 obeys the network.', 'Y1 poslouchá síť.'), met: (st) => st.net!.valves?.Y1?.ctl === 1 },
+    { label: t('Read back from register 1: the valve really stands at 60.0 %.', 'Přečteno zpátky z registru 1: ventil opravdu stojí na 60,0 %.'), met: (st) => st.net!.did.includes('Y1 at 600') }, // i18n-ignore (a key)
+    { label: t('Found out and written down: how Y1 refuses 120 %.', 'Zjištěno a zapsáno: jak Y1 odmítne 120 %.'), met: (st) => noteOk(st.net!, REFUSED) && st.net!.did.includes('Y1 no 0 ex3') },
+  ],
+  solve(st) {
+    const net = st.net!;
+    net.valves = { Y1: { sp: 600, ctl: 1, from: 600, t0: 0 } };
+    net.did.push('Y1 at 600', 'Y1 no 0 ex3'); // i18n-ignore (a key)
+    write(st, REFUSED, 3);
+    st.feed = true;
+  },
+};
+
+/** MBT-0-5 has a program: src/plc/netLevels.ts. */
+export const MOD_CHALLENGES: CabinetChallengeDef[] = [hello, oneTooHigh, threeRegisters, openValve];

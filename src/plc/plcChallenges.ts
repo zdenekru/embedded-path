@@ -14,6 +14,7 @@ import { t } from '../i18n';
 import { FB_TYPES, type FbType } from './fbd';
 import { FBD_CARDS, fbdLevels } from './fbdChallenges';
 import type { ElType } from './ladder';
+import { netLevels } from './netLevels';
 import { belt, carPark, gate, levelTank, motorValve, oven, panel, tank, trafficLight, type Plant } from './plants';
 import type { Rig } from './rig';
 import { WORDS, type Word } from './st';
@@ -52,7 +53,14 @@ export interface PlcChallengeDef {
   start?: string;
   /** One right program (tests, Dev: Solution). */
   solve: string;
+  /** The player may choose another language than `lang`: a right program in each. */
+  also?: Partial<Record<PlcLang, string>>;
 }
+
+/** A level in one of its other languages. */
+export const inLang = (d: PlcChallengeDef, lang: PlcLang): PlcChallengeDef => (d.also?.[lang] === undefined ? d : { ...d, lang, solve: d.also[lang]! });
+/** Every language a level can be done in, its own first. */
+export const langsOf = (d: PlcChallengeDef): PlcLang[] => [d.lang ?? 'ladder', ...(Object.keys(d.also ?? {}) as PlcLang[])];
 
 /* ------------------------------------------------------------------ knowledge */
 
@@ -678,6 +686,7 @@ export const PLC_LEVELS: PlcChallengeDef[] = [
   startWarning, stairs, boxes, parking, blink, mixer, service, knock,
   ...airLevels({ K_HOLD, K_LOCK, K_SR, K_ANDOR }, BASE, MORE),
   ...driveLevels({ K_HOLD, K_STOPNC, K_SR, K_TRIP }, BASE, MORE),
+  ...netLevels({ K_PLC, K_HOLD, K_STOPNC }, BASE),
 ];
 /** Some of them are ladder or Structured Text levels once more, in blocks. */
 export const FBD_LEVELS: PlcChallengeDef[] = fbdLevels([...PLC_LEVELS, ...ST_LEVELS]);

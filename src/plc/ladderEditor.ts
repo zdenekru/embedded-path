@@ -128,7 +128,7 @@ export function ladderEditor(host: EditorHost): ProgramEditor {
     const blocks = elements(prog).filter((e) => isBlock(e.t));
     const mem = def.mem ? Array.from({ length: MEMORY }, (_, i) => `M${i + 1}`) : [];
     return [
-      ...def.plant.inputs.map((x) => `DI${x.n}`), ...def.plant.outputs.map((x) => `DO${x.n}`),
+      ...def.plant.inputs.map((x) => `DI${x.n}`), ...def.plant.outputs.map((x) => `DO${x.n}`), ...(def.plant.net?.vars ?? []).map((x) => x.v),
       ...[...new Set(blocks.flatMap((b) => (b.t === 'ctud' ? [`${b.v}.Q`, `${b.v}.QD`] : [`${b.v}.Q`])))].sort(), ...mem,
     ];
   }
@@ -167,7 +167,7 @@ export function ladderEditor(host: EditorHost): ProgramEditor {
         if (e.t === 'ctud') out += `<label class="plc-sel">${t('CD counts down', 'CD počítá dolů')}<select data-sel="cd">${opts(e.cd)}</select></label>`;
       }
     } else {
-      const vars = isCoilEl(e.t) ? [...def.plant.outputs.map((x) => `DO${x.n}`), ...(def.mem ? Array.from({ length: MEMORY }, (_, i) => `M${i + 1}`) : [])] : readable();
+      const vars = isCoilEl(e.t) ? [...def.plant.outputs.map((x) => `DO${x.n}`), ...(def.plant.net?.vars ?? []).filter((x) => x.dir === 'out').map((x) => x.v), ...(def.mem ? Array.from({ length: MEMORY }, (_, i) => `M${i + 1}`) : [])] : readable();
       out += `<div class="cab-lbl">${isCoilEl(e.t) ? t('Writes to', 'Zapisuje do') : t('Looks at', 'Dívá se na')}</div><div class="plc-chips">${vars.map((v) => chip(v, e.v === v, 'data-v')).join('')}</div>`;
     }
     inspector.innerHTML = `${out}<div class="plc-btns"><button type="button" class="btn small" data-act="move">${t('Move', 'Přesunout')}</button><button type="button" class="btn small danger" data-act="del">${t('Delete', 'Smazat')}</button></div>`;

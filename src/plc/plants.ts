@@ -5,6 +5,7 @@
  */
 
 import { t } from '../i18n';
+import type { NetVar } from '../net/net';
 
 /** A machine's state: plain numbers (0 / 1 for what is on or off). */
 export type PlantState = Record<string, number>;
@@ -34,6 +35,17 @@ export interface Analog {
   name: string;
 }
 
+export interface PlantNet {
+  /** What a program knows of them, with the line of the PLC's table that is right for each. */
+  vars: NetVar[];
+  /** What each node is (net.ts, NetModel). */
+  models: Record<string, string>;
+  /** A device's registers now, by its node's id. */
+  regs(s: PlantState, node: string): Map<number, number>;
+  /** An order arrives that the device takes (checked before: net.ts, refuses). */
+  write(s: PlantState, node: string, addr: number, value: number): void;
+}
+
 export interface Plant {
   id: string;
   title: string;
@@ -42,6 +54,8 @@ export interface Plant {
   ain?: Analog;
   aout?: Analog;
   controls: Control[];
+  /** Devices of the machine that are worked over the network. */
+  net?: PlantNet;
   fresh(): PlantState;
   /** What the PLC's inputs see: true = 24 V on the terminal. */
   read(s: PlantState): boolean[];

@@ -257,6 +257,8 @@ export interface CabinetState {
   schRot?: Record<string, number>;
   /** The network's cables and addresses, and what the player has read. */
   net?: NetState;
+  /** The language chosen for the PLC, in a level that leaves it to the player. */
+  lang?: string;
   /** Dangers going on now (a shock, a motor cooking), so each is told once. */
   alarms?: string[];
 }

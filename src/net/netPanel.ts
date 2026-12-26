@@ -8,8 +8,8 @@ import { t } from '../i18n';
 import { h, s } from '../ui/dom';
 import { playClick } from '../ui/sound';
 import {
-  FMTS, FN_NAME, SW_PORTS, alive, ask, cableAt, decode, exText, hex, linkUp, noteOk, noteValue, otherEnd, plug, reach, readKey, unplug, wireAddr,
-  type Exchange, type Field, type Fmt, type NetNode, type NetSetup, type NetState, type Note,
+  FMTS, FN_NAME, SW_PORTS, alive, ask, cableAt, decode, exText, hex, linkUp, netLive, noteOk, noteValue, otherEnd, plug, proofs, reach, rowState, unplug,
+  type Exchange, type Field, type Fmt, type Fn, type Live, type MapRow, type NetNode, type NetSetup, type NetState, type NetVar, type Note, type Power,
 } from './net';
 
 export interface NetHost {
@@ -18,6 +18,12 @@ export interface NetHost {
   notes: Note[];
   /** The switch in the cabinet: null when there is none, else its name and whether it has power. */
   sw(): { name: string; on: boolean } | null;
+  /** What has power in the cabinet. */
+  power(): Power;
+  /** The devices, when a machine moves them; else they live in the net itself. */
+  live(): Live | undefined;
+  /** The PLC's network variables: they get a table. */
+  vars: NetVar[];
   /** Something the goals look at is different: save, look again. */
   changed(): void;
   toast(text: string): void;
@@ -48,9 +54,12 @@ export function netPanel(host: NetHost): NetPanel {
   let log: (Exchange & { fail?: undefined } | { n: number; fail: string })[] = [];
   /** The message shown in Traffic; 0: always the newest. */
   let open = 0;
-  let view: 'poll' | 'traffic' = 'poll';
+  let view: 'poll' | 'traffic' | 'map' = host.vars.length ? 'map' : 'poll';
   let last: (Exchange & { typed: number; fail?: undefined }) | { fail: string } | { pong: string } | null = null;
-  const power = (): boolean => Boolean(host.sw()?.on);
+  const { power } = host;
+  const live = (): Live => host.live() ?? netLive(host.net(), Date.now());
+  /** Registers can be written here at all. */
+  const writes = setup.nodes.some((n) => n.model === 'valve' || n.model === 'pump');
 
   /* ------------------------------------------------------------ the plan */
   const svg = s('svg', { class: 'net-plan', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('Network: laptop, switch and devices', 'Síť: notebook, switch a zařízení') });
@@ -76,14 +85,30 @@ export function netPanel(host: NetHost): NetPanel {
   }
   function deviceArt(n: NetNode, x: number): string {
     const on = alive(host.net(), n, power());
+    if (n.model === 'patron' || n.model === 'valve' || n.model === 'pump') return moverArt(n, x, on) + label(n, x, on);
     const pumping = n.model === 'vacuu' && host.net().pump > 0;
     const art = n.model === 'comet'
       ? `<rect x="${x - 26}" y="142" width="52" height="28" rx="4" class="net-box white"/><rect x="${x - 19}" y="147" width="38" height="13" rx="1.5" fill="${on ? '#b9c8a5' : '#8e9688'}"/><path d="M${x - 14} 165h28" stroke="#9aa3a8" stroke-width="1.5" stroke-dasharray="3 2"/>`
       : `<rect x="${x - 42}" y="142" width="38" height="28" rx="3" fill="#23282c" stroke="#5d666d"/><rect x="${x - 38}" y="146" width="30" height="17" fill="${pumping ? '#2d7fd1' : '#3b5a77'}"/><path d="M${x - 4} 156h12" stroke="#8a949b" stroke-width="3"/><rect x="${x + 8}" y="142" width="36" height="28" rx="12" class="net-box white"/><circle cx="${x + 26}" cy="156" r="7" fill="${pumping ? '#14212c' : '#cfe3ef'}" stroke="#7a858c"/>`;
     return art + `<circle class="net-led${on ? ' on' : ''}" cx="${n.model === 'comet' ? x + 20 : x - 36}" cy="${n.model === 'comet' ? 165 : 167}" r="2"/>`
-      + `<text class="net-name" x="${x}" y="183" text-anchor="middle">${n.name} · ${n.desc}</text><text class="net-ip" x="${x}" y="195" text-anchor="middle">${n.ip}</text>`
-      + (on ? '' : `<text class="net-dead" x="${x}" y="206" text-anchor="middle">${t('no power', 'bez napájení')}</text>`);
+      + label(n, x, on);
   }
+  const label = (n: NetNode, x: number, on: boolean): string => `<text class="net-name" x="${x}" y="183" text-anchor="middle">${n.name} · ${n.desc}</text><text class="net-ip" x="${x}" y="195" text-anchor="middle">${n.ip}</text>`
+      + (on ? '' : `<text class="net-dead" x="${x}" y="206" text-anchor="middle">${t('no power', 'bez napájení')}</text>`);
+  /** The PLC, the valve with its leaf, the pump with its speed. */
+  function moverArt(n: NetNode, x: number, on: boolean): string {
+    const led = `<circle class="net-led${on ? ' on' : ''}" cx="${x - 22}" cy="148" r="2"/>`;
+    if (n.model === 'patron') return `<rect x="${x - 28}" y="142" width="56" height="28" rx="2" fill="#e9eaea" stroke="#7a858c"/><rect x="${x - 28}" y="152" width="56" height="8" fill="#2b6f9e"/>${led}`;
+    const regs = live().regs(n);
+    if (n.model === 'pump') {
+      const run = regs.get(0) === 1;
+      return `<rect x="${x - 28}" y="142" width="56" height="28" rx="4" fill="${run ? '#4f86b8' : '#7d868d'}" stroke="#333"/><text x="${x + 5}" y="160" class="net-art" text-anchor="middle">${Math.round((regs.get(4)! / 1450) * 100)} %</text>${led}`;
+    }
+    const pos = regs.get(1)! / 10;
+    const vled = led.replace('cy="148"', 'cy="146"').replace(`cx="${x - 22}"`, `cx="${x + 23}"`);
+    return `<rect x="${x - 28}" y="142" width="56" height="28" rx="3" class="net-box white"/><path d="M${x - 23} 156h20" stroke="#8a949b" stroke-width="8"/><circle cx="${x - 13}" cy="156" r="9" fill="#cfe3ef" stroke="#59616a"/><path d="M${x - 13} 148v16" stroke="#2f73b8" stroke-width="3" transform="rotate(${(pos * 0.9).toFixed(0)} ${x - 13} 156)"/><text x="${x + 12}" y="159" class="net-art dark" text-anchor="middle">${pos.toFixed(0)}%</text>${vled}`;
+  }
+  let planWas = '';
   function drawPlan(): void {
     const net = host.net();
     const sw = host.sw();
@@ -99,7 +124,7 @@ export function netPanel(host: NetHost): NetPanel {
       return a && b ? line(a, b, linkUp(net, setup, c.a, power()) ? 'on' : '') : '';
     }).join('');
     const start = from ? at.get(from) : null;
-    svg.innerHTML = (sw
+    const next = (sw
       ? `<rect x="136" y="10" width="194" height="66" rx="5" fill="#34506b" stroke="#22384c"/><text x="146" y="27" class="net-sw">${sw.name} · PLANET IGS-504HPT</text><circle class="net-led${sw.on ? ' on' : ''}" cx="318" cy="23" r="3"/>` // i18n-ignore (brand name)
         + `<path d="M150 39v-4h127v4" fill="none" stroke="#f0b13c" stroke-width="1.4"/><rect x="196" y="31" width="34" height="8" fill="#34506b"/><text x="213" y="38" class="net-poe" text-anchor="middle">PoE</text>` // i18n-ignore (as printed)
         + Array.from({ length: SW_PORTS }, (_, i) => `<text x="${175 + i * 36}" y="65" class="net-num" text-anchor="middle">${i + 1}</text>`).join('')
@@ -110,6 +135,7 @@ export function netPanel(host: NetHost): NetPanel {
       + setup.nodes.map((n, i) => deviceArt(n, nodeX(i))).join('')
       + cables + [...at.values()].map((p) => jack(p.key, p.x, p.y, p.key.startsWith('sw') ? 1 : -1)).join('')
       + (start && drag?.to ? line(start, drag.to, 'loose') : '');
+    if (next !== planWas) svg.innerHTML = planWas = next;
   }
   const toSvg = (e: PointerEvent): { x: number; y: number } => {
     const m = svg.getScreenCTM();
@@ -195,7 +221,8 @@ export function netPanel(host: NetHost): NetPanel {
   const syncs: (() => void)[] = [];
   const net = (): NetState => host.net();
   const whole = (v: string): number => (/^\s*\d+\s*$/.test(v) ? Number(v) : NaN);
-  const show = (n: number): string => (Number.isNaN(n) ? '' : String(n));
+  // (An empty number field is kept as null.)
+  const show = (n: number | null): string => (n === null || Number.isNaN(n) ? '' : String(n));
   const pick = <T extends string>(opts: [T, string][], get: () => T, set: (v: T) => void, label: string): HTMLSelectElement => {
     const el = h('select', { 'aria-label': label }, ...opts.map(([v, x]) => h('option', { value: v }, x)));
     el.value = get();
@@ -205,7 +232,7 @@ export function netPanel(host: NetHost): NetPanel {
   };
   const L = {
     pcIp: t('Laptop’s IP address', 'IP adresa notebooku'), mask: t('Mask', 'Maska'),
-    ip: t('IP address', 'IP adresa'), unit: t('Unit', 'Jednotka'), fn: t('Function', 'Funkce'), addr: t('Register', 'Registr'), count: t('How many', 'Kolik'), base: t('Registers counted', 'Registry se počítají'), fmt: t('Show as', 'Zobrazit jako'),
+    ip: t('IP address', 'IP adresa'), unit: t('Unit', 'Jednotka'), fn: t('Function', 'Funkce'), addr: t('Register', 'Registr'), count: t('How many', 'Kolik'), value: t('New value', 'Nová hodnota'), base: t('Registers counted', 'Registry se počítají'), fmt: t('Show as', 'Zobrazit jako'),
   };
   // The laptop's own address counts at once: some goals look at it.
   const pcRow = h('div', { class: 'net-row net-pc' },
@@ -229,7 +256,7 @@ export function netPanel(host: NetHost): NetPanel {
     f();
     host.changed();
   };
-  const readBtn = h('button', { class: 'btn small primary net-read', type: 'button' }, t('Read', 'Číst'));
+  const readBtn = h('button', { class: 'btn small primary net-read', type: 'button' });
   readBtn.addEventListener('click', () => {
     playClick();
     poll();
@@ -252,30 +279,41 @@ export function netPanel(host: NetHost): NetPanel {
     poll();
     timer = window.setInterval(() => poll(), 1000);
   });
+  const countField = field(L.count, text(() => show(tool().count), (v) => { tool().count = whole(v); }, L.count, 'numeric'), 'num');
+  const valueField = field(L.value, text(() => show(tool().value ?? 0), (v) => { tool().value = whole(v); }, L.value, 'numeric'), 'num');
+  const everyField = h('label', { class: 'net-every' }, every, h('span', {}, t('every second', 'každou sekundu')));
+  syncs.push(() => {
+    const w = tool().fn === 6;
+    countField.hidden = everyField.hidden = w;
+    valueField.hidden = !w;
+    readBtn.textContent = w ? t('Write', 'Zapsat') : t('Read', 'Číst');
+    // Nobody wants the same order given every second.
+    if (w && every.checked) {
+      every.checked = false;
+      clearInterval(timer);
+    }
+  });
   const form = h('div', { class: 'net-form net-row' },
     field(L.ip, text(() => tool().ip, (v) => { tool().ip = v.trim(); host.changed(); }, L.ip), 'ip'), pingBtn, field(L.unit, text(() => show(tool().unit), (v) => { tool().unit = whole(v); }, L.unit, 'numeric'), 'num'),
-    field(L.fn, pick([['3', `03 · ${FN_NAME[3]}`], ['4', `04 · ${FN_NAME[4]}`]], () => String(tool().fn) as '3' | '4', (v) => edit(() => (tool().fn = Number(v) as 3 | 4))(), L.fn), 'wide'),
+    field(L.fn, pick(([3, 4, ...(writes ? [6 as const] : [])] as Fn[]).map((n): [`${Fn}`, string] => [`${n}`, `0${n} · ${FN_NAME[n]}`]), () => `${tool().fn}`, (v) => edit(() => (tool().fn = Number(v) as Fn))(), L.fn), 'wide'),
     field(L.base, pick([['0', t('from 0', 'od 0')], ['1', t('from 1', 'od 1')]], () => String(tool().base) as '0' | '1', (v) => edit(() => (tool().base = Number(v) as 0 | 1))(), L.base)),
-    field(L.addr, text(() => show(tool().addr), (v) => { tool().addr = whole(v); }, L.addr, 'numeric'), 'num'), field(L.count, text(() => show(tool().count), (v) => { tool().count = whole(v); }, L.count, 'numeric'), 'num'), readBtn, h('label', { class: 'net-every' }, every, h('span', {}, t('every second', 'každou sekundu'))),
-  );
+    field(L.addr, text(() => show(tool().addr), (v) => { tool().addr = whole(v); }, L.addr, 'numeric'), 'num'), countField, valueField, readBtn, everyField);
   form.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.target as Element).matches('input[type=text]')) poll();
   });
 
   function poll(): void {
-    const { typed, base, count } = { typed: tool().addr, base: tool().base, count: tool().count };
-    const r = ask(net(), setup, power(), Date.now(), ++tid & 0xffff);
+    const typed = tool().addr;
+    const r = ask(net(), setup, power(), Date.now(), ++tid & 0xffff, live());
     if ('fail' in r) {
       last = { fail: r.fail };
       log = [{ n: tid, fail: r.fail }, ...log].slice(0, KEEP);
     } else {
       last = { ...r, typed };
       log = [r, ...log].slice(0, KEEP);
-      const key = readKey(r.node, wireAddr(tool()), count, base);
-      if (r.regs && !net().did.includes(key)) {
-        net().did.push(key);
-        host.changed();
-      }
+      const found = proofs(net(), r).filter((k) => !net().did.includes(k));
+      net().did.push(...found);
+      if (found.length || r.wrote) host.changed();
     }
     renderResult();
     renderTraffic();
@@ -290,7 +328,8 @@ export function netPanel(host: NetHost): NetPanel {
     if ('pong' in last) return result.replaceChildren(h('p', { class: 'net-msg good' }, last.pong));
     if (last.fail !== undefined) return result.replaceChildren(h('p', { class: 'net-msg bad' }, last.fail));
     const x = last;
-    if (x.ex) return result.replaceChildren(h('p', { class: 'net-msg bad' }, t(`The device answered, but refused: exception ${hex(x.ex)}, ${exText(x.ex)}.`, `Zařízení odpovědělo, ale odmítlo: výjimka ${hex(x.ex)}, ${exText(x.ex)}.`)));
+    if (x.ex) return result.replaceChildren(h('p', { class: 'net-msg bad' }, t(`The device answered, but refused: exception ${hex(x.ex)}, ${exText(x.ex, (x.req.find((f) => f.key === 'fn')?.bytes[0] ?? 3) as Fn)}.`, `Zařízení odpovědělo, ale odmítlo: výjimka ${hex(x.ex)}, ${exText(x.ex, (x.req.find((f) => f.key === 'fn')?.bytes[0] ?? 3) as Fn)}.`)));
+    if (x.wrote) return result.replaceChildren(h('p', { class: 'net-msg good' }, t(`${x.node} received the order: ${x.wrote.value} into register ${x.typed}. It sent the same message back.`, `${x.node} povel dostal: ${x.wrote.value} do registru ${x.typed}. Poslal zpátky tu samou zprávu.`)));
     const vals = decode(x.regs!, tool().fmt);
     const fmt = pick(FMTS.map((f) => [f, FMT_NAME[f]]), () => tool().fmt, (v) => { tool().fmt = v; host.changed(); renderResult(); }, L.fmt);
     syncs.pop(); // drawn anew each time
@@ -331,7 +370,7 @@ export function netPanel(host: NetHost): NetPanel {
       : [h('h4', {}, t('Question', 'Dotaz')), bytes(cur.req, '→'), what(cur.req, '→'), h('h4', {}, t('Answer', 'Odpověď')), bytes(cur.res, '←'), what(cur.res, '←')];
     traffic.replaceChildren(
       h('div', { class: 'net-log', role: 'listbox', 'aria-label': t('Messages', 'Zprávy') }, ...log.map((x) => {
-        const b = h('button', { type: 'button', role: 'option', 'aria-selected': String(x === cur), class: `net-line${x === cur ? ' on' : ''}${x.fail !== undefined || x.ex ? ' bad' : ''}` }, `${x.n} · ${x.fail !== undefined ? t('no connection', 'bez spojení') : x.ex ? t(`exception ${hex(x.ex)}`, `výjimka ${hex(x.ex)}`) : t(`${x.regs!.length} reg.`, `${x.regs!.length} reg.`)}`);
+        const b = h('button', { type: 'button', role: 'option', 'aria-selected': String(x === cur), class: `net-line${x === cur ? ' on' : ''}${x.fail !== undefined || x.ex ? ' bad' : ''}` }, `${x.n} · ${x.fail !== undefined ? t('no connection', 'bez spojení') : x.ex ? t(`exception ${hex(x.ex)}`, `výjimka ${hex(x.ex)}`) : x.wrote ? t('write', 'zápis') : t(`${x.regs!.length} reg.`, `${x.regs!.length} reg.`)}`);
         b.addEventListener('click', () => {
           open = x === log[0] ? 0 : x.n;
           mark = null;
@@ -342,6 +381,29 @@ export function netPanel(host: NetHost): NetPanel {
       h('div', { class: 'net-detail' }, ...detail),
     );
   }
+
+  /* ------------------------------------------------------------ the PLC's table */
+  const rowOf = (v: NetVar): MapRow => ((net().map ??= {})[v.v] ??= { node: '', addr: NaN, bit: v.dir === 'in' ? NaN : 0, on: v.dir === 'out' ? NaN : 1 });
+  const states: (() => void)[] = [];
+  const mapBox = h('div', { class: 'net-map' },
+    h('p', { class: 'muted small' }, t('What A1 asks and orders, again and again. Registers count from 0 here.', 'Na co se A1 pořád dokola ptá a co nařizuje. Registry se tady počítají od 0.')),
+    ...host.vars.map((v) => {
+      const state = h('div', { class: 'net-mapstate' });
+      states.push(() => {
+        const s0 = rowState(net(), setup, power(), live(), v);
+        if (state.textContent !== s0.text) state.textContent = s0.text;
+        state.classList.toggle('bad', !s0.ok);
+      });
+      const num = (key: 'addr' | 'bit' | 'on', label: string): HTMLElement => field(label, text(() => show(rowOf(v)[key] ?? NaN), (x) => { rowOf(v)[key] = whole(x); host.changed(); }, `${v.v}: ${label}`, 'numeric'), 'num');
+      const nodeLabel = t('Device', 'Zařízení');
+      return h('div', { class: 'net-maprow' },
+        h('div', { class: 'net-mapname' }, h('b', {}, v.v), h('small', {}, `${v.dir === 'in' ? t('reads', 'čte') : t('writes', 'zapisuje')} · ${v.what}`)),
+        h('div', { class: 'net-row' },
+          field(nodeLabel, pick([['', '–'], ...setup.nodes.filter((n) => n.model !== 'patron').map((n): [string, string] => [n.id, n.name])], () => rowOf(v).node, (x) => { rowOf(v).node = x; host.changed(); }, `${v.v}: ${nodeLabel}`)),
+          num('addr', L.addr),
+          v.dir === 'in' ? num('bit', t('Bit', 'Bit')) : num('on', t('1 is sent as', '1 se pošle jako'))),
+        state);
+    }));
 
   /* ------------------------------------------------------------ the notebook */
   const noteEls = notes.map((n) => {
@@ -360,7 +422,7 @@ export function netPanel(host: NetHost): NetPanel {
 
   /* ------------------------------------------------------------ all of it */
   const pollBox = h('div', {}, form, result);
-  const tabBtns = ([['poll', t('Poll tool', 'Dotaz')], ['traffic', t('Traffic', 'Provoz na síti')]] as const).map(([v, label]) => {
+  const tabBtns = ([...(host.vars.length ? [['map', t('PLC’s table', 'Tabulka PLC')] as const] : []), ['poll', t('Poll tool', 'Dotaz')], ['traffic', t('Traffic', 'Provoz na síti')]] as const).map(([v, label]) => {
     const b = h('button', { type: 'button', class: `tab net-tab-${v}` }, label);
     b.addEventListener('click', () => {
       view = v;
@@ -374,7 +436,7 @@ export function netPanel(host: NetHost): NetPanel {
       b.classList.toggle('on', v === view);
       b.setAttribute('aria-pressed', String(v === view));
     }
-    body.replaceChildren(view === 'poll' ? pollBox : traffic);
+    body.replaceChildren(view === 'map' ? mapBox : view === 'poll' ? pollBox : traffic);
     renderTraffic();
   }
   const el = h('div', { class: 'net-slot' }, h('div', { class: 'net-in' },
@@ -386,12 +448,18 @@ export function netPanel(host: NetHost): NetPanel {
   function refresh(): void {
     drawPlan();
     for (const f of syncs) f();
+    for (const f of states) f();
   }
+  // Valves and pumps move by themselves.
+  const mover = writes ? window.setInterval(() => {
+    if (!drag && el.isConnected) drawPlan();
+    for (const f of states) f();
+  }, 200) : 0;
   layout();
   renderResult();
   refresh();
 
-  return { el, refresh, destroy: () => clearInterval(timer) };
+  return { el, refresh, destroy: () => { clearInterval(timer); clearInterval(mover); } };
 }
 
 const esc = (x: string): string => x.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
