@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDevice, addWire, bridgeOver, bridged, builder, devName, freeSpot, freshCabinet, jumperSpot, settleParts, type CabinetState } from './model';
 import { breakers, burnt, earthedRails, lit, nets, simulate, tryOut, wireChecks, input, press, selector } from './sim';
-import { bentPath } from './cabinetDraw';
+import { termsOf, bentPath } from './cabinetDraw';
 import { drawSchematic, pieces, schRoute, sheetRef, turnPin } from './schematicDraw';
 import { drawCabinet } from './cabinetDraw';
 import { CAB_CHALLENGES, type CabinetChallengeDef } from './cabChallenges';
@@ -318,7 +318,7 @@ describe('terminals and wires', () => {
     expect(st.devs).not.toContain(k);
   });
 
-  it('TRM-0-2: wire loops instead of bridges work, but every loop needs a twin ferrule', () => {
+  it('JCT-0-1: wire loops instead of bridges work, but every loop needs a twin ferrule', () => {
     const def = C['trm-comb-bridge'];
     const st = solved(def);
     for (const j of st.devs.filter((d) => d.type === 'jumper')) st.devs.splice(st.devs.indexOf(j), 1);
@@ -359,12 +359,70 @@ describe('terminals and wires', () => {
     expect(wireChecks(st)[n.id].ok).toBe(false);
   });
 
-  it('TRM-0-3: a thicker wire than needed misses "no copper wasted" but passes the checks', () => {
+  it('TRM-0-2: a thicker wire than needed misses "no copper wasted" but passes the checks', () => {
     const def = C['trm-thick-enough'];
     const st = solved(def);
     st.wires.find((w) => w.b === 'X3L.t')!.cs = 2.5;
     expect(Object.values(wireChecks(st)).every((c) => c.ok)).toBe(true);
     expect(unmet(def, st)).toEqual([def.goals[2].label]);
+  });
+});
+
+describe('junctions', () => {
+  it('a 4-conductor block joins its four clamps; two join under a comb bridge; the PE one earths its rail', () => {
+    const st = freshCabinet(C['trm-plastic-case'].setup);
+    const b = builder(st);
+    const x = b.put('term4', 1, 30);
+    const y = b.put('term4', 1, 30 + PARTS.term.w);
+    let uf = nets(st);
+    for (const c of ['t2', 'b', 'b2']) expect(uf.f(`${x.id}.${c}`)).toBe(uf.f(`${x.id}.t`));
+    expect(uf.f(`${x.id}.t`)).not.toBe(uf.f(`${y.id}.t`));
+    b.bridge(1, 30, 2);
+    const pe = b.put('termPE4', 1, 60);
+    uf = nets(st);
+    expect(uf.f(`${x.id}.b2`)).toBe(uf.f(`${y.id}.t2`));
+    expect(uf.f(`${pe.id}.b2`)).toBe(uf.f('X2PE1.t'));
+    expect(uf.f(`${pe.id}.t`)).not.toBe(uf.f(`${x.id}.t`));
+  });
+
+  it('draws the four clamps apart, each one reachable', () => {
+    const st = freshCabinet(C['jct-four-clamps'].setup);
+    const d = addDevice(st, 'term4', 1, 40);
+    const svg = drawCabinet(st, { float: null, ghost: null, rubber: null, selWire: null, selDev: null });
+    const ts = termsOf(d);
+    for (const x of ts) expect(svg).toContain(`data-term="${x.key}"`);
+    for (const p of ts) for (const q of ts) if (p !== q) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(14);
+  });
+
+  it('JCT-0-2: loops with twin ferrules run the pumps but are no junction; a grey block on N is caught', () => {
+    const def = C['jct-four-clamps'];
+    const st = freshCabinet(def.setup);
+    const b = builder(st);
+    const q = b.put('mcb1c', 0, 50);
+    b.wire('X1L.b', `${q.id}.1`, 'black', 2.5);
+    b.wire(`${q.id}.2`, 'X21.t', 'black', 1);
+    b.wire('X1N.b', 'X2N1.t', 'lblue', 1);
+    for (const i of [1, 2]) {
+      b.wire(`X2${i}.t`, `X2${i + 1}.t`, 'black', 1);
+      b.wire(`X2N${i}.t`, `X2N${i + 1}.t`, 'lblue', 1);
+    }
+    expect(def.goals[0].met(st)).toBe(true);
+    expect(unmet(def, st)).toEqual([def.goals[1].label, def.goals[2].label]);
+    const wrong = solved(def);
+    dev(wrong, 'termN4').type = 'term4';
+    expect(unmet(def, wrong)).toEqual([def.goals[1].label]);
+  });
+
+  it('JCT-0-3: two blocks joined by a wire instead of the bridge run, but miss the goal', () => {
+    const def = C['jct-more-ways'];
+    const st = solved(def);
+    st.devs = st.devs.filter((d) => d.type !== 'jumper');
+    const [a, z] = st.devs.filter((d) => d.type === 'term4');
+    const [m, n] = st.devs.filter((d) => d.type === 'termN4');
+    addWire(st, `${a.id}.t`, `${z.id}.t`, 'black', 1);
+    addWire(st, `${m.id}.t`, `${n.id}.t`, 'lblue', 1);
+    expect(def.goals[0].met(st)).toBe(true);
+    expect(def.goals[1].met(st)).toBe(false);
   });
 });
 
@@ -412,14 +470,14 @@ describe('the rail carries PE', () => {
     }
   });
 
-  it('TRM-0-5: two PE wires where one does is not the lesson', () => {
+  it('JCT-0-4: two PE wires where one does is not the lesson', () => {
     const def = C['trm-plastic-case'];
     const st = solved(def);
     addWire(st, 'X1PE.b', 'X2PE2.t', 'gy', 1);
     expect(unmet(def, st)).toContain(def.goals.find((g) => /One PE wire/.test(g.label))!.label);
   });
 
-  it('TRM-0-2: in the steel cabinet PE reaches every fan with no PE wire', () => {
+  it('JCT-0-1: in the steel cabinet PE reaches every fan with no PE wire', () => {
     const st = solved(C['trm-comb-bridge']);
     expect(st.wires.some((w) => wireChecks(st)[w.id].kind === 'PE')).toBe(false);
     for (const i of [1, 2, 3]) expect(nets(st, 'prot').f('X1PE.t')).toBe(nets(st, 'prot').f(`X2PE${i}.t`));

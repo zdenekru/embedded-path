@@ -8,7 +8,7 @@
 import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
-import { COLOR, PARTS, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isRcd, size, sizeFor, type WireColor } from './parts';
+import { COLOR, PARTS, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, type WireColor } from './parts';
 import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
@@ -45,6 +45,10 @@ function links(d: Device, mode: 'state' | 'prot'): [string, string][] {
     case 'termN':
     case 'termPE':
       return [['t', 'b']];
+    case 'term4':
+    case 'termN4':
+    case 'termPE4':
+      return [['t', 't2'], ['t', 'b'], ['t', 'b2']];
     case 'mcb3':
     case 'mcb3n':
     case 'mpcb':
@@ -83,7 +87,7 @@ export function nets(st: CabinetState, mode: 'state' | 'prot' = 'state'): UnionF
     for (const d of rest) uf.u(`${first.id}.t`, `${d.id}.t`);
   }
   // A PE terminal block's foot clamps onto the DIN rail: the rail joins every PE block on it (in a metal cabinet, every rail).
-  for (const d of st.devs) if (d.type === 'termPE') uf.u(`${d.id}.t`, railNode(st, d.rail));
+  for (const d of st.devs) if (isPE(d.type)) uf.u(`${d.id}.t`, railNode(st, d.rail));
   for (const w of st.wires) uf.u(w.a, w.b);
   // A float switch outside is a contact between its two terminals: closed while the water is up.
   for (const l of st.setup.loads) if (l.kind === 'float' && (mode === 'prot' || (l.input && st.inputs[l.input]))) uf.u(l.pins[0], l.pins[1]);

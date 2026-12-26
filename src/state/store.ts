@@ -31,6 +31,10 @@ function load(): SaveData {
     if (merged.mastered.includes('first-light') && !merged.completed.includes('first-light-led')) {
       merged.completed = [...merged.completed, 'first-light-led'];
     }
+    // Terminals & Wires gave two of its levels to the new hex Junctions (2026-12-26): whoever had done the rest has mastered it.
+    if (!merged.mastered.includes('terminals') && ['trm-terminal-strip', 'trm-thick-enough', 'trm-b-or-c'].every((c) => merged.completed.includes(c))) {
+      merged.mastered = [...merged.mastered, 'terminals'];
+    }
     return merged;
   } catch {
     return defaults();

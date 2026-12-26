@@ -15,7 +15,7 @@ import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../u
 import { ICONS } from '../ui/icons';
 import { playChime, playClick, playFuse, setMotorHum } from '../ui/sound';
 import { PanZoom } from '../views/panzoom';
-import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
+import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, isQuad, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
 import {
   RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, devName, devW, freeSpot, freshCabinet, jumperSpot, removeDevice, settleParts, splitKey, wiresOn,
   type CabinetState, type Device,
@@ -355,11 +355,12 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         + `<rect x="19" y="7" width="24" height="6" rx="1.5" fill="#dfe2e4" stroke="#6d7378" stroke-width=".8"/></svg>`;
     }
     const w = Math.max(PARTS[type].w * 1.1, 8);
-    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', sel: '#ecebe6' };
+    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', term4: '#a9adb1', termN4: '#3f7fc4', termPE4: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', sel: '#ecebe6' };
     const dot: Partial<Record<PartType, string>> = { start: '#2e9e3e', stop: '#d32f2f', lamp: '#2d6a35', lampRed: '#7a2a24' };
     const c = 31 - w / 2;
     return `<svg width="62" height="34" viewBox="0 0 62 34" aria-hidden="true"><rect x="0" y="15" width="62" height="5" fill="#c9cdd0"/><rect x="${c}" y="2" width="${w}" height="30" rx="2" fill="${fill[type] ?? '#3a3d40'}" stroke="#666" stroke-width=".8"/>`
       + (dot[type] ? (type === 'lamp' || type === 'lampRed' ? `<rect x="25.5" y="9.5" width="11" height="11" rx="1" fill="${dot[type]}"/>` : `<circle cx="31" cy="15" r="6" fill="${dot[type]}"/>`) : '')
+      + (isQuad(type) ? [6, 11, 23, 28].map((y) => `<circle cx="31" cy="${y}" r="1.9" fill="#e8eaec" stroke="#444" stroke-width=".6"/>`).join('') : '')
       + (type === 'rcd' ? `<circle cx="38" cy="10" r="3.5" fill="#f2c200"/>` : '')
       + (type === 'mpcb' ? `<circle cx="24" cy="15" r="7" fill="#24272a"/><circle cx="40" cy="12" r="5" fill="#f4f4f2" stroke="#555" stroke-width=".6"/>` : '')
       + (hasLever(type) && type !== 'mpcb' ? `<rect x="${31 - Math.min(w - 6, 30) / 2}" y="10" width="${Math.min(w - 6, 30)}" height="8" fill="#2f3337"/>` : '')

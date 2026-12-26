@@ -5,7 +5,7 @@
 
 import { t } from '../i18n';
 
-export type PartType = 'term' | 'termN' | 'termPE' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu';
+export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu';
 
 export interface PartDef {
   /** Width on the rail, mm (one module = 18 mm); a comb bridge: per pole. */
@@ -44,6 +44,7 @@ const DS_LTE = 'https://www.oez.cz/zbozi-prilohy/150926_LTE-MI01-2024-CZ.pdf';
 const DS_OEZ_SW = 'https://www.oez.cz/zbozi-prilohy/150952_MSP_MSK_MST_MTX_MT2-MI01-2024-CZ.pdf';
 const DS_MKA = 'https://www.oez.cz/zbozi-prilohy/150932_MKA-MI01-2024-CZ.pdf';
 const DS_LTN = 'https://www.oez.cz/zbozi-prilohy/123599_LTN-MI01-2022_CZ_SK.pdf';
+const DS_TOPJOB = 'https://hvssystem.com/documentations/Wago/TopJobs.pdf';
 const DS_FINDER = 'https://cdn.findernet.com/app/uploads/S48EN.pdf';
 
 /**
@@ -56,6 +57,10 @@ export const PARTS: Record<PartType, PartDef> = {
   term: { w: 6.2, prefix: 'X', name: t('Terminal block, grey', 'Svorka, šedá'), spec: t('4 mm² · push-in · clamps 0.5–6 mm²', '4 mm² · push-in · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1201', code: '2004-1201', datasheet: 'https://datasheet.octopart.com/2004-1201-WAGO-datasheet-182466384.pdf' }, // i18n-ignore (brand names)
   termN: { w: 6.2, prefix: 'X', name: t('Terminal block, blue (N)', 'Svorka, modrá (N)'), spec: t('4 mm² · push-in · clamps 0.5–6 mm²', '4 mm² · push-in · svírá 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1204', code: '2004-1204', datasheet: 'https://datasheet.octopart.com/2004-1204-WAGO-datasheet-182466385.pdf' }, // i18n-ignore (brand names)
   termPE: { w: 6.2, prefix: 'X', name: t('PE terminal, green-yellow', 'Svorka PE, zelenožlutá'), spec: t('earths the rail · 0.5–6 mm²', 'uzemňuje lištu · 0.5–6 mm²'), top: ['t'], bot: ['b'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1207', code: '2004-1207', datasheet: 'https://datasheet.octopart.com/2004-1207-WAGO-datasheet-182466386.pdf' }, // i18n-ignore (brand names)
+  // Their 4-conductor siblings, 2004-14xx: the same 6.2 mm and the same jumper slots, but longer, with two clamps at each end. All four are one potential.
+  term4: { w: 6.2, prefix: 'X', name: t('4-conductor block, grey', 'Čtyřvodičová svorka, šedá'), spec: t('4 clamps, all joined · 32 A · 0.5–6 mm²', '4 vývody, všechny spojené · 32 A · 0.5–6 mm²'), top: ['t', 't2'], bot: ['b', 'b2'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1401', code: '2004-1401', datasheet: 'https://datasheet.octopart.com/2004-1401-WAGO-datasheet-13067606.pdf' }, // i18n-ignore (brand names)
+  termN4: { w: 6.2, prefix: 'X', name: t('4-conductor block, blue (N)', 'Čtyřvodičová svorka, modrá (N)'), spec: t('4 clamps, all joined · 32 A · 0.5–6 mm²', '4 vývody, všechny spojené · 32 A · 0.5–6 mm²'), top: ['t', 't2'], bot: ['b', 'b2'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1404', code: '2004-1404', datasheet: DS_TOPJOB }, // i18n-ignore (brand names)
+  termPE4: { w: 6.2, prefix: 'X', name: t('4-conductor PE block', 'Čtyřvodičová svorka PE'), spec: t('4 clamps · earths the rail · 0.5–6 mm²', '4 vývody · uzemňuje lištu · 0.5–6 mm²'), top: ['t', 't2'], bot: ['b', 'b2'], range: [0.5, 6], maker: 'WAGO', pn: '2004-1407', code: '2004-1407', datasheet: DS_TOPJOB }, // i18n-ignore (brand names)
   // WAGO 2004-4xx push-in jumper: sits in the jumper slots of 2 to 10 neighbouring 2004 terminal blocks.
   jumper: { w: 6.2, prefix: '', name: t('Comb bridge', 'Hřebenový můstek'), spec: t('insulated · 32 A · 2 to 10 poles · joins neighbouring terminal blocks', 'izolovaný · 32 A · 2 až 10 pólů · spojí sousední svorky'), top: [], bot: [], range: [0, 0], maker: 'WAGO', pn: '2004-402…410', code: '2004-402…410', datasheet: 'https://datasheet.octopart.com/2004-1201-WAGO-datasheet-182466384.pdf' }, // i18n-ignore (brand names)
   mcb3: { w: 52.5, prefix: 'Q', name: t('Circuit breaker, 3-pole', 'Jistič, 3pólový'), spec: t('C16 · 6 kA · clamps 0.75–25 mm²', 'C16 · 6 kA · svírá 0.75–25 mm²'), top: ['1', '3', '5'], bot: ['2', '4', '6'], range: [0.75, 25], rating: 16, curve: 'C', icn: 6, maker: 'OEZ', pn: 'LTE-16C-3', code: 'OEZ:41945', datasheet: DS_LTE },
@@ -80,9 +85,13 @@ export const PARTS: Record<PartType, PartDef> = {
 };
 
 /** The order of the parts bin (a challenge offers some of them). */
-export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'jumper'];
+export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
 
-export const isTerminal = (type: PartType): boolean => type === 'term' || type === 'termN' || type === 'termPE';
+/** A terminal block with four clamps, two at each end. */
+export const isQuad = (type: PartType): boolean => type === 'term4' || type === 'termN4' || type === 'termPE4';
+export const isTerminal = (type: PartType): boolean => type === 'term' || type === 'termN' || type === 'termPE' || isQuad(type);
+/** A green-yellow block: its foot joins it to the rail. */
+export const isPE = (type: PartType): boolean => type === 'termPE' || type === 'termPE4';
 /** A comb bridge: it clips into terminal blocks, not onto the rail. */
 export const isJumper = (type: PartType): boolean => type === 'jumper';
 export const JUMPER_POLES: [number, number] = [2, 10];

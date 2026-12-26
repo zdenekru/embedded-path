@@ -5,7 +5,7 @@
  */
 
 import { t } from '../i18n';
-import { COLOR, PARTS, clampRange, isJumper, size, termLabel, type PartType } from './parts';
+import { COLOR, PARTS, clampRange, isJumper, isQuad, size, termLabel, type PartType } from './parts';
 import { earthedRails } from './sim';
 import { RAIL_MM, TERM_W, devName, devW, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
 
@@ -16,6 +16,10 @@ const DUCT_Y = [72, 275, 475, 672];
 const DH = 50;
 const SIDE_X = 42;
 const TY = 40;
+/** A 4-conductor block's clamps: how far from the rail (outer, inner) and off its middle line. */
+const QUAD_OUT = 50;
+const QUAD_IN = 36;
+const QUAD_DX = 4.2;
 export const WALL_TOP = 12;
 /** The rails and ducts of the cabinet on screen (one, two or three rows: see useRails). */
 export let RAILS = RAIL_Y;
@@ -65,6 +69,12 @@ export function geom(d: Device, float?: Floating | null): { x0: number; y: numbe
 export function termsOf(d: Device, float?: Floating | null): Term[] {
   const p = PARTS[d.type];
   const g = geom(d, float);
+  // Four clamps on a narrow block: at each end one further out, one further in, a little apart so both wires show.
+  if (isQuad(d.type)) {
+    const cx = g.x0 + g.w / 2;
+    const at = (term: string, side: -1 | 1, inner: boolean): Term => ({ d, term, key: `${d.id}.${term}`, side, x: cx + (inner ? QUAD_DX : -QUAD_DX), y: g.y + side * (inner ? QUAD_IN : QUAD_OUT) });
+    return [at('t', -1, false), at('t2', -1, true), at('b', 1, false), at('b2', 1, true)];
+  }
   return [
     ...p.top.map((term, i) => ({ d, term, key: `${d.id}.${term}`, side: -1 as const, x: g.x0 + (g.w * (i + 0.5)) / p.top.length, y: g.y - TY })),
     ...p.bot.map((term, i) => ({ d, term, key: `${d.id}.${term}`, side: 1 as const, x: g.x0 + (g.w * (i + 0.5)) / p.bot.length, y: g.y + TY })),
@@ -222,9 +232,14 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
     }
     case 'term':
     case 'termN':
-    case 'termPE': {
-      const fill = d.type === 'term' ? '#a9adb1' : d.type === 'termN' ? '#3f7fc4' : 'url(#cab-gy)';
-      return body(fill, '#5d6266') + `<rect x="${x0 + 3}" y="${y - 14}" width="${w - 6}" height="26" rx="1" fill="#fff" stroke="#999" stroke-width=".4"/>`
+    case 'termPE':
+    case 'term4':
+    case 'termN4':
+    case 'termPE4': {
+      const fill = d.type.startsWith('termPE') ? 'url(#cab-gy)' : d.type.startsWith('termN') ? '#3f7fc4' : '#a9adb1';
+      // The 4-conductor blocks are longer (79 mm).
+      const half = isQuad(d.type) ? 62 : 52;
+      return `<rect class="cab-outline" x="${x0 + 0.6}" y="${y - half}" width="${w - 1.2}" height="${half * 2}" rx="2.5" fill="${fill}" stroke="#5d6266" stroke-width="1"/>` + `<rect x="${x0 + 3}" y="${y - 14}" width="${w - 6}" height="26" rx="1" fill="#fff" stroke="#999" stroke-width=".4"/>`
         + `<text x="${cx}" y="${y - 1}" font-size="6.5" text-anchor="middle" font-weight="700" fill="#222" transform="rotate(-90 ${cx} ${y - 1})" dominant-baseline="middle">${d.label ?? ''}</text>`;
     }
     case 'mcb3':

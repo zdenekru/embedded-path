@@ -12,6 +12,7 @@ import { RAIL_MM, TERM_W, builder, type CabinetState, type Device, type StripDef
 import { burnt, each, has, input, lit, tryOut } from './sim';
 import { BASIC_BIN, FEED_1, FEED_3, K_BREAKER, K_COLOURS, K_THREE, allLocked, feed1, wiresOk, type CabinetChallengeDef } from './rlyChallenges';
 import { K_CURVES, K_SECTION, core, lnpe, outStrip } from './trmChallenges';
+import { K_JUMPER } from './jctChallenges';
 import { isBreaker, isRcd, type PartType } from './parts';
 
 /* ------------------------------------------------------------------ shared pieces */
@@ -123,7 +124,7 @@ const overload: CabinetChallengeDef = {
     tools: [t('Loads with their running current, added up per breaker', 'Spotřebiče s provozním proudem, sečtené na každém jističi'), t('Buttons out by the loads: a short in a cable, a person touching, a jammed shaft', 'Tlačítka u spotřebičů venku: zkrat v kabelu, dotyk člověka, zablokovaná hřídel'), t('New parts: a D-curve breaker, a 10 kA breaker, an RCD, a motor breaker', 'Nové přístroje: jistič s charakteristikou D, jistič 10 kA, proudový chránič, motorový spouštěč')],
     knowledge: [t('Thermal and magnetic trips', 'Tepelná a elektromagnetická spoušť'), t('Inrush current and the D curve', 'Záběrový proud a charakteristika D'), t('Selectivity and breaking capacity', 'Selektivita a vypínací schopnost')],
   },
-  knowledge: [K_OVERLOAD, K_CURVES, K_SECTION],
+  knowledge: [K_OVERLOAD, K_CURVES, K_SECTION, K_JUMPER],
   setup: {
     rails: 2,
     fuseA: 20,

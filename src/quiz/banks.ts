@@ -2012,7 +2012,7 @@ const FI: QuestionGen[] = [
   },
 ];
 
-/** TRM-T: terminals and wires. Terminal blocks, the comb bridge, cross-sections, B/C/D curves and inrush. */
+/** TRM-T: terminals and wires. Terminal blocks, cross-sections, B/C/D curves and inrush. */
 const TRM: QuestionGen[] = [
   {
     id: 'trm-block',
@@ -2028,25 +2028,6 @@ const TRM: QuestionGen[] = [
     },
   },
   {
-    id: 'trm-rail-pe',
-    make(rng) {
-      const metal = pick(rng, [true, false]);
-      const none = t('None: the rails already carry it', 'Žádný: PE už vedou lišty');
-      const one = t('One, to any PE block on the lower rail', 'Jeden, na kteroukoli svorku PE na dolní liště');
-      return choice(
-        rng,
-        metal
-          ? t('A steel cabinet: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Ocelový rozvaděč: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?')
-          : t('A plastic enclosure: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Plastová rozvodnice: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?'),
-        metal ? none : one,
-        [metal ? one : none, t('Three, one to each block', 'Tři, ke každé svorce jeden'), t('Two, in a twin ferrule', 'Dva, ve dvojité dutince')],
-        metal
-          ? t('A green-yellow block clamps onto its rail and joins it. In a steel cabinet the rails sit on a mounting plate bonded to PE, so every rail already carries it.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní. V ocelovém rozvaděči sedí lišty na montážní desce pospojené s PE, takže ho už vede každá lišta.')
-          : t('A green-yellow block clamps onto its rail and joins it, so one wire to any of the three earths the rail and all three. In plastic nothing joins the rails: the lower one needs that wire.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní, takže jeden vodič na kteroukoli ze tří uzemní lištu i všechny tři. V plastu lišty nic nespojuje: dolní ten vodič potřebuje.'),
-      );
-    },
-  },
-  {
     id: 'trm-why-strip',
     make: (rng) =>
       choice(rng, t('Why does a cable from outside land on a terminal strip, not straight on a breaker or contactor?', 'Proč kabel zvenku končí na svorkovnici, a ne rovnou na jističi nebo stykači?'), t('The strip is the border: test, disconnect and swap cables there without touching the inside', 'Svorkovnice je hranice: tam se měří, odpojuje a mění kabely, aniž by se sáhlo dovnitř'), [t('A terminal block protects the cable against overload', 'Svorka chrání kabel proti přetížení'), t('Breakers cannot take copper wire', 'Jističe neberou měděný vodič'), t('Terminal blocks lower the voltage', 'Svorky snižují napětí')], t('Every cable from outside ends on the strip (X1, X2…). A motor can be disconnected or measured there, and the cabinet’s own wiring stays untouched.', 'Každý kabel zvenku končí na svorkovnici (X1, X2…). Motor se tam dá odpojit nebo změřit a vnitřní zapojení rozvaděče zůstane nedotčené.')),
@@ -2055,11 +2036,6 @@ const TRM: QuestionGen[] = [
     id: 'trm-clamp',
     make: (rng) =>
       choice(rng, t('How many wires may go into one push-in clamp of a terminal block?', 'Kolik vodičů smí do jedné push-in svorky?'), t('One, or two in a twin ferrule', 'Jeden, nebo dva ve dvojité dutince'), [t('As many as fit', 'Kolik se jich vejde'), t('Two, always without ferrules', 'Dva, vždy bez dutinek'), t('Three, if they are thin', 'Tři, pokud jsou tenké')], t('A clamp holds one conductor. Two wires need a twin ferrule, crimped together, so neither can slip out. To share a terminal along a row, use a comb bridge instead.', 'Svorka drží jeden vodič. Dva vodiče potřebují dvojitou dutinku, zalisovanou dohromady, aby ani jeden nevyklouzl. Ke sdílení svorky po řadě slouží místo toho hřebenový můstek.')),
-  },
-  {
-    id: 'trm-jumper',
-    make: (rng) =>
-      choice(rng, t('Three fans need the same N on three neighbouring blue terminal blocks. What is the tidy way?', 'Tři ventilátory potřebují stejný N na třech sousedních modrých svorkách. Jak na to čistě?'), t('One N wire in, and a 3-pole comb bridge across the three blocks', 'Jeden vodič N dovnitř a přes tři svorky 3pólový hřebenový můstek'), [t('Wire loops from block to block, two wires per clamp', 'Smyčky z drátu ze svorky na svorku, dva vodiče na svorku'), t('One thick wire through all three clamps', 'Jeden silný vodič přes všechny tři svorky'), t('A green-yellow block between them', 'Mezi ně zelenožlutou svorku')], t('A comb bridge (WAGO 2004-402 … 410) pushes into the jumper slots of neighbouring blocks: each clamp stays free for its own wire, and nothing works loose.', 'Hřebenový můstek (WAGO 2004-402 … 410) se zasune do otvorů sousedních svorek: každá svorka zůstane volná pro svůj vodič a nic se neuvolní.')),
   },
   {
     id: 'trm-feed',
@@ -2125,6 +2101,100 @@ const TRM: QuestionGen[] = [
           ? t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly from 3 × ${rating} A = ${3 * rating} A, so it may trip: use a C curve.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě od 3 × ${rating} A = ${3 * rating} A, takže může vypadnout: patří sem charakteristika C.`)
           : t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly only from 3 × ${rating} A = ${3 * rating} A, so it holds.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě až od 3 × ${rating} A = ${3 * rating} A, takže vydrží.`),
       );
+    },
+  },
+];
+
+/** JCT-T: junctions. Comb bridges, 4-conductor blocks, counting clamps, the PE rail. */
+const JCT: QuestionGen[] = [
+  {
+    id: 'jct-rail-pe',
+    make(rng) {
+      const metal = pick(rng, [true, false]);
+      const none = t('None: the rails already carry it', 'Žádný: PE už vedou lišty');
+      const one = t('One, to any PE block on the lower rail', 'Jeden, na kteroukoli svorku PE na dolní liště');
+      return choice(
+        rng,
+        metal
+          ? t('A steel cabinet: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Ocelový rozvaděč: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?')
+          : t('A plastic enclosure: the feed’s PE block is on the top rail, three PE blocks for the motors on the lower rail. How many PE wires do those three need?', 'Plastová rozvodnice: svorka PE přívodu je na horní liště, tři svorky PE pro motory na dolní. Kolik vodičů PE ty tři potřebují?'),
+        metal ? none : one,
+        [metal ? one : none, t('Three, one to each block', 'Tři, ke každé svorce jeden'), t('Two, in a twin ferrule', 'Dva, ve dvojité dutince')],
+        metal
+          ? t('A green-yellow block clamps onto its rail and joins it. In a steel cabinet the rails sit on a mounting plate bonded to PE, so every rail already carries it.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní. V ocelovém rozvaděči sedí lišty na montážní desce pospojené s PE, takže ho už vede každá lišta.')
+          : t('A green-yellow block clamps onto its rail and joins it, so one wire to any of the three earths the rail and all three. In plastic nothing joins the rails: the lower one needs that wire.', 'Zelenožlutá svorka se sevře na lištu a spojí se s ní, takže jeden vodič na kteroukoli ze tří uzemní lištu i všechny tři. V plastu lišty nic nespojuje: dolní ten vodič potřebuje.'),
+      );
+    },
+  },
+  {
+    id: 'jct-jumper',
+    make: (rng) =>
+      choice(rng, t('Three fans need the same N on three neighbouring blue terminal blocks. What is the tidy way?', 'Tři ventilátory potřebují stejný N na třech sousedních modrých svorkách. Jak na to čistě?'), t('One N wire in, and a 3-pole comb bridge across the three blocks', 'Jeden vodič N dovnitř a přes tři svorky 3pólový hřebenový můstek'), [t('Wire loops from block to block, two wires per clamp', 'Smyčky z drátu ze svorky na svorku, dva vodiče na svorku'), t('One thick wire through all three clamps', 'Jeden silný vodič přes všechny tři svorky'), t('A green-yellow block between them', 'Mezi ně zelenožlutou svorku')], t('A comb bridge (WAGO 2004-402 … 410) pushes into the jumper slots of neighbouring blocks: each clamp stays free for its own wire, and nothing works loose.', 'Hřebenový můstek (WAGO 2004-402 … 410) se zasune do otvorů sousedních svorek: každá svorka zůstane volná pro svůj vodič a nic se neuvolní.')),
+  },
+  {
+    id: 'jct-potentials',
+    make: (rng) =>
+      choice(rng, t('A 4-conductor block (WAGO 2004-1401) has four clamps. What does it do?', 'Čtyřvodičová svorka (WAGO 2004-1401) má čtyři vývody. Co dělá?'), t('Joins all four wires: one potential', 'Spojí všechny čtyři vodiče: jeden potenciál'), [t('Carries four separate circuits', 'Vede čtyři oddělené obvody'), t('Joins them in two separate pairs', 'Spojí je do dvou oddělených dvojic'), t('Protects each wire against overload', 'Chrání každý vodič proti přetížení')], t('One copper bar inside joins all four clamps: one wire in, three out. It is a junction, with no protection of its own.', 'Všechny čtyři vývody uvnitř spojuje jeden měděný pásek: jeden vodič dovnitř, tři ven. Je to rozbočka a sama nic nechrání.')),
+  },
+  {
+    id: 'jct-colour',
+    make(rng) {
+      const [what, ans] = pick(rng, [
+        [t('N to three pumps', 'N ke třem čerpadlům'), t('blue, 2004-1404', 'modrá, 2004-1404')],
+        [t('L behind a breaker to three pumps', 'L za jističem ke třem čerpadlům'), t('grey, 2004-1401', 'šedá, 2004-1401')],
+        [t('+24 V to three sensors', '+24 V ke třem snímačům'), t('grey, 2004-1401', 'šedá, 2004-1401')],
+        [t('PE to three motors', 'PE ke třem motorům'), t('green-yellow, 2004-1407', 'zelenožlutá, 2004-1407')],
+      ] as [string, string][]);
+      const all = [t('blue, 2004-1404', 'modrá, 2004-1404'), t('grey, 2004-1401', 'šedá, 2004-1401'), t('green-yellow, 2004-1407', 'zelenožlutá, 2004-1407'), t('any of them, the colour is only for looks', 'kterákoli, barva je jen na okrasu')];
+      return choice(rng, t(`Which 4-conductor block branches ${what}?`, `Která čtyřvodičová svorka rozbočí ${what}?`), ans, all.filter((x) => x !== ans), t('The colour says what is on it: blue only for N, green-yellow only for PE (it also touches the rail), grey for everything else.', 'Barva říká, co na ní je: modrá jen pro N, zelenožlutá jen pro PE (navíc se dotýká lišty), šedá pro všechno ostatní.'));
+    },
+  },
+  {
+    id: 'jct-blocks',
+    make(rng) {
+      const n = pick(rng, [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+      const blocks = Math.ceil((n + 1) / 4);
+      return {
+        kind: 'number',
+        prompt: t(`One wire feeds ${n} branches, one wire per clamp. How many 4-conductor blocks, joined by a comb bridge, do you need at least?`, `Jeden vodič napájí ${n} ${csPlural(n, 'větev', 'větve', 'větví')}, do každého vývodu jeden vodič. Kolik čtyřvodičových svorek spojených hřebenovým můstkem potřebuješ nejméně?`),
+        unit: '',
+        answer: blocks,
+        explain: t(`1 feed + ${n} branches = ${n + 1} clamps. With 4 clamps on each block: ${n + 1} / 4, rounded up, is ${blocks}.`, `1 přívod + ${n} ${csPlural(n, 'větev', 'větve', 'větví')} = ${n + 1} ${csPlural(n + 1, 'vývod', 'vývody', 'vývodů')}. Na svorce jsou 4: ${n + 1} / 4 zaokrouhleno nahoru je ${blocks}.`),
+      };
+    },
+  },
+  {
+    id: 'jct-reserve',
+    make(rng) {
+      const k = pick(rng, [2, 3, 4]);
+      const n = pick(rng, [4 * k - 2, 4 * k - 3, 4 * k - 4]);
+      const free = 4 * k - n - 1;
+      return {
+        kind: 'number',
+        prompt: t(`${k} 4-conductor blocks sit side by side under one comb bridge. One wire feeds them and ${n} go out, one per clamp. How many clamps are left in reserve?`, `Vedle sebe pod jedním hřebenovým můstkem ${k === 2 ? 'sedí dvě čtyřvodičové svorky' : k === 3 ? 'sedí tři čtyřvodičové svorky' : 'sedí čtyři čtyřvodičové svorky'}. Jeden vodič je napájí a ${n} ${csPlural(n, 'odchází', 'odcházejí', 'odchází')}, do každého vývodu jeden. Kolik vývodů zbývá v rezervě?`),
+        unit: '',
+        answer: free,
+        explain: t(`${k} × 4 = ${4 * k} clamps, minus 1 for the feed and ${n} for the branches: ${free}. The bridge takes none, it has slots of its own.`, `${k} × 4 = ${4 * k} vývodů, minus 1 pro přívod a ${n} pro větve: ${free}. Můstek nezabere žádný, má vlastní otvory.`),
+      };
+    },
+  },
+  {
+    id: 'jct-mixed',
+    make: (rng) =>
+      choice(rng, t('A strip goes L1 N1 PE1, L2 N2 PE2, L3 N3 PE3. Why can no comb bridge share L along it?', 'Svorkovnice jde L1 N1 PE1, L2 N2 PE2, L3 N3 PE3. Proč na ní L nerozvede plný hřebenový můstek?'), t('It joins neighbours, and here the neighbours are L, N and PE: a short', 'Spojuje sousedy a sousedé jsou tu L, N a PE: zkrat'), [t('Comb bridges are only for PE', 'Hřebenové můstky jsou jen pro PE'), t('A comb bridge carries too little current', 'Hřebenový můstek snese moc malý proud'), t('It can: the plastic keeps L apart from N', 'Rozvede: plast oddělí L od N')], t('A full comb bridge joins every block it sits in. Branch L on a 4-conductor block instead and run a wire to each L terminal.', 'Plný hřebenový můstek spojí každou svorku, ve které sedí. Rozboč L radši na čtyřvodičové svorce a veď vodič ke každé svorce L.')),
+  },
+  {
+    id: 'jct-load',
+    make(rng) {
+      const amps = pick(rng, [2, 3, 4, 5]);
+      const n = 3;
+      return {
+        kind: 'number',
+        prompt: t(`A 4-conductor block feeds ${n} loads of ${amps} A each. How much current comes in through its first clamp?`, `Čtyřvodičová svorka napájí ${n} spotřebiče po ${amps} A. Jaký proud přichází jejím prvním vývodem?`),
+        unit: 'A',
+        answer: n * amps,
+        explain: t(`Everything the branches draw comes in through one clamp: ${n} × ${amps} A = ${n * amps} A. The block takes 32 A; the wire in must suit the breaker in front.`, `Všechno, co větve odebírají, přichází jedním vývodem: ${n} × ${amps} A = ${n * amps} A. Svorka snese 32 A; přívodní vodič se řídí jističem před ní.`),
+      };
     },
   },
 ];
@@ -2492,6 +2562,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'lab-supply': { hexId: 'lab-supply', ask: 5, questions: PSU },
   protection: { hexId: 'protection', ask: 5, questions: PRT },
   terminals: { hexId: 'terminals', ask: 5, questions: TRM },
+  junctions: { hexId: 'junctions', ask: 5, questions: JCT },
   'relay-logic': { hexId: 'relay-logic', ask: 5, questions: RLY },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
