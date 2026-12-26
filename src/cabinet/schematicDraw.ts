@@ -149,6 +149,10 @@ export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
     } else if (d.type === 'relay' || d.type === 'relay24') {
       add(d, 'coil', 'relay:coil');
       add(d, 'con', 'relay:con');
+    } else if (d.type === 'patron') {
+      add(d, 'pwr', 'patron:pwr');
+      add(d, 'in', 'patron:in');
+      add(d, 'out', 'patron:out');
     } else add(d, 'sym', d.type === 'sel' || d.type === 'start' ? 'sw' : d.type === 'lampRed' ? 'lamp' : d.type);
   }
   return out;
@@ -266,6 +270,17 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
       P('11', x, y - 20, -1);
       P('12', x, y + 20, 1);
       return sNC(x, y, ['11', '12'], Boolean(d.st.pressed)) + nm(x - 46, y + 3);
+    case 'patron': {
+      // A PLC is drawn in pieces, each where its circuit is: supply, inputs, outputs.
+      const box = (n: number, title: string): string => `<rect x="${x - 13}" y="${y - 12}" width="${(n - 1) * 26 + 26}" height="24" class="${d.st.lit ? 'on' : ''}"/>` + T(x - 9, y + 9, title, 'tn') + nm(x - 36, y + 3);
+      const pin = (term: string, i: number, side: -1 | 1): string => {
+        P(term, x + i * 26, y + side * 20, side);
+        return L(x + i * 26, y + side * 12, x + i * 26, y + side * 20) + T(x + i * 26 + 2, y + side * 15 + 3, termLabel('patron', term), 'tn');
+      };
+      if (pc.part === 'pwr') return box(1, '24 V') + pin('P24', 0, -1) + pin('GND', 0, 1);
+      if (pc.part === 'in') return box(4, 'DI') + [1, 2, 3, 4].map((i) => pin(`DI${i}`, i - 1, -1)).join('') + pin('DIGND', 0, 1);
+      return box(5, 'DO · NPN') + pin('FBD', 0, -1) + [1, 2, 3, 4].map((i) => pin(`DO${i}`, i, -1)).join('') + pin('DOGND', 0, 1);
+    }
     case 'psu':
       P('L', x - 12, y - 20, -1);
       P('N', x + 12, y - 20, -1);
@@ -395,7 +410,7 @@ export function drawSchematic(st: CabinetState, layout: SchLayout, sim: SimResul
   let syms = '';
   for (const pc of pcs) {
     const own: Record<string, SchPin> = {};
-    let body = `<rect class="hit" x="${pc.x - 26}" y="${pc.y - 22}" width="${pc.dev.type === 'mcb3' || pc.part === 'main' ? 132 : 52}" height="44"/>` + drawPiece(pc, layout, own, refs);
+    let body = `<rect class="hit" x="${pc.x - 26}" y="${pc.y - 22}" width="${pc.dev.type === 'mcb3' || pc.part === 'main' || (pc.dev.type === 'patron' && pc.part !== 'pwr') ? 132 : 52}" height="44"/>` + drawPiece(pc, layout, own, refs);
     const q = pc.dev.fixed ? 0 : (((st.schRot?.[pc.key] ?? 0) % 4) + 4) % 4;
     for (const k in own) pins[k] = q ? turnPin(own[k], pc.x, pc.y, q) : own[k];
     if (q) {

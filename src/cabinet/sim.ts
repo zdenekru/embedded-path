@@ -8,7 +8,7 @@
 import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
-import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, type WireColor } from './parts';
+import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, size, sizeFor, termLabel, type WireColor } from './parts';
 import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
@@ -72,6 +72,9 @@ function links(d: Device, mode: 'state' | 'prot'): [string, string][] {
       return all || st.pressed ? [['13', '14']] : [];
     case 'stop':
       return all || !st.pressed ? [['11', '12']] : [];
+    case 'patron':
+      // NPN outputs: each one that is on joins its terminal to DOGND.
+      return [1, 2, 3, 4].filter((i) => all || (st.dout ?? 0) & (1 << (i - 1))).map((i) => [`DO${i}`, 'DOGND']);
     default:
       return [];
   }
@@ -473,6 +476,26 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
         d.st.coil = on;
         changed = true;
         break;
+      }
+    }
+    // A PLC reads its inputs and sets its outputs: here by its DirectSwitch, DOx follows DIx with no program.
+    if (!changed) {
+      for (const d of st.devs) {
+        if (d.type !== 'patron') continue;
+        const at = (term: string): Src | null => potential(srcs, uf, `${d.id}.${term}`);
+        const hot = [...PARTS.patron.top, ...PARTS.patron.bot].find((x) => PH.includes(at(x) as Src));
+        if (hot && !d.st.burnt) {
+          d.st.burnt = true;
+          events.push(t(`${d.name}: 230 V on ${termLabel('patron', hot)} burnt the controller out: every terminal here is for 24 V`, `${d.name}: 230 V na ${termLabel('patron', hot)} spálilo automat: všechny svorky tu jsou na 24 V`));
+        }
+        // Supply the wrong way round: protected, it just stays off.
+        d.st.lit = !d.st.burnt && at('P24') === 'P24' && at('GND') === 'M0';
+        d.st.din = d.st.lit && at('DIGND') === 'M0' ? [1, 2, 3, 4].reduce((m, i) => (at(`DI${i}`) === 'P24' ? m | (1 << (i - 1)) : m), 0) : 0;
+        if (d.st.din !== (d.st.dout ?? 0)) {
+          d.st.dout = d.st.din;
+          changed = true;
+          break;
+        }
       }
     }
     if (!changed) break;

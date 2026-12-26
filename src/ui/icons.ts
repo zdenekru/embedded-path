@@ -45,6 +45,8 @@ export const ICONS = {
   challenges: icon('<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 18l1.5 1.5 2.5-3"/>'),
   lock: icon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   // A shovel in a pile of sand.
+  /** A rung of a ladder diagram: a contact and a coil between two rails. */
+  ladder: icon('<path d="M3 4v16M21 4v16M3 12h4M10 12h3M7 8v8M10 8v8"/><path d="M15 8q-3 4 0 8M18 8q3 4 0 8"/>'),
   /** An electrical cabinet: two DIN rails with modules on them. */
   cabinet: icon('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16"/><path d="M8 6.5v5M11 6.5v5M8.5 12.5v5M14 12.5v5M17 12.5v5"/>'),
   sandbox: icon('<path d="M3 20h18M5 20c1.5-4 4-6 7-6s5.5 2 7 6"/><path d="M15 15 19 4M17.5 3.5l3 1"/>'),

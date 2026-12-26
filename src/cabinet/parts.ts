@@ -5,7 +5,7 @@
 
 import { t } from '../i18n';
 
-export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu';
+export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu' | 'patron';
 
 export interface PartDef {
   /** Width on the rail, mm (one module = 18 mm); a comb bridge: per pole. */
@@ -45,6 +45,7 @@ const DS_OEZ_SW = 'https://www.oez.cz/zbozi-prilohy/150952_MSP_MSK_MST_MTX_MT2-M
 const DS_MKA = 'https://www.oez.cz/zbozi-prilohy/150932_MKA-MI01-2024-CZ.pdf';
 const DS_LTN = 'https://www.oez.cz/zbozi-prilohy/123599_LTN-MI01-2022_CZ_SK.pdf';
 const DS_TOPJOB = 'https://hvssystem.com/documentations/Wago/TopJobs.pdf';
+export const DS_PATRON = 'https://kb.unipi.technology/_media/en:files:products:unipi-patron-s107-product-datasheet-rev03-2021-en.pdf';
 const DS_FINDER = 'https://cdn.findernet.com/app/uploads/S48EN.pdf';
 
 /**
@@ -81,11 +82,13 @@ export const PARTS: Record<PartType, PartDef> = {
   stop: { w: 17.5, prefix: 'S', name: t('Push-button, red', 'Tlačítko, červené'), spec: t('1 NC (11-12) · springs back · 0.75–6 mm²', '1 rozpínací (11-12) · bez aretace · 0.75–6 mm²'), top: ['11'], bot: ['12'], range: [0.75, 6], maker: 'OEZ', pn: 'MTX-01-TC', code: 'OEZ:37266', datasheet: DS_OEZ_SW },
   lamp: { w: 17.5, prefix: 'H', name: t('Pilot light, green', 'Signálka, zelená'), spec: t('230 V AC LED · 0.75–6 mm²', '230 V AC LED · 0.75–6 mm²'), top: ['X1'], bot: ['X2'], range: [0.75, 6], maker: 'OEZ', pn: 'MKA-SE-A230', code: 'OEZ:37278', datasheet: DS_MKA },
   psu: { w: 52.5, prefix: 'G', name: t('Power supply 24 V DC', 'Napájecí zdroj 24 V DC'), spec: t('in 230 V AC (L, N) · out 24 V DC 2.5 A (+, −) · 0.5–2.5 mm²', 'vstup 230 V AC (L, N) · výstup 24 V DC 2.5 A (+, −) · 0.5–2.5 mm²'), top: ['L', 'N'], bot: ['+', '-'], range: [0.5, 2.5], maker: 'Mean Well', pn: 'HDR-60-24', code: 'HDR-60-24', datasheet: 'https://www.meanwell.com/Upload/PDF/HDR-60/HDR-60-SPEC.PDF' }, // i18n-ignore (brand names)
+  // Unipi Patron S107: 70 × 90 × 60 mm, pluggable terminals up to 2.5 mm². Only the terminals used here; its RS485, RS232, 1-Wire and analog ones stay empty.
+  patron: { w: 70, prefix: 'A', name: t('PLC Unipi Patron S107', 'PLC Unipi Patron S107'), spec: t('24 V DC · 4 inputs 24 V · 4 transistor outputs (NPN, switch to DOGND) 0.75 A · up to 2.5 mm²', '24 V DC · 4 vstupy 24 V · 4 tranzistorové výstupy (NPN, spínají k DOGND) 0.75 A · do 2.5 mm²'), top: ['DIGND', 'DI1', 'DI2', 'DI3', 'DI4'], bot: ['FBD', 'DO1', 'DO2', 'DO3', 'DO4', 'DOGND', 'GND', 'P24'], labels: { P24: '+24V' }, range: [0.5, 2.5], maker: 'Unipi', pn: 'Patron S107', code: '2020019-1', datasheet: DS_PATRON }, // i18n-ignore (brand names)
   lampRed: { w: 17.5, prefix: 'H', name: t('Pilot light, red', 'Signálka, červená'), spec: t('230 V AC LED · 0.75–6 mm²', '230 V AC LED · 0.75–6 mm²'), top: ['X1'], bot: ['X2'], range: [0.75, 6], maker: 'OEZ', pn: 'MKA-SC-A230', code: 'OEZ:37276', datasheet: DS_MKA },
 };
 
 /** The order of the parts bin (a challenge offers some of them). */
-export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
+export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'patron', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
 
 /** A terminal block with four clamps, two at each end. */
 export const isQuad = (type: PartType): boolean => type === 'term4' || type === 'termN4' || type === 'termPE4';

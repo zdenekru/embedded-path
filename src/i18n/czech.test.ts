@@ -51,6 +51,19 @@ describe('the game in Czech', () => {
     expect(CAB['rly-first-rail'].title).toBe('První lišta');
   });
 
+  it('writes every PLC level, challenge and machine in Czech', async () => {
+    const { PLC_LEVELS, FREE_PLANTS } = await import('../plc/plcChallenges');
+    const { PLC_PRACTICE } = await import('../practice/plcPractice');
+    for (const c of [...PLC_LEVELS, ...PLC_PRACTICE]) {
+      const texts = [c.title, c.brief, c.success, ...c.goals.map((g) => g.label), ...(c.intro ? [c.intro.kicker, c.intro.headline, c.intro.body, ...c.intro.tools, ...c.intro.knowledge] : []), ...c.knowledge.flatMap((k) => [k.title, k.html])];
+      for (const s of texts) expect(broken(s), `${c.id}: ${s}`).toBe(false);
+    }
+    for (const p of [...PLC_LEVELS, ...PLC_PRACTICE].map((c) => c.plant).concat(FREE_PLANTS)) {
+      for (const s of [p.title, ...[...p.inputs, ...p.outputs].map((x) => x.name), ...p.controls.map((x) => x.label), p.draw(p.fresh(), [true, true, false, false])]) expect(broken(s), `${p.id}: ${s}`).toBe(false);
+    }
+    expect(PLC_LEVELS[0].title).toBe('První příčky');
+  });
+
   it('asks every test question in Czech, with sound numbers', () => {
     for (const bank of Object.values(QUIZ_BANKS)) {
       for (const gen of bank.questions) {

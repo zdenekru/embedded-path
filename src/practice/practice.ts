@@ -1,8 +1,8 @@
 /**
- * Sandbox challenges: exercises for practice by repetition in the three sandboxes (Breadboard
- * Sandbox, PCB Maker, Cabinet). They live apart from the hexes: none is needed to progress, and
+ * Sandbox challenges: exercises for practice by repetition in the four sandboxes (Breadboard
+ * Sandbox, PCB Maker, Cabinet, PLC Workshop). They live apart from the hexes: none is needed to progress, and
  * each opens by itself once its sandbox holds everything it needs, so they open slowly as the
- * hexes hand out new parts and tools. Codes: SBX-BB-01, SBX-PCB-01, SBX-CAB-01.
+ * hexes hand out new parts and tools. Codes: SBX-BB-01, SBX-PCB-01, SBX-CAB-01, SBX-PLC-01.
  */
 
 import { t } from '../i18n';
@@ -15,25 +15,29 @@ import type { CabinetChallengeDef } from '../cabinet/rlyChallenges';
 import { BB_NEEDS, BB_PRACTICE } from './bbPractice';
 import { PCB_PRACTICE } from './pcbPractice';
 import { CAB_PRACTICE } from './cabPractice';
+import { PLC_PRACTICE, type PlcPracticeDef } from './plcPractice';
 
-export type SandboxKind = 'bb' | 'pcb' | 'cab';
-export const SANDBOX_KINDS: SandboxKind[] = ['bb', 'pcb', 'cab'];
+export type SandboxKind = 'bb' | 'pcb' | 'cab' | 'plc';
+export const SANDBOX_KINDS: SandboxKind[] = ['bb', 'pcb', 'cab', 'plc'];
 
 export const SANDBOX_NAMES: Record<SandboxKind, string> = {
   bb: t('Breadboard Sandbox', 'Sandbox s nepájivým polem'),
   pcb: t('PCB Maker', 'Návrhář DPS'),
   cab: t('Cabinet', 'Rozvodnice'),
+  plc: t('PLC Workshop', 'Dílna PLC'),
 };
 
 export type PracticeDef =
   | { kind: 'bb'; def: ChallengeDef }
   | { kind: 'pcb'; def: PcbChallengeDef }
-  | { kind: 'cab'; def: CabinetChallengeDef };
+  | { kind: 'cab'; def: CabinetChallengeDef }
+  | { kind: 'plc'; def: PlcPracticeDef };
 
 export const PRACTICE: Record<SandboxKind, PracticeDef[]> = {
   bb: BB_PRACTICE.map((def) => ({ kind: 'bb', def })),
   pcb: PCB_PRACTICE.map((def) => ({ kind: 'pcb', def })),
   cab: CAB_PRACTICE.map((def) => ({ kind: 'cab', def })),
+  plc: PLC_PRACTICE.map((def) => ({ kind: 'plc', def })),
 };
 
 const ALL: PracticeDef[] = SANDBOX_KINDS.flatMap((k) => PRACTICE[k]);
@@ -92,6 +96,8 @@ export function unlockedPractice(p: Progress): Set<string> {
   // Cabinet: every part of its bin met in a cabinet challenge.
   const bin = new Set(cabinetSandboxBin(p.isCompleted));
   if (bin.size) for (const { def } of PRACTICE.cab) if ((def as CabinetChallengeDef).bin.every((x) => bin.has(x))) open.add(def.id);
+  // PLC Workshop: the levels it leans on finished.
+  for (const { def } of PRACTICE.plc) if ((def as PlcPracticeDef).after.every((c) => p.isCompleted(c))) open.add(def.id);
   return open;
 }
 

@@ -17,6 +17,9 @@ import { menuScreen } from './ui/menuScreen';
 import { cabinetScreen } from './cabinet/cabinetScreen';
 import { cabinetSandbox, cabinetSandboxBin } from './cabinet/sandbox';
 import { CAB_CHALLENGES } from './cabinet/cabChallenges';
+import { PLC_CHALLENGES, PLC_SANDBOX_ID, plcKit, plcSandbox } from './plc/plcChallenges';
+import { plcScreen } from './plc/plcScreen';
+import { loadProgram, saveProgram } from './plc/save';
 import { applyTheme } from './ui/theme';
 import { practiceById, unlockedPractice, type SandboxKind } from './practice/practice';
 import { lang } from './i18n';
@@ -37,7 +40,7 @@ function toMenu(): void {
 }
 
 function toMap(justMastered?: string, focusHex?: string): void {
-  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, pcbMaker: toPcbMaker, cabinet: toCabinet, refresh: toMap }, justMastered, focusHex));
+  show(mapScreen({ toMenu, play: toChallenge, quiz: toQuiz, sandbox: toSandbox, pcbMaker: toPcbMaker, cabinet: toCabinet, plc: toPlc, refresh: toMap }, justMastered, focusHex));
 }
 
 /** The way out of a sandbox or a sandbox challenge: the map, the list, a challenge. */
@@ -48,14 +51,16 @@ function toPractice(kind: SandboxKind, id?: string): void {
   if (!id) {
     if (kind === 'bb') toSandbox();
     else if (kind === 'pcb') toPcbMaker();
-    else toCabinet();
+    else if (kind === 'cab') toCabinet();
+    else toPlc();
     return;
   }
   const x = practiceById(id);
   if (!x || !unlockedPractice(store).has(id)) return;
   if (x.kind === 'bb') show(challengeScreen(x.def, null, sandboxNav, undefined, true));
   else if (x.kind === 'pcb') show(pcbScreen(x.def, null, sandboxNav));
-  else show(cabinetScreen(x.def, null, sandboxNav, true));
+  else if (x.kind === 'cab') show(cabinetScreen(x.def, null, sandboxNav, true));
+  else show(plcScreen(x.def, null, sandboxNav));
 }
 
 function toChallenge(hexId: string, challengeId: string): void {
@@ -68,6 +73,11 @@ function toChallenge(hexId: string, challengeId: string): void {
   const cab = CAB_CHALLENGES[challengeId];
   if (hex && cab) {
     show(cabinetScreen(cab, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
+    return;
+  }
+  const plc = PLC_CHALLENGES[challengeId];
+  if (hex && plc) {
+    show(plcScreen(plc, hex, { toMenu, toMap: (justMastered) => toMap(justMastered, hexId), toChallenge }));
     return;
   }
   const def = CHALLENGES[challengeId];
@@ -105,6 +115,20 @@ function toCabinet(): void {
   const bin = cabinetSandboxBin(store.isCompleted);
   if (!bin.length) return;
   show(cabinetScreen(cabinetSandbox(bin), null, sandboxNav));
+}
+
+/** The PLC Workshop: every ladder element met so far, on a machine of the player's choice (the last one kept). */
+function toPlc(): void {
+  const kit = plcKit(store.isCompleted);
+  if (!kit.pal.length) return;
+  const picked = `${PLC_SANDBOX_ID}-machine`;
+  show(plcScreen(plcSandbox(kit, loadProgram(picked) ?? undefined), null, sandboxNav, {
+    open: (plantId, program) => {
+      saveProgram(picked, plantId);
+      if (program !== undefined) saveProgram(`${PLC_SANDBOX_ID}/${plantId}`, program);
+      toPlc();
+    },
+  }));
 }
 
 /** The free board editor: every circuit and PCB tool met so far. */

@@ -6,6 +6,7 @@ import { simulate } from '../sim/analyze';
 import { CHALLENGES, labSupply, type ChallengeDef, type GoalCtx } from '../challenge/challenges';
 import { HEXES } from '../map/hexes';
 import { CAB_CHALLENGES } from '../cabinet/cabChallenges';
+import { PLC_CHALLENGES } from '../plc/plcChallenges';
 import { PCB_CHALLENGES, pcbCtx, startBoard } from '../pcb/pcbChallenges';
 import { allPads, type Board, type Layer, type Pt } from '../pcb/model';
 import { freshCabinet } from '../cabinet/model';
@@ -13,6 +14,7 @@ import { simulate as simCabinet, wireChecks } from '../cabinet/sim';
 import { BB_NEEDS, BB_PRACTICE, bbId } from './bbPractice';
 import { PCB_PRACTICE, pcbId } from './pcbPractice';
 import { CAB_PRACTICE, cabId } from './cabPractice';
+import { PLC_PRACTICE, plcId } from './plcPractice';
 import { PRACTICE, SANDBOX_KINDS, newlyUnlocked, nextPractice, practiceCode, unlockedPractice } from './practice';
 
 // ---------------------------------------------------------------- breadboard parts
@@ -289,7 +291,7 @@ describe('Cabinet challenges', () => {
 // ---------------------------------------------------------------- unlocking
 
 describe('unlocking', () => {
-  const allIds = Object.keys(CHALLENGES).concat(Object.keys(PCB_CHALLENGES), Object.keys(CAB_CHALLENGES));
+  const allIds = Object.keys(CHALLENGES).concat(Object.keys(PCB_CHALLENGES), Object.keys(CAB_CHALLENGES), Object.keys(PLC_CHALLENGES));
   const everything = { isCompleted: (x: string) => allIds.includes(x), isMastered: (h: string) => HEXES.some((hx) => hx.id === h) };
   const nothing = { isCompleted: () => false, isMastered: () => false };
 
@@ -314,6 +316,19 @@ describe('unlocking', () => {
     expect(after(['first-light-led'], ['first-light', 'measuring', 'lab-supply', 'series-parallel']).has(bbId(54))).toBe(true);
     // New ones since before: what the "Level completed" note lists.
     expect(newlyUnlocked(fl, { isCompleted: (x) => x === 'first-light-led', isMastered: (h) => ['first-light', 'measuring'].includes(h) }).map((x) => x.def.id)).toContain(bbId(6));
+  });
+
+  it('the PLC Workshop’s open level by level, each once its elements are known', () => {
+    const after = (done: string[]): string[] => [...unlockedPractice({ isCompleted: (x) => done.includes(x), isMastered: () => false })].filter((x) => x.startsWith('sbx-plc'));
+    expect(PLC_PRACTICE.map((d) => d.id)).toEqual(PLC_PRACTICE.map((_, i) => plcId(i + 1)));
+    expect(after(['plc-wire'])).toEqual([]);
+    expect(after(['plc-first-rung'])).toEqual([plcId(1)]);
+    const levels = Object.values(PLC_CHALLENGES);
+    for (const d of PLC_PRACTICE) {
+      const met = new Set(levels.filter((l) => d.after.includes(l.id)).flatMap((l) => l.pal));
+      expect(d.after.every((x) => levels.some((l) => l.id === x)), d.id).toBe(true);
+      expect(d.pal.filter((x) => !met.has(x)), d.id).toEqual([]);
+    }
   });
 
   it('the PCB Maker opens with First Lines, the Cabinet with its first challenge', () => {
@@ -345,7 +360,7 @@ describe('unlocking', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const x of ids) expect(allIds.includes(x), x).toBe(false);
     for (const h of HEXES) expect(h.code.startsWith('SBX'), h.code).toBe(false);
-    for (const x of ids) expect(practiceCode(x)).toMatch(/^SBX-(BB|PCB|CAB)-\d\d$/);
+    for (const x of ids) expect(practiceCode(x)).toMatch(/^SBX-(BB|PCB|CAB|PLC)-\d\d$/);
   });
 });
 

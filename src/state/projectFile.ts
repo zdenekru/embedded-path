@@ -1,5 +1,5 @@
 /**
- * Project files: the sandbox's breadboard, the PCB Maker's design or the Cabinet sandbox's build, saved to the player's own disk
+ * Project files: the sandbox's breadboard, the PCB Maker's design, the Cabinet sandbox's build or the PLC Workshop's program, saved to the player's own disk
  * and opened again later, in any language and in any later version of the game.
  *
  * The file is JSON: a small envelope (what it is, which format version) around the project's data.
@@ -21,9 +21,9 @@ export const PROJECT_FORMAT = 'embedded-path-project';
 /** The data format written now. */
 export const PROJECT_VERSION = 1;
 
-export type ProjectKind = 'sandbox' | 'pcb-maker' | 'cabinet';
+export type ProjectKind = 'sandbox' | 'pcb-maker' | 'cabinet' | 'plc';
 /** Every kind a file may be: adding a ProjectKind fails to compile until it is listed here. */
-const KINDS: Record<ProjectKind, true> = { sandbox: true, 'pcb-maker': true, cabinet: true };
+const KINDS: Record<ProjectKind, true> = { sandbox: true, 'pcb-maker': true, cabinet: true, plc: true };
 
 interface Envelope {
   format: typeof PROJECT_FORMAT;

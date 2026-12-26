@@ -21,6 +21,7 @@ const NAMES: Record<ProjectKind, string> = {
   sandbox: t('Sandbox', 'Sandbox'),
   'pcb-maker': t('PCB Maker', 'Návrhář DPS'),
   cabinet: t('Cabinet', 'Rozvodnice'),
+  plc: t('PLC Workshop', 'Dílna PLC'),
 };
 
 /** Save the project to a file, open one: two buttons for the top bar. */
@@ -105,6 +106,8 @@ function skippedNotes(skipped: Skipped): string[] {
     switch (what) {
       case 'kind':
         return t(`${n} part${n === 1 ? '' : 's'} of a kind this version does not know${eg}`, `${n} ${csPlural(n, 'součástka', 'součástky', 'součástek')} druhu, který tato verze nezná${eg}`);
+      case 'element':
+        return t(`${n} ladder element${n === 1 ? '' : 's'} this version does not know`, `${n} ${csPlural(n, 'prvek', 'prvky', 'prvků')} žebříčku, které tato verze nezná`);
       case 'footprint':
         return t(`${n} part${n === 1 ? '' : 's'} with a footprint this version does not know${eg}`, `${n} ${csPlural(n, 'součástka', 'součástky', 'součástek')} s pouzdrem, které tato verze nezná${eg}`);
       case 'setting':

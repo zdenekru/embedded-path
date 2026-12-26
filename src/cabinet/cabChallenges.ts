@@ -4,6 +4,7 @@ import type { KnowledgeCard } from '../challenge/challenges';
 import { K_CABINET, K_COLOURS, K_SIGNAL, K_THREE, RLY_CHALLENGES, type CabinetChallengeDef } from './rlyChallenges';
 import { K_CURVES, K_RAIL, K_SECTION, K_TERMINALS, TRM_CHALLENGES } from './trmChallenges';
 import { JCT_CHALLENGES, K_FOUR, K_JUMPER } from './jctChallenges';
+import { PLC_CABINET } from './plcCabinet';
 import { K_OVERLOAD, K_RCD, PRT_CHALLENGES } from './prtChallenges';
 
 export type { CabinetChallengeDef } from './rlyChallenges';
@@ -11,4 +12,4 @@ export type { CabinetChallengeDef } from './rlyChallenges';
 /** The ground rules of every cabinet. */
 export const CAB_BASICS: KnowledgeCard[] = [K_CABINET, K_TERMINALS, K_RAIL, K_COLOURS, K_SECTION, K_CURVES, K_OVERLOAD, K_RCD, K_JUMPER, K_FOUR, K_SIGNAL, K_THREE];
 
-export const CAB_CHALLENGES: Record<string, CabinetChallengeDef> = Object.fromEntries([...TRM_CHALLENGES, ...JCT_CHALLENGES, ...PRT_CHALLENGES, ...RLY_CHALLENGES].map((d) => [d.id, d]));
+export const CAB_CHALLENGES: Record<string, CabinetChallengeDef> = Object.fromEntries([...TRM_CHALLENGES, ...JCT_CHALLENGES, ...PRT_CHALLENGES, ...RLY_CHALLENGES, ...PLC_CABINET].map((d) => [d.id, d]));

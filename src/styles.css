@@ -5241,3 +5241,479 @@ body.col-resizing .maker-workbench .panel {
   to { transform: rotate(var(--knob-to)); }
 }
 .cab-knob { cursor: pointer; }
+
+/* ===================================================================== PLC (ladder logic) */
+
+.plc-bench {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) minmax(320px, 400px);
+  gap: 12px;
+  padding: 12px;
+}
+.plc-side,
+.plc-prog,
+.plc-right {
+  background: var(--surface);
+}
+.plc-bench .panel-head {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+.plc-palette {
+  overflow: auto;
+  max-height: 55%;
+  flex: none;
+  padding: 6px;
+}
+.plc-pal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: 13px var(--font);
+  cursor: grab;
+}
+.plc-pal:hover {
+  background: var(--surface-2);
+}
+.plc-pal.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.plc-pal small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.ld-ico {
+  width: 42px;
+  height: 28px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.ld-g {
+  font: 700 12px var(--mono);
+  fill: currentColor;
+  stroke: none;
+}
+.ld-g.small {
+  font-size: 11px;
+}
+.plc-inspector {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-top: 2px solid var(--border);
+  background: var(--surface-2);
+}
+.plc-inspector .cab-lbl {
+  font-size: 12px;
+}
+.plc-inspector h4 {
+  margin: 0 0 2px;
+}
+.plc-inspector p {
+  margin: 0 0 6px;
+}
+.plc-kinds,
+.plc-chips,
+.plc-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 4px 0 8px;
+}
+.plc-kind,
+.plc-chip {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.plc-kind {
+  padding: 1px 3px;
+  line-height: 0;
+}
+.plc-chip {
+  min-width: 44px;
+  padding: 4px 6px;
+  font: 12.5px var(--mono);
+}
+.plc-chip small {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.1;
+}
+.plc-kind.on,
+.plc-chip.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.plc-num {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.plc-num input {
+  width: 74px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px var(--mono);
+}
+.plc-sel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+  font-size: 12.5px;
+}
+.plc-sel select,
+.plc-pick {
+  height: 30px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px var(--font);
+}
+.plc-modes {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.plc-mode {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font: 700 12.5px var(--font);
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.plc-mode.run.on {
+  background: #2e7d32;
+  color: #fff;
+}
+.plc-mode.stop.on {
+  background: #6b645b;
+  color: #fff;
+}
+.plc-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--sch-paper);
+}
+.plc-scroll {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.plc-prog .plc-hint {
+  position: static;
+  flex: none;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
+  transform: none;
+}
+
+.ld-svg {
+  display: block;
+  margin: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--sch-line);
+}
+.ld-rail {
+  stroke: var(--sch-line);
+  stroke-width: 3;
+  fill: none;
+}
+.ld-w {
+  stroke: var(--sch-line);
+  stroke-width: 1.8;
+  fill: none;
+}
+.running .ld-rail {
+  stroke: var(--good);
+}
+.ld-w.on {
+  stroke: var(--good);
+  stroke-width: 3.2;
+}
+.ld-sym,
+.ld-box {
+  fill: none;
+  stroke: var(--sch-line);
+  stroke-width: 2;
+}
+.ld-box {
+  fill: var(--surface);
+  stroke-width: 1.6;
+}
+.ld-bg {
+  fill: transparent;
+}
+.ld-bg.on {
+  fill: color-mix(in srgb, var(--good) 45%, transparent);
+}
+.ld-v {
+  font: 700 13px var(--mono);
+  fill: var(--sch-text);
+}
+.ld-v.unset {
+  fill: var(--bad);
+  font-size: 16px;
+}
+.ld-n,
+.ld-p {
+  font: 11px var(--mono);
+  fill: var(--sch-muted);
+}
+.ld-p.val {
+  fill: var(--sch-text);
+  font-weight: 700;
+}
+.ld-hit {
+  fill: transparent;
+  stroke: transparent;
+  rx: 6px;
+  cursor: pointer;
+}
+.ld-el:hover .ld-hit {
+  stroke: var(--border);
+}
+.ld-el.selected .ld-hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.ld-rung {
+  cursor: pointer;
+}
+.ld-rung rect {
+  fill: var(--surface-2);
+}
+.ld-rung text {
+  font: 700 12px var(--mono);
+  fill: var(--sch-muted);
+}
+.ld-rung.selected rect {
+  fill: color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.armed .ld-el,
+.armed .ld-rung {
+  pointer-events: none;
+}
+.ld-drop {
+  cursor: pointer;
+}
+.ld-drop circle {
+  fill: var(--accent);
+  stroke: var(--sch-paper);
+  stroke-width: 1.5;
+}
+.ld-drop circle.hit {
+  fill: transparent;
+  stroke: none;
+}
+.ld-drop path {
+  stroke: #fff;
+  stroke-width: 2;
+  fill: none;
+}
+.ld-drop:hover circle:not(.hit),
+.ld-drop.near circle:not(.hit) {
+  fill: var(--good);
+}
+.plc-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  padding: 2px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  pointer-events: none;
+}
+
+.plc-world {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+.plc-patron,
+.plc-machine {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.plc-machine {
+  margin-top: 8px;
+  border-radius: 8px;
+}
+.pl-t,
+.pl-n {
+  font: 9.5px var(--font);
+  fill: #2a2622;
+}
+.pl-s {
+  font: 700 11px var(--mono);
+  fill: #1d2023;
+}
+.plc-patron .pl-s {
+  font-size: 10px;
+  fill: var(--text);
+}
+.pl-c {
+  font: 700 17px var(--mono);
+  fill: #1d2023;
+}
+.pl-w {
+  font: 700 11px var(--font);
+  fill: #fff;
+}
+.pl-w.s {
+  font-size: 9px;
+  font-weight: 400;
+}
+.pl-logo {
+  font: 700 15px var(--font);
+  fill: #fff;
+}
+.pl-term {
+  font: 700 7.5px var(--mono);
+  fill: #2a2622;
+}
+.pl-ctl {
+  cursor: pointer;
+  touch-action: none;
+}
+.plc-io {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.plc-io td {
+  padding: 2px 6px;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.plc-io .v,
+.plc-io .s {
+  font-family: var(--mono);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.plc-io .on .v {
+  background: color-mix(in srgb, var(--good) 35%, transparent);
+}
+
+@media (max-width: 1100px) {
+  .plc-tabs {
+    display: flex;
+  }
+  .plc-bench {
+    grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .plc-bench[data-view='prog'] .plc-right,
+  .plc-bench[data-view='machine'] .plc-side,
+  .plc-bench[data-view='machine'] .plc-prog {
+    display: none;
+  }
+  .plc-bench[data-view='machine'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plc-bench[data-view='machine'] .plc-world > * {
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+/* Phones: the program on top, the elements in a strip under it, and what is selected under that. */
+@media (max-width: 900px) {
+  .plc-bench,
+  .plc-bench[data-view='machine'] {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+    gap: 8px;
+  }
+  .plc-bench[data-view='prog'] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .plc-side {
+    order: 1;
+  }
+  .plc-side .panel-head {
+    display: none;
+  }
+  .plc-palette {
+    display: flex;
+    gap: 4px;
+    flex: none;
+    min-height: 0;
+    overflow-x: auto;
+  }
+  .plc-pal {
+    flex: none;
+    width: auto;
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+  .plc-pal small {
+    display: none;
+  }
+  .plc-inspector {
+    flex: none;
+    max-height: 178px;
+    padding: 6px 10px;
+  }
+  .plc-inspector:not(.empty) p,
+  .plc-inspector .cab-lbl {
+    display: none;
+  }
+  .plc-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .plc-chip {
+    flex: none;
+  }
+}

@@ -19,8 +19,11 @@ export interface DevState {
   /** Contactor and relay coils. */
   coil?: boolean;
   burnt?: boolean;
-  /** Pilot lights; a power supply's DC OK light. */
+  /** Pilot lights; a power supply's DC OK light; a PLC that has its 24 V. */
   lit?: boolean;
+  /** A PLC's inputs and outputs that are on: bit 0 = DI1 / DO1. */
+  din?: number;
+  dout?: number;
 }
 
 export interface Device {

@@ -340,6 +340,20 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
         + `<text x="${x0 + 18}" y="${y + 9}" font-size="6.5" fill="#333">DC OK</text>` + tag(d.name, y + 30)
         + (st.burnt ? `<text x="${cx}" y="${y - 30}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
     }
+    case 'patron': {
+      // The front of the Unipi Patron S107: LEDs of the inputs above, of the outputs below.
+      const led = (lx: number, ly: number, on: boolean, c: string, name: string): string => (on ? `<circle cx="${lx}" cy="${ly}" r="5" fill="${c}" opacity=".5" filter="url(#cab-glow)"/>` : '')
+        + `<circle cx="${lx}" cy="${ly}" r="2.4" fill="${on ? c : '#4a4f54'}" stroke="#222" stroke-width=".4"/><text x="${lx}" y="${ly + 9}" font-size="5.5" text-anchor="middle" fill="#cfd4d8">${name}</text>`;
+      const row = (ly: number, m: number | undefined): string => [0, 1, 2, 3].map((i) => led(x0 + w - 62 + i * 15, ly, Boolean((m ?? 0) & (1 << i)), '#5dff5d', String(i + 1))).join('');
+      return body('#e9eaeb', '#8d9296') + termNumbers('patron', x0, y, w, '#333').replace(/font-size="6.5"/g, 'font-size="6"')
+        + `<rect x="${x0 + 4}" y="${y - 23}" width="${w - 8}" height="46" rx="2" fill="#2f353a"/>`
+        + `<text x="${x0 + 10}" y="${y - 8}" font-size="11" font-weight="700" fill="#fff">unipi</text><text x="${x0 + 10}" y="${y + 2}" font-size="7" fill="#cfd4d8">Patron S107</text>` // i18n-ignore (brand names)
+        + led(x0 + 14, y + 10, Boolean(st.lit), '#ff5a4a', 'PWR') + led(x0 + 34, y + 10, Boolean(st.lit), '#5dff5d', 'RUN')
+        + `<text x="${x0 + w - 70}" y="${y - 11}" font-size="5.5" text-anchor="end" fill="#cfd4d8">DI</text><text x="${x0 + w - 70}" y="${y + 9}" font-size="5.5" text-anchor="end" fill="#cfd4d8">DO</text>`
+        + row(y - 14, st.din) + row(y + 7, st.dout)
+        + `<rect x="${x0 + w - 29}" y="${y + 38}" width="22" height="10" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${x0 + w - 18}" y="${y + 45.6}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#222">${d.name}</text>`
+        + (st.burnt ? `<text x="${cx}" y="${y - 30}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
+    }
     default: {
       let face = '';
       if (d.type === 'start' || d.type === 'stop') {

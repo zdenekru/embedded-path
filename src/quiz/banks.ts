@@ -1,5 +1,6 @@
 import { choice, nice, pick, type QuestionGen, type QuizBank } from './quiz';
 import { csPlural, t } from '../i18n';
+import { PLC_QUESTIONS } from './plcBank';
 
 /**
  * Question banks for the test diamonds, one per main hex (keyed by its id). Add questions freely:
@@ -2564,6 +2565,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   terminals: { hexId: 'terminals', ask: 5, questions: TRM },
   junctions: { hexId: 'junctions', ask: 5, questions: JCT },
   'relay-logic': { hexId: 'relay-logic', ask: 5, questions: RLY },
+  plc: { hexId: 'plc', ask: 5, questions: PLC_QUESTIONS },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },

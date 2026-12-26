@@ -357,7 +357,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         + `<rect x="19" y="7" width="24" height="6" rx="1.5" fill="#dfe2e4" stroke="#6d7378" stroke-width=".8"/></svg>`;
     }
     const w = Math.max(PARTS[type].w * 1.1, 8);
-    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', term4: '#a9adb1', termN4: '#3f7fc4', termPE4: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', sel: '#ecebe6' };
+    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', term4: '#a9adb1', termN4: '#3f7fc4', termPE4: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', patron: '#2f353a', sel: '#ecebe6' };
     const dot: Partial<Record<PartType, string>> = { start: '#2e9e3e', stop: '#d32f2f', lamp: '#2d6a35', lampRed: '#7a2a24' };
     const c = 31 - w / 2;
     return `<svg width="62" height="34" viewBox="0 0 62 34" aria-hidden="true"><rect x="0" y="15" width="62" height="5" fill="#c9cdd0"/><rect x="${c}" y="2" width="${w}" height="30" rx="2" fill="${fill[type] ?? '#3a3d40'}" stroke="#666" stroke-width=".8"/>`
@@ -472,6 +472,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (d.type === 'km' || d.type === 'relay' || d.type === 'relay24') return s.coil ? t('coil on: pulled in', 'cívka pod proudem: přitaženo') : t('coil off: at rest', 'cívka bez proudu: v klidu');
     if (d.type === 'lamp' || d.type === 'lampRed') return s.lit ? t('lit', 'svítí') : t('dark', 'nesvítí');
     if (d.type === 'psu') return s.lit ? t('DC OK: 24 V on + and −', 'DC OK: 24 V na + a −') : t('no 230 V in: output off', 'bez 230 V na vstupu: výstup vypnutý');
+    if (d.type === 'patron') {
+      const list = (m: number | undefined, p: string): string => [1, 2, 3, 4].filter((i) => (m ?? 0) & (1 << (i - 1))).map((i) => p + i).join(' ') || '–';
+      return s.lit ? t(`running, DirectSwitch: DOx follows DIx · on: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`, `běží, DirectSwitch: DOx kopíruje DIx · zapnuté: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`) : t('no 24 V on +24V and GND: off', 'bez 24 V na +24V a GND: vypnutý');
+    }
     return '';
   }
 
