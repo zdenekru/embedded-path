@@ -7,7 +7,7 @@ import { t } from '../i18n';
 import { belt, gate, panel, tank, trafficLight } from '../plc/plants';
 import { BASE, CARDS, COUNTED, MORE, TIMED, blinks, type PlcChallengeDef } from '../plc/plcChallenges';
 
-const { K_LADDER, K_SCAN, K_ANDOR, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU } = CARDS;
+const { K_LADDER, K_SCAN, K_ANDOR, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_NCIN, K_STOPNC, K_SEQ } = CARDS;
 
 export const plcId = (n: number): string => `sbx-plc-${String(n).padStart(2, '0')}`;
 
@@ -186,5 +186,105 @@ export const PLC_PRACTICE: PlcPracticeDef[] = [
       { label: t('Five boxes in a row, 3 parts in each, none on the floor.', 'Pět krabic za sebou, v každé 3 díly, žádný na zemi.'), met: (rig) => { const r = rig().set('s1', 1); return r.until((x) => x.m.boxes >= 5, 40000) && r.m.min === 3 && r.m.max === 3 && !r.fault; } },
     ],
     solve: 'DI3 CTU:C1:3:T1.Q = DO2\nC1.Q TON:T1:2000 =\nDI1 !C1.Q = DO1',
+  },
+  {
+    id: plcId(11),
+    after: ['plc-last-wins'],
+    title: t('Free or engaged', 'Volno, nebo obsazeno'),
+    brief: t('Two cabins share one sign. The door bolts S1 (DI1) and S2 (DI2) are at I when locked. If either is locked, the red H2 (DO2) lights; the green H1 (DO1) lights only when both are free.', 'Dvě kabinky mají společnou ceduli. Závory dveří S1 (DI1) a S2 (DI2) jsou v poloze I, když je zamčeno. Když je zamčená kterákoli, svítí červená H2 (DO2); zelená H1 (DO1) svítí, jen když jsou obě volné.'),
+    success: t('Say it once, and the second light is simply “not that”.', 'Řekni to jednou a druhé světlo je prostě „ne tohle“.'),
+    knowledge: [K_SCAN, K_ANDOR, K_LADDER],
+    plant: panel('sbx-11', t('Cabins', 'Kabinky'), [{ sym: 'S1', name: t('cabin 1', 'kabinka 1'), kind: 'switch' }, { sym: 'S2', name: t('cabin 2', 'kabinka 2'), kind: 'switch' }], [{ sym: 'H1', name: t('free', 'volno'), kind: 'lamp' }, { sym: 'H2', name: t('engaged', 'obsazeno'), kind: 'lamp', tint: 'red' }]),
+    pal: BASE,
+    goals: [
+      { label: t('Both free: green, not red.', 'Obě volné: zelená, ne červená.'), met: (rig) => { const r = rig().wait(50); return r.on(1) && !r.on(2); } },
+      { label: t('Either one locked, or both: red, not green.', 'Zamčená kterákoli, nebo obě: červená, ne zelená.'), met: (rig) => [['i1'], ['i2'], ['i1', 'i2']].every((ks) => { const r = rig(); ks.forEach((k) => r.set(k, 1)); r.wait(50); return !r.on(1) && r.on(2); }) },
+    ],
+    solve: '(DI1 | DI2) = DO2\n!DO2 = DO1',
+  },
+  {
+    id: plcId(12),
+    after: ['plc-fix-nc', 'plc-start-stop'],
+    title: t('Door and window', 'Dveře a okno'),
+    brief: t('A burglar alarm: the contacts on the door B1 (DI1) and the window B2 (DI2) are NC, 1 while closed. With the key switch S3 (DI3) at I the alarm is armed: open either one, or cut its wire, and the siren H1 (DO1) howls until the key goes back to 0, even if it is closed again.', 'Alarm proti zlodějům: kontakty na dveřích B1 (DI1) a okně B2 (DI2) jsou rozpínací, 1, dokud je zavřeno. S klíčem S3 (DI3) v poloze I je alarm zapnutý: kdo jedno z nich otevře nebo přeruší jeho vodič, spustí sirénu H1 (DO1), a ta houká, dokud se klíč nevrátí na 0, i když se zase zavře.'),
+    success: t('Two guards that report “all is well”, and a siren that holds itself.', 'Dva hlídači, kteří hlásí „v pořádku“, a siréna, která se sama drží.'),
+    knowledge: [K_NCIN, K_HOLD, K_STOPNC],
+    plant: panel('sbx-12', t('House alarm', 'Domovní alarm'), [{ sym: 'B1', name: t('door open', 'dveře otevřené'), kind: 'switch', nc: true, cut: true }, { sym: 'B2', name: t('window open', 'okno otevřené'), kind: 'switch', nc: true }, { sym: 'S3', name: t('armed', 'zapnutý'), kind: 'switch' }], [{ sym: 'H1', name: t('siren', 'siréna'), kind: 'horn' }]),
+    pal: BASE,
+    goals: [
+      { label: t('Not armed: silent, whatever is open.', 'Vypnutý: ticho, ať je otevřené cokoli.'), met: (rig) => rig().set('i1', 1).set('i2', 1).always((x) => !x.on(1), 500) },
+      { label: t('Armed and closed: silent. Either one opened: it howls.', 'Zapnutý a zavřeno: ticho. Něco se otevře: houká.'), met: (rig) => ['i1', 'i2'].every((k) => { const r = rig().set('i3', 1); return r.always((x) => !x.on(1), 500) && r.set(k, 1).wait(50).on(1); }) },
+      { label: t('Closed again: it still howls. The key to 0: silence.', 'Zase zavřeno: houká dál. Klíč na 0: ticho.'), met: (rig) => ['i1', 'i2'].every((k) => { const r = rig().set('i3', 1).wait(100).tap(k); return r.always((x) => x.on(1), 1000) && !r.set('i3', 0).wait(50).on(1) && r.set('i3', 1).always((x) => !x.on(1), 500); }) },
+      { label: t('The wire of B1 cut: it howls too.', 'Přestřižený vodič k B1: houká taky.'), met: (rig) => { const r = rig().set('i3', 1).wait(100); return !r.on(1) && r.set('cut', 1).wait(50).on(1); } },
+    ],
+    solve: '(!DI1 | !DI2 | DO1) DI3 = DO1',
+  },
+  {
+    id: plcId(13),
+    after: ['plc-start-warning'],
+    title: t('Hold to start', 'Podrž pro start'),
+    brief: t('Nobody should start the saw K1 (DO1) by leaning on a button. It starts only after START S1 (DI1) has been held for 2 seconds, then keeps running. STOP S2 (DI2, NC) stops it at once.', 'Pilu K1 (DO1) nemá nikdo spustit tím, že se opře o tlačítko. Rozběhne se, až když START S1 (DI1) podržíš 2 sekundy, a pak běží dál. STOP S2 (DI2, NC) ji hned zastaví.'),
+    success: t('Two seconds of meaning it. Phones switch off the same way.', 'Dvě sekundy na důkaz, že to myslíš vážně. Stejně se vypíná telefon.'),
+    knowledge: [K_TON, K_HOLD, K_STOPNC],
+    plant: panel('sbx-13', t('Saw', 'Pila'), [{ sym: 'S1', name: 'START', kind: 'button' }, { sym: 'S2', name: 'STOP', kind: 'button', nc: true }], [{ sym: 'K1', name: t('saw', 'pila'), kind: 'motor' }]), // i18n-ignore (START, STOP)
+    pal: TIMED,
+    mem: true,
+    goals: [
+      { label: t('Short presses do nothing, however many.', 'Krátké stisky neudělají nic, ať je jich kolik chce.'), met: (rig) => { const r = rig(); for (let i = 0; i < 5; i++) if (r.tap('i1', 800).on(1)) return false; return r.set('i1', 1).wait(2300).on(1); } },
+      { label: t('Held for 2 s: it starts, and runs on after you let go.', 'Podržíš 2 s: rozběhne se a běží i po puštění.'), met: (rig) => { const r = rig().set('i1', 1); return r.always((x) => !x.on(1), 1800) && r.wait(400).on(1) && r.set('i1', 0).always((x) => x.on(1), 3000); } },
+      { label: t('STOP stops it, even while START is held.', 'STOP ji zastaví, i když držíš START.'), met: (rig) => [0, 1].every((hold) => { const r = rig().set('i1', 1).wait(2300).set('i1', hold); return r.on(1) && !r.set('i2', 1).wait(50).on(1) && r.always((x) => !x.on(1), 500); }) },
+    ],
+    solve: 'DI1 TON:T1:2000 =\n(T1.Q | DO1) DI2 = DO1',
+  },
+  {
+    id: plcId(14),
+    after: ['plc-toggle'],
+    title: t('Pumps take turns', 'Čerpadla se střídají'),
+    brief: t('Two pumps, M1 (DO1) and M2 (DO2), wear evenly only if they take turns. While the float B1 (DI1) is at I, one of them runs; the next time it is the other one’s turn. The first turn belongs to M1.', 'Dvě čerpadla, M1 (DO1) a M2 (DO2), se opotřebují stejně, jen když se střídají. Dokud je plovák B1 (DI1) v poloze I, jedno z nich běží; příště je na řadě to druhé. První je na řadě M1.'),
+    success: t('One bit remembers whose turn it is, and the falling edge passes it on.', 'Jeden bit si pamatuje, kdo je na řadě, a sestupná hrana ho předá dál.'),
+    knowledge: [K_EDGE, K_ANDOR, K_SCAN],
+    plant: panel('sbx-14', t('Pump station', 'Čerpací stanice'), [{ sym: 'B1', name: t('water high', 'vysoká voda'), kind: 'switch' }], [{ sym: 'M1', name: t('pump 1', 'čerpadlo 1'), kind: 'motor' }, { sym: 'M2', name: t('pump 2', 'čerpadlo 2'), kind: 'motor' }]),
+    pal: MORE,
+    mem: true,
+    goals: [
+      { label: t('The first time M1 runs, and only M1.', 'Poprvé běží M1, a jen M1.'), met: (rig) => { const r = rig().wait(100); return !r.on(1) && !r.on(2) && r.set('i1', 1).wait(50).always((x) => x.on(1) && !x.on(2), 1000) && r.set('i1', 0).wait(50).always((x) => !x.on(1) && !x.on(2), 500); } },
+      { label: t('The second time only M2, then M1 again, and so on.', 'Podruhé jen M2, pak zase M1 a tak dál.'), met: (rig) => { const r = rig(); for (let i = 0; i < 6; i++) { const n = 1 + (i % 2); if (!r.set('i1', 1).wait(50).always((x) => x.on(n) && !x.on(3 - n), 400)) return false; r.set('i1', 0).wait(200); if (r.on(1) || r.on(2)) return false; } return true; } },
+      { label: t('Never both, not even for one scan.', 'Nikdy obě, ani na jediný cyklus.'), met: (rig) => { const r = rig(); let ran = false; for (let i = 0; i < 6; i++) { r.set('i1', i % 2 === 0); if (!r.always((x) => { ran ||= x.on(2); return !(x.on(1) && x.on(2)); }, 200)) return false; } return ran; } },
+    ],
+    solve: '~DI1 = M1\n(M1 !M2 | !M1 M2) = M2\nDI1 !M2 = DO1\nDI1 M2 = DO2',
+  },
+  {
+    id: plcId(15),
+    after: ['plc-mixer'],
+    title: t('Running light', 'Běžící světlo'),
+    brief: t('Arrows over a closed lane: while S1 (DI1) is at I, H1 to H4 (DO1–DO4) light one after another, half a second each, and again from H1. At 0 all are dark.', 'Šipky nad uzavřeným pruhem: dokud je S1 (DI1) v poloze I, rozsvěcují se H1 až H4 (DO1–DO4) jedna po druhé, každá na půl sekundy, a znovu od H1. V poloze 0 nesvítí nic.'),
+    success: t('Four timers in a ring: the light runs, and nothing moves.', 'Čtyři časovače v kruhu: světlo běží, a přitom se nic nehýbe.'),
+    knowledge: [K_SEQ, K_BLINK, K_TON],
+    plant: panel('sbx-15', t('Lane closed', 'Uzavřený pruh'), [{ sym: 'S1', name: t('arrows', 'šipky'), kind: 'switch' }], [1, 2, 3, 4].map((n) => ({ sym: `H${n}`, name: t(`arrow ${n}`, `šipka ${n}`), kind: 'lamp' as const, tint: 'yellow' as const }))),
+    pal: [...TIMED, 'tof'],
+    mem: true,
+    goals: [
+      { label: t('H1, H2, H3, H4: half a second each, one at a time.', 'H1, H2, H3, H4: každá půl sekundy, vždycky jen jedna.'), met: (rig) => { const r = rig().set('i1', 1).wait(250); for (let n = 1; n <= 4; n++) { if (![1, 2, 3, 4].every((k) => r.on(k) === (k === n))) return false; r.wait(500); } return true; } },
+      { label: t('And round again, without a gap.', 'A znovu dokola, bez mezery.'), met: (rig) => { const r = rig().set('i1', 1).wait(50); return r.always((x) => x.out.filter(Boolean).length === 1, 9000) && r.until((x) => x.on(4), 2500) && r.until((x) => !x.on(4), 700) && r.on(1); } },
+      { label: t('S1 at 0: all dark, and the next start begins with H1.', 'S1 v poloze 0: nic nesvítí a další start začne od H1.'), met: (rig) => { const r = rig().set('i1', 1).wait(1250); return r.on(3) && r.set('i1', 0).wait(50).always((x) => !x.out.some(Boolean), 2000) && r.set('i1', 1).wait(100).on(1); } },
+    ],
+    solve: 'DI1 !T4.Q TON:T1:500 =\nT1.Q TON:T2:500 =\nT2.Q TON:T3:500 =\nT3.Q TON:T4:500 =\nDI1 !T1.Q = DO1\nT1.Q !T2.Q = DO2\nT2.Q !T3.Q = DO3\nT3.Q = DO4',
+  },
+  {
+    id: plcId(16),
+    after: ['plc-service'],
+    title: t('Five strokes, then oil', 'Pět zdvihů, pak olej'),
+    brief: t('A press reports every stroke with the switch B1 (DI1). After every fifth stroke the oil pump M1 (DO1) runs for 2 seconds, and the count begins again by itself.', 'Lis hlásí každý zdvih spínačem B1 (DI1). Po každém pátém zdvihu běží 2 sekundy olejové čerpadlo M1 (DO1) a počítání začne samo od začátku.'),
+    success: t('The counter starts the timer, the timer clears the counter. Lubrication done, for ever.', 'Čítač spustí časovač, časovač vynuluje čítač. Mazání je vyřešené, napořád.'),
+    knowledge: [K_CTU, K_TON, K_SCAN],
+    plant: panel('sbx-16', t('Press', 'Lis'), [{ sym: 'B1', name: t('stroke', 'zdvih'), kind: 'button', tint: 'white' }], [{ sym: 'M1', name: t('oil pump', 'olejové čerpadlo'), kind: 'motor' }]),
+    pal: COUNTED,
+    mem: true,
+    goals: [
+      { label: t('Four strokes: nothing. The fifth: the pump runs.', 'Čtyři zdvihy: nic. Pátý: čerpadlo běží.'), met: (rig) => { const r = rig(); for (let i = 0; i < 4; i++) if (r.tap('i1').on(1)) return false; return r.tap('i1', 100).on(1); } },
+      { label: t('It stops by itself after 2 s.', 'Po 2 s se samo zastaví.'), met: (rig) => { const r = rig(); for (let i = 0; i < 4; i++) r.tap('i1'); r.set('i1', 1).wait(50).set('i1', 0); return r.on(1) && r.always((x) => x.on(1), 1800) && !r.wait(300).on(1) && r.always((x) => !x.on(1), 2000); } },
+      { label: t('The next five strokes: it oils again, and again.', 'Dalších pět zdvihů: zase maže, a zase.'), met: (rig) => { const r = rig(); for (let n = 0; n < 3; n++) { for (let i = 0; i < 4; i++) if (r.tap('i1').on(1)) return false; if (!r.tap('i1', 100).on(1) || r.wait(2300).on(1)) return false; } return true; } },
+    ],
+    solve: 'DI1 CTU:C1:5:T1.Q = DO1\nC1.Q TON:T1:2000 =',
   },
 ];

@@ -1,6 +1,7 @@
 /**
- * PLC (ladder logic) and its off-shoots Timers and Counters: PLC-0-2 … PLC-0-7, PLC-1-1 … 3,
- * PLC-2-1 … 2. The first level, wiring the controller, is built in the cabinet (plcCabinet.ts).
+ * The ladder levels of three hexes: PLC Basics (PLC), Ladder Logic 1 (LDA: contacts, holding,
+ * memory) and Ladder Logic 2 (LDB: timers and counters), with their off-shoots. Which level is
+ * where: src/map/hexes.ts. The levels that wire the controller are built in the cabinet (plcCabinet.ts).
  * Every goal plays a scene with the player's program on a machine of its own (rig.ts).
  */
 
@@ -29,6 +30,8 @@ export interface PlcChallengeDef {
   /** Offers the memory bits M1–M8. */
   mem?: boolean;
   goals: PlcGoal[];
+  /** The program that is already in the PLC when the level opens (one to put right). */
+  start?: string;
   /** One right program (tests, Dev: Solution). */
   solve: string;
 }
@@ -164,11 +167,75 @@ const K_CTUD: KnowledgeCard = {
   wiki: 'IEC_61131-3',
 };
 
+const K_FINDING: KnowledgeCard = {
+  title: t('Reading someone else’s program', 'Jak číst cizí program'),
+  html: t(
+    '<p>First find out <b>what it does</b>, then what it should do. Switch to RUN and work one button at a time. The live path is lit up to the contact that stops it, and that contact is where the question is.</p><p>Check the <b>address</b> first: does the contact look at the terminal the button is really wired to? The list under the machine is the wiring. Then the <b>kind</b>: ┤ ├ or ┤/├. Change one thing, try again.</p>',
+    '<p>Nejdřív zjisti, <b>co program dělá</b>, a pak, co dělat má. Přepni do RUN a zkoušej jedno tlačítko po druhém. Živá cesta svítí až ke kontaktu, který ji zastaví, a právě u něj se ptej proč.</p><p>Nejdřív zkontroluj <b>adresu</b>: dívá se kontakt na svorku, kam je tlačítko opravdu zapojené? Seznam pod strojem je zapojení. Pak <b>druh</b>: ┤ ├, nebo ┤/├. Změň jednu věc a zkus to znovu.</p>',
+  ),
+  wiki: 'Debugging', // i18n-ignore (article name)
+};
+const K_NCIN: KnowledgeCard = {
+  title: t('A sensor that says “all is well”', 'Snímač, který hlásí „v pořádku“'),
+  html: t(
+    '<p>Contacts that guard something are wired <b>NC</b>: they send 24 V while <b>all is well</b> and stop when something happens. A cut wire then looks like trouble, and trouble is what gets noticed.</p><p>In the program it turns round: <b>┤ ├</b> of such an input means “closed, fine”, <b>┤/├</b> means “open, or the wire is gone”.</p>',
+    '<p>Kontakty, které něco hlídají, se zapojují jako <b>rozpínací (NC)</b>: posílají 24 V, dokud je <b>všechno v pořádku</b>, a přestanou, když se něco stane. Přerušený vodič pak vypadá jako potíž, a potíže si někdo všimne.</p><p>V programu se to obrátí: <b>┤ ├</b> takového vstupu znamená „zavřeno, v pořádku“, <b>┤/├</b> znamená „otevřeno, nebo chybí vodič“.</p>',
+  ),
+  wiki: 'Fail-safe', // i18n-ignore (article name)
+};
+const K_STATIONS: KnowledgeCard = {
+  title: t('Any START, every STOP', 'Kterýkoli START, každý STOP'),
+  html: t(
+    '<p>One more place to start from is one more contact <b>in parallel</b>: any of them may start. One more place to stop from is one more contact <b>in series</b>: every one of them must agree that the machine runs.</p><p>It works for ten stations as well as for two, and guards and limit switches join the STOPs in the same line.</p>',
+    '<p>Další místo, odkud se startuje, je další kontakt <b>paralelně</b>: spustit smí kterýkoli. Další místo, odkud se zastavuje, je další kontakt <b>v sérii</b>: s chodem stroje musí souhlasit každý.</p><p>Funguje to pro deset stanovišť stejně jako pro dvě a do stejné řady ke STOPům patří i kryty a koncové spínače.</p>',
+  ),
+  wiki: 'Boolean_algebra',
+};
+const K_TRIP: KnowledgeCard = {
+  title: t('A fault is not over when it is gone', 'Porucha nekončí tím, že zmizí'),
+  html: t(
+    '<p>An overload relay trips because the motor ran too hot. After a minute it has cooled down and switches back. A motor that then starts by itself trips again, and it may catch whoever came to look.</p><p>So the fault goes into a bit with <b>Set</b>, and only a person takes it out with <b>Reset</b>, after having looked. The motor’s rung carries an <b>NC contact of that bit</b>.</p>',
+    '<p>Nadproudové relé vypne, protože se motor přehřál. Za minutu vychladne a sepne zpátky. Motor, který se pak sám rozběhne, vypne znovu a může zachytit toho, kdo se přišel podívat.</p><p>Porucha se proto zapíše do bitu přes <b>Set</b> a zruší ji až člověk přes <b>Reset</b>, když se byl podívat. V příčce motoru je <b>rozpínací kontakt toho bitu</b>.</p>',
+  ),
+  wiki: 'Relay', // i18n-ignore (article name)
+};
+const K_STEPS: KnowledgeCard = {
+  title: t('One step per press', 'Jeden krok na stisk'),
+  html: t(
+    '<p>Every step is a bit: Set the next one, Reset the last one, both in the same rung. The edge M1 lasts one scan, but in that scan the PLC still goes through <b>all the rungs</b>. Write the steps in order from the top, and one press runs through them all: rung 1 switches step 2 on, and rung 2 already sees it.</p><p>So write them <b>last step first</b>. Then each rung sees the state from before the press.</p>',
+    '<p>Každý krok je bit: Set dalšího a Reset předchozího, obojí v jedné příčce. Hrana M1 trvá jediný cyklus, jenže PLC v něm projde <b>všechny příčky</b>. Když kroky napíšeš popořadě odshora, jeden stisk jimi proletí všemi: příčka 1 zapne krok 2 a příčka 2 už ho vidí.</p><p>Piš je proto <b>od posledního kroku</b>. Každá příčka pak vidí stav před stiskem.</p>',
+  ),
+  wiki: 'Finite-state_machine',
+};
+const K_SEQ: KnowledgeCard = {
+  title: t('A chain of timers', 'Řetěz časovačů'),
+  html: t(
+    '<p>One bit says “the batch is running”. It starts T1, <b>T1.Q</b> starts T2, <b>T2.Q</b> starts T3. Each phase lies between two of them: from T1.Q on, while T2.Q is not on yet: <b>┤ ├ T1.Q ┤/├ T2.Q</b>.</p><p>The last timer takes the running bit away. All the timers fall back to zero with it, and the machine is ready for the next batch.</p>',
+    '<p>Jeden bit říká „dávka běží“. Spustí T1, <b>T1.Q</b> spustí T2, <b>T2.Q</b> spustí T3. Každá fáze leží mezi dvěma z nich: od zapnutí T1.Q, dokud ještě není T2.Q: <b>┤ ├ T1.Q ┤/├ T2.Q</b>.</p><p>Poslední časovač vezme bit „běží“ pryč. S ním spadnou všechny časovače na nulu a stroj je připravený na další dávku.</p>',
+  ),
+  wiki: 'Finite-state_machine',
+};
+const K_TICK: KnowledgeCard = {
+  title: t('A timer that restarts itself', 'Časovač, který se sám restartuje'),
+  html: t(
+    '<p>Put an <b>NC contact of T1.Q</b> in front of T1. When the time is up, Q comes on, and in the next scan it breaks its own rung: the timer starts over. T1.Q is on for a single scan per second, a <b>tick</b>.</p><p>A counter counts such ticks. A timer’s longest time stops mattering, and the number stays when the machine stops: that is how <b>running hours</b> are counted.</p>',
+    '<p>Dej před T1 <b>rozpínací kontakt T1.Q</b>. Když čas uplyne, Q se zapne a v dalším cyklu přeruší vlastní příčku: časovač začne znovu. T1.Q je zapnuté jediný cyklus za sekundu, takový <b>tik</b>.</p><p>Čítač ty tiky počítá. Pak nezáleží na tom, jak dlouhý čas časovač umí, a číslo zůstane, i když se stroj zastaví: takhle se počítají <b>provozní hodiny</b>.</p>',
+  ),
+  wiki: 'Hour_meter',
+};
+const K_WINDOW: KnowledgeCard = {
+  title: t('Counting inside a time window', 'Počítání v časovém okně'),
+  html: t(
+    '<p>Three presses in three seconds, not three presses in a week. The first press opens a <b>window</b>: a bit that starts a timer. When the time is up, the timer clears the counter and closes the window.</p><p>A counter has one R. If two things should clear it, let both of them write a <b>memory bit</b> and put that on R.</p>',
+    '<p>Tři stisky za tři sekundy, ne tři stisky za týden. První stisk otevře <b>okno</b>: bit, který spustí časovač. Když čas uplyne, časovač vynuluje čítač a okno zavře.</p><p>Čítač má jen jedno R. Když ho mají nulovat dvě věci, ať obě zapíšou <b>paměťový bit</b>, a na R dej ten.</p>',
+  ),
+  wiki: 'Combination_lock',
+};
+
 const BASE: ElType[] = ['no', 'nc', 'coil'];
 const MORE: ElType[] = ['no', 'nc', 'p', 'n', 'coil', 'set', 'reset'];
 const near = (r: Rig, n: number, on: boolean): boolean => r.on(n) === on;
 
-/* ------------------------------------------------------------------ PLC-0-2 */
 
 const firstRung: PlcChallengeDef = {
   id: 'plc-first-rung',
@@ -176,7 +243,7 @@ const firstRung: PlcChallengeDef = {
   brief: t('The controller is wired; now it needs a program. The green light H1 (DO1) lights while you hold S1 (DI1). The red light H2 (DO2) does the opposite with the switch S2 (DI2): lit while S2 is at 0, dark at I. Then switch the PLC to RUN.', 'Automat je zapojený, teď potřebuje program. Zelená H1 (DO1) svítí, dokud držíš S1 (DI1). Červená H2 (DO2) dělá s přepínačem S2 (DI2) opak: svítí v poloze 0, zhasne v poloze I. Pak přepni PLC do RUN.'),
   success: t('Two rungs, two circuits, and not one wire moved.', 'Dvě příčky, dva obvody, a nepohnul se ani jeden drát.'),
   intro: {
-    kicker: t('PLC · Ladder logic', 'PLC · Žebříčková logika'),
+    kicker: t('PLC Basics · The first program', 'Základy PLC · První program'),
     headline: t('Wires become a program', 'Z drátů je program'),
     body: t('You know this drawing already: contacts on the left, a coil on the right, exactly like relay logic. Only now nobody wires it. Pick a contact in the palette, tap a + in the rung, and tell it which input to look at. In RUN the live path lights up, so you can watch your logic work.', 'Tenhle výkres už znáš: vlevo kontakty, vpravo cívka, přesně jako reléová logika. Jen ho teď nikdo nedrátuje. Vyber v paletě kontakt, klepni v příčce na + a řekni mu, na který vstup se má dívat. V RUN se živá cesta rozsvítí, takže svou logiku uvidíš pracovat.'),
     tools: [t('Ladder editor: contacts ┤ ├ and ┤/├, coil ( )', 'Editor žebříčku: kontakty ┤ ├ a ┤/├, cívka ( )'), t('RUN and STOP', 'RUN a STOP'), t('The machine: hold its buttons, turn its switches', 'Stroj: drž jeho tlačítka, otáčej přepínače')],
@@ -193,13 +260,73 @@ const firstRung: PlcChallengeDef = {
   solve: 'DI1 = DO1\n!DI2 = DO2',
 };
 
-/* ------------------------------------------------------------------ PLC-0-3 */
+
+/* ------------------------------------------------------------------ PLC: the scan, and PLC-1: fault finding */
+
+const lastWins: PlcChallengeDef = {
+  id: 'plc-last-wins',
+  title: t('The last one wins', 'Vyhraje ten poslední'),
+  brief: t('The bell H1 (DO1) should ring with either button: S1 (DI1) at the front door or S2 (DI2) at the back. A colleague gave each button a rung of its own, both with the coil DO1. In RUN only the back door works. Watch the rungs while you hold S1, then put the program right.', 'Zvonek H1 (DO1) má zvonit na kterékoli tlačítko: S1 (DI1) u předních dveří i S2 (DI2) u zadních. Kolega dal každému tlačítku vlastní příčku, obě s cívkou DO1. V RUN fungují jen zadní dveře. Drž S1, sleduj příčky a pak program oprav.'),
+  success: t('One output, one coil. Whatever may switch it on goes side by side in front of it.', 'Jeden výstup, jedna cívka. Všechno, co ji smí zapnout, patří vedle sebe před ni.'),
+  knowledge: [K_SCAN, K_FINDING, K_LADDER],
+  plant: panel('panel-bell', t('Doorbell', 'Zvonek'), [{ sym: 'S1', name: t('front door', 'přední dveře'), kind: 'button', tint: 'white' }, { sym: 'S2', name: t('back door', 'zadní dveře'), kind: 'button', tint: 'white' }], [{ sym: 'H1', name: t('bell', 'zvonek'), kind: 'horn' }]),
+  pal: BASE,
+  start: 'DI1 = DO1\nDI2 = DO1',
+  goals: [
+    { label: t('S1 rings the bell while you hold it.', 'S1 zvoní, dokud ho držíš.'), met: (rig) => { const r = rig().wait(100); return !r.on(1) && r.set('i1', 1).wait(100).on(1) && !r.set('i1', 0).wait(100).on(1); } },
+    { label: t('S2 does too.', 'S2 taky.'), met: (rig) => { const r = rig().wait(100); return !r.on(1) && r.set('i2', 1).wait(100).on(1) && !r.set('i2', 0).wait(100).on(1); } },
+    { label: t('Both at once: it rings, and stops only when both are let go.', 'Obě naráz: zvoní a přestane, až pustíš obě.'), met: (rig) => ['i1', 'i2'].every((k) => { const r = rig().set('i1', 1).set('i2', 1).wait(100); return r.on(1) && r.set(k, 0).wait(100).on(1); }) },
+  ],
+  solve: '(DI1 | DI2) = DO1',
+};
+
+const fixAddress: PlcChallengeDef = {
+  id: 'plc-fix-address',
+  title: t('Wrong address', 'Špatná adresa'),
+  brief: t('Three buttons, three lights: S1 (DI1) should light H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), each only while held. The program came from another panel and nothing fits. The wiring is right, so the wires stay. Find what each rung really does and correct it.', 'Tři tlačítka, tři světla: S1 (DI1) má rozsvítit H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), každé jen dokud ho držíš. Program je z jiného panelu a nic nesedí. Zapojení je správně, takže na dráty nesahej. Zjisti, co každá příčka opravdu dělá, a oprav ji.'),
+  success: t('Three small slips, all found by trying and watching. Most real faults in a program look like this.', 'Tři drobné chyby a všechny se našly zkoušením a díváním. Tak vypadá většina skutečných chyb v programu.'),
+  knowledge: [K_FINDING, K_LADDER, K_SCAN],
+  plant: panel('panel-address', t('Control panel', 'Ovládací panel'), [1, 2, 3].map((n) => ({ sym: `S${n}`, name: t(`light ${n}`, `světlo ${n}`), kind: 'button' as const, tint: 'white' as const })), [{ sym: 'H1', name: t('green', 'zelená'), kind: 'lamp' }, { sym: 'H2', name: t('yellow', 'žlutá'), kind: 'lamp', tint: 'yellow' }, { sym: 'H3', name: t('red', 'červená'), kind: 'lamp', tint: 'red' }]),
+  pal: BASE,
+  start: 'DI2 = DO1\nDI1 = DO2\n!DI3 = DO3',
+  goals: [1, 2, 3].map((n) => ({
+    label: t(`Hold S${n}: H${n} lights, and only H${n}.`, `Drž S${n}: svítí H${n}, a jen H${n}.`),
+    met: (rig) => { const r = rig().wait(100); const only = (k: number): boolean => [1, 2, 3].every((x) => r.on(x) === (x === k)); return !r.on(n) && (r.set(`i${n}`, 1).wait(100), only(n)) && (r.set(`i${n}`, 0).wait(100), only(0)); },
+  })),
+  solve: 'DI1 = DO1\nDI2 = DO2\nDI3 = DO3',
+};
+
+const fixNc: PlcChallengeDef = {
+  id: 'plc-fix-nc',
+  title: t('Door closed, light red', 'Dveře zavřené, světlo červené'),
+  brief: t('The contact B1 (DI1) sits on a cold-store door. It is NC: it sends 24 V while the door is closed. H1 (DO1, green) should say CLOSED, H2 (DO2, red) OPEN. Whoever wrote the program took the contact for the other kind, and the lights lie. Put it right, and check what it says when the wire to B1 is cut.', 'Kontakt B1 (DI1) je na dveřích chladírny. Je rozpínací (NC): posílá 24 V, dokud jsou dveře zavřené. H1 (DO1, zelená) má hlásit ZAVŘENO, H2 (DO2, červená) OTEVŘENO. Kdo program psal, spletl si druh kontaktu, a světla lžou. Oprav ho a ověř, co hlásí, když se přeruší vodič k B1.'),
+  success: t('Now a cut wire shows red. A guard that has gone blind must never say that all is well.', 'Přerušený vodič teď svítí červeně. Hlídač, který oslepl, nesmí nikdy hlásit, že je všechno v pořádku.'),
+  knowledge: [K_NCIN, K_FINDING, K_LADDER],
+  plant: panel('panel-door', t('Cold store', 'Chladírna'), [{ sym: 'B1', name: t('door open', 'dveře otevřené'), kind: 'switch', nc: true, cut: true }], [{ sym: 'H1', name: t('closed', 'zavřeno'), kind: 'lamp' }, { sym: 'H2', name: t('open', 'otevřeno'), kind: 'lamp', tint: 'red' }]),
+  pal: BASE,
+  start: '!DI1 = DO1\nDI1 = DO2',
+  goals: [
+    { label: t('Door closed: H1 green, H2 dark.', 'Dveře zavřené: H1 svítí zeleně, H2 nesvítí.'), met: (rig) => { const r = rig().wait(100); return r.on(1) && !r.on(2); } },
+    { label: t('Door open: H2 red, H1 dark.', 'Dveře otevřené: H2 svítí červeně, H1 nesvítí.'), met: (rig) => { const r = rig().set('i1', 1).wait(100); return !r.on(1) && r.on(2); } },
+    { label: t('The wire cut with the door closed: red, not green.', 'Přestřižený vodič při zavřených dveřích: červená, ne zelená.'), met: (rig) => { const r = rig().set('cut', 1).wait(100); return !r.on(1) && r.on(2); } },
+  ],
+  solve: 'DI1 = DO1\n!DI1 = DO2',
+};
+
+/* ------------------------------------------------------------------ LDA: contacts */
 
 const andOr: PlcChallengeDef = {
   id: 'plc-and-or',
   title: t('This and that, this or that', 'A zároveň, nebo'),
   brief: t('A long machine has a jog button at each end, S1 (DI1) and S2 (DI2). Holding either one runs the motor K1 (DO1), but only while the guard is closed (switch B3, DI3, at I).', 'Dlouhý stroj má na každém konci tlačítko pro popojetí, S1 (DI1) a S2 (DI2). Motor K1 (DO1) běží, když držíš kterékoli z nich, ale jen dokud je zavřený kryt (spínač B3, DI3, v poloze I).'),
   success: t('Parallel for or, series for and. That is most of the logic in most machines.', 'Paralelně je nebo, sériově a zároveň. To je většina logiky ve většině strojů.'),
+  intro: {
+    kicker: t('Ladder Logic 1 · Contacts', 'Žebříčková logika 1 · Kontakty'),
+    headline: t('Contacts that decide', 'Kontakty, které rozhodují'),
+    body: t('One contact, one coil: that much a wire can do. A program begins where conditions meet: this and that, this or that, but never the other. From here to a gate that opens and stops by itself it is only contacts, put in the right place.', 'Jeden kontakt, jedna cívka: to zvládne i drát. Program začíná tam, kde se potkávají podmínky: tohle a tamto, tohle nebo tamto, ale nikdy to třetí. Odtud až k vratům, která se sama zastaví, stačí jen kontakty na správném místě.'),
+    tools: [t('Branches: put a contact on the + under another one', 'Větve: polož kontakt na + pod jiným kontaktem')],
+    knowledge: [t('Series is AND, parallel is OR', 'Sériově je A, paralelně je NEBO'), t('Self-holding and STOP as a break contact', 'Samodržení a STOP jako rozpínací kontakt'), t('Interlocks in a program', 'Blokování v programu')],
+  },
   knowledge: [K_ANDOR, K_LADDER, K_SCAN],
   plant: panel('panel-jog', t('Control panel', 'Ovládací panel'), [{ sym: 'S1', name: t('jog left', 'vlevo'), kind: 'button', tint: 'white' }, { sym: 'S2', name: t('jog right', 'vpravo'), kind: 'button', tint: 'white' }, { sym: 'B3', name: t('guard closed', 'kryt zavřený'), kind: 'switch' }], [{ sym: 'K1', name: t('motor', 'motor'), kind: 'motor' }]),
   pal: BASE,
@@ -211,7 +338,7 @@ const andOr: PlcChallengeDef = {
   solve: '(DI1 | DI2) DI3 = DO1',
 };
 
-/* ------------------------------------------------------------------ PLC-0-4 */
+/* ------------------------------------------------------------------ LDA: start, stop */
 
 const startStop: PlcChallengeDef = {
   id: 'plc-start-stop',
@@ -230,7 +357,25 @@ const startStop: PlcChallengeDef = {
   solve: '(DI1 | DO1) DI2 = DO1',
 };
 
-/* ------------------------------------------------------------------ PLC-0-5 */
+/* ------------------------------------------------------------------ LDA: two stations */
+
+const twoStations: PlcChallengeDef = {
+  id: 'plc-two-stations',
+  title: t('Two places to stand', 'Dvě stanoviště'),
+  brief: t('A long conveyor K1 (DO1) has a station at each end. START S1 (DI1) and STOP S2 (DI2) at the left, START S3 (DI3) and STOP S4 (DI4) at the right. Either START runs it, either STOP stops it, wherever it was started from. Both STOPs are NC.', 'Dlouhý dopravník K1 (DO1) má na každém konci stanoviště. Vlevo START S1 (DI1) a STOP S2 (DI2), vpravo START S3 (DI3) a STOP S4 (DI4). Rozjede ho kterýkoli START a zastaví kterýkoli STOP, ať ho spustil kdokoli. Oba STOPy jsou rozpínací (NC).'),
+  success: t('STARTs side by side, STOPs in a row. A third station would take two more contacts.', 'STARTy vedle sebe, STOPy za sebou. Třetí stanoviště by stálo další dva kontakty.'),
+  knowledge: [K_STATIONS, K_HOLD, K_STOPNC],
+  plant: panel('panel-stations', t('Conveyor', 'Dopravník'), [{ sym: 'S1', name: t('START left', 'START vlevo'), kind: 'button' }, { sym: 'S2', name: t('STOP left', 'STOP vlevo'), kind: 'button', nc: true }, { sym: 'S3', name: t('START right', 'START vpravo'), kind: 'button' }, { sym: 'S4', name: t('STOP right', 'STOP vpravo'), kind: 'button', nc: true }], [{ sym: 'K1', name: t('conveyor', 'dopravník'), kind: 'motor' }]),
+  pal: BASE,
+  goals: [
+    { label: t('Either START runs it, and it keeps running.', 'Rozjede ho kterýkoli START a jede dál.'), met: (rig) => ['i1', 'i3'].every((k) => { const r = rig().wait(100); return !r.on(1) && r.tap(k).wait(1000).on(1); }) },
+    { label: t('Either STOP stops it, whichever START was pressed.', 'Zastaví ho kterýkoli STOP, ať byl stisknutý jakýkoli START.'), met: (rig) => ['i1', 'i3'].every((a) => ['i2', 'i4'].every((b) => { const r = rig().tap(a); return r.on(1) && !r.tap(b).wait(500).on(1); })) },
+    { label: t('A STOP held at one end: START at the other does nothing.', 'STOP držený na jednom konci: START na druhém nic neudělá.'), met: (rig) => [['i2', 'i3'], ['i4', 'i1']].every(([stop, start]) => { const r = rig().tap(start); return r.on(1) && !r.set(stop, 1).wait(50).on(1) && !r.set(start, 1).wait(200).on(1); }) },
+  ],
+  solve: '(DI1 | DI3 | DO1) DI2 DI4 = DO1',
+};
+
+/* ------------------------------------------------------------------ LDA: the gate */
 
 const gateDef: PlcChallengeDef = {
   id: 'plc-gate',
@@ -248,7 +393,7 @@ const gateDef: PlcChallengeDef = {
   solve: '(DI1 | DO1) DI3 !DO2 = DO1\n(DI2 | DO2) DI4 !DO1 = DO2',
 };
 
-/* ------------------------------------------------------------------ PLC-0-6 */
+/* ------------------------------------------------------------------ LDA-1: set and reset */
 
 const alarm: PlcChallengeDef = {
   id: 'plc-alarm',
@@ -266,7 +411,24 @@ const alarm: PlcChallengeDef = {
   solve: 'DI2 = R:DO1\nDI1 = S:DO1',
 };
 
-/* ------------------------------------------------------------------ PLC-0-7 */
+const faultTrip: PlcChallengeDef = {
+  id: 'plc-fault-trip',
+  title: t('Look first, then reset', 'Nejdřív se podívej'),
+  brief: t('START S1 (DI1) and STOP S4 (DI4, NC) run the motor K1 (DO1). Its overload relay F2 (DI2) is NC: 1 while all is well, 0 when it trips. A trip stops the motor and lights H2 (DO2), and both stay so even after F2 has cooled down and closed again. RESET S3 (DI3) puts H2 out, but not while F2 is still tripped, and never starts the motor.', 'START S1 (DI1) a STOP S4 (DI4, NC) ovládají motor K1 (DO1). Jeho nadproudové relé F2 (DI2) je rozpínací: 1, dokud je vše v pořádku, 0, když vypne. Vypnutí zastaví motor a rozsvítí H2 (DO2) a obojí tak zůstane, i když F2 vychladne a zase sepne. RESET S3 (DI3) zhasne H2, ale ne dokud je F2 pořád vypnuté, a motor nikdy nespustí.'),
+  success: t('Trip, look, reset, start: four steps, and a person takes the last three.', 'Vypnutí, kontrola, reset, start: čtyři kroky a poslední tři dělá člověk.'),
+  knowledge: [K_TRIP, K_SR, K_STOPNC],
+  plant: panel('panel-trip', t('Motor panel', 'Panel motoru'), [{ sym: 'S1', name: 'START', kind: 'button' }, { sym: 'F2', name: t('tripped', 'vypnuté'), kind: 'switch', nc: true }, { sym: 'S3', name: 'RESET', kind: 'button', tint: 'blue' }, { sym: 'S4', name: 'STOP', kind: 'button', nc: true }], [{ sym: 'K1', name: t('motor', 'motor'), kind: 'motor' }, { sym: 'H2', name: t('fault', 'porucha'), kind: 'lamp', tint: 'red' }]), // i18n-ignore (START, STOP, RESET)
+  pal: ['no', 'nc', 'coil', 'set', 'reset'],
+  goals: [
+    { label: t('START runs the motor, STOP stops it, H2 stays dark.', 'START motor rozběhne, STOP ho zastaví, H2 nesvítí.'), met: (rig) => { const r = rig().wait(100); return !r.on(1) && r.tap('i1').wait(500).on(1) && !r.on(2) && !r.tap('i4').wait(300).on(1) && !r.on(2); } },
+    { label: t('F2 trips, even for a moment: the motor stops, H2 stays lit, START does nothing.', 'F2 vypne, třeba jen na okamžik: motor stojí, H2 svítí dál a START nic neudělá.'), met: (rig) => { const r = rig().tap('i1'); return r.on(1) && r.tap('i2', 50).always((x) => !x.on(1) && x.on(2), 1000) && !r.tap('i1').wait(200).on(1) && r.on(2); } },
+    { label: t('RESET while F2 is still tripped: H2 stays lit.', 'RESET, když je F2 pořád vypnuté: H2 svítí dál.'), met: (rig) => { const r = rig().set('i2', 1).wait(100); return r.on(2) && r.set('i3', 1).always((x) => x.on(2), 300) && r.set('i3', 0).always((x) => x.on(2), 300); } },
+    { label: t('RESET afterwards: H2 goes dark, the motor waits for START.', 'RESET potom: H2 zhasne, motor čeká na START.'), met: (rig) => { const r = rig().tap('i1').tap('i2'); return r.on(2) && !r.tap('i3').on(2) && r.always((x) => !x.on(1) && !x.on(2), 1000) && r.tap('i1').wait(300).on(1); } },
+  ],
+  solve: 'DI3 = R:DO2\n!DI2 = S:DO2\n(DI1 | DO1) DI4 !DO2 = DO1',
+};
+
+/* ------------------------------------------------------------------ LDA-2: edges */
 
 const toggle: PlcChallengeDef = {
   id: 'plc-toggle',
@@ -286,7 +448,26 @@ const toggle: PlcChallengeDef = {
   solve: '^DI1 = M1\n(M1 !DO1 | !M1 DO1) = DO1',
 };
 
-/* ------------------------------------------------------------------ PLC-1: timers */
+const lampIs = (r: Rig, k: number): boolean => [1, 2, 3].every((x) => r.on(x) === (x === k));
+const stepLights: PlcChallengeDef = {
+  id: 'plc-step-lights',
+  title: t('Next, next, next', 'Další, další, další'),
+  brief: t('A lamp with three levels and one button S1 (DI1). Each press goes one step on: off, H1 (DO1), H2 (DO2), H3 (DO3), off again. Exactly one step per press, never two lights at once.', 'Lampa se třemi stupni a jediné tlačítko S1 (DI1). Každý stisk jde o krok dál: zhasnuto, H1 (DO1), H2 (DO2), H3 (DO3) a zase zhasnuto. Na každý stisk přesně jeden krok a nikdy dvě světla naráz.'),
+  success: t('Four states and one event that moves between them. Elevators, washing machines and phone menus are built on the same idea.', 'Čtyři stavy a jedna událost, která mezi nimi přechází. Na stejné myšlence stojí výtahy, pračky i menu v telefonu.'),
+  knowledge: [K_STEPS, K_EDGE, K_SR],
+  plant: panel('panel-steps', t('Lamp', 'Lampa'), [{ sym: 'S1', name: t('next', 'další'), kind: 'button', tint: 'white' }], [1, 2, 3].map((n) => ({ sym: `H${n}`, name: t(`level ${n}`, `stupeň ${n}`), kind: 'lamp' as const, tint: 'yellow' as const }))),
+  pal: MORE,
+  mem: true,
+  goals: [
+    { label: t('Off at first. One press: only H1.', 'Na začátku nic. Jeden stisk: jen H1.'), met: (rig) => { const r = rig().wait(100); return lampIs(r, 0) && lampIs(r.tap('i1').wait(300), 1); } },
+    { label: t('The next presses: only H2, then only H3, then all dark.', 'Další stisky: jen H2, pak jen H3, pak nic.'), met: (rig) => { const r = rig().tap('i1'); return lampIs(r.tap('i1'), 2) && lampIs(r.tap('i1'), 3) && lampIs(r.tap('i1').wait(300), 0); } },
+    { label: t('Held for two seconds: still one step.', 'Držíš dvě sekundy: pořád jeden krok.'), met: (rig) => { const r = rig().tap('i1').set('i1', 1).wait(50); return lampIs(r, 2) && r.always((x) => lampIs(x, 2), 2000) && r.set('i1', 0).always((x) => lampIs(x, 2), 200); } },
+    { label: t('It goes round and round: the fifth press is H1 again.', 'Jde to pořád dokola: pátý stisk je zase H1.'), met: (rig) => { const r = rig(); for (let i = 0; i < 5; i++) r.tap('i1', 60 + i * 40); return lampIs(r, 1) && lampIs(r.tap('i1'), 2); } },
+  ],
+  solve: '^DI1 = M1\nM1 !DO1 !DO2 !DO3 = M2\nM1 DO3 = R:DO3\nM1 DO2 = S:DO3 R:DO2\nM1 DO1 = S:DO2 R:DO1\nM2 = S:DO1',
+};
+
+/* ------------------------------------------------------------------ LDB: timers */
 
 const TIMED: ElType[] = [...MORE, 'ton'];
 
@@ -295,6 +476,13 @@ const startWarning: PlcChallengeDef = {
   title: t('Warn before it moves', 'Varuj, než se pohne'),
   brief: t('The conveyor K1 (DO1) must not start without a warning. Switch S1 (DI1) to I: the horn H2 (DO2) sounds at once, and after 3 seconds it falls silent and the conveyor starts. S1 at 0 stops everything at once.', 'Dopravník K1 (DO1) se nesmí rozjet bez varování. Přepni S1 (DI1) do I: hned se rozezní houkačka H2 (DO2), po 3 sekundách ztichne a dopravník se rozjede. S1 v poloze 0 hned všechno zastaví.'),
   success: t('Three seconds to pull your hand away. Long conveyors really do this.', 'Tři sekundy na to, abys stihl ucuknout. Dlouhé dopravníky to opravdu dělají.'),
+  intro: {
+    kicker: t('Ladder Logic 2 · Time and numbers', 'Žebříčková logika 2 · Čas a čísla'),
+    headline: t('Blocks in the rung', 'Bloky v příčce'),
+    body: t('Contacts know only now. A timer knows how long, a counter knows how many. Both sit in a rung like a contact does: power goes in on the left and comes out on the right when the time or the number is there.', 'Kontakty znají jen teď. Časovač ví, jak dlouho, a čítač, kolikrát. Oba sedí v příčce jako kontakt: vlevo do nich proud vejde a vpravo vyjde, až je tu ten čas nebo to číslo.'),
+    tools: [t('Timers TON and TOF: tap one and type its time', 'Časovače TON a TOF: klepni na něj a napiš čas'), t('Counters CTU and CTUD, a few levels on', 'Čítače CTU a CTUD, o pár úrovní dál')],
+    knowledge: [t('On-delay and off-delay', 'Zpožděné zapnutí a vypnutí'), t('Counting edges, and resetting', 'Počítání hran a nulování')],
+  },
   knowledge: [K_TON, K_SCAN],
   plant: panel('panel-warning', t('Conveyor', 'Dopravník'), [{ sym: 'S1', name: t('conveyor', 'dopravník'), kind: 'switch' }], [{ sym: 'K1', name: t('conveyor', 'dopravník'), kind: 'motor' }, { sym: 'H2', name: t('horn', 'houkačka'), kind: 'horn' }]),
   pal: TIMED,
@@ -361,7 +549,7 @@ const blink: PlcChallengeDef = {
   solve: 'DI1 !T2.Q TON:T1:500 =\nT1.Q TON:T2:500 =\nT1.Q = DO1',
 };
 
-/* ------------------------------------------------------------------ PLC-2: counters */
+/* ------------------------------------------------------------------ LDB: counters */
 
 const COUNTED: ElType[] = [...TIMED, 'tof', 'ctu'];
 const boxFull = (r: Rig): boolean => r.until((x) => !x.on(1), 12000) && r.wait(600).on(2);
@@ -405,7 +593,72 @@ const parking: PlcChallengeDef = {
   solve: 'DI1 CTUD:C1:4:DI3:DI2 = DO1\n!DO1 = DO2',
 };
 
-export const PLC_LEVELS: PlcChallengeDef[] = [firstRung, andOr, startStop, gateDef, alarm, toggle, startWarning, stairs, blink, boxes, parking];
+/* ------------------------------------------------------------------ LDB-1: a sequence */
+
+const mixer: PlcChallengeDef = {
+  id: 'plc-mixer',
+  title: t('Fill, stir, empty', 'Napustit, zamíchat, vypustit'),
+  brief: t('One press of START S1 (DI1) makes one batch: valve Y1 (DO1) fills for 3 s, then the stirrer M2 (DO2) runs for 5 s, then the pump M3 (DO3) empties for 4 s, and all is quiet again. Only one of them works at a time. STOP S2 (DI2, NC) ends the batch at once, and the next START begins from filling.', 'Jeden stisk START S1 (DI1) udělá jednu dávku: ventil Y1 (DO1) 3 s napouští, pak 5 s běží míchadlo M2 (DO2), pak čerpadlo M3 (DO3) 4 s vypouští a je zase klid. Vždycky pracuje jen jedno z nich. STOP S2 (DI2, NC) dávku hned ukončí a další START začne znovu napouštěním.'),
+  success: t('One press, three phases, and it puts itself away at the end. A washing machine is only a longer chain.', 'Jeden stisk, tři fáze a na konci se to samo uklidí. Pračka je jen delší řetěz.'),
+  knowledge: [K_SEQ, K_TON, K_HOLD],
+  plant: panel('panel-mixer', t('Mixer', 'Míchačka'), [{ sym: 'S1', name: 'START', kind: 'button' }, { sym: 'S2', name: 'STOP', kind: 'button', nc: true }], [{ sym: 'Y1', name: t('filling', 'napouštění'), kind: 'lamp', tint: 'blue' }, { sym: 'M2', name: t('stirrer', 'míchadlo'), kind: 'fan' }, { sym: 'M3', name: t('emptying', 'vypouštění'), kind: 'motor' }]), // i18n-ignore (START, STOP)
+  pal: [...TIMED, 'tof'],
+  mem: true,
+  goals: [
+    { label: t('START: Y1 fills for 3 s, alone.', 'START: Y1 napouští 3 s, a sám.'), met: (rig) => { const r = rig().wait(100); return lampIs(r, 0) && lampIs(r.tap('i1'), 1) && r.always((x) => lampIs(x, 1), 2500) && lampIs(r.wait(500), 2); } },
+    { label: t('Then M2 for 5 s, then M3 for 4 s, each alone.', 'Pak M2 5 s, pak M3 4 s, pokaždé jen jedno.'), met: (rig) => { const r = rig().tap('i1').wait(3000); return r.always((x) => lampIs(x, 2), 4600) && lampIs(r.wait(400), 3) && r.always((x) => lampIs(x, 3), 3500); } },
+    { label: t('After 12 s everything is off, until the next START.', 'Po 12 s je všechno vypnuté, až do dalšího STARTu.'), met: (rig) => { const r = rig().tap('i1'); if (!lampIs(r, 1)) return false; r.wait(12200); return r.always((x) => lampIs(x, 0), 5000) && lampIs(r.tap('i1').wait(1000), 1); } },
+    { label: t('STOP in any phase: all off, and the next batch starts from the beginning.', 'STOP v kterékoli fázi: vše vypnuté a další dávka začne od začátku.'), met: (rig) => [1000, 5000, 9500].every((ms, i) => { const r = rig().tap('i1').wait(ms); return lampIs(r, i + 1) && lampIs(r.set('i2', 1).wait(50), 0) && r.set('i2', 0).always((x) => lampIs(x, 0), 6000) && lampIs(r.tap('i1'), 1) && r.always((x) => lampIs(x, 1), 2400); }) },
+  ],
+  solve: '(DI1 | M1) DI2 !T3.Q = M1\nM1 TON:T1:3000 =\nT1.Q TON:T2:5000 =\nT2.Q TON:T3:4000 =\nM1 !T1.Q = DO1\nT1.Q !T2.Q = DO2\nT2.Q = DO3',
+};
+
+/* ------------------------------------------------------------------ LDB-2: counters and time */
+
+const service: PlcChallengeDef = {
+  id: 'plc-service',
+  title: t('Running hours', 'Provozní hodiny'),
+  brief: t('S1 (DI1) runs the compressor K1 (DO1). After 10 seconds of running, all together and with any breaks in between, H2 (DO2) asks for service. (In a real one it would be 500 hours.) Time standing still does not count. The mechanic’s S3 (DI2) sets it back to zero.', 'S1 (DI1) zapíná kompresor K1 (DO1). Po 10 sekundách chodu, dohromady a s jakýmikoli přestávkami, si H2 (DO2) řekne o servis. (Ve skutečnosti by to bylo 500 hodin.) Čas, kdy stojí, se nepočítá. Technik ho tlačítkem S3 (DI2) vynuluje.'),
+  success: t('A tick a second and a counter that does not forget. Count minutes instead of seconds, raise the preset, and it is a real one.', 'Jeden tik za sekundu a čítač, který nezapomíná. Počítej místo sekund minuty, zvedni předvolbu a máš skutečné počítadlo.'),
+  knowledge: [K_TICK, K_CTU, K_TON],
+  plant: panel('panel-service', t('Compressor', 'Kompresor'), [{ sym: 'S1', name: t('compressor', 'kompresor'), kind: 'switch' }, { sym: 'S3', name: t('service done', 'servis hotov'), kind: 'button', tint: 'blue' }], [{ sym: 'K1', name: t('compressor', 'kompresor'), kind: 'motor' }, { sym: 'H2', name: t('service', 'servis'), kind: 'lamp', tint: 'yellow' }]),
+  pal: COUNTED,
+  mem: true,
+  goals: [
+    { label: t('S1 runs the compressor; H2 lights after about 10 s of running.', 'S1 pouští kompresor; H2 se rozsvítí asi po 10 s chodu.'), met: (rig) => { const r = rig().set('i1', 1).wait(50); return r.on(1) && r.always((x) => x.on(1) && !x.on(2), 9000) && r.wait(1800).on(2) && !r.set('i1', 0).wait(50).on(1); } },
+    { label: t('A break in the middle: the seconds before it still count, those of the break do not.', 'Přestávka uprostřed: sekundy před ní platí dál, sekundy přestávky ne.'), met: (rig) => { const r = rig().set('i1', 1).wait(5100).set('i1', 0); return r.always((x) => !x.on(1) && !x.on(2), 15000) && r.set('i1', 1).always((x) => !x.on(2), 3800) && r.wait(2200).on(2); } },
+    { label: t('H2 stays lit, even with the compressor off, until S3.', 'H2 svítí dál, i když kompresor stojí, až do S3.'), met: (rig) => { const r = rig().set('i1', 1).wait(11500).set('i1', 0); return r.always((x) => x.on(2), 3000) && !r.tap('i2').wait(200).on(2); } },
+    { label: t('After S3 it counts the full 10 s again.', 'Po S3 počítá zase celých 10 s.'), met: (rig) => { const r = rig().set('i1', 1).wait(11500).tap('i2'); return r.always((x) => !x.on(2), 8500) && r.wait(2500).on(2); } },
+  ],
+  solve: 'DI1 = DO1\nDO1 !T1.Q TON:T1:1000 =\nT1.Q CTU:C1:10:DI2 = DO2',
+};
+
+const knocks = (r: Rig, n: number, gap: number): Rig => { for (let i = 0; i < n; i++) r.tap('i1', 150).wait(gap); return r; };
+const knock: PlcChallengeDef = {
+  id: 'plc-knock',
+  title: t('Three knocks', 'Tři zaťukání'),
+  brief: t('A door opens to those who know how to knock. Three presses of S1 (DI1) within 3 seconds of the first one release the lock Y1 (DO1) for 2 seconds. Too slow, and the count starts again from nothing.', 'Dveře se otevřou tomu, kdo umí zaťukat. Tři stisky S1 (DI1) do 3 sekund od toho prvního uvolní na 2 sekundy zámek Y1 (DO1). Kdo je pomalý, začíná zase od nuly.'),
+  success: t('A counter, a window and a bit that clears them both. You have used everything this ladder has.', 'Čítač, okno a bit, který obojí vynuluje. Už umíš použít všechno, co tenhle žebříček má.'),
+  knowledge: [K_WINDOW, K_CTU, K_SR],
+  plant: panel('panel-knock', t('Secret door', 'Tajné dveře'), [{ sym: 'S1', name: t('knock', 'zaťukat'), kind: 'button', tint: 'white' }], [{ sym: 'Y1', name: t('lock open', 'zámek otevřený'), kind: 'lamp' }]),
+  pal: COUNTED,
+  mem: true,
+  goals: [
+    { label: t('One or two presses: the lock stays shut.', 'Jeden nebo dva stisky: zámek zůstane zavřený.'), met: (rig) => [1, 2].every((n) => { const r = rig(); knocks(r, n, 100); return r.always((x) => !x.on(1), 6000); }) && knocks(rig(), 3, 50).on(1) },
+    { label: t('Three quick ones: it opens for 2 s, then shuts.', 'Tři rychlé: na 2 s se otevře, pak zavře.'), met: (rig) => { const r = knocks(rig(), 2, 200).set('i1', 1).wait(50); return r.on(1) && r.set('i1', 0).always((x) => x.on(1), 1750) && !r.wait(400).on(1) && r.always((x) => !x.on(1), 5000); } },
+    { label: t('Three slow ones, 2 s apart: nothing.', 'Tři pomalé, po 2 s: nic.'), met: (rig) => { const r = rig(); for (let i = 0; i < 3; i++) if (!r.tap('i1', 150).always((x) => !x.on(1), 1800)) return false; return r.always((x) => !x.on(1), 3000) && knocks(rig(), 3, 50).on(1); } },
+    { label: t('Two, a long pause, then three quick ones: it opens on the third.', 'Dva, dlouhá pauza a tři rychlé: otevře se na ten třetí.'), met: (rig) => { const r = knocks(rig(), 2, 200).wait(4000); return !knocks(r, 2, 100).on(1) && r.set('i1', 1).wait(50).on(1); } },
+    { label: t('It works again and again.', 'Funguje to pořád dokola.'), met: (rig) => { const r = rig(); for (let i = 0; i < 3; i++) { if (!knocks(r, 3, 100).on(1)) return false; if (r.wait(3500).on(1)) return false; } return true; } },
+  ],
+  solve: 'DI1 = S:M1\nM1 !C1.Q TON:T1:3000 =\nC1.Q TON:T2:2000 =\n(T1.Q | T2.Q) = R:M1 M2\nDI1 CTU:C1:3:M2 = DO1',
+};
+
+/** In the order they are played: PLC, PLC-1, LDA, LDA-1, LDA-2, LDB, LDB-1, LDB-2. */
+export const PLC_LEVELS: PlcChallengeDef[] = [
+  firstRung, lastWins, fixAddress, fixNc,
+  andOr, startStop, twoStations, gateDef, alarm, faultTrip, toggle, stepLights,
+  startWarning, stairs, boxes, parking, blink, mixer, service, knock,
+];
 export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries(PLC_LEVELS.map((d) => [d.id, d]));
 
 /* ------------------------------------------------------------------ the free workshop */
@@ -435,7 +688,7 @@ export function plcSandbox(kit: { pal: ElType[]; mem: boolean }, plantId?: strin
     title: t('PLC Workshop', 'Dílna PLC'),
     brief: t('A Unipi Patron S107 and a machine of your choice: pick one above its picture. Program whatever you like with the elements you have met. Every machine keeps its own program.', 'Unipi Patron S107 a stroj podle tvého výběru: vyber si ho nad obrázkem. Naprogramuj, co chceš, prvky, které už znáš. Každý stroj si drží vlastní program.'),
     success: '',
-    knowledge: [K_LADDER, K_SCAN, K_ANDOR, K_STOPNC, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_CTUD, K_SINK, K_LANG],
+    knowledge: [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG],
     plant: FREE_PLANTS.find((p) => p.id === plantId) ?? FREE_PLANTS[0],
     pal: kit.pal,
     mem: kit.mem,
@@ -444,5 +697,5 @@ export function plcSandbox(kit: { pal: ElType[]; mem: boolean }, plantId?: strin
   };
 }
 
-export const CARDS = { K_LADDER, K_SCAN, K_ANDOR, K_STOPNC, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_CTUD };
+export const CARDS = { K_NCIN, K_STATIONS, K_SEQ, K_TICK, K_LADDER, K_SCAN, K_ANDOR, K_STOPNC, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_CTUD };
 export { BASE, MORE, TIMED, COUNTED };

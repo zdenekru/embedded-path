@@ -51,7 +51,7 @@ export function plcScreen(def: PlcChallengeDef, hex: HexDef | null, nav: Challen
     const { prog: p } = parse(text);
     return p.length ? p : [newRung()];
   };
-  let prog: Program = read(loadProgram(saveId) ?? '');
+  let prog: Program = read(loadProgram(saveId) ?? def.start ?? '');
   const rig = new Rig(def.plant, prog);
   rig.run = false;
   let sel: string | null = null;
@@ -93,7 +93,10 @@ export function plcScreen(def: PlcChallengeDef, hex: HexDef | null, nav: Challen
   runBtn.addEventListener('click', () => setRun(true));
   stopBtn.addEventListener('click', () => setRun(false));
   const undoBtn = iconButton(ICONS.undo, t('Undo (Ctrl+Z)', 'Zpět (Ctrl+Z)'), () => goBack(), { cls: 'small' });
-  const clearBtn = iconButton(ICONS.trash, t('Delete the whole program', 'Smazat celý program'), () => {
+  const clearBtn = def.start ? iconButton(ICONS.reset, t('Bring back the program that was here at first', 'Vrátit program, který tu byl na začátku'), () => {
+    change(() => (prog = read(def.start!)));
+    toast(t('The first program is back. Undo returns yours.', 'Původní program je zpátky. Tlačítko Zpět vrátí tvůj.'));
+  }, { cls: 'small' }) : iconButton(ICONS.trash, t('Delete the whole program', 'Smazat celý program'), () => {
     if (!elements(prog).length && prog.length < 2) return;
     change(() => (prog = [newRung()]));
     toast(t('Program deleted. Undo brings it back.', 'Program smazán. Tlačítko Zpět ho vrátí.'));

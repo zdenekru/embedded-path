@@ -323,6 +323,7 @@ describe('unlocking', () => {
     expect(PLC_PRACTICE.map((d) => d.id)).toEqual(PLC_PRACTICE.map((_, i) => plcId(i + 1)));
     expect(after(['plc-wire'])).toEqual([]);
     expect(after(['plc-first-rung'])).toEqual([plcId(1)]);
+    expect(after(['plc-first-rung', 'plc-last-wins'])).toEqual([plcId(1), plcId(11)]);
     const levels = Object.values(PLC_CHALLENGES);
     for (const d of PLC_PRACTICE) {
       const met = new Set(levels.filter((l) => d.after.includes(l.id)).flatMap((l) => l.pal));

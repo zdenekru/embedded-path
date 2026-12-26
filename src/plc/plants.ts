@@ -113,7 +113,7 @@ export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[
   return {
     id,
     title,
-    inputs: ins.map((x, i) => ({ n: i + 1, sym: x.sym, name: `${x.name} (${x.kind === 'switch' ? t('switch', 'přepínač') : x.nc ? t('button, NC', 'tlačítko, rozpínací') : t('button, NO', 'tlačítko, spínací')})` })),
+    inputs: ins.map((x, i) => ({ n: i + 1, sym: x.sym, name: `${x.name} (${x.kind === 'switch' ? (x.nc ? t('contact, NC: 0 at I', 'kontakt, rozpínací: v poloze I je 0') : t('switch', 'přepínač')) : x.nc ? t('button, NC', 'tlačítko, rozpínací') : t('button, NO', 'tlačítko, spínací')})` })),
     outputs: outs.map((x, i) => ({ n: i + 1, sym: x.sym, name: x.name })),
     controls: [...ins.map((x, i): Control => ({ key: `i${i + 1}`, label: `${x.sym} ${x.name}`, kind: x.kind === 'switch' ? 'tap' : 'hold' })), ...(cut >= 0 ? [{ key: 'cut', label: t(`Cut the wire of ${ins[cut].sym}`, `Přestřihnout vodič k ${ins[cut].sym}`), kind: 'tap' } as Control] : [])],
     fresh: () => ({}),

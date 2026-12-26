@@ -425,7 +425,7 @@ export function samePE(st: CabinetState): boolean {
 
 /* ------------------------------------------------------------------ RLY-1-1 */
 
-const pumpOut = (terms: { id: string; label: string; type: 'term' | 'termN' | 'termPE'; power?: boolean }[], cable: string): StripDef => ({
+export const pumpOut = (terms: { id: string; label: string; type: 'term' | 'termN' | 'termPE'; power?: boolean }[], cable: string): StripDef => ({
   name: 'X2', rail: 2, x: RAIL_MM - terms.length * TERM_W, ext: 'bot', cable: { type: cable, gland: 'M20', dia: '6–13' },
   terms: terms.map((x) => ({ ...x, core: { color: x.type === 'termN' ? 'lblue' : x.type === 'termPE' ? 'gy' : x.label === '2' ? 'black' : 'brown', cs: 1.5 } })),
 });

@@ -32,6 +32,17 @@ describe('PLC levels and challenges', () => {
     });
   }
 
+  it('opens a level to put right with a program that is wrong, readable and not the solution', () => {
+    for (const d of ALL) {
+      if (!d.start) continue;
+      const { prog, skipped } = parse(d.start);
+      expect(skipped, d.id).toBe(0);
+      expect(toText(prog)).toBe(d.start);
+      expect(met(d, d.start), d.id).toContain(false);
+    }
+    expect(ALL.filter((d) => d.start).map((d) => d.id)).toEqual(['plc-last-wins', 'plc-fix-address', 'plc-fix-nc']);
+  });
+
   const WRONG: [string, string, string][] = [
     ['plc-first-rung', 'S2 the wrong way round', 'DI1 = DO1\nDI2 = DO2'],
     ['plc-and-or', 'the guard on one branch only', '(DI1 | DI2 DI3) = DO1'],
@@ -52,6 +63,21 @@ describe('PLC levels and challenges', () => {
     ['plc-boxes', 'counts to six', '(DI1 | DO1) DI2 !C1.Q = DO1\nDI3 CTU:C1:6:DI4 = DO2'],
     ['plc-car-park', 'cars that leave are not counted', 'DI1 CTUD:C1:4:DI3:? = DO1\n!DO1 = DO2'],
     ['plc-car-park', 'no reset', 'DI1 CTUD:C1:4:?:DI2 = DO1\n!DO1 = DO2'],
+    ['plc-last-wins', 'both at once only', 'DI1 DI2 = DO1'],
+    ['plc-fix-nc', 'red all the time', 'DI1 = DO1\n(DI1 | !DI1) = DO2'],
+    ['plc-two-stations', 'STOPs side by side', '(DI1 | DI3 | DO1) (DI2 | DI4) = DO1'],
+    ['plc-two-stations', 'the right STOP on the right START only', '(DI1 DI2 | DI3 DI4 | DO1 DI2) = DO1'],
+    ['plc-fault-trip', 'the fault is not remembered', '(DI1 | DO1) DI2 DI4 = DO1\n!DI2 = DO2'],
+    ['plc-fault-trip', 'reset wins over a fault that is still there', '!DI2 = S:DO2\nDI3 = R:DO2\n(DI1 | DO1) DI4 !DO2 = DO1'],
+    ['plc-step-lights', 'steps from the top: one press runs through all', '^DI1 = M1\nM1 !DO1 !DO2 !DO3 = S:DO1\nM1 DO1 = S:DO2 R:DO1\nM1 DO2 = S:DO3 R:DO2\nM1 DO3 = R:DO3'],
+    ['plc-mixer', 'STOP does not reset the batch', '(DI1 | M1) !T3.Q = M1\nM1 TON:T1:3000 =\nT1.Q TON:T2:5000 =\nT2.Q TON:T3:4000 =\nM1 !T1.Q DI2 = DO1\nT1.Q !T2.Q DI2 = DO2\nT2.Q DI2 = DO3'],
+    ['plc-service', 'one timer: a break starts it over', 'DI1 = DO1\nDO1 TON:T1:10000 = S:DO2\nDI2 = R:DO2'],
+    ['plc-service', 'time standing still counts too', 'DI1 = DO1\n!T1.Q TON:T1:1000 =\nT1.Q CTU:C1:10:DI2 = DO2'],
+    ['plc-knock', 'no window', 'C1.Q TON:T2:2000 =\nDI1 CTU:C1:3:T2.Q = DO1'],
+    [plcId(12), 'the siren stops when the door closes', '(!DI1 | !DI2) DI3 = DO1'],
+    [plcId(13), 'starts at once', '(DI1 | DO1) DI2 = DO1'],
+    [plcId(14), 'always the same pump', 'DI1 = DO1'],
+    [plcId(16), 'never starts over', 'DI1 CTU:C1:5:? = DO1'],
     [plcId(1), 'either hand', '(DI1 | DI2) = DO1'],
     [plcId(2), 'plain or', '(DI1 | DI2) = DO1'],
     [plcId(3), 'nobody locked out', '(DI1 | DO1) !DI4 = DO1\n(DI2 | DO2) !DI4 = DO2\n(DI3 | DO3) !DI4 = DO3'],
@@ -66,6 +92,8 @@ describe('PLC levels and challenges', () => {
     ['plc-start-stop', 'with Set and Reset', 'DI1 = S:DO1\n!DI2 = R:DO1'],
     ['plc-alarm', 'as a holding rung', '(DI1 | DO1 !DI2) = DO1'],
     ['plc-start-warning', 'the horn first', 'DI1 !T1.Q = DO2\nDI1 TON:T1:3000 = DO1'],
+    ['plc-fault-trip', 'as holding rungs', '(!DI2 | DO2 !DI3) = DO2\n(DI1 | DO1) DI4 !DO2 = DO1'],
+    ['plc-step-lights', 'with coils only', '^DI1 = M1\n(M1 DO2 | !M1 DO3) = M4\n(M1 DO1 | !M1 DO2) = M3\n(M1 !DO1 !DO2 !DO3 | !M1 DO1) = DO1\nM3 = DO2\nM4 = DO3'],
     ['plc-boxes', 'the counter first', 'DI3 CTU:C1:5:DI4 = DO2\n(DI1 | DO1) DI2 !DO2 = DO1'],
     [plcId(4), 'as a holding rung', '(!DI1 | DO1) !DI2 = DO1'],
     [plcId(7), 'the closing rung first', '(T1.Q | DO2) DI4 !DI1 !DI2 !DO1 = DO2\n(DI1 | DI2 | DO1) DI3 !DO2 = DO1\n!DI3 !DI2 TON:T1:3000 ='],
