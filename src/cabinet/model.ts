@@ -64,6 +64,8 @@ export interface Device {
   poles?: number;
   /** A motor breaker or an overload relay: where its thermal trip is set, A. */
   set?: number;
+  /** What inside it has failed, though nothing shows: a contact that conducts no more ("3-4"), its 'coil', or 'all' of a power supply or a light. */
+  bad?: string;
   st: DevState;
 }
 
@@ -84,6 +86,8 @@ export interface Wire {
   /** Cross-section, mm². */
   cs: number;
   sch?: WireBend;
+  /** Broken inside or loose in its clamp: it looks whole and conducts nothing. */
+  bad?: boolean;
 }
 
 /** A core of a cable from outside, landing on a fixed terminal. */
@@ -205,7 +209,41 @@ export interface LoadDef {
   jam?: string;
 }
 
+/** A fault to find in a cabinet that used to work: one wire, one part (what in it, see Device.bad) or one load outside. */
+export interface Call {
+  /** What the people at the machine say. */
+  say: string;
+  wire?: [string, string];
+  part?: [id: string, what: string];
+  load?: string;
+  /** What must work again: loads and lights by their names. */
+  works: string[];
+}
+/** How the player stands with the faults: `order` of the calls drawn, `at` the one at hand, `done` how many work again. */
+export interface Mend {
+  order: number[];
+  at: number;
+  done: number;
+  /** Healthy things replaced. */
+  waste: number;
+  /** Readings taken. */
+  tests: number;
+}
+/** A reading of the multimeter, for the goals: what each probe touched (a potential, or none) and the feed's state. */
+export interface Reading {
+  m: 'vac' | 'vdc' | 'ohm' | 'beep';
+  a: string;
+  b: string;
+  pa: Src | null;
+  pb: Src | null;
+  /** V or Ω; null: open line, or not measured because it was live. */
+  v: number | null;
+  feed: boolean;
+}
+
 export interface CabinetSetup {
+  /** Somebody else's cabinet with a fault in it: `count` of these calls, drawn by lot, one after another. Nothing is built, only mended. */
+  mend?: { calls: Call[]; count: number };
   /** DIN rails in the cabinet (3 when left out). */
   rails?: number;
   /** The fuse in front of the feed, A gG. */
@@ -259,6 +297,11 @@ export interface CabinetState {
   net?: NetState;
   /** The language chosen for the PLC, in a level that leaves it to the player. */
   lang?: string;
+  /** Loads outside that have failed inside. */
+  dead?: string[];
+  mend?: Mend;
+  /** What the multimeter has shown. */
+  seen?: Reading[];
   /** Dangers going on now (a shock, a motor cooking), so each is told once. */
   alarms?: string[];
 }
@@ -338,8 +381,28 @@ export function freshCabinet(setup: CabinetSetup): CabinetState {
   };
   for (const p of setup.pre?.parts ?? []) devs.push({ ...p, ...nextName(st, p.type), ...(PARTS[p.type].adjust ? { set: p.set ?? PARTS[p.type].adjust![1] } : {}), locked: true, st: hasLever(p.type) ? { on: true } : {} });
   for (const w of setup.pre?.wires ?? []) addWire(st, w.a, w.b, w.color, w.cs);
+  if (setup.mend) {
+    const { calls, count } = setup.mend;
+    const lot = calls.map((_, i) => i);
+    for (let i = lot.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [lot[i], lot[j]] = [lot[j], lot[i]];
+    }
+    st.mend = { order: lot.slice(0, count), at: 0, done: 0, waste: 0, tests: 0 };
+    breakIt(st);
+  }
   return st;
 }
+
+/** The fault at hand happens. */
+export function breakIt(st: CabinetState): void {
+  const c = callNow(st);
+  if (!c) return;
+  if (c.wire) for (const w of st.wires) if ((w.a === c.wire[0] && w.b === c.wire[1])) w.bad = true;
+  if (c.part) for (const d of st.devs) if (d.id === c.part[0]) d.bad = c.part[1];
+  if (c.load) st.dead = [c.load];
+}
+export const callNow = (st: CabinetState): Call | null => (st.mend && st.setup.mend?.calls[st.mend.order[st.mend.at]]) ?? null;
 
 /** The next free name for a new part: Q1, Q2… (terminal blocks: X9:1, X9:2…). */
 export function nextName(st: CabinetState, type: PartType): { name: string; label?: string } {

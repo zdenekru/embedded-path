@@ -46,6 +46,8 @@ export interface CodePanel {
   met(): boolean[];
   /** The machine as it is now. */
   machine(): PlantState;
+  /** The analog voltages now: from the machine, and from the PLC. */
+  volts(): { ai: number; ao: number };
   /** The wiring changed: look again at what comes through. */
   rewire(): void;
   hasControl(key: string): boolean;
@@ -343,6 +345,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
       paint(true);
     },
     machine: () => rig.m,
+    volts: () => ({ ai: rig.plant.ai?.(rig.m) ?? 0, ao: rig.ao }),
     hasControl: (key) => Boolean(ctl(key)),
     press,
     release,

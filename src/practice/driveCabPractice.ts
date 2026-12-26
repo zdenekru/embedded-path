@@ -1,12 +1,14 @@
 /** Cabinet challenges with motors, guards and sensors (SBX-CAB-11 …), after Motor Control, Machine Safety and Sensors. Part of CAB_PRACTICE. */
 
 import { t } from '../i18n';
+import { HOW, K_DEAD, K_METER, K_METHOD, K_NEUTRAL, again, clean } from '../cabinet/faultChallenges';
+import { mendAll } from '../cabinet/mend';
 import { builder, type CabinetState, type LoadDef } from '../cabinet/model';
 import { HOIST_A, K_DOL, K_OLR, K_REVERSE_LOCK, NAME_A, POWER, TRIP, fan, goWays, winch } from '../cabinet/mtrChallenges';
-import { BASIC_BIN, K_HOLD, K_LOCK, coilOn, type CabinetChallengeDef } from '../cabinet/rlyChallenges';
+import { BASIC_BIN, K_HOLD, K_LOCK, RLY_CHALLENGES, coilOn, type CabinetChallengeDef } from '../cabinet/rlyChallenges';
 import { BASE, COIL_N, DOWN, G1, K_CHANNELS, K_ESTOP, K_FAILSAFE, K_GUARD, K_RESET, MOTOR, UP, estop, free, hit, ks, outside, robot, two } from '../cabinet/safChallenges';
 import { PREWIRED, TIDY, bots, motorSheet, pre, runsAfter, setup1, setup3, tap, three, tops } from '../cabinet/shared';
-import { allSelectors, burnt, lit, pressId, press, tryOut, type Step } from '../cabinet/sim';
+import { allSelectors, burnt, lit, pressId, press, simulate, tryOut, type Step } from '../cabinet/sim';
 import { K_LIMIT, K_THREE_WIRE, sensor, sensorSheet, sensorStrip, setup24 } from '../cabinet/snsChallenges';
 import { lnpe } from '../cabinet/trmChallenges';
 
@@ -253,4 +255,40 @@ const bothSee: CabinetChallengeDef = {
   },
 };
 
-export const DRIVE_CAB_PRACTICE: CabinetChallengeDef[] = [jog, inOrder, toTheEnd, inSeries, bothSee];
+const STANDS = t('We press START and nothing happens.', 'Mačkáme START a nic se neděje.');
+const pumpCalls: CabinetChallengeDef = {
+  id: 'sbx-cab-16',
+  after: ['trf-call-outs', 'rly-self-holding'],
+  title: t('The pump that will not', 'Čerpadlo, které nechce'),
+  brief: t('Pump M1 with START, STOP and a contactor that holds itself in: you built one like it. This one has served for years, and three times it lets its people down. Listen to what they say: whether KM1 clicks, and whether the pump keeps running, halves the cabinet before you touch a probe.', 'Čerpadlo M1 se START, STOP a stykačem, který se sám drží: takové už znáš z vlastní stavby. Tohle slouží roky a třikrát své lidi zklame. Poslouchej, co říkají: jestli KM1 cvakne a jestli čerpadlo běží dál, to ti rozpůlí rozvaděč dřív, než sáhneš na hrot.') + HOW,
+  success: t('Clicks but stands: the main contact. Runs only while pressed: 13-14. Does not click at all: the way to the coil, or the way back from it.', 'Cvakne, ale stojí: hlavní kontakt. Běží, jen dokud držíš: 13-14. Vůbec necvakne: cesta k cívce, nebo od ní zpátky.'),
+  knowledge: [K_HOLD, K_METHOD, K_NEUTRAL, K_METER, K_DEAD],
+  setup: setup1({
+    loads: [pump('M1', 'X2', t('pump 230 V', 'čerpadlo 230 V'))],
+    pre: pre([['Q1', 'mcb1c', 0, 30], ['F1', 'mcb1', 0, 50], ['KM1', 'km', 1, 20], ['S1', 'stop', 2, 10], ['S2', 'start', 2, 40]], [
+      ['X1L.b', 'Q1.1', 'black', 2.5], ['Q1.2', 'KM1.1', 'black', 1], ['KM1.2', 'X2L.t', 'black', 1], ['X1N.b', 'X2N.t', 'lblue', 1], ['Q1.2', 'F1.1', 'black', 1], ['F1.2', 'S1.11', 'red', 1],
+      ['S1.12', 'S2.13', 'red', 1], ['S2.14', 'KM1.A1', 'red', 1], ['S1.12', 'KM1.13', 'red', 1], ['KM1.14', 'KM1.A1', 'red', 1], ['KM1.A2', 'X1N.b2', 'lblue', 1],
+    ]),
+    mend: {
+      count: 3,
+      calls: [
+        { say: STANDS, part: ['KM1', 'coil'], works: ['M1'] },
+        { say: STANDS, part: ['S2', '13-14'], works: ['M1'] },
+        { say: STANDS, wire: ['S1.12', 'S2.13'], works: ['M1'] },
+        { say: STANDS, wire: ['KM1.A2', 'X1N.b2'], works: ['M1'] },
+        { say: t('It runs, but only while we hold START.', 'Běží, ale jen dokud držíme START.'), part: ['KM1', '13-14'], works: ['M1'] },
+        { say: t('We hear KM1 click, but the pump stands.', 'Slyšíme, jak KM1 cvakne, ale čerpadlo stojí.'), part: ['KM1', '1-2'], works: ['M1'] },
+      ],
+    },
+  }),
+  bin: ['mcb1c', 'mcb1', 'km', 'start', 'stop', ...BASIC_BIN],
+  sch: { ...RLY_CHALLENGES.find((c) => c.id === 'rly-self-holding')!.sch, title: t('=A1 pump, call-outs · SBX-CAB-16', '=A1 čerpadlo, výjezdy · SBX-CAB-16') },
+  meter: true,
+  goals: [
+    again(t('The first call: M1 runs again.', 'První výjezd: M1 zase běží.')), again(t('The second call too.', 'Druhý výjezd taky.'), 2), again(t('And the third.', 'A třetí.'), 3),
+    clean(t('At most one healthy part wasted in all three.', 'Ve všech třech přišel nazmar nejvýš jeden zdravý díl.'), 1),
+  ],
+  solve: (st) => mendAll(st, (s) => { press('start', true)(s); simulate(s); press('start', false)(s); simulate(s); }),
+};
+
+export const DRIVE_CAB_PRACTICE: CabinetChallengeDef[] = [jog, inOrder, toTheEnd, inSeries, bothSee, pumpCalls];

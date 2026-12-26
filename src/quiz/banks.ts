@@ -2018,7 +2018,7 @@ const FI: QuestionGen[] = [
   },
 ];
 
-/** TRM-T: terminals and wires. Terminal blocks, cross-sections, B/C/D curves and inrush, DC colours. */
+/** TRM-T: terminals and wires. Terminal blocks, cross-sections, B/C/D curves and inrush, DC colours, the multimeter and finding faults. */
 const TRM: QuestionGen[] = [
   {
     id: 'trm-dc-colour',
@@ -2133,6 +2133,65 @@ const TRM: QuestionGen[] = [
           ? t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly from 3 × ${rating} A = ${3 * rating} A, so it may trip: use a C curve.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě od 3 × ${rating} A = ${3 * rating} A, takže může vypadnout: patří sem charakteristika C.`)
           : t(`7 × ${amps} A = ${peak} A at the start. A B${rating} may trip instantly only from 3 × ${rating} A = ${3 * rating} A, so it holds.`, `7 × ${amps} A = ${peak} A při rozběhu. B${rating} smí vypnout okamžitě až od 3 × ${rating} A = ${3 * rating} A, takže vydrží.`),
       );
+    },
+  },
+  {
+    id: 'trm-range',
+    make(rng) {
+      const [what, ans] = pick(rng, [
+        [t('whether 230 V reaches a breaker', 'jestli k jističi přijde 230 V'), 'V ~'],
+        [t('the output of a 24 V power supply', 'výstup zdroje 24 V'), 'V ⎓'],
+        [t('whether a heater’s element is whole, with the power off', 'jestli je topná spirála celá, s vypnutým přívodem'), 'Ω'],
+      ] as [string, string][]);
+      return choice(rng, t(`You want to measure ${what}. Which range?`, `Chceš změřit ${what}. Jaký rozsah?`), ans, ['V ~', 'V ⎓', 'Ω'].filter((x) => x !== ans), t('V ~ for the feed, V ⎓ for the 24 V side, Ω and the beep only on a dead circuit. On V ⎓ a live 230 V phase reads 0.', 'V ~ na přívod, V ⎓ na stranu 24 V, Ω a pípání jen na obvod bez napětí. Na V ⎓ ukáže živá fáze 230 V nulu.'));
+    },
+  },
+  {
+    id: 'trm-dead-heater',
+    make(rng) {
+      const [q, ans, why] = pick(rng, [
+        [t('230 V between its L and N terminals', '230 V mezi jeho svorkami L a N'), t('The heater, or its cable', 'Topení, nebo jeho kabel'), t('The full voltage arrives and nothing happens: the cabinet has done its job, the fault is on the load’s side.', 'Přijde plné napětí a nic se neděje: rozvaděč svoje udělal, porucha je na straně spotřebiče.')],
+        [t('0 V between L and N, but 230 V from L to PE and from N to PE', '0 V mezi L a N, ale 230 V z L na PE i z N na PE'), t('The neutral is broken', 'Je přerušený střední vodič'), t('Through the heater the phase reaches the N terminal too, and it cannot get back: the N wire is open. That blue terminal is live.', 'Přes topení se fáze dostane i na svorku N a nemá se jak vrátit: vodič N je přerušený. Ta modrá svorka je pod napětím.')],
+        [t('0 V between L and N, and 0 V from L to PE', '0 V mezi L a N a 0 V z L na PE'), t('The phase does not get there', 'Fáze se k němu nedostane'), t('No voltage at L at all: go back towards the feed and halve what is left.', 'Na L není vůbec žádné napětí: vrať se k přívodu a zbytek rozpůl.')],
+      ] as [string, string, string][]);
+      const all = [t('The heater, or its cable', 'Topení, nebo jeho kabel'), t('The neutral is broken', 'Je přerušený střední vodič'), t('The phase does not get there', 'Fáze se k němu nedostane')];
+      return choice(rng, t(`A 230 V heater is cold. You measure ${q}. What is wrong?`, `Topení na 230 V je studené. Naměříš ${q}. Co je špatně?`), ans, all.filter((x) => x !== ans), why);
+    },
+  },
+  {
+    id: 'trm-heater-ohms',
+    make(rng) {
+      const [amps, ohms] = pick(rng, [[10, 23], [5, 46], [2, 115]] as [number, number][]);
+      return {
+        kind: 'number',
+        prompt: t(`A healthy 230 V heater draws ${amps} A. What should the meter show across it with the power off?`, `Zdravé topení na 230 V bere ${amps} A. Kolik má měřák ukázat na jeho svorkách s vypnutým přívodem?`),
+        unit: 'Ω',
+        answer: ohms,
+        explain: t(`R = U / I = 230 V / ${amps} A = ${ohms} Ω. OL would mean that the element is broken, almost 0 Ω a short.`, `R = U / I = 230 V / ${amps} A = ${ohms} Ω. OL by znamenalo přerušenou spirálu, skoro 0 Ω zkrat.`),
+      };
+    },
+  },
+  {
+    id: 'trm-ol',
+    make: (rng) =>
+      choice(rng, t('Power off, one end of the wire taken out of its clamp. Across the wire the meter shows OL. What does it say?', 'Přívod je vypnutý, jeden konec vodiče vytažený ze svorky. Na vodiči měřák ukáže OL. Co tím říká?'), t('No path: the wire is broken inside', 'Není tudy cesta: vodič je uvnitř přerušený'), [t('No resistance: the wire is perfect', 'Žádný odpor: vodič je v nejlepším pořádku'), t('The wire is live', 'Vodič je pod napětím'), t('The wire is too long to measure', 'Vodič je na změření moc dlouhý')], t('OL means over the limit: more than the meter can show, so no connection at all. A healthy wire shows nearly 0 Ω and beeps.', 'OL znamená „mimo rozsah“: víc, než přístroj umí ukázat, takže žádné spojení. Zdravý vodič ukáže skoro 0 Ω a pípne.')),
+  },
+  {
+    id: 'trm-dead-proof',
+    make: (rng) =>
+      choice(rng, t('You switched the feed off and the meter shows 0 V. What is still missing before you put your hands in?', 'Přívod je vypnutý a měřák ukazuje 0 V. Co ještě chybí, než tam sáhneš?'), t('Try the meter on something live again: a dead meter shows 0 too', 'Vyzkoušet měřák znovu na něčem živém: nulu ukáže i vybitý přístroj'), [t('Nothing: zero is zero', 'Nic: nula je nula'), t('Measure once more in ohms', 'Změřit to ještě jednou v ohmech'), t('Touch the terminal with the back of your hand', 'Dotknout se svorky hřbetem ruky')], t('Live, dead, live: test the meter on a known voltage, measure where you will work, every phase, then test the meter again. And lock the switch.', 'Živé, mrtvé, živé: vyzkoušej měřák na známém napětí, změř místo práce, každou fázi, a pak měřák vyzkoušej znovu. A zamkni vypínač.')),
+  },
+  {
+    id: 'trm-halve',
+    make(rng) {
+      const [n, k] = pick(rng, [[8, 3], [16, 4], [4, 2]] as [number, number][]);
+      return {
+        kind: 'number',
+        prompt: t(`A circuit is a chain of ${n} links and one of them is broken. You always measure in the middle of what is left. How many readings find it?`, `Obvod je řetěz ${n} článků a jeden z nich je přerušený. Měříš vždycky uprostřed toho, co zbývá. Kolik měření ho najde?`),
+        unit: '×',
+        answer: k,
+        explain: t(`Every reading throws half away: ${n} links are halved ${k} times before one is left.`, `Každé měření vyřadí polovinu: ${n} článků rozpůlíš ${k}×, než zbude jediný.`),
+      };
     },
   },
 ];

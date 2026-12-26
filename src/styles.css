@@ -5255,6 +5255,106 @@ body.col-resizing .maker-workbench .panel {
   }
 }
 
+/* the multimeter over the cabinet, and the bar of a cabinet to be mended */
+.cab-meter,
+.cab-mend {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.cab-meter[hidden],
+.cab-mend[hidden],
+.cab-bench.mending .cab-bin,
+.cab-bench.mending .cab-tool {
+  display: none !important;
+}
+.cab-tips {
+  display: flex;
+  flex: 1 1 210px;
+  gap: 6px;
+  min-width: 0;
+}
+.cab-tip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: 600 12.5px var(--sans, inherit);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.cab-tip i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #15181a;
+  border: 1.5px solid #fff;
+  outline: 1px solid #15181a;
+}
+.cab-tip.red i {
+  background: #d32f2f;
+}
+.cab-tip.next {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.cab-lcd {
+  flex: none;
+  min-width: 118px;
+  padding: 1px 10px;
+  border-radius: 6px;
+  background: #c9d3bd;
+  color: #17201a;
+  font: 700 22px/32px var(--mono);
+  text-align: right;
+}
+.cab-lcd small {
+  margin-left: 5px;
+  font-size: 13px;
+}
+.cab-lcd.live {
+  background: #ffb4a8;
+}
+.cab-lcd.beep {
+  background: #a8e6a1;
+}
+.cab-modes {
+  display: flex;
+  gap: 4px;
+}
+.cab-modes .btn {
+  min-width: 42px;
+  padding: 0 8px;
+}
+.cab-modes .btn.on,
+.cab-panel .btn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.cab-say {
+  flex: 1 1 220px;
+}
+.cab-mend .btn {
+  flex: none;
+}
+
 /* cabinet challenges: loads in the schematic, a running pump, the hint and the footer */
 .cab-sch-svg rect.load-box {
   fill: none;

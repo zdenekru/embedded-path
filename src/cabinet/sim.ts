@@ -42,6 +42,11 @@ type Mode = 'state' | 'prot' | 'flow';
  * joined to a breaker's output is what that breaker protects.
  */
 function links(d: Device, mode: Mode): [string, string][] {
+  const all = contacts(d, mode);
+  // A contact that has failed looks like any other. (What a wire is, and what protects it, does not change with that.)
+  return d.bad && mode !== 'prot' ? all.filter(([a, b]) => `${a}-${b}` !== d.bad) : all;
+}
+function contacts(d: Device, mode: Mode): [string, string][] {
   const st = d.st;
   const all = mode === 'prot';
   const open = mode !== 'state';
@@ -106,7 +111,7 @@ export function nets(st: CabinetState, mode: Mode = 'state'): UnionFind {
   }
   // A PE terminal block's foot clamps onto the DIN rail: the rail joins every PE block on it (in a metal cabinet, every rail).
   for (const d of st.devs) if (isPE(d.type)) uf.u(`${d.id}.t`, railNode(st, d.rail));
-  for (const w of st.wires) uf.u(w.a, w.b);
+  for (const w of st.wires) if (!w.bad || mode === 'prot') uf.u(w.a, w.b);
   // A float switch outside is a contact between its two terminals: closed while the water is up.
   for (const l of st.setup.loads) if (l.kind === 'float' && (mode === 'prot' || (l.input && st.inputs[l.input]))) uf.u(l.pins[0], l.pins[1]);
   for (const l of st.setup.loads) {
@@ -124,12 +129,12 @@ export function nets(st: CabinetState, mode: Mode = 'state'): UnionFind {
   return uf;
 }
 
-type Sources = Map<string, Set<Src>>;
+export type Sources = Map<string, Set<Src>>;
 const AC: Src[] = ['L1', 'L2', 'L3', 'N', 'PE'];
 const PH: Src[] = ['L1', 'L2', 'L3'];
 
 /** Which potentials each net carries. The feed needs the isolator on; signals from outside come on their own. */
-function sources(st: CabinetState, uf: UnionFind, always = false): Sources {
+export function sources(st: CabinetState, uf: UnionFind, always = false): Sources {
   const m: Sources = new Map();
   for (const d of st.devs) {
     if (!d.src) continue;
@@ -150,7 +155,7 @@ function sources(st: CabinetState, uf: UnionFind, always = false): Sources {
   };
   for (const d of st.devs) {
     if (d.type !== 'psu') continue;
-    if (!always && (st.dcFault || d.st.burnt)) continue;
+    if (!always && (st.dcFault || d.st.burnt || d.bad)) continue;
     if (!always) {
       const x = volts(m, uf, `${d.id}.L`, `${d.id}.N`);
       if (x.dc || x.v < 150 || x.v > 300) continue;
@@ -167,7 +172,7 @@ function isShort(s: Set<Src>): boolean {
   return hot.length > 1 || (hot.length === 1 && (s.has('N') || s.has('PE') || s.has('M0')));
 }
 
-function potential(srcs: Sources, uf: UnionFind, key: string): Src | null {
+export function potential(srcs: Sources, uf: UnionFind, key: string): Src | null {
   const s = srcs.get(uf.f(key));
   if (!s) return null;
   return PH.find((p) => s.has(p)) ?? (s.has('P24') ? 'P24' : s.has('M0') ? 'M0' : s.has('N') ? 'N' : s.has('PE') ? 'PE' : null);
@@ -618,7 +623,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
           ? t(`${d.name}: a 24 V coil on ${x.v} V burnt out`, `${d.name}: cívka na 24 V dostala ${x.v} V a shořela`)
           : t(`${d.name}: a 230 V coil on 400 V burnt out`, `${d.name}: cívka na 230 V dostala 400 V a shořela`));
       }
-      const on = !d.st.burnt && c.on;
+      const on = !d.st.burnt && d.bad !== 'coil' && c.on;
       if (on !== Boolean(d.st.coil)) {
         d.st.coil = on;
         if (d.type === 'tmr') d.st.step = on ? 1 : 0;
@@ -662,7 +667,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
       d.st.burnt = true;
       events.push(t(`${d.name}: a 230 V power supply on 400 V burnt out`, `${d.name}: zdroj na 230 V dostal 400 V a shořel`));
     }
-    d.st.lit = !d.st.burnt && !st.dcFault && !x.dc && x.v > 150 && x.v < 300;
+    d.st.lit = !d.st.burnt && !d.bad && !st.dcFault && !x.dc && x.v > 150 && x.v < 300;
   }
   for (const d of st.devs) {
     if (d.type !== 'esw') continue;
@@ -682,7 +687,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
       d.st.burnt = true;
       events.push(t(`${d.name}: a 230 V light on 400 V burnt out`, `${d.name}: signálka na 230 V dostala 400 V a shořela`));
     }
-    d.st.lit = !d.st.burnt && !x.dc && x.v > 150 && x.v < 300;
+    d.st.lit = !d.st.burnt && !d.bad && !x.dc && x.v > 150 && x.v < 300;
   }
   for (const l of st.setup.loads) {
     if (l.kind === 'float' || l.kind === 'contact' || l.kind === 'sensor') continue;
@@ -710,6 +715,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
       const x = volts(srcs, uf, l.pins[0], l.pins[1]);
       st.out[l.id] = !x.dc && x.v > 150 && x.v < 300 ? 'on' : 'off';
     }
+    if (st.dead?.includes(l.id)) st.out[l.id] = 'off';
   }
   const live = new Set([...srcs.entries()].filter(([, s]) => PH.some((p) => s.has(p)) || s.has('P24')).map(([r]) => r));
   return { events, uf, live, was };

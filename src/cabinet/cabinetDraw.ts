@@ -634,7 +634,7 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
       + `<ellipse cx="${x + 30}" cy="${up ? y + 16 : y + 38}" rx="9" ry="5" fill="#f2c200"/>`
       + `<text x="${x + 68}" y="${y + 30}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">${up ? t('UP', 'NAHOŘE') : t('DOWN', 'DOLE')}</text></g>`;
   }
-  const state = l.kind === 'contact' || l.kind === 'sensor' ? outsideState(st, l) : l.kind === 'motor6' && on ? (st.out[l.id] === 'star' ? t('in star: a third of the current', 've hvězdě: třetina proudu') : rev ? t('in delta, turning backwards', 'v trojúhelníku, točí se obráceně') : t('in delta: full power', 'v trojúhelníku: plný výkon')) : l.dir && on ? (rev ? t('turning left ↺', 'točí se doleva ↺') : t('turning right ↻', 'točí se doprava ↻')) : l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : l.kind === 'led24' ? (on ? t('shining', 'svítí') : st.out[l.id] === 'rev' ? t('+ and − swapped: dark', 'prohozené + a −: nesvítí') : t('dark', 'nesvítí')) : on ? t('running', 'běží') : part ? (l.kind === 'motor6' ? t('windings joined wrongly: it hums', 'vinutí špatně spojená: jen bručí') : t('one phase missing: weak', 'chybí fáze: slabě')) : t('off', 'stojí');
+  const state = l.kind === 'contact' || l.kind === 'sensor' ? outsideState(st, l) : l.kind === 'motor6' && on ? (st.out[l.id] === 'star' ? t('in star: a third of the current', 've hvězdě: třetina proudu') : rev ? t('in delta, turning backwards', 'v trojúhelníku, točí se obráceně') : t('in delta: full power', 'v trojúhelníku: plný výkon')) : l.dir && on ? (rev ? t('turning left ↺', 'točí se doleva ↺') : t('turning right ↻', 'točí se doprava ↻')) : l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : l.kind === 'led24' ? (on ? t('shining', 'svítí') : st.out[l.id] === 'rev' ? t('+ and − swapped: dark', 'prohozené + a −: nesvítí') : t('dark', 'nesvítí')) : on ? t('running', 'běží') : part ? (l.kind === 'motor6' ? t('windings joined wrongly: it hums', 'vinutí špatně spojená: jen bručí') : (st.mend ? t('weak', 'slabě') : t('one phase missing: weak', 'chybí fáze: slabě'))) : t('off', 'stojí');
   s += `<text x="${cx}" y="${y + 70}" font-size="10" text-anchor="middle" fill="#eee" font-weight="600">${l.name} · ${l.desc}</text>`;
   s += `<text x="${cx}" y="${y + 83}" font-size="9.5" text-anchor="middle" fill="${on ? '#ffb27a' : '#aaa'}">${state}</text>`;
   // What the player can set off out here: one button per thing, red while it is happening.
@@ -646,6 +646,7 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   if (l.stuck) acts.push([l.stuck, t('⚠ Channel 1 sticks', '⚠ Kanál 1 se zasekne'), t('⚠ Stuck! Tap: mended', '⚠ Zaseklý! Klepni: opravit'), t('The first contact stays closed whatever happens', 'První kontakt zůstane sepnutý, ať se děje cokoli')]);
   for (const w of l.weld ?? []) acts.push([w.key, t(`⚠ ${w.km} welds`, `⚠ ${w.km} se svaří`), t(`⚠ ${w.km} welded! Tap: new`, `⚠ ${w.km} svařený! Klepni: nový`), t(`The main contacts of ${w.km} weld together while it is in`, `Hlavní kontakty ${w.km} se svaří, když je sepnutý`)]);
   if (l.light) acts.push([l.light, t('L/D switch: D (dark)', 'Přepínač L/D: D (tma)'), t('L/D switch: L (light)', 'Přepínač L/D: L (světlo)'), t('L: the output is on while the light comes back. D: while it does not', 'L: výstup je sepnutý, když se světlo vrací. D: když se nevrací')]);
+  if (st.mend) acts.push([`fix:${l.id}`, t(`⟳ Fit a new ${l.name}`, `⟳ Dát nové ${l.name}`), '', t('Replace it with a new one', 'Vyměnit za nové')]);
   for (const k of l.tries ?? []) acts.push([k.key, k.off, k.on, k.title]);
   acts.forEach(([id, off, onTxt, title], i) => {
     const act = Boolean(st.inputs[id]) && id !== l.light;
@@ -654,6 +655,20 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
       + `<text x="${cx}" y="${by + 10}" font-size="8.5" text-anchor="middle" fill="#fff">${st.inputs[id] ? onTxt : off}</text></g>`;
   });
   return s;
+}
+
+/** The meter's two probes on their terminals, the tips on the screws. */
+export function drawProbes(st: CabinetState, at: { red: string | null; black: string | null }): string {
+  const tm = termMap(st);
+  return (['black', 'red'] as const).map((c) => {
+    const p = at[c] && tm[at[c]!];
+    if (!p) return '';
+    const dx = c === 'red' ? 15 : -15;
+    const dy = p.side < 0 ? -34 : 34;
+    const [x, y] = [p.x, p.y];
+    const fill = c === 'red' ? '#d32f2f' : '#15181a';
+    return `<g class="cab-probe" pointer-events="none"><circle cx="${x}" cy="${y}" r="8.5" fill="none" stroke="${c === 'red' ? '#ff5145' : '#fff'}" stroke-width="2.4"/><line x1="${x}" y1="${y}" x2="${x + dx * 0.4}" y2="${y + dy * 0.4}" stroke="#e8eaec" stroke-width="2.6"/><line x1="${x + dx * 0.4}" y1="${y + dy * 0.4}" x2="${x + dx}" y2="${y + dy}" stroke="#fff" stroke-width="9" stroke-linecap="round"/><line x1="${x + dx * 0.4}" y1="${y + dy * 0.4}" x2="${x + dx}" y2="${y + dy}" stroke="${fill}" stroke-width="7" stroke-linecap="round"/></g>`;
+  }).join('');
 }
 
 function field(st: CabinetState): string {

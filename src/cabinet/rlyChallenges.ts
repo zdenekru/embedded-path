@@ -34,6 +34,8 @@ export interface CabinetChallengeDef {
   plc?: PlcChallengeDef;
   /** The Network window: what to write down in its notebook, and the windows to start with, the one for a phone last. */
   net?: { notes: Note[]; open: ('cab' | 'net')[] };
+  /** The multimeter is out from the start. */
+  meter?: boolean;
   /** A sandbox challenge that opens once these levels are finished (else: once its parts are met). */
   after?: string[];
   /** The panel builder's answer (tests, Dev: Solution). */

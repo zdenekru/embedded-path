@@ -14,15 +14,17 @@ import { calculatorButton } from '../ui/calculator';
 import { fragment, h, s } from '../ui/dom';
 import { iconButton, modal, topbar, type ModalAction, addNextButton } from '../ui/chrome';
 import { ICONS } from '../ui/icons';
-import { playChime, playClick, playFuse, setMotorHum } from '../ui/sound';
+import { playBeep, playChime, playClick, playFuse, setMotorHum } from '../ui/sound';
 import { PanZoom } from '../views/panzoom';
 import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, isQuad, isTerminal, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
 import {
   RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, clampFull, devName, devW, freeSpot, freshCabinet, jumperSpot, refitStrips, removeDevice, settleParts, splitKey,
-  contactKey, outKey, type CabinetState, type Device,
+  callNow, contactKey, outKey, type CabinetState, type Device,
 } from './model';
 import { colorNames, elapse, kindName, runs, simulate, wireChecks, type SimResult } from './sim';
-import { BOUNDS, MACHINE_BOX, RAILS, RX0, SC, drawCabinet, machineAt, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
+import { BOUNDS, MACHINE_BOX, RAILS, RX0, SC, drawCabinet, drawProbes, machineAt, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
+import { METER_MODES, measure, noteReading, type MeterMode, type Shown } from './meter';
+import { checkMended, mendHint, nextCall, replace, type Target } from './mend';
 import { SHEET, SNAP, drawSchematic, type SchDraw } from './schematicDraw';
 import type { CabinetChallengeDef } from './rlyChallenges';
 import { cabinetProject, projectPlc, readCabinetProject } from './project';
@@ -168,6 +170,12 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   const goalsList = h('ul', { class: 'goals' });
   const hintEl = h('div', { class: 'hint', role: 'status', 'aria-live': 'polite' });
 
+  /** The multimeter: out in its own levels, a tap away everywhere after them. */
+  const metered = Boolean(def.meter) || (hex ? hex.id !== 'terminals' && hex.parent !== 'terminals' : false) || store.isCompleted('trm-meter') || store.isMastered('terminals');
+  const dmm: { on: boolean; mode: MeterMode; red: string | null; black: string | null; next: 'red' | 'black' } = { on: Boolean(def.meter), mode: 'vac', red: null, black: null, next: 'red' };
+  const meterEl = h('div', { class: 'cab-meter', role: 'group', 'aria-label': t('Multimeter', 'Multimetr') });
+  const mendEl = h('div', { class: 'cab-mend', hidden: !def.setup.mend });
+
   const btn = (text: string, title: string, run: () => void, cls = ''): HTMLButtonElement => {
     const b = h('button', { class: `btn small ${cls}`, type: 'button', title }, text);
     b.addEventListener('click', run);
@@ -195,6 +203,12 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     for (const w of st.wires) delete w.sch;
     update();
   });
+
+  const meterBtn = btn(t('Meter', 'Měřák'), t('Take the multimeter out or put it away', 'Vytáhnout nebo uklidit multimetr'), () => {
+    dmm.on = !dmm.on;
+    update(false);
+  });
+  meterBtn.hidden = !metered;
 
   const rotateBtn = btn(t('⟳ Rotate', '⟳ Otočit'), t('Turn the selected symbol a quarter (R)', 'Otočit vybranou značku o čtvrt otáčky (R)'), () => rotate());
 
@@ -304,7 +318,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   });
 
   // With a machine under the cabinet the hint has its own row: over the picture it would cover the machine's buttons.
-  const tall = def.setup.loads.some((l) => l.io);
+  const tall = Boolean(def.setup.mend) || def.setup.loads.some((l) => l.io);
   const cabStage = h('div', { class: 'stage cab-stage' }, cabSvg, tall ? null : hintEl);
   const schStage = h('div', { class: 'stage cab-sch-stage' }, schSvg);
   /** The free cabinet: what stands outside, once a PLC program is known. */
@@ -316,10 +330,12 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     cab: h(
       'section',
       { class: 'panel cab-win cab-panel' },
-      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), outside ?? h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEls[0], lockAll, ...(DEV_MODE && graded ? [solution] : []), clearBtn),
+      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), outside ?? h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEls[0], meterBtn, ...(def.setup.mend ? [] : [lockAll]), ...(DEV_MODE && graded ? [solution] : []), clearBtn),
+      mendEl,
+      meterEl,
       cabStage,
       tall ? hintEl : null,
-      h('div', { class: 'cab-foot' }, t('Drag a part onto a rail, slide it along, 🔒 locks it · drag terminal → terminal to wire · tap a part or wire for its details · Space works the selected switch · Delete removes · drop a part on the bin to take it off', 'Přetáhni přístroj na lištu a posouvej ho, 🔒 ho zamkne · táhni ze svorky na svorku a vznikne vodič · klepnutím na přístroj nebo vodič uvidíš podrobnosti · mezerník ovládá vybraný spínač · Delete maže · přístroj puštěný na zásobník se sundá')),
+      h('div', { class: 'cab-foot' }, def.setup.mend ? t('Tap a terminal to put a probe on it · tap a wire or a part to choose it, then replace it · tap a lever or a button to work it', 'Klepnutím na svorku na ni přiložíš hrot · klepnutím vyber vodič nebo přístroj a pak ho vyměň · klepnutím ovládáš páčky a tlačítka') : t('Drag a part onto a rail, slide it along, 🔒 locks it · drag terminal → terminal to wire · tap a part or wire for its details · Space works the selected switch · Delete removes · drop a part on the bin to take it off', 'Přetáhni přístroj na lištu a posouvej ho, 🔒 ho zamkne · táhni ze svorky na svorku a vznikne vodič · klepnutím na přístroj nebo vodič uvidíš podrobnosti · mezerník ovládá vybraný spínač · Delete maže · přístroj puštěný na zásobník se sundá')),
     ),
     sch: h('section', { class: 'panel cab-win sch-panel cab-sch-panel' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('drag symbols and wires · R turns', 'značky a vodiče jdou přetahovat · R otáčí')), h('div', { class: 'spacer' }), rotateBtn, autoLayout), schStage),
     net: h('section', { class: 'panel cab-win net-win', 'aria-label': t('Network', 'Síť') }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Network', 'Síť')), h('span', { class: 'panel-sub' }, t('tap two sockets to join them, a used one to pull its cable', 'klepni na dvě zásuvky a spojíš je, na obsazenou a kabel vytáhneš')), h('div', { class: 'spacer' }), feedEls[2])),
@@ -327,8 +343,8 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   };
   const workbench = h(
     'div',
-    { class: 'cab-bench', 'data-view': 'cab' },
-    h('section', { class: 'panel cab-side' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Parts', 'Přístroje'))), h('div', { class: 'cab-scroll' }, binEl, toolEl), infoEl),
+    { class: `cab-bench${def.setup.mend ? ' mending' : ''}`, 'data-view': 'cab' },
+    h('section', { class: 'panel cab-side' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, def.setup.mend ? t('Details', 'Podrobnosti') : t('Parts', 'Přístroje'))), h('div', { class: 'cab-scroll' }, binEl, toolEl), infoEl),
     winEls.cab, splits[0], winEls.sch, splits[1], winEls.net, splits[2], winEls.code,
     toastEl,
   );
@@ -472,13 +488,14 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       rubber: drag?.kind === 'wire' ? { from: drag.from, x: drag.x, y: drag.y, color: tool.color, cs: tool.cs } : null,
       selWire: sel?.kind === 'wire' ? sel.id : null,
       selDev: sel?.kind === 'dev' ? sel.id : null,
-    });
+    }) + (dmm.on ? drawProbes(st, dmm) : '');
   }
   let dragPt = { x: 0, y: 0 };
   const floatAt = (d: Extract<Drag, { kind: 'dev' }>): { x: number; y: number } => ({ x: dragPt.x - d.dx, y: dragPt.y - d.dy });
 
   function drawSch(): void {
-    sch = drawSchematic(st, def.sch, sim, { wire: sel?.kind === 'wire' ? sel.id : null, dev: sel?.kind === 'dev' ? sel.id : null });
+    // Live wires in colour would give the fault away: finding it is what the meter is for.
+    sch = drawSchematic(st, def.sch, st.mend ? { ...sim, live: new Set() } : sim, { wire: sel?.kind === 'wire' ? sel.id : null, dev: sel?.kind === 'dev' ? sel.id : null });
     schG.innerHTML = sch.svg;
   }
 
@@ -510,6 +527,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     syncPlc();
     if (panel) panel.rewire();
     else runSim();
+    if (checkMended(st)) toast(t('It works again.', 'Zase to funguje.'));
+    renderMeter(true);
+    renderMend();
     network?.refresh();
     drawFrame = 0;
     drawCab();
@@ -520,6 +540,115 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     renderGoals();
     if (save) saveCabinet(def, st);
   }
+
+  /* ------------------------------------------------------------ the multimeter */
+
+  const spot = (key: string): string => {
+    const [id, term] = splitKey(key);
+    const d = st.devs.find((x) => x.id === id)!;
+    return isTerminal(d.type) ? devName(d) : `${devName(d)} ${termLabel(d.type, term)}`;
+  };
+  let shownWas: Shown | null = null;
+  let meterWas = '';
+  /** `noted`: something the player did, so the reading counts. */
+  function renderMeter(noted = false): void {
+    meterBtn.setAttribute('aria-pressed', String(dmm.on));
+    meterBtn.classList.toggle('on', dmm.on);
+    meterEl.hidden = !dmm.on;
+    if (!dmm.on) return;
+    for (const c of ['red', 'black'] as const) if (dmm[c] && !st.devs.some((d) => dmm[c]!.startsWith(`${d.id}.`))) dmm[c] = null;
+    let r: Shown | null = null;
+    if (dmm.red && dmm.black) {
+      const a = st.devs.find((d) => d.type === 'patron');
+      const v = panel?.volts();
+      const io = machine?.io;
+      r = measure(st, dmm.red, dmm.black, dmm.mode, v ? { ...(io?.ai ? { [io.ai.pin]: v.ai } : {}), ...(a?.st.lit ? { [`${a.id}.AO`]: v.ao } : {}) } : {});
+      if (noted) noteReading(st, dmm.red, dmm.black, dmm.mode, r);
+      if (r.beep && !shownWas?.beep) playBeep();
+      if (r.live && !shownWas?.live) toast(t('Live! Ω and 🔊 send a current of their own through the circuit: switch the feed off first. A real meter could be damaged.', 'Pod napětím! Ω a 🔊 pouštějí obvodem vlastní proud: nejdřív vypni přívod. Skutečný měřák by se mohl zničit.'));
+    }
+    shownWas = r;
+    const next = !dmm.red ? 'red' : !dmm.black ? 'black' : dmm.next;
+    const probe = (c: 'red' | 'black'): string => `<button type="button" class="cab-tip ${c}${next === c ? ' next' : ''}" data-tip="${c}" aria-pressed="${next === c}" title="${t('This probe moves with the next tap on a terminal', 'Tenhle hrot se pohne při dalším klepnutí na svorku')}"><i></i>${dmm[c] ? spot(dmm[c]!) : t('terminal?', 'svorka?')}</button>`;
+    const html = `<div class="cab-tips">${probe('red')}${probe('black')}</div>`
+      + `<output class="cab-lcd${r?.live ? ' live' : r?.beep ? ' beep' : ''}">${r ? `${r.text}<small>${r.unit}</small>` : '– – –'}</output>`
+      + `<div class="cab-modes" role="radiogroup" aria-label="${t('Range', 'Rozsah')}">${METER_MODES.map((x) => `<button type="button" role="radio" aria-checked="${dmm.mode === x.m}" class="btn small${dmm.mode === x.m ? ' on' : ''}" data-mode="${x.m}" title="${x.name}">${x.label}</button>`).join('')}</div>`;
+    if (html !== meterWas) meterEl.innerHTML = meterWas = html;
+  }
+  /** A reading taken: how many it took is told at the end. */
+  const count = (): void => void (st.mend && dmm.red && dmm.black && st.mend.tests++);
+  function touch(key: string): void {
+    const c = !dmm.red ? 'red' : !dmm.black ? 'black' : dmm.next;
+    dmm[c] = key;
+    // Black usually stays, on N or on 0 V, and red walks.
+    dmm.next = 'red';
+    shownWas = null;
+    count();
+    update();
+  }
+  meterEl.addEventListener('click', (e) => {
+    const tg = e.target as Element;
+    const m = tg.closest('[data-mode]')?.getAttribute('data-mode') as MeterMode | undefined;
+    const c = tg.closest('[data-tip]')?.getAttribute('data-tip') as 'red' | 'black' | undefined;
+    if (m && m !== dmm.mode) {
+      dmm.mode = m;
+      shownWas = null;
+      count();
+      playClick();
+      update();
+    } else if (c) {
+      dmm.next = c;
+      if (!dmm[c === 'red' ? 'black' : 'red'] && dmm[c]) dmm[c] = null;
+      renderMeter();
+    }
+  });
+
+  /* ------------------------------------------------------------ mending */
+
+  const LEAVE = t('It was wired right and it worked: do not rebuild it, find what has failed and replace that.', 'Zapojené to bylo správně a fungovalo to: nepřestavuj to, najdi, co selhalo, a vyměň to.');
+  /** What is selected and could be replaced. */
+  function suspect(): { x: Target; name: string } | null {
+    const w = selWire();
+    const d = selDev();
+    return w ? { x: { wire: w.id }, name: t(`wire ${pad(w.num)}`, `vodič ${pad(w.num)}`) } : d && !d.fixed ? { x: { dev: d.id }, name: devName(d) } : null;
+  }
+  let mendWas = '';
+  function renderMend(): void {
+    const c = callNow(st);
+    if (!c || !st.mend) return;
+    const { at, done, order, waste, tests } = st.mend;
+    const sus = suspect();
+    const ok = done > at;
+    const html = `<div class="cab-say">${order.length > 1 ? `<b>${t(`Call ${at + 1} of ${order.length}`, `Výjezd ${at + 1} z ${order.length}`)}</b> ` : ''}${ok ? t('It works again.', 'Zase to funguje.') : t(`“${c.say}”`, `„${c.say}“`)} <span class="muted">${t(`Readings: ${tests} · healthy parts wasted: ${waste}`, `Měření: ${tests} · zdravých dílů nazmar: ${waste}`)}</span></div>`
+      + (ok && done < order.length ? `<button type="button" class="btn small primary" data-next-call>${t('Next call', 'Další výjezd')}</button>` : '')
+      + (ok ? '' : `<button type="button" class="btn small${sus ? ' primary' : ''}" data-replace${sus ? '' : ' disabled'}>${sus ? t(`Replace ${sus.name}`, `Vyměnit: ${sus.name}`) : t('Tap what to replace', 'Klepni, co vyměnit')}</button>`);
+    if (html !== mendWas) mendEl.innerHTML = mendWas = html;
+  }
+  function mend(x: Target, name: string): void {
+    if (st.mend && st.mend.done > st.mend.at) return;
+    if (st.feed) {
+      toast(t('Switch the feed off before you put your hands in.', 'Než tam sáhneš, vypni přívod.'));
+      return;
+    }
+    playClick();
+    toast(replace(st, x)
+      ? t(`The old one had failed inside: that was it. New in place: ${name}. Switch the feed on and try.`, `Starý kus byl uvnitř vadný: to bylo ono. Vyměněno: ${name}. Zapni přívod a vyzkoušej to.`)
+      : t(`Replaced: ${name}. The old one was healthy, so the fault is still there.`, `Vyměněno: ${name}. Starý kus byl zdravý, takže porucha tu pořád je.`));
+    sel = null;
+    selPiece = null;
+    update();
+  }
+  mendEl.addEventListener('click', (e) => {
+    const tg = e.target as Element;
+    if (tg.closest('[data-next-call]') && nextCall(st)) {
+      sel = null;
+      shownWas = null;
+      update();
+    } else if (tg.closest('[data-replace]')) {
+      const s0 = suspect();
+      if (s0) mend(s0.x, s0.name);
+    }
+  });
 
   /* ------------------------------------------------------------ the network */
 
@@ -572,6 +701,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       drawSch();
       renderFeed();
       renderInfo();
+      renderMeter();
     });
   }
 
@@ -782,7 +912,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         rows.splice(2, 0, [t('Thermal trip', 'Tepelná spoušť'), `<span class="cab-poles"><button type="button" class="btn small" data-set="-1" title="${t('0.1 A lower', 'O 0.1 A níž')}"${v <= p.adjust[0] ? ' disabled' : ''}>−</button><b>${v} A</b><button type="button" class="btn small" data-set="1" title="${t('0.1 A higher', 'O 0.1 A výš')}"${v >= p.adjust[1] ? ' disabled' : ''}>+</button></span>`]);
       }
       const tip = actuable(d) ? `<div class="muted small">${d.type === 'start' || d.type === 'stop' ? t('Hold Space to press it.', 'Podrž mezerník a stiskneš ho.') : t('Space switches it.', 'Mezerník ho přepne.')}</div>` : '';
-      const btns = d.fixed ? '' : `<div class="cab-info-btns"><button type="button" class="btn small" data-info-lock>${d.locked ? t('🔓 Unlock', '🔓 Odemknout') : t('🔒 Lock', '🔒 Zamknout')}</button><button type="button" class="btn small danger" data-info-remove>${t('Remove from the rail', 'Sundat z lišty')}</button></div>`;
+      const btns = d.fixed || st.mend ? '' : `<div class="cab-info-btns"><button type="button" class="btn small" data-info-lock>${d.locked ? t('🔓 Unlock', '🔓 Odemknout') : t('🔒 Lock', '🔒 Zamknout')}</button><button type="button" class="btn small danger" data-info-remove>${t('Remove from the rail', 'Sundat z lišty')}</button></div>`;
       return `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>${tip}${btns}`;
     }
     if (w) {
@@ -801,7 +931,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         [t('Needs', 'Potřebuje'), c.color ? `${colorNames(c)}, ≥ ${mm2(c.need)}` : '–'],
       ];
       return `<h4>${t('Wire', 'Vodič')} ${pad(w.num)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
-        + `<div class="${c.ok ? 'cab-ok' : 'cab-bad'}">${c.ok ? t('✓ fine', '✓ v pořádku') : c.problems.map((m) => `✗ ${m}`).join('<br>')}</div>`;
+        + `<div class="${c.ok ? 'cab-ok' : 'cab-bad'}">${c.ok ? (st.mend ? t('✓ wired right; whether it is whole, only the meter knows', '✓ zapojené správně; jestli je celý, ví jen měřák') : t('✓ fine', '✓ v pořádku')) : c.problems.map((m) => `✗ ${m}`).join('<br>')}</div>`;
     }
     return `<div class="muted small">${t('Tap a part or a wire to see its data and checks.', 'Klepni na přístroj nebo vodič a uvidíš jeho údaje a kontroly.')}</div>`;
   }
@@ -943,6 +1073,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     }
     if (met.every(Boolean) && def.plc && !completedShown) return { level: 'info', text: st.feed ? t('The wiring is right. The program is in the Code window: write it, then switch to RUN.', 'Zapojení je správně. Program je v okně Kód: napiš ho a přepni do RUN.') : t('The wiring is right. Switch the feed on, then write the program in the Code window.', 'Zapojení je správně. Zapni přívod a v okně Kód napiš program.') };
     if (met.every(Boolean)) return { level: 'good', text: def.success };
+    if (st.mend && !(st.mend.done >= st.mend.order.length)) return { level: 'info', text: mendHint(st, Boolean(dmm.red && dmm.black)) };
     if (def.plc && !hasPlc()) return { level: 'info', text: t('Start with the PLC: drag it from the bin onto the lower rail. The 24 V supply G1 is wired already.', 'Začni s PLC: přetáhni ho ze zásobníku na spodní lištu. Zdroj 24 V G1 už je zapojený.') };
     const checks = wireChecks(st);
     const bad = st.wires.find((w) => !checks[w.id].ok);
@@ -1035,6 +1166,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     }
     if (inp) {
       const id = inp.getAttribute('data-input')!;
+      if (id.startsWith('fix:')) {
+        mend({ load: id.slice(4) }, id.slice(4));
+        return;
+      }
       // A push-button outside is down for as long as it is held; everything else is tapped over.
       const button = st.setup.loads.some((l) => l.look === 'button' && l.input === id);
       st.inputs[id] = button || !st.inputs[id];
@@ -1066,6 +1201,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       return;
     }
     if (lock) {
+      if (st.mend) {
+        toast(LEAVE);
+        return;
+      }
       const d = st.devs.find((x) => x.id === lock.getAttribute('data-lock'));
       if (!d) return;
       d.locked = !d.locked;
@@ -1128,8 +1267,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-term]');
       const b = target?.getAttribute('data-term');
       const a = dg.from;
+      if (b === a && dmm.on) {
+        touch(a);
+        return;
+      }
       if (b && b !== a) {
-        if (st.wires.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a))) toast(t('Those two are already wired', 'Tyhle dvě svorky už jsou propojené'));
+        if (st.mend) toast(LEAVE);
+        else if (st.wires.some((w) => (w.a === a && w.b === b) || (w.a === b && w.b === a))) toast(t('Those two are already wired', 'Tyhle dvě svorky už jsou propojené'));
         else if (clampFull(st, a) || clampFull(st, b)) {
           const d = st.devs.find((x) => (clampFull(st, a) ? a : b).startsWith(`${x.id}.`))!;
           toast(isTerminal(d.type)
@@ -1303,7 +1447,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const tg = e.target as Element;
     const color = tg.closest('[data-color]')?.getAttribute('data-color') as WireColor | undefined;
     const w = selWire();
-    if (!color && !(tg.closest('[data-del-wire]') && w)) return;
+    if (st.mend || (!color && !(tg.closest('[data-del-wire]') && w))) return;
     if (color) {
       tool = { ...tool, color };
       if (w) w.color = color;
@@ -1373,6 +1517,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       return;
     }
     if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+    if (st.mend) {
+      if (sel) toast(LEAVE);
+      return;
+    }
     const w = selWire();
     const d = selDev();
     if (w) st.wires = st.wires.filter((x) => x !== w);
