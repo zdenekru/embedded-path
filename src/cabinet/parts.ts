@@ -5,7 +5,7 @@
 
 import { t } from '../i18n';
 
-export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu' | 'patron' | 'olr' | 'tmr' | 'srel';
+export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu' | 'patron' | 'olr' | 'tmr' | 'srel' | 'esw';
 
 export interface PartDef {
   /** Width on the rail, mm (one module = 18 mm); a comb bridge: per pole. */
@@ -48,6 +48,7 @@ const DS_MKA = 'https://www.oez.cz/zbozi-prilohy/150932_MKA-MI01-2024-CZ.pdf';
 const DS_LTN = 'https://www.oez.cz/zbozi-prilohy/123599_LTN-MI01-2022_CZ_SK.pdf';
 const DS_TOPJOB = 'https://hvssystem.com/documentations/Wago/TopJobs.pdf';
 export const DS_PATRON = 'https://kb.unipi.technology/_media/en:files:products:unipi-patron-s107-product-datasheet-rev03-2021-en.pdf';
+export const DS_ESW = 'https://www.planet.com.tw/storage/products/49510/EM-IGS-504HPT%28v3%29_IGS-614HPT%28v2%29_v3.2.pdf';
 const DS_FINDER = 'https://cdn.findernet.com/app/uploads/S48EN.pdf';
 
 /**
@@ -91,11 +92,13 @@ export const PARTS: Record<PartType, PartDef> = {
   tmr: { w: 17.5, prefix: 'KT', name: t('Star-delta timer', 'Časové relé hvězda-trojúhelník'), spec: t('24–240 V AC/DC · set to 5 s · 17-18 star, 17-28 delta · short pause between them · 0.5–2.5 mm²', '24–240 V AC/DC · nastavené na 5 s · 17-18 hvězda, 17-28 trojúhelník · mezi nimi krátká pauza · 0.5–2.5 mm²'), top: ['A2', 'A1'], bot: ['17', '18', '28'], range: [0.5, 2.5], maker: 'Finder', pn: '80.82.0.240.0000', code: '80.82.0.240.0000', datasheet: 'https://cdn.findernet.com/app/uploads/S80EN.pdf' }, // i18n-ignore (brand names)
   // Harmony XPSUAF: every one of its 16 terminals, in the two rows it has at each end.
   srel: { w: 22.5, prefix: 'KS', name: t('Safety relay', 'Bezpečnostní relé'), spec: t('24 V · two channels S11-S12, S21-S22 · start on releasing a button at Y1-Y2 · 3 safe contacts 13-14, 23-24, 33-34 · up to PL e · 0.25–2.5 mm²', '24 V · dva kanály S11-S12, S21-S22 · start puštěním tlačítka na Y1-Y2 · 3 bezpečné kontakty 13-14, 23-24, 33-34 · až PL e · 0.25–2.5 mm²'), top: ['A1', '13', '23', '33', 'Y1', 'Y2', 'S11', 'S12'], bot: ['A2', '14', '24', '34', 'B2', 'Z1', 'S21', 'S22'], rows: true, range: [0.25, 2.5], maker: 'Schneider Electric', pn: 'XPSUAF13AP', code: 'XPSUAF13AP', datasheet: 'https://docs.rs-online.com/4b37/A700000007186749.pdf' }, // i18n-ignore (brand names)
+  // PLANET IGS-504HPT: 50 mm, 12-54 V DC on a pluggable 6-pin block (V1+ V1-, alarm contact, V2+ V2-; the alarm is left out here), AWG 24-12. Ports 1-4 give PoE (90 W from 24 V), port 5 does not.
+  esw: { w: 50, prefix: 'KF', name: t('Ethernet switch with PoE', 'Ethernetový switch s PoE'), spec: t('24 V DC on V1 or V2 · ports 1–4 feed a device over its cable (PoE), port 5 does not · 0.25–2.5 mm²', '24 V DC na V1 nebo V2 · porty 1–4 napájejí zařízení po kabelu (PoE), port 5 ne · 0.25–2.5 mm²'), top: ['V1+', 'V1-', 'V2+', 'V2-'], bot: [], range: [0.25, 2.5], maker: 'PLANET', pn: 'IGS-504HPT', code: 'IGS-504HPT', datasheet: DS_ESW }, // i18n-ignore (brand names)
   lampRed: { w: 17.5, prefix: 'H', name: t('Pilot light, red', 'Signálka, červená'), spec: t('230 V AC LED · 0.75–6 mm²', '230 V AC LED · 0.75–6 mm²'), top: ['X1'], bot: ['X2'], range: [0.75, 6], maker: 'OEZ', pn: 'MKA-SC-A230', code: 'OEZ:37276', datasheet: DS_MKA },
 };
 
 /** The order of the parts bin (a challenge offers some of them). */
-export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'olr', 'relay', 'relay24', 'tmr', 'srel', 'psu', 'patron', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
+export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'olr', 'relay', 'relay24', 'tmr', 'srel', 'psu', 'patron', 'esw', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
 
 /** A terminal block with four clamps, two at each end. */
 export const isQuad = (type: PartType): boolean => type === 'term4' || type === 'termN4' || type === 'termPE4';

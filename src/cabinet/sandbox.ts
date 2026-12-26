@@ -17,7 +17,8 @@ export const CABINET_SANDBOX_ID = 'cabinet-sandbox';
 /** Parts from every cabinet challenge finished so far, in the bin's usual order. */
 export function cabinetSandboxBin(completed: (challengeId: string) => boolean): PartType[] {
   const met = new Set(Object.values(CAB_CHALLENGES).filter((c) => completed(c.id)).flatMap((c) => c.bin));
-  return BIN_ORDER.filter((p) => met.has(p));
+  // The network switch stays out: the free cabinet has no network to put on it yet.
+  return BIN_ORDER.filter((p) => met.has(p) && p !== 'esw');
 }
 
 export function cabinetSandbox(bin: PartType[], machine: Plant | null = null): CabinetChallengeDef {

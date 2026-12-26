@@ -6478,3 +6478,276 @@ body.col-resizing .maker-workbench .panel {
     margin: 0 8px 8px;
   }
 }
+
+/* ===================================================================== the Network window (Modbus) */
+
+.net-win {
+  background: var(--surface);
+}
+.net-slot {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container: net / inline-size;
+}
+.net-in {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.net-top {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.net-plan {
+  display: block;
+  width: 100%;
+  max-height: 232px;
+  margin: 0 auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.net-plan text {
+  font: 9px var(--font);
+  fill: var(--text);
+}
+.net-plan .net-name { font-weight: 600; }
+.net-plan .net-ip { font: 9px var(--mono); fill: var(--text-2); }
+.net-plan .net-dead { fill: var(--warn); font-weight: 700; }
+.net-plan .net-sw { fill: #fff; font-weight: 700; }
+.net-plan .net-num { fill: #dfe4e8; font-size: 8px; }
+.net-plan .net-poe { fill: #f0b13c; font-size: 8px; font-weight: 700; }
+.net-plan .net-note { fill: var(--text-2); font-size: 10px; }
+.net-gap { fill: none; stroke: var(--text-2); stroke-dasharray: 5 4; }
+.net-box.white { fill: #f4f4f1; stroke: #7a858c; }
+.net-port { cursor: pointer; touch-action: none; }
+.net-jack { fill: #15181a; stroke: #8a949b; }
+.net-port:hover .net-jack,
+.net-port.from .net-jack { stroke: var(--accent); stroke-width: 2.4; }
+.net-hole { fill: #474e53; }
+.net-plug { fill: #2f7fd0; stroke: #174c80; }
+.net-led { fill: #6b7478; }
+.net-led.on { fill: #35d04a; }
+.net-cable {
+  fill: none;
+  stroke: #7d8b98;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.net-cable.on { stroke: #2f7fd0; }
+.net-cable.loose { stroke-dasharray: 6 5; }
+.net-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.net-pc {
+  padding: 2px 10px 8px;
+  justify-content: center;
+}
+.net-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-2);
+  min-width: 0;
+}
+.net-field.ip input { width: 128px; }
+.net-field.num input { width: 74px; }
+.net-field.wide { flex: 0 1 auto; }
+.net-slot input[type='text'],
+.net-slot select {
+  height: 32px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 14px var(--font);
+}
+.net-slot input[type='text'] { font-family: var(--mono); }
+.net-tabs.view-tabs {
+  display: flex;
+  padding: 8px 10px 0;
+}
+.net-tabs .tab {
+  flex: 0 1 auto;
+  height: 32px;
+  padding: 0 16px;
+}
+.net-tabs .tab.on {
+  background: var(--topbar);
+  border-color: var(--topbar);
+  color: var(--topbar-text);
+}
+.net-body {
+  flex: 0 0 auto;
+  padding: 10px;
+}
+.net-read { min-width: 76px; }
+.net-every {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 13px;
+}
+.net-result { padding-top: 12px; }
+.net-msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.net-msg.good { border-color: var(--good); }
+.net-regs {
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.net-regs th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.net-regs th,
+.net-regs td {
+  padding: 4px 14px 4px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.net-regs .val {
+  font: 700 17px var(--mono);
+  border-left: 1px solid var(--border);
+  padding-left: 12px;
+}
+.net-slot .mono { font-family: var(--mono); white-space: nowrap; }
+.net-traffic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.net-log {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.net-line {
+  flex: none;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 12px var(--mono);
+  cursor: pointer;
+}
+.net-line.bad { color: var(--warn); }
+.net-line.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.net-detail h4 { margin: 8px 0 4px; font-size: 13px; }
+.net-bytes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.net-dir { font-weight: 700; width: 18px; }
+.net-f {
+  padding: 4px 5px;
+  border: 0;
+  border-bottom: 3px solid var(--f);
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--f) 20%, transparent);
+  color: var(--text);
+  font: 600 13px var(--mono);
+  cursor: pointer;
+}
+.net-f.on { outline: 2px solid var(--f); }
+.net-f, .net-dot { --f: #8a949b; }
+.net-f.unit, .net-dot.unit { --f: #9a6fd0; }
+.net-f.fn, .net-dot.fn { --f: #d08a1c; }
+.net-f.addr, .net-dot.addr { --f: #2f7fd0; }
+.net-f.qty, .net-dot.qty, .net-f.bytes, .net-dot.bytes { --f: #1c9aa0; }
+.net-f.data, .net-dot.data { --f: #3a9d45; }
+.net-f.ex, .net-dot.ex { --f: #d04a3a; }
+.net-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--f);
+}
+.net-what {
+  width: 100%;
+  margin-top: 5px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.net-what td {
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.net-what td:first-child { white-space: nowrap; }
+.net-what tr.on { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.net-notes {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13.5px;
+}
+.net-noterow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.net-noterow > :first-child { flex: 0 1 auto; min-width: 190px; }
+.net-noteval {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.net-noteval input { width: 92px; }
+.net-mark { width: 14px; font-weight: 700; }
+.net-noterow.ok .net-mark { color: var(--good); }
+.net-noterow.wrong .net-mark { color: var(--warn); }
+.net-slot .net-noterow.ok input { border-color: var(--good); }
+/* Room for two columns: the network and the notebook stay in sight beside the tools. */
+@container net (min-width: 860px) {
+  .net-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: 'top tabs' 'top body' 'notes body';
+  }
+  .net-top { grid-area: top; border-right: 1px solid var(--border); }
+  .net-notes { grid-area: notes; border-top: 0; border-right: 1px solid var(--border); padding-top: 12px; }
+  .net-tabs.view-tabs { grid-area: tabs; }
+  .net-body { grid-area: body; }
+  .net-plan { max-height: 340px; }
+}
+@media (max-width: 900px) {
+  .cab-bench[data-view='net'] .cab-side,
+  .net-win .panel-title,
+  .net-win .panel-sub {
+    display: none;
+  }
+  /* Firefox and Safari zoom into fields with smaller letters. */
+  .net-slot input[type='text'],
+  .net-slot select { font-size: 16px; }
+  .net-field.ip input { width: 146px; }
+}

@@ -380,6 +380,23 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
         + `<text x="${x0 + 18}" y="${y + 9}" font-size="6.5" fill="#333">DC OK</text>` + tag(d.name, y + 30)
         + (st.burnt ? `<text x="${cx}" y="${y - 30}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
     }
+    case 'esw': {
+      // PLANET IGS-504HPT: a tall metal box, its sockets in a column: 1-4 with PoE, 5 without.
+      const jack = (i: number): string => {
+        const jx = x0 + 46 + (i % 2) * 32;
+        const jy = y - 26 + Math.floor(i / 2) * 24;
+        const on = Boolean((st.din ?? 0) & (1 << i));
+        return `<rect x="${jx}" y="${jy}" width="21" height="17" rx="1.5" fill="#15181a" stroke="#7b8287" stroke-width=".8"/><path d="M${jx + 4} ${jy + 4}h13v9h-3v2h-7v-2h-3z" fill="${on ? '#2f7fd0' : '#3a3f43'}"/>`
+          + `<circle cx="${jx + 25}" cy="${jy + 4}" r="2" fill="${on ? '#5dff5d' : '#3d4a3f'}"/><text x="${jx + 25}" y="${jy + 15}" font-size="7" text-anchor="middle" fill="#dfe4e8">${i + 1}</text>`;
+      };
+      return `<rect class="cab-outline" x="${x0 + 0.6}" y="${y - 52}" width="${w - 1.2}" height="112" rx="2.5" fill="#34506b" stroke="#22384c"/>`
+        + PARTS.esw.top.map((k, i) => `<text x="${x0 + (w * (i + 0.5)) / 4}" y="${y - 29}" font-size="6.5" text-anchor="middle" fill="#fff">${k.replace('-', '−')}</text>`).join('')
+        + `<text x="${x0 + 7}" y="${y - 12}" font-size="7.5" font-weight="700" fill="#fff">PLANET</text>` // i18n-ignore (brand name)
+        + `<circle cx="${x0 + 11}" cy="${y}" r="2.6" fill="${st.lit ? '#5dff5d' : '#3d4a3f'}"/><text x="${x0 + 17}" y="${y + 2.5}" font-size="6.5" fill="#dfe4e8">PWR</text>` // i18n-ignore (as printed)
+        + `<text x="${x0 + 7}" y="${y + 16}" font-size="6.5" fill="#dfe4e8">PoE 1–4</text>` // i18n-ignore (as printed)
+        + [0, 1, 2, 3, 4].map(jack).join('') + `<rect x="${x0 + 6}" y="${y + 26}" width="24" height="11" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${x0 + 18}" y="${y + 34.5}" font-size="8" text-anchor="middle" class="cab-mono" fill="#222">${d.name}</text>`
+        + (st.burnt ? `<text x="${cx}" y="${y + 55}" font-size="8" text-anchor="middle" fill="#ff8a80" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
+    }
     case 'patron': {
       // The front of the Unipi Patron S107: LEDs of the inputs above, of the outputs below.
       const led = (lx: number, ly: number, on: boolean, c: string, name: string): string => (on ? `<circle cx="${lx}" cy="${ly}" r="5" fill="${c}" opacity=".5" filter="url(#cab-glow)"/>` : '')

@@ -361,6 +361,13 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
         + `<rect x="${x - 25}" y="${y - 13}" width="50" height="26" class="${d.st.lit ? 'on' : ''}"/>` + L(x - 25, y + 13, x + 25, y - 13)
         + T(x - 20, y - 2, '~', 'tn') + T(x + 10, y + 10, '=', 'tn') + T(x - 22, y - 15, 'L', 'tn') + T(x + 15, y - 15, 'N', 'tn') + T(x - 22, y + 21, '+', 'tn') + T(x + 15, y + 21, '−', 'tn')
         + nm(x - 54, y + 3) + T(x - 54, y + 13, '24 V', 'tn');
+    case 'esw':
+      // A box with its two supply inputs; the network cables are not part of a circuit diagram.
+      return [['V1+', -36], ['V1-', -12], ['V2+', 12], ['V2-', 36]].map(([k, dx]) => {
+        const px = x + (dx as number);
+        P(k as string, px, y - 20, -1);
+        return L(px, y - 20, px, y - 11) + T(px + 2, y - 13, (k as string).replace('-', '−'), 'tn');
+      }).join('') + `<rect x="${x - 46}" y="${y - 11}" width="92" height="24" class="${d.st.lit ? 'on' : ''}"/>` + T(x - 46, y + 23, 'Ethernet · PoE', 'tn') + nm(x - 70, y + 3);
     case 'lamp':
     case 'lampRed':
       P('X1', x, y - 20, -1);

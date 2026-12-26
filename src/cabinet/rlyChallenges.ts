@@ -6,6 +6,7 @@
 
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
+import type { Note } from '../net/net';
 import type { PlcChallengeDef } from '../plc/plcChallenges';
 import type { PartType } from './parts';
 import { RAIL_MM, TERM_W, builder, type CabinetSetup, type CabinetState, type StripDef } from './model';
@@ -31,6 +32,8 @@ export interface CabinetChallengeDef {
   goals: CabinetGoal[];
   /** Phase 2: the program, its machine and its own goals. Left out: no program, a PLC runs on DirectSwitch. */
   plc?: PlcChallengeDef;
+  /** The Network window: what to write down in its notebook, and the windows to start with, the one for a phone last. */
+  net?: { notes: Note[]; open: ('cab' | 'net')[] };
   /** A sandbox challenge that opens once these levels are finished (else: once its parts are met). */
   after?: string[];
   /** The panel builder's answer (tests, Dev: Solution). */

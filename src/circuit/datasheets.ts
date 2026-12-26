@@ -29,6 +29,9 @@ export const DATASHEETS: Record<string, string> = {
   'IME12-04BPSZC0K': 'https://www.sick.com/media/pdf/2/02/502/dataSheet_IME12-04BPSZC0K_1040763_en.pdf',
   'CM18-08BPP-KC1': 'https://www.sick.com/media/pdf/3/43/243/dataSheet_CM18-08BPP-KC1_6020388_en.pdf',
   'GL6-P1111': 'https://www.sick.com/media/pdf/0/00/800/dataSheet_GL6-P1111_1050708_en.pdf',
+  'IGS-504HPT': 'https://www.planet.com.tw/storage/products/49510/EM-IGS-504HPT%28v3%29_IGS-614HPT%28v2%29_v3.2.pdf',
+  T3610: 'https://www.cometsystem.com/userfiles/file/manuals-english/transmitters/ie-snc-tx6xx.pdf',
+  'VACUU·SELECT': 'https://labfriendcoredataprod.blob.core.windows.net/labfriendcore-data-prod/files/2AN_10000074728_000_01.pdf',
   '2N5457': 'https://www.onsemi.com/pdf/datasheet/2n5457-d.pdf',
 };
 
@@ -43,9 +46,9 @@ export const PART_NUMBERS: Partial<Record<Component, string>> = {
 
 /**
  * What a part number looks like: JEDEC (2N3904, 1N4148), Pro Electron (BC547, BS170),
- * common prefixes for MOSFETs, regulators and logic/analog ICs, the PLC, the pneumatic parts, and those of motors, safety and sensors.
+ * common prefixes for MOSFETs, regulators and logic/analog ICs, the PLC, the pneumatic parts, and those of motors, safety, sensors and networks.
  */
-export const PART_NUMBER_RE = /\b(?:Patron S107|VUVS-[A-Z0-9-]+|SME-8M-[A-Z0-9,-]+|LRD\d{2}|LAD9V2|XALK\w+|XCSPA\d+|XCKN\w+|IME12-\w{8,}|CM18-[A-Z0-9-]+|GL6-\w+|[1-3]N\d{3,4}[A-Z]?|B[CDFSU]\w?\d{2,3}[A-Z]?|BZ[XVT]\d{2}[A-Z]?\d*V?\d*|IR[FL]\w*\d\w*|NE\d{3}|LM\d{3,4}\w*|78\d{2}|79\d{2}|74(?:HC|HCT|LS)\d{2,3}|CD4\d{3}|ATmega\d+\w*)\b/g;
+export const PART_NUMBER_RE = /\b(?:Patron S107|VUVS-[A-Z0-9-]+|SME-8M-[A-Z0-9,-]+|LRD\d{2}|LAD9V2|XALK\w+|XCSPA\d+|XCKN\w+|IME12-\w{8,}|CM18-[A-Z0-9-]+|GL6-\w+|IGS-504HPT|T3610|VACUU·SELECT|[1-3]N\d{3,4}[A-Z]?|B[CDFSU]\w?\d{2,3}[A-Z]?|BZ[XVT]\d{2}[A-Z]?\d*V?\d*|IR[FL]\w*\d\w*|NE\d{3}|LM\d{3,4}\w*|78\d{2}|79\d{2}|74(?:HC|HCT|LS)\d{2,3}|CD4\d{3}|ATmega\d+\w*)\b/g;
 
 /** Part numbers mentioned in a text, in order, without repeats. */
 export function partNumbersIn(text: string): string[] {

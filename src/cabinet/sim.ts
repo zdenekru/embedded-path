@@ -6,6 +6,7 @@
  */
 
 import { t } from '../i18n';
+import { linkMask } from '../net/net';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
 import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, isTerminal, size, sizeFor, termLabel, type WireColor } from './parts';
@@ -662,6 +663,17 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
       events.push(t(`${d.name}: a 230 V power supply on 400 V burnt out`, `${d.name}: zdroj na 230 V dostal 400 V a shořel`));
     }
     d.st.lit = !d.st.burnt && !st.dcFault && !x.dc && x.v > 150 && x.v < 300;
+  }
+  for (const d of st.devs) {
+    if (d.type !== 'esw') continue;
+    const at = (term: string): Src | null => potential(srcs, uf, `${d.id}.${term}`);
+    if (!d.st.burnt && PARTS.esw.top.some((x) => PH.includes(at(x) as Src))) {
+      d.st.burnt = true;
+      events.push(t(`${d.name}: 230 V burnt the switch out, it takes 12 to 54 V DC`, `${d.name}: 230 V switch spálilo, patří mu 12 až 54 V DC`));
+    }
+    // Either input will do; the wrong way round it is protected and just stays dark.
+    d.st.lit = !d.st.burnt && ['V1', 'V2'].some((v) => at(`${v}+`) === 'P24' && at(`${v}-`) === 'M0');
+    d.st.din = st.net && st.setup.net ? linkMask(st.net, st.setup.net, d.st.lit) : 0;
   }
   for (const d of st.devs) {
     if (!isLamp(d.type)) continue;

@@ -3,6 +3,7 @@ import { csPlural, t } from '../i18n';
 import { LADDER_1_QUESTIONS, LADDER_2_QUESTIONS, PLC_QUESTIONS } from './plcBank';
 import { PNEUMATICS_QUESTIONS } from './pnuBank';
 import { MOTOR_QUESTIONS, SAFETY_QUESTIONS, SENSOR_QUESTIONS } from './driveBank';
+import { MODBUS_QUESTIONS } from './modBank';
 import { FB_1_QUESTIONS, FB_2_QUESTIONS, FB_3_QUESTIONS } from './fbdBank';
 import { ST_1_QUESTIONS, ST_2_QUESTIONS, ST_3_QUESTIONS } from './stBank';
 
@@ -2608,6 +2609,7 @@ export const QUIZ_BANKS: Record<string, QuizBank> = {
   'motor-control': { hexId: 'motor-control', ask: 5, questions: MOTOR_QUESTIONS },
   safety: { hexId: 'safety', ask: 5, questions: SAFETY_QUESTIONS },
   sensors: { hexId: 'sensors', ask: 5, questions: SENSOR_QUESTIONS },
+  'modbus-tcp': { hexId: 'modbus-tcp', ask: 5, questions: MODBUS_QUESTIONS },
   'first-light': { hexId: 'first-light', ask: 4, questions: FL },
   measuring: { hexId: 'measuring', ask: 4, questions: ME },
   'series-parallel': { hexId: 'series-parallel', ask: 4, questions: SP },

@@ -5,6 +5,7 @@
  */
 
 import { t } from '../i18n';
+import { freshNet, type NetSetup, type NetState } from '../net/net';
 import { JUMPER_POLES, PARTS, clampMax, hasLever, isJumper, isTerminal, type PartType, type WireColor } from './parts';
 
 /** What a feed or signal terminal brings: phases, N, PE, or a 24 V DC signal and its 0 V. */
@@ -220,6 +221,8 @@ export interface CabinetSetup {
   feedText: string;
   strips: StripDef[];
   loads: LoadDef[];
+  /** A network: the devices outside with an Ethernet socket, and a laptop. */
+  net?: NetSetup;
   /** Parts and wires that are in the cabinet from the start (the player can take them off like any other). */
   pre?: { parts: { id: string; type: PartType; rail: number; x: number; set?: number }[]; wires: { a: string; b: string; color: WireColor; cs: number }[] };
 }
@@ -252,6 +255,8 @@ export interface CabinetState {
   schPos: Record<string, { x: number; y: number }>;
   /** Schematic symbols the player turned, by piece key: quarter turns clockwise. */
   schRot?: Record<string, number>;
+  /** The network's cables and addresses, and what the player has read. */
+  net?: NetState;
   /** Dangers going on now (a shock, a motor cooking), so each is told once. */
   alarms?: string[];
 }
@@ -327,6 +332,7 @@ export function freshCabinet(setup: CabinetSetup): CabinetState {
   const st: CabinetState = {
     setup: structuredClone(setup), devs, wires: [], cores, next: num + 1, feed: false, fuse: false, dcFault: false,
     inputs: {}, out: Object.fromEntries(setup.loads.flatMap(outKeys).map((k) => [k, 'off'])), seq: 0, schPos: {}, schRot: {},
+    ...(setup.net ? { net: freshNet(setup.net) } : {}),
   };
   for (const p of setup.pre?.parts ?? []) devs.push({ ...p, ...nextName(st, p.type), ...(PARTS[p.type].adjust ? { set: p.set ?? PARTS[p.type].adjust![1] } : {}), locked: true, st: hasLever(p.type) ? { on: true } : {} });
   for (const w of setup.pre?.wires ?? []) addWire(st, w.a, w.b, w.color, w.cs);

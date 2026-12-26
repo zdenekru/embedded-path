@@ -46,6 +46,7 @@ const PART_TYPES: Record<PartType, true> = {
   lampRed: true,
   psu: true,
   patron: true,
+  esw: true,
 };
 const WIRE_COLORS: readonly WireColor[] = COLORS.map((c) => c.id);
 
