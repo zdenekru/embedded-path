@@ -325,7 +325,7 @@ export function stEditor(host: EditorHost): ProgramEditor {
       if (timer) return null;
       const { prog, error } = built();
       if (error) return { level: 'warn', text: t(`Line ${error.line}: ${error.msg}`, `Řádek ${error.line}: ${error.msg}`) };
-      if (prog && !tokens(text).some((k) => k.k !== 'note')) return { level: 'info', text: t('The program is empty. Write in the field, or tap a word on the left to have it written for you.', 'Program je prázdný. Piš do pole, nebo klepni na slovo v nabídce a napíše se samo.') };
+      if (prog && !tokens(text).some((k) => k.k !== 'note')) return { level: 'info', text: t('The program is empty. Write in the field, or tap a word in the list to have it written for you.', 'Program je prázdný. Piš do pole, nebo klepni na slovo v nabídce a napíše se samo.') };
       return null;
     },
     running: t('Running. Lines with a green number ran in this scan; what each came to stands behind it.', 'Běží. Řádky se zeleným číslem se v tomto cyklu provedly; za každým stojí, co vyšlo.'),

@@ -9,6 +9,9 @@
  * has grown wider since a file was saved slides aside instead of overlapping (settleParts).
  */
 
+import { parse, toText } from '../plc/ladder';
+import type { Plant } from '../plc/plants';
+import type { PlcLang } from '../plc/plcChallenges';
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { refitStrips, settleParts, type CabinetState, type Device, type Wire, type WireBend } from './model';
 import { COLORS, PARTS, SIZES, isJumper, type PartType, type WireColor } from './parts';
@@ -52,6 +55,23 @@ export interface CabinetProject {
   next: number;
   schPos: Record<string, { x: number; y: number }>;
   schRot: Record<string, number>;
+  /** The PLC's machine outside (its id), where one stands there in place of the heater, pump and float. */
+  machine?: string;
+  /** The PLC's language and its program as text. */
+  plc?: { lang: string; program: string };
+}
+
+/** The PLC side of a project file: the machine and the language only if the player knows them; a ladder is read element by element. */
+export function projectPlc(data: unknown, machines: readonly Plant[], langs: readonly PlcLang[]): { machine: Plant | null; lang: PlcLang | null; program?: string; skipped: number } {
+  const d = isObj(data) ? data : {};
+  const machine = machines.find((p) => p.id === d.machine) ?? null;
+  const plc = isObj(d.plc) ? d.plc : {};
+  const lang = langs.find((l) => l === plc.lang) ?? null;
+  const text = str(plc.program);
+  if (!lang || text === undefined) return { machine, lang, skipped: 0 };
+  if (lang === 'st') return { machine, lang, program: text, skipped: 0 };
+  const got = parse(text);
+  return { machine, lang, program: toText(got.prog), skipped: got.skipped };
 }
 
 /** The build as it goes into a project file: parts, wires and the schematic, nothing the simulation remembers. */

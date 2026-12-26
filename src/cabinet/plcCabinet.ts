@@ -6,7 +6,8 @@
 
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
-import { K_PLC, K_SINK } from '../plc/plcChallenges';
+import { K_PLC, K_SINK, PLC_CHALLENGES } from '../plc/plcChallenges';
+import { plcCabinetDef } from './plcSetup';
 import { builder, type CabinetState } from './model';
 import { BASIC_BIN, FEED_1, K_SIGNAL, N_FOUR, allLocked, coilOn, feed1, pumpOut, wiresOk, type CabinetChallengeDef } from './rlyChallenges';
 import { breakers, burnt, has, lit, nets, press, tryOut, type Step } from './sim';
@@ -290,4 +291,5 @@ const bigLoad: CabinetChallengeDef = {
   },
 };
 
-export const PLC_CABINET: CabinetChallengeDef[] = [wire, twoIo, bigLoad];
+/** The levels that end with the wiring, and every ladder and Structured Text level: wiring first, then its program. */
+export const PLC_CABINET: CabinetChallengeDef[] = [wire, twoIo, bigLoad, ...Object.values(PLC_CHALLENGES).map(plcCabinetDef)];

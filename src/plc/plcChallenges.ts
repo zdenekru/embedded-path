@@ -250,13 +250,13 @@ const near = (r: Rig, n: number, on: boolean): boolean => r.on(n) === on;
 const firstRung: PlcChallengeDef = {
   id: 'plc-first-rung',
   title: t('First rungs', 'První příčky'),
-  brief: t('The controller is wired; now it needs a program. The green light H1 (DO1) lights while you hold S1 (DI1). The red light H2 (DO2) does the opposite with the switch S2 (DI2): lit while S2 is at 0, dark at I. Then switch the PLC to RUN.', 'Automat je zapojený, teď potřebuje program. Zelená H1 (DO1) svítí, dokud držíš S1 (DI1). Červená H2 (DO2) dělá s přepínačem S2 (DI2) opak: svítí v poloze 0, zhasne v poloze I. Pak přepni PLC do RUN.'),
+  brief: t('First wire the controller to the panel, then give it its first program. The green light H1 (DO1) lights while you hold S1 (DI1). The red light H2 (DO2) does the opposite with the switch S2 (DI2): lit while S2 is at 0, dark at I. Then switch the PLC to RUN.', 'Nejdřív zapoj automat k panelu, pak mu dej první program. Zelená H1 (DO1) svítí, dokud držíš S1 (DI1). Červená H2 (DO2) dělá s přepínačem S2 (DI2) opak: svítí v poloze 0, zhasne v poloze I. Pak přepni PLC do RUN.'),
   success: t('Two rungs, two circuits, and not one wire moved.', 'Dvě příčky, dva obvody, a nepohnul se ani jeden drát.'),
   intro: {
     kicker: t('PLC Basics · The first program', 'Základy PLC · První program'),
     headline: t('Wires become a program', 'Z drátů je program'),
     body: t('You know this drawing already: contacts on the left, a coil on the right, exactly like relay logic. Only now nobody wires it. Pick a contact in the palette, tap a + in the rung, and tell it which input to look at. In RUN the live path lights up, so you can watch your logic work.', 'Tenhle výkres už znáš: vlevo kontakty, vpravo cívka, přesně jako reléová logika. Jen ho teď nikdo nedrátuje. Vyber v paletě kontakt, klepni v příčce na + a řekni mu, na který vstup se má dívat. V RUN se živá cesta rozsvítí, takže svou logiku uvidíš pracovat.'),
-    tools: [t('Ladder editor: contacts ┤ ├ and ┤/├, coil ( )', 'Editor žebříčku: kontakty ┤ ├ a ┤/├, cívka ( )'), t('RUN and STOP', 'RUN a STOP'), t('The machine: hold its buttons, turn its switches', 'Stroj: drž jeho tlačítka, otáčej přepínače')],
+    tools: [t('The Code window, beside Cabinet and Schematic', 'Okno Kód vedle Rozvaděče a Schématu'), t('Ladder editor: contacts ┤ ├ and ┤/├, coil ( )', 'Editor žebříčku: kontakty ┤ ├ a ┤/├, cívka ( )'), t('RUN and STOP', 'RUN a STOP'), t('The machine: hold its buttons, turn its switches', 'Stroj: drž jeho tlačítka, otáčej přepínače')],
     knowledge: [t('How to read a ladder diagram', 'Jak číst žebříčkový diagram'), t('The scan cycle of a PLC', 'Cyklus programu v PLC')],
   },
   knowledge: [K_LADDER, K_SCAN, K_PLC, K_LANG],
@@ -293,7 +293,7 @@ const lastWins: PlcChallengeDef = {
 const fixAddress: PlcChallengeDef = {
   id: 'plc-fix-address',
   title: t('Wrong address', 'Špatná adresa'),
-  brief: t('Three buttons, three lights: S1 (DI1) should light H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), each only while held. The program came from another panel and nothing fits. The wiring is right, so the wires stay. Find what each rung really does and correct it.', 'Tři tlačítka, tři světla: S1 (DI1) má rozsvítit H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), každé jen dokud ho držíš. Program je z jiného panelu a nic nesedí. Zapojení je správně, takže na dráty nesahej. Zjisti, co každá příčka opravdu dělá, a oprav ji.'),
+  brief: t('Three buttons, three lights: S1 (DI1) should light H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), each only while held. The program came from another panel and nothing fits. Wire it as the goals say; from then on the wires stay, the mistakes are all in the program. Find what each rung really does and correct it.', 'Tři tlačítka, tři světla: S1 (DI1) má rozsvítit H1 (DO1), S2 (DI2) H2 (DO2), S3 (DI3) H3 (DO3), každé jen dokud ho držíš. Program je z jiného panelu a nic nesedí. Zapoj to podle cílů a pak už na dráty nesahej: všechny chyby jsou v programu. Zjisti, co každá příčka opravdu dělá, a oprav ji.'),
   success: t('Three small slips, all found by trying and watching. Most real faults in a program look like this.', 'Tři drobné chyby a všechny se našly zkoušením a díváním. Tak vypadá většina skutečných chyb v programu.'),
   knowledge: [K_FINDING, K_LADDER, K_SCAN],
   plant: panel('panel-address', t('Control panel', 'Ovládací panel'), [1, 2, 3].map((n) => ({ sym: `S${n}`, name: t(`light ${n}`, `světlo ${n}`), kind: 'button' as const, tint: 'white' as const })), [{ sym: 'H1', name: t('green', 'zelená'), kind: 'lamp' }, { sym: 'H2', name: t('yellow', 'žlutá'), kind: 'lamp', tint: 'yellow' }, { sym: 'H3', name: t('red', 'červená'), kind: 'lamp', tint: 'red' }]),
@@ -671,7 +671,7 @@ export const PLC_LEVELS: PlcChallengeDef[] = [
 ];
 export const PLC_CHALLENGES: Record<string, PlcChallengeDef> = Object.fromEntries([...PLC_LEVELS, ...ST_LEVELS].map((d) => [d.id, d]));
 
-/* ------------------------------------------------------------------ the free workshop */
+/* ------------------------------------------------------------------ the PLC of the free cabinet */
 
 export const PLC_SANDBOX_ID = 'plc-sandbox';
 
@@ -689,7 +689,7 @@ export function plcKit(completed: (id: string) => boolean): PlcKit {
   return { pal: (['no', 'nc', 'p', 'n', 'coil', 'set', 'reset', 'ton', 'tof', 'ctu', 'ctud'] as ElType[]).filter((x) => met.has(x)), mem: done.some((d) => d.mem), words: WORDS.filter((w) => words.has(w)) };
 }
 
-/** The machines the free workshop can be wired to. */
+/** The machines that can stand outside the free cabinet. */
 export const FREE_PLANTS: Plant[] = [
   panel('free-panel', t('Control panel', 'Ovládací panel'), [{ sym: 'S1', name: 'START', kind: 'button' }, { sym: 'S2', name: 'STOP', kind: 'button', nc: true }, { sym: 'S3', name: t('button', 'tlačítko'), kind: 'button', tint: 'blue' }, { sym: 'S4', name: t('switch', 'přepínač'), kind: 'switch' }], [{ sym: 'K1', name: t('motor', 'motor'), kind: 'motor' }, { sym: 'H2', name: t('green', 'zelená'), kind: 'lamp' }, { sym: 'H3', name: t('red', 'červená'), kind: 'lamp', tint: 'red' }, { sym: 'H4', name: t('horn', 'houkačka'), kind: 'horn' }]), // i18n-ignore (START, STOP)
   gate('gate'),
@@ -706,31 +706,47 @@ export const ANALOG_PLANTS: Plant[] = [
   motorValve('motor-valve'),
 ];
 
-/** Where the workshop keeps the program of a machine. */
+/** Where the free cabinet keeps the program for a machine. */
 export const sandboxSlot = (plant: string, lang: PlcLang): string => `${PLC_SANDBOX_ID}/${plant}${lang === 'st' ? '-st' : ''}`;
 
-/** The languages the workshop can offer. */
+/** The languages a free PLC can be programmed in. */
 export const kitLangs = (kit: PlcKit): PlcLang[] => [...(kit.pal.length ? ['ladder' as const] : []), ...(kit.words.length ? ['st' as const] : [])];
-/** The machines for a language: the analog ones once the analog input is known. */
-export const freePlants = (kit: PlcKit, lang: PlcLang): Plant[] => (lang === 'st' && kit.words.includes('ai') ? [...FREE_PLANTS, ...ANALOG_PLANTS] : FREE_PLANTS);
+/** The machines the free cabinet can have outside: the analog ones once the analog input is known. */
+export const freePlants = (kit: PlcKit): Plant[] => (!kitLangs(kit).length ? [] : kit.words.includes('ai') ? [...FREE_PLANTS, ...ANALOG_PLANTS] : FREE_PLANTS);
 
-export function plcSandbox(kit: PlcKit, plantId?: string, lang: PlcLang = kitLangs(kit)[0] ?? 'ladder'): PlcChallengeDef {
-  const plants = freePlants(kit, lang);
+/** No machine for the PLC: its terminals go to whatever the player wires them to. */
+export const BARE: Plant = {
+  id: 'cabinet',
+  title: '',
+  inputs: [1, 2, 3, 4].map((n) => ({ n, sym: '', name: '' })),
+  outputs: [1, 2, 3, 4].map((n) => ({ n, sym: '', name: '' })),
+  controls: [],
+  fresh: () => ({}),
+  read: () => [],
+  step() {},
+  draw: () => '',
+};
+
+/** The program of the PLC in the free cabinet: every element or word met so far, no goals. */
+export function plcSandbox(kit: PlcKit, plant: Plant | null, lang: PlcLang): PlcChallengeDef {
   return {
     id: PLC_SANDBOX_ID,
-    title: t('PLC Workshop', 'Dílna PLC'),
-    brief: t('A Unipi Patron S107 and a machine of your choice: pick one above its picture. Program whatever you like with the elements you have met. Every machine keeps its own program.', 'Unipi Patron S107 a stroj podle tvého výběru: vyber si ho nad obrázkem. Naprogramuj, co chceš, prvky, které už znáš. Každý stroj si drží vlastní program.'),
+    title: '',
+    brief: '',
+    success: '',
     lang,
     words: kit.words,
-    success: '',
-    knowledge: lang === 'st' ? Object.values(ST_CARDS) : [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG],
-    plant: plants.find((p) => p.id === plantId) ?? plants[0],
+    knowledge: langCards(lang),
+    plant: plant ?? BARE,
     pal: kit.pal,
     mem: kit.mem,
     goals: [],
     solve: '',
   };
 }
+
+/** What there is to read about a language. */
+export const langCards = (lang: PlcLang): KnowledgeCard[] => (lang === 'st' ? Object.values(ST_CARDS) : [K_LADDER, K_SCAN, K_FINDING, K_ANDOR, K_STOPNC, K_NCIN, K_HOLD, K_STATIONS, K_LOCK, K_SR, K_TRIP, K_EDGE, K_STEPS, K_TON, K_TOF, K_BLINK, K_SEQ, K_CTU, K_CTUD, K_TICK, K_WINDOW, K_SINK, K_LANG]);
 
 export const CARDS = { K_NCIN, K_STATIONS, K_SEQ, K_TICK, K_LADDER, K_SCAN, K_ANDOR, K_STOPNC, K_HOLD, K_LOCK, K_SR, K_EDGE, K_TON, K_TOF, K_BLINK, K_CTU, K_CTUD };
 export { BASE, MORE, TIMED, COUNTED };

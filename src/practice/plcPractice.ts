@@ -1,5 +1,5 @@
 /**
- * PLC Workshop challenges (SBX-PLC-01 …): small machines to program in ladder logic or Structured Text, for practice.
+ * The Cabinet's PLC challenges (SBX-PLC-01 …): small machines to wire to a PLC and program in ladder logic or Structured Text, for practice.
  * Each opens once the hex levels it leans on are finished (`after`, see practice.ts).
  */
 

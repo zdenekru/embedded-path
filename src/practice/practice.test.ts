@@ -318,7 +318,7 @@ describe('unlocking', () => {
     expect(newlyUnlocked(fl, { isCompleted: (x) => x === 'first-light-led', isMastered: (h) => ['first-light', 'measuring'].includes(h) }).map((x) => x.def.id)).toContain(bbId(6));
   });
 
-  it('the PLC Workshop’s open level by level, each once its elements are known', () => {
+  it('the Cabinet’s PLC challenges open level by level, each once its elements are known', () => {
     const after = (done: string[]): string[] => [...unlockedPractice({ isCompleted: (x) => done.includes(x), isMastered: () => false })].filter((x) => x.startsWith('sbx-plc'));
     expect(PLC_PRACTICE.map((d) => d.id)).toEqual(PLC_PRACTICE.map((_, i) => plcId(i + 1)));
     expect(after(['plc-wire'])).toEqual([]);

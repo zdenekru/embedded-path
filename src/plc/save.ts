@@ -1,4 +1,4 @@
-/** Programs the player left, one per level (and one per machine in the workshop), as text. */
+/** Programs the player left, one per level (and one per machine and language in the free cabinet), as text. */
 
 const KEY = 'embedded-path/plc/';
 

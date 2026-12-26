@@ -6,6 +6,7 @@
 
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
+import type { PlcChallengeDef } from '../plc/plcChallenges';
 import type { PartType } from './parts';
 import { RAIL_MM, TERM_W, builder, type CabinetSetup, type CabinetState, type StripDef } from './model';
 import { allSelectors, breakers, burnt, feed, has, input, lit, nets, press, selector, tryOut, wireChecks } from './sim';
@@ -26,7 +27,12 @@ export interface CabinetChallengeDef {
   setup: CabinetSetup;
   bin: PartType[];
   sch: SchLayout;
+  /** The goals; with a PLC program (`plc`) they are phase 1, the wiring. */
   goals: CabinetGoal[];
+  /** Phase 2: the program, its machine and its own goals. Left out: no program, a PLC runs on DirectSwitch. */
+  plc?: PlcChallengeDef;
+  /** A sandbox challenge that opens once these levels are finished (else: once its parts are met). */
+  after?: string[];
   /** The panel builder's answer (tests, Dev: Solution). */
   solve(st: CabinetState): void;
 }

@@ -1,6 +1,7 @@
 /**
- * A cabinet challenge (Automation): parts bin on the left, the cabinet with its DIN rails in the
- * middle, the schematic on the right; the brief, knowledge and goals underneath.
+ * A cabinet challenge (Automation): parts bin on the left, then the windows: the cabinet with its
+ * DIN rails, the schematic, and once a PLC is on a rail the code it runs. One, two or three of them are
+ * open side by side, as many as the screen has room for; the brief, knowledge and goals underneath.
  */
 
 import { track } from '../analytics';
@@ -18,13 +19,19 @@ import { PanZoom } from '../views/panzoom';
 import { COLOR, COLORS, JUMPER_POLES, PARTS, SIZES, hasLever, isBreaker, isJumper, isQuad, isTerminal, jumperPn, mm2, size, termLabel, type PartType, type WireColor } from './parts';
 import {
   RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, clampFull, devName, devW, freeSpot, freshCabinet, jumperSpot, refitStrips, removeDevice, settleParts, splitKey,
-  type CabinetState, type Device,
+  contactKey, outKey, type CabinetState, type Device,
 } from './model';
 import { colorNames, kindName, simulate, wireChecks, type SimResult } from './sim';
-import { BOUNDS, RAILS, RX0, SC, drawCabinet, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
+import { BOUNDS, MACHINE_BOX, RAILS, RX0, SC, drawCabinet, machineAt, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
 import { SHEET, SNAP, drawSchematic, type SchDraw } from './schematicDraw';
 import type { CabinetChallengeDef } from './rlyChallenges';
-import { cabinetProject, readCabinetProject } from './project';
+import { cabinetProject, projectPlc, readCabinetProject } from './project';
+import { codePanel, TRY, type CodePanel } from '../plc/codePanel';
+import { langCards, plcSandbox, sandboxSlot, type PlcKit, type PlcLang } from '../plc/plcChallenges';
+import type { Plant } from '../plc/plants';
+import type { Link } from '../plc/rig';
+import { saveProgram } from '../plc/save';
+import { cabinetSandbox } from './sandbox';
 import { projectButtons } from '../ui/projectButtons';
 import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
 import { challengesButton, practiceBefore, practiceDone, unlockNote } from '../practice/practiceUi';
@@ -40,11 +47,21 @@ function loadCabinet(def: CabinetChallengeDef): CabinetState | null {
     // A cabinet kept from before the challenge changed: what no longer fits goes.
     const rails = def.setup.rails ?? RAIL_COUNT;
     const ids = new Set(def.setup.strips.flatMap((x) => x.terms.map((y) => y.id)));
+    // Whether there is a program is up to the Code window.
+    for (const d of st.devs) if (d.type === 'patron') d.st = {};
     const devs = st.devs.filter((d) => d.rail < rails && (!d.fixed || ids.has(d.id)) && d.type in PARTS);
     const keep = new Set(devs.map((d) => d.id));
     const wires = st.wires.filter((w) => keep.has(w.a.split('.')[0]) && keep.has(w.b.split('.')[0]));
-    if (def.setup.strips.some((x) => x.terms.some((y) => !keep.has(y.id)))) return null;
     const kept: CabinetState = { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {}, alarms: [] };
+    if (def.setup.strips.some((x) => x.terms.some((y) => !keep.has(y.id)))) {
+      // Other terminals than then (another machine outside): the strips and cables are new, the parts and the wires that still lead somewhere stay.
+      const fresh = freshCabinet({ ...def.setup, pre: undefined });
+      kept.devs = [...fresh.devs, ...devs.filter((d) => !d.fixed)];
+      kept.cores = fresh.cores;
+      kept.next = Math.max(kept.next, fresh.next);
+      for (const w of kept.wires) if (w.num < fresh.next) w.num = kept.next++;
+    }
+    kept.out = freshCabinet({ ...def.setup, pre: undefined }).out;
     refitStrips(kept);
     return kept;
   } catch {
@@ -70,6 +87,7 @@ export function forgetCabinet(id: string): void {
 type Drag =
   | { kind: 'wire'; from: string; x: number; y: number }
   | { kind: 'press'; d: Device }
+  | { kind: 'ctl' }
   | { kind: 'dev'; d: Device; dx: number; dy: number; sx: number; sy: number; moved: boolean }
   | { kind: 'new'; type: PartType; sx: number; sy: number; moved: boolean; at: Floating | null }
   | { kind: 'piece'; key: string; sx: number; sy: number; fx: number; fy: number; moved: boolean }
@@ -78,13 +96,36 @@ type Drag =
 type Sel = { kind: 'dev' | 'wire'; id: string } | null;
 
 /** What a press in the cabinet can hit; anything else is empty space (pan, or a tap that clears the selection). */
-const CAB_HITS = '[data-term], [data-act], [data-lock], [data-wire], [data-dev], [data-input], [data-rtest]';
+const CAB_HITS = '[data-term], [data-act], [data-lock], [data-wire], [data-dev], [data-input], [data-rtest], [data-ctl]';
+
+/** The windows beside the parts, and on a phone the details of what is selected. */
+type Win = 'cab' | 'sch' | 'code';
+type View = Win | 'info';
+const WINS: Win[] = ['cab', 'sch', 'code'];
+/** How many windows fit side by side. */
+const winRoom = (): number => (window.innerWidth >= 1250 ? 3 : window.innerWidth >= 901 ? 2 : 1);
+
+/** The windows to come back to when the free cabinet reopens itself. */
+let keepWins: { open: Win[]; view: View } | null = null;
+
+/** What the free cabinet offers for its PLC. */
+export interface CabFree {
+  kit: PlcKit;
+  langs: PlcLang[];
+  /** Null: not chosen yet. 'none': no program, DirectSwitch. */
+  lang: PlcLang | 'none' | null;
+  /** The machine outside; null: the heater, the pump and the float. */
+  machine: Plant | null;
+  machines: Plant[];
+  /** Reopen with another machine, language or program. */
+  open(next: { machine?: string; lang?: PlcLang | 'none'; program?: string }): void;
+}
 
 /**
  * A cabinet challenge of a hex; with no hex the Cabinet sandbox (no goals, nothing to finish), or
  * with `practice` one of the Cabinet's sandbox challenges (goals, but no hex).
  */
-export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav: ChallengeNav, practice = false): Screen {
+export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav: ChallengeNav, practice = false, free?: CabFree): Screen {
   /** Goals to meet: a hex's challenge or a sandbox challenge, not the free cabinet. */
   const graded = Boolean(hex) || practice;
   const railCount = def.setup.rails ?? RAIL_COUNT;
@@ -92,7 +133,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   // A part may have grown wider since the cabinet was kept: nothing may overlap.
   const settled = settleParts(st, railCount);
   let completedShown = false;
-  useRails(railCount);
+  useRails(railCount, def.setup.loads.some((l) => l.io));
   /** The schematic piece last tapped (a contactor has several): what Rotate turns. */
   let selPiece: string | null = null;
   let tool: { color: WireColor; cs: number } = { color: 'black', cs: 1.5 };
@@ -103,7 +144,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   /* ------------------------------------------------------------ layout */
   const cabG = s('g');
-  const cabSvg = s('svg', { class: 'cab-svg', role: 'img', 'aria-label': t('Electrical cabinet with DIN rails', 'Rozvaděč s DIN lištami') }, cabG);
+  /** The PLC's machine, under the cabinet: drawn on its own, as it moves all the time. */
+  const machG = s('g', { class: 'cab-machine' });
+  const cabSvg = s('svg', { class: 'cab-svg', role: 'img', 'aria-label': t('Electrical cabinet with DIN rails', 'Rozvaděč s DIN lištami') }, cabG, machG);
   const schG = s('g');
   const schSvg = s(
     'svg',
@@ -112,7 +155,8 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     schG,
   );
   const toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
-  const feedEl = h('div', { class: 'cab-feed' });
+  /** The feed's switch: over the cabinet, and once more over the code. */
+  const feedEls = [h('div', { class: 'cab-feed' }), h('div', { class: 'cab-feed' })];
   const binEl = h('div', { class: 'cab-bin' });
   const toolEl = h('div', { class: 'cab-tool' });
   const infoEl = h('div', { class: 'cab-info' });
@@ -131,6 +175,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   const solution = btn(t('Solution', 'Řešení'), t('Wire the cabinet the way a panel builder would', 'Zapojit rozvaděč tak, jak by to udělal rozvaděčář'), () => {
     st = freshCabinet(def.setup);
     def.solve(st);
+    if (def.plc && free === undefined) window.setTimeout(() => toast(t('Wired. The program has its own Dev: Solution in the Code window.', 'Zapojeno. Program má vlastní Dev: Řešení v okně Kód.')), 0);
     sel = null;
     update();
   }, 'dev');
@@ -148,74 +193,158 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   const rotateBtn = btn(t('⟳ Rotate', '⟳ Otočit'), t('Turn the selected symbol a quarter (R)', 'Otočit vybranou značku o čtvrt otáčky (R)'), () => rotate());
 
-  // The divider between the cabinet and the schematic: drag it to give one more room.
-  const SPLIT_KEY = 'embedded-path/cabinet-split';
-  let split = Number(localStorage.getItem(SPLIT_KEY)) || 0.52;
-  const splitEl = h('div', { class: 'cab-split', role: 'separator', 'aria-orientation': 'vertical', title: t('Drag to make the cabinet or the schematic bigger', 'Táhni a zvětši rozvaděč nebo schéma') });
-  function applySplit(): void {
-    workbench.style.setProperty('--cab-a', `${split}fr`);
-    workbench.style.setProperty('--cab-b', `${1 - split}fr`);
-  }
-  splitEl.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    splitEl.setPointerCapture(e.pointerId);
-    splitEl.classList.add('on');
-  });
-  splitEl.addEventListener('pointermove', (e) => {
-    if (!splitEl.hasPointerCapture(e.pointerId)) return;
-    const left = workbench.querySelector('.cab-panel')!.getBoundingClientRect().left;
-    const right = workbench.querySelector('.cab-right')!.getBoundingClientRect().right;
-    split = Math.max(0.2, Math.min(0.8, (e.clientX - left) / (right - left)));
-    applySplit();
-  });
-  const endSplit = (e: PointerEvent): void => {
-    if (!splitEl.hasPointerCapture(e.pointerId)) return;
-    splitEl.releasePointerCapture(e.pointerId);
-    splitEl.classList.remove('on');
-    try {
-      localStorage.setItem(SPLIT_KEY, String(split));
-    } catch {
-      /* not kept */
-    }
-  };
-  splitEl.addEventListener('pointerup', endSplit);
-  splitEl.addEventListener('pointercancel', endSplit);
+  /* ------------------------------------------------------------ windows */
 
-  const cabStage = h('div', { class: 'stage cab-stage' }, cabSvg, toastEl, hintEl);
+  /** Open windows, the one opened last at the end; `view`: what a phone shows. */
+  const back = free ? keepWins : null;
+  keepWins = null;
+  let open: Win[] = back?.open ?? (window.innerWidth > 1100 ? ['cab', 'sch'] : ['cab']);
+  let view: View = back?.view ?? 'cab';
+  /** The free cabinet with another machine, language or program: the same windows stay open. */
+  function reopen(next: Parameters<CabFree['open']>[0]): void {
+    keepWins = { open, view };
+    free?.open(next);
+  }
+  /** The program window, once there is a PLC. */
+  let panel: CodePanel | null = null;
+  const hasPlc = (): boolean => st.devs.some((d) => d.type === 'patron');
+  /** The windows on the screen now. */
+  const shown = (): Win[] => (winRoom() === 1 ? (view === 'info' ? [] : [view]) : open);
+  /** The window worked in last: its keys count. */
+  let active: Win = 'cab';
+
+  function showWin(w: View, toggle = false): void {
+    if (winRoom() === 1 || w === 'info') view = w;
+    else if (open.includes(w)) {
+      if (toggle && open.length > 1) open = open.filter((x) => x !== w);
+    } else open = [...open, w].slice(-winRoom());
+    if (w === 'code') codeSeen = true;
+    layout();
+  }
+  let codeSeen = false;
+  function layout(): void {
+    if (!hasPlc()) {
+      open = open.filter((x) => x !== 'code');
+      if (view === 'code') view = 'cab';
+    }
+    if (!open.length) open = ['cab'];
+    open = open.slice(-winRoom());
+    const phone = winRoom() === 1;
+    if (phone && view !== 'info') open = [view];
+    else if (!phone && view !== 'info' && !open.includes(view)) view = open[0];
+    const on = shown();
+    for (const w of WINS) winEls[w].classList.toggle('closed', !on.includes(w));
+    splits[0].hidden = !on.includes('cab') || on.length < 2;
+    splits[1].hidden = !on.includes('sch') || !on.includes('code');
+    workbench.dataset.view = view;
+    workbench.classList.toggle('only-code', on.length === 1 && on[0] === 'code');
+    for (const { b, v } of tabs) {
+      const sel = phone ? view === v : v !== 'info' && open.includes(v);
+      b.setAttribute('aria-pressed', String(sel));
+      b.classList.toggle('on', sel);
+      if (v === 'code') {
+        b.hidden = !hasPlc();
+        b.classList.toggle('fresh', !codeSeen);
+      }
+    }
+  }
+
+  // The dividers between the windows: drag one to give the window on its left more room.
+  const SPLIT_KEY = 'embedded-path/cabinet-windows';
+  const share: Record<Win, number> = { cab: 1, sch: 1, code: 1 };
+  try {
+    const kept = JSON.parse(localStorage.getItem(SPLIT_KEY) ?? '{}') as Partial<Record<Win, number>>;
+    for (const w of WINS) if (typeof kept[w] === 'number' && kept[w]! > 0.1 && kept[w]! < 10) share[w] = kept[w]!;
+  } catch {
+    /* the usual widths */
+  }
+  function applySplit(): void {
+    for (const w of WINS) winEls[w].style.setProperty('--w', String(share[w]));
+  }
+  const splits = [0, 1].map((i) => {
+    const bar = h('div', { class: 'cab-split', role: 'separator', 'aria-orientation': 'vertical', title: t('Drag to make a window bigger', 'Táhni a zvětši jedno z oken') });
+    bar.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      bar.classList.add('on');
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!bar.hasPointerCapture(e.pointerId)) return;
+      const on = WINS.filter((w) => shown().includes(w));
+      const a: Win = i === 0 ? 'cab' : 'sch';
+      const b = on[on.indexOf(a) + 1];
+      if (!b) return;
+      const left = winEls[a].getBoundingClientRect().left;
+      const right = winEls[b].getBoundingClientRect().right;
+      const k = Math.max(0.2, Math.min(0.8, (e.clientX - left) / (right - left)));
+      const both = share[a] + share[b];
+      share[a] = both * k;
+      share[b] = both * (1 - k);
+      applySplit();
+    });
+    const end = (e: PointerEvent): void => {
+      if (!bar.hasPointerCapture(e.pointerId)) return;
+      bar.releasePointerCapture(e.pointerId);
+      bar.classList.remove('on');
+      try {
+        localStorage.setItem(SPLIT_KEY, JSON.stringify(share));
+      } catch {
+        /* not kept */
+      }
+    };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+    return bar;
+  });
+
+  // With a machine under the cabinet the hint has its own row: over the picture it would cover the machine's buttons.
+  const tall = def.setup.loads.some((l) => l.io);
+  const cabStage = h('div', { class: 'stage cab-stage' }, cabSvg, tall ? null : hintEl);
   const schStage = h('div', { class: 'stage cab-sch-stage' }, schSvg);
+  /** The free cabinet: what stands outside, once a PLC program is known. */
+  const outside = free?.machines.length ? h('select', { class: 'plc-pick', 'aria-label': t('Outside the cabinet', 'Mimo rozvaděč'), title: t('What stands outside the cabinet', 'Co stojí mimo rozvaděč') }, h('option', { value: 'none', selected: !free.machine }, t('Heater, pump, float', 'Topení, čerpadlo, plovák')), ...free.machines.map((p) => h('option', { value: p.id, selected: p === free.machine }, p.title))) : null;
+  outside?.addEventListener('change', () => reopen({ machine: outside.value }));
+
+  const codeBody = h('div', { class: 'code-slot' });
+  const winEls: Record<Win, HTMLElement> = {
+    cab: h(
+      'section',
+      { class: 'panel cab-win cab-panel' },
+      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), outside ?? h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEls[0], lockAll, ...(DEV_MODE && graded ? [solution] : []), clearBtn),
+      cabStage,
+      tall ? hintEl : null,
+      h('div', { class: 'cab-foot' }, t('Drag a part onto a rail, slide it along, 🔒 locks it · drag terminal → terminal to wire · tap a part or wire for its details · Space works the selected switch · Delete removes · drop a part on the bin to take it off', 'Přetáhni přístroj na lištu a posouvej ho, 🔒 ho zamkne · táhni ze svorky na svorku a vznikne vodič · klepnutím na přístroj nebo vodič uvidíš podrobnosti · mezerník ovládá vybraný spínač · Delete maže · přístroj puštěný na zásobník se sundá')),
+    ),
+    sch: h('section', { class: 'panel cab-win sch-panel cab-sch-panel' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('drag symbols and wires · R turns', 'značky a vodiče jdou přetahovat · R otáčí')), h('div', { class: 'spacer' }), rotateBtn, autoLayout), schStage),
+    code: h('section', { class: 'panel cab-win code-win', 'aria-label': t('Code', 'Kód') }, codeBody),
+  };
   const workbench = h(
     'div',
     { class: 'cab-bench', 'data-view': 'cab' },
     h('section', { class: 'panel cab-side' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Parts', 'Přístroje'))), h('div', { class: 'cab-scroll' }, binEl, toolEl), infoEl),
-    h(
-      'section',
-      { class: 'panel cab-panel' },
-      h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Cabinet', 'Rozvaděč')), h('span', { class: 'panel-sub' }, `=A1 · ${st.setup.feedText}`), h('div', { class: 'spacer' }), feedEl, lockAll, ...(DEV_MODE && graded ? [solution] : []), clearBtn),
-      cabStage,
-      h('div', { class: 'cab-foot' }, t('Drag a part onto a rail, slide it along, 🔒 locks it · drag terminal → terminal to wire · tap a part or wire for its details · Space works the selected switch · Delete removes · drop a part on the bin to take it off', 'Přetáhni přístroj na lištu a posouvej ho, 🔒 ho zamkne · táhni ze svorky na svorku a vznikne vodič · klepnutím na přístroj nebo vodič uvidíš podrobnosti · mezerník ovládá vybraný spínač · Delete maže · přístroj puštěný na zásobník se sundá')),
-    ),
-    splitEl,
-    h(
-      'div',
-      { class: 'cab-right' },
-      h('section', { class: 'panel sch-panel cab-sch-panel' }, h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('drag symbols and wires · R turns', 'značky a vodiče jdou přetahovat · R otáčí')), h('div', { class: 'spacer' }), rotateBtn, autoLayout), schStage),
-    ),
+    winEls.cab, splits[0], winEls.sch, splits[1], winEls.code,
+    toastEl,
   );
   applySplit();
+  workbench.addEventListener('pointerdown', (e) => {
+    active = (e.target as Element).closest('.code-win') ? 'code' : 'cab';
+  }, true);
 
-  // Narrow screens show one of these at a time (see .cab-tabs in styles.css).
   const tabs = ([
     ['cab', t('Cabinet', 'Rozvaděč')],
     ['sch', t('Schematic', 'Schéma')],
+    ['code', t('Code', 'Kód')],
     ['info', t('Details', 'Podrobnosti')],
-  ] as const).map(([view, text]) => {
-    const b = h('button', { class: `tab cab-tab-${view}`, type: 'button', role: 'tab', 'aria-selected': String(view === 'cab') }, text);
+  ] as const).map(([v, text]) => {
+    const b = h('button', { class: `tab cab-tab-${v}`, type: 'button', title: v === 'info' ? text : t('Open or close this window', 'Otevřít nebo zavřít toto okno') }, text);
     b.addEventListener('click', () => {
-      workbench.dataset.view = view;
-      for (const x of tabs) x.setAttribute('aria-selected', String(x === b));
+      showWin(v, true);
+      if (v !== 'info') active = v;
     });
-    return b;
+    return { b, v };
   });
+  const onResize = (): void => layout();
+  window.addEventListener('resize', onResize);
 
   const index = hex ? hex.challenges.indexOf(def.id) : 0;
   const total = hex ? hex.challenges.length : 0;
@@ -224,7 +353,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     'footer',
     { class: `challenge-info${graded ? '' : ' no-goals'}` },
     h('div', { class: 'card brief' }, h('div', { class: 'card-kicker' }, kicker), h('h2', {}, def.title), h('p', {}, def.brief)),
-    knowledgeCarousel(def),
+    knowledgeCarousel(free?.lang && free.lang !== 'none' ? { ...def, knowledge: [...langCards(free.lang), ...def.knowledge] } : def),
     ...(graded ? [h('div', { class: 'card' }, h('div', { class: 'card-kicker' }, t('Goals', 'Cíle')), goalsList)] : []),
   );
 
@@ -235,13 +364,25 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     topExtra.unshift(
       ...projectButtons({
         kind: 'cabinet',
-        data: () => cabinetProject(def.id, st),
-        isEmpty: () => st.devs.every((d) => d.fixed) && st.wires.length === 0,
+        data: () => ({
+          ...cabinetProject(def.id, st),
+          ...(free?.machine ? { machine: free.machine.id } : {}),
+          ...(free?.lang ? { plc: { lang: free.lang, program: panel?.text() ?? '' } } : {}),
+        }),
+        isEmpty: () => st.devs.every((d) => d.fixed) && st.wires.length === 0 && !panel?.text(),
         read: (data) => {
-          const r = readCabinetProject(data, freshCabinet(def.setup), def.bin, railCount);
+          const plc = projectPlc(data, free?.machines ?? [], free?.langs ?? []);
+          const next = cabinetSandbox(def.bin, plc.machine);
+          const r = readCabinetProject(data, freshCabinet(next.setup), def.bin, railCount);
+          for (let i = 0; i < plc.skipped; i++) r.skipped.add('element');
           return {
             skipped: r.skipped,
             apply: () => {
+              if (free) {
+                saveCabinet(next, r.st);
+                reopen({ machine: plc.machine?.id ?? 'none', lang: plc.lang ?? 'none', program: plc.program });
+                return;
+              }
               st = r.st;
               sel = null;
               selPiece = null;
@@ -268,12 +409,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         run: () => {
           store.forget(def.id);
           forgetCabinet(def.id);
+          saveProgram(def.id, '');
           if (hex) nav.toChallenge(hex.id, def.id);
           else nav.toPractice?.('cab', def.id);
         },
       } : undefined,
     }),
-    h('div', { class: 'view-tabs cab-tabs', role: 'tablist' }, ...tabs),
+    h('div', { class: 'view-tabs cab-tabs', role: 'toolbar', 'aria-label': t('Windows', 'Okna') }, ...tabs.map((x) => x.b)),
     workbench,
     footer,
   );
@@ -332,13 +474,21 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     schG.innerHTML = sch.svg;
   }
 
-  function update(save = true): void {
+  function runSim(): void {
     sim = simulate(st);
     if (sim.events.length) {
       toast(sim.events.join(' · '));
       playFuse();
     }
     setMotorHum(st.setup.loads.filter((l) => (l.kind === 'pump1' || l.kind === 'motor3') && st.out[l.id] === 'on').length);
+  }
+
+  function update(save = true): void {
+    wiring = null;
+    syncPlc();
+    if (panel) panel.rewire();
+    else runSim();
+    drawFrame = 0;
     drawCab();
     drawSch();
     renderFeed();
@@ -346,6 +496,128 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     renderInfo();
     renderGoals();
     if (save) saveCabinet(def, st);
+  }
+
+  /* ------------------------------------------------------------ the PLC and its program */
+
+  /** The wiring goals as they stood after the last change by hand; a running program does not change them. */
+  let wiring: boolean[] | null = null;
+  const wiringMet = (): boolean[] => (wiring ??= def.goals.map((g) => g.met(st)));
+  let wiredOnce = false;
+  const machine = st.setup.loads.find((l) => l.io) ?? null;
+  const plant: Plant | null = def.plc?.plant ?? free?.machine ?? null;
+  if (machine) machG.setAttribute('transform', `translate(${machineAt().x} ${machineAt().y}) scale(${MACHINE_BOX.scale})`);
+  const drawMachine = (svg: string): void => {
+    if (machine) machG.innerHTML = svg;
+  };
+  const mask = (m: number | undefined): boolean[] => [0, 1, 2, 3].map((i) => Boolean((m ?? 0) & (1 << i)));
+
+  /** Redraw once a frame at most, whatever the program does. */
+  let drawFrame = 0;
+  function drawSoon(): void {
+    drawFrame ||= requestAnimationFrame(() => {
+      drawFrame = 0;
+      drawCab();
+      drawSch();
+      renderFeed();
+      renderInfo();
+    });
+  }
+
+  /** The program's side of the wiring: contacts and outputs go into the cabinet, what arrives comes back. */
+  function wire(contacts: boolean[], outs: number, run: boolean): Link {
+    contacts.forEach((on, i) => (st.inputs[contactKey(i + 1)] = on));
+    const a = st.devs.find((d) => d.type === 'patron');
+    if (a) Object.assign(a.st, { po: outs, stop: !run });
+    runSim();
+    drawSoon();
+    const at = (k: string): boolean => st.out[k] === 'on';
+    return {
+      on: Boolean(a?.st.lit),
+      di: mask(a?.st.din),
+      out: machine ? [1, 2, 3, 4].map((n) => at(outKey(machine, n))) : mask(a?.st.dout),
+      ai: Boolean(machine && at(outKey(machine, 'ai'))),
+      ao: Boolean(machine && at(outKey(machine, 'ao'))),
+    };
+  }
+
+  const langName = (l: PlcLang | 'none' | 'fbd'): string => (l === 'ladder' ? t('Ladder diagram', 'Žebříček') : l === 'st' ? t('Structured Text', 'Strukturovaný text') : l === 'fbd' ? t('Function blocks', 'Funkční bloky') : t('No program', 'Bez programu'));
+
+  /** The Code window comes with the PLC and goes with it. */
+  function syncPlc(): void {
+    const on = hasPlc();
+    if (on === Boolean(codeBody.firstChild)) return;
+    if (!on) {
+      panel?.destroy();
+      panel = null;
+      codeBody.replaceChildren();
+      if (plant) drawMachine(plant.draw(plant.fresh(), [false, false, false, false], 0));
+      layout();
+      return;
+    }
+    const lang = free ? free.lang : def.plc?.lang ?? 'ladder';
+    const own = def.plc ?? (free && lang && lang !== 'none' ? plcSandbox(free.kit, free.machine, lang) : null);
+    if (own) {
+      const slot = free ? sandboxSlot(own.plant.id, own.lang ?? 'ladder') : def.id;
+      const bar: HTMLElement[] = [h('span', { class: 'code-lang' }, langName(own.lang ?? 'ladder')), feedEls[1]];
+      if (free) {
+        const pick = h('select', { class: 'plc-pick', 'aria-label': t('Language', 'Jazyk') }, ...[...free.langs, 'none' as const].map((l) => h('option', { value: l, selected: l === lang }, langName(l))));
+        pick.addEventListener('change', () => reopen({ lang: pick.value as PlcLang | 'none' }));
+        bar[0] = pick;
+      }
+      if (DEV_MODE && def.plc) bar.push(btn(t('Dev: Solution', 'Dev: Řešení'), t('Dev mode: load a right program', 'Vývojářský režim: nahrát správný program'), () => panel?.load(def.plc!.solve), 'dev'));
+      panel = codePanel(own, slot, { toast, wire, goals: renderGoals, blocked, drawn: drawMachine, machineShown: () => Boolean(machine) && shown().includes('cab'), bar });
+      codeBody.append(panel.el);
+      panel.start();
+    } else codeBody.append(free ? chooser() : noProgram());
+    layout();
+  }
+
+  /** What keeps the program from working, outside the program. */
+  function blocked(): string | null {
+    if (sim.uf && st.devs.some((d) => d.type === 'patron' && d.st.lit)) {
+      return def.plc && !wiringMet().every(Boolean) ? t('The wiring is not right yet: the program reaches the machine only through it. See the goals under 1.', 'Zapojení ještě není správně: program se ke stroji dostane jen přes něj. Podívej se na cíle v části 1.') : null;
+    }
+    if (def.plc && !wiringMet().every(Boolean)) return t('First the wiring: finish the goals under 1 in the Cabinet window. You can look around here meanwhile.', 'Nejdřív zapojení: splň cíle v části 1 v okně Rozvaděč. Zatím se tu můžeš porozhlédnout.');
+    return st.feed ? t('A1 has no 24 V: check the breaker and its supply wires.', 'A1 nemá 24 V: zkontroluj jistič a vodiče napájení.') : t('Switch the feed on: A1 has no power.', 'Zapni přívod: A1 je bez napětí.');
+  }
+
+  /** A wiring level: its PLC has no program. */
+  function noProgram(): HTMLElement {
+    return h('div', { class: 'code-note' }, h('h3', {}, t('No program in this level', 'Tahle úroveň je bez programu')), h('p', {}, t('A1 runs on DirectSwitch: each output copies the input of the same number. That is enough to test the wiring. The first program comes a few levels on.', 'A1 běží v režimu DirectSwitch: každý výstup kopíruje vstup se stejným číslem. Na vyzkoušení zapojení to stačí. První program přijde o pár úrovní dál.')));
+  }
+
+  /** The free cabinet: which language the PLC is programmed in. */
+  function chooser(): HTMLElement {
+    const f = free!;
+    const card = (id: PlcLang | 'none' | 'fbd', text: string, ok: boolean): HTMLElement => {
+      const b = h('button', { type: 'button', class: `code-choice${f.lang === id ? ' on' : ''}`, disabled: !ok }, h('b', {}, langName(id)), h('span', {}, text));
+      b.addEventListener('click', () => reopen({ lang: id as PlcLang | 'none' }));
+      return b;
+    };
+    const locked = t('opens with its first level on the map', 'otevře se s první úrovní na mapě');
+    return h(
+      'div',
+      { class: 'code-note' },
+      h('h3', {}, t('How will you program A1?', 'V čem budeš A1 programovat?')),
+      card('ladder', f.langs.includes('ladder') ? t('contacts and coils on rungs', 'kontakty a cívky na příčkách') : locked, f.langs.includes('ladder')),
+      card('st', f.langs.includes('st') ? t('written lines: IF, timers, numbers', 'psané řádky: IF, časovače, čísla') : locked, f.langs.includes('st')),
+      card('fbd', t('not in the game yet', 've hře zatím není'), false),
+      card('none', t('DirectSwitch: each output copies the input of the same number', 'DirectSwitch: každý výstup kopíruje vstup se stejným číslem'), true),
+    );
+  }
+
+  /** A part put on a rail, unless it is a second PLC. */
+  function place(type: PartType, rail: number, x: number): void {
+    const plc = type === 'patron';
+    if (plc && hasPlc()) {
+      toast(t('One PLC per cabinet: A1 is already here', 'Jedno PLC na rozvaděč: A1 už tu je'));
+      return;
+    }
+    sel = { kind: 'dev', id: addDevice(st, type, rail, x).id };
+    if (!plc) return;
+    if (window.innerWidth >= 1500) window.setTimeout(() => showWin('code'), 0);
+    toast(t('A1 is a PLC: its program is in the new window Code', 'A1 je PLC: jeho program je v novém okně Kód'));
   }
 
   /* ------------------------------------------------------------ panels */
@@ -389,6 +661,15 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   }
 
   function renderInfo(): void {
+    const html = infoHtml();
+    // A running program calls often: leave the buttons alone while nothing has changed.
+    if (html === infoWas) return;
+    infoWas = html;
+    infoEl.innerHTML = html;
+  }
+  let infoWas = '';
+
+  function infoHtml(): string {
     const d = selDev();
     const w = selWire();
     if (d && isJumper(d.type)) {
@@ -402,10 +683,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         [t('Poles', 'Póly'), `<span class="cab-poles"><button type="button" class="btn small" data-poles="-1" title="${t('One pole fewer', 'O pól méně')}"${n <= JUMPER_POLES[0] ? ' disabled' : ''}>−</button><b>${n}</b><button type="button" class="btn small" data-poles="1" title="${t('One pole more', 'O pól víc')}"${n >= JUMPER_POLES[1] ? ' disabled' : ''}>+</button></span>`],
         [t('Joins', 'Spojuje'), bridged(st, d).map(devName).join(' · ')],
       ];
-      infoEl.innerHTML = `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
+      return `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
         + `<div class="muted small">${t('Drag it along to other terminal blocks. One pole per block; blocks under a bridge stay put until it comes off.', 'Přetáhni ho na jiné svorky. Jeden pól na svorku; svorky pod můstkem zůstanou na místě, dokud ho nesundáš.')}</div>`
         + `<div class="cab-info-btns"><button type="button" class="btn small danger" data-info-remove>${t('Pull it out', 'Vytáhnout')}</button></div>`;
-      return;
     }
     if (d) {
       const p = PARTS[d.type];
@@ -429,8 +709,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       }
       const tip = actuable(d) ? `<div class="muted small">${d.type === 'start' || d.type === 'stop' ? t('Hold Space to press it.', 'Podrž mezerník a stiskneš ho.') : t('Space switches it.', 'Mezerník ho přepne.')}</div>` : '';
       const btns = d.fixed ? '' : `<div class="cab-info-btns"><button type="button" class="btn small" data-info-lock>${d.locked ? t('🔓 Unlock', '🔓 Odemknout') : t('🔒 Lock', '🔒 Zamknout')}</button><button type="button" class="btn small danger" data-info-remove>${t('Remove from the rail', 'Sundat z lišty')}</button></div>`;
-      infoEl.innerHTML = `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>${tip}${btns}`;
-      return;
+      return `<h4>${devName(d)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>${tip}${btns}`;
     }
     if (w) {
       const c = wireChecks(st)[w.id];
@@ -447,11 +726,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         [t('Protected by', 'Jistí ho'), c.prot ?? '–'],
         [t('Needs', 'Potřebuje'), c.color ? `${colorNames(c)}, ≥ ${mm2(c.need)}` : '–'],
       ];
-      infoEl.innerHTML = `<h4>${t('Wire', 'Vodič')} ${pad(w.num)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
+      return `<h4>${t('Wire', 'Vodič')} ${pad(w.num)}</h4><table>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table>`
         + `<div class="${c.ok ? 'cab-ok' : 'cab-bad'}">${c.ok ? t('✓ fine', '✓ v pořádku') : c.problems.map((m) => `✗ ${m}`).join('<br>')}</div>`;
-      return;
     }
-    infoEl.innerHTML = `<div class="muted small">${t('Tap a part or a wire to see its data and checks.', 'Klepni na přístroj nebo vodič a uvidíš jeho údaje a kontroly.')}</div>`;
+    return `<div class="muted small">${t('Tap a part or a wire to see its data and checks.', 'Klepni na přístroj nebo vodič a uvidíš jeho údaje a kontroly.')}</div>`;
   }
 
   /** A terminal block under a comb bridge stays where it is: says so, and true. */
@@ -474,6 +752,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (d.type === 'psu') return s.lit ? t('DC OK: 24 V on + and −', 'DC OK: 24 V na + a −') : t('no 230 V in: output off', 'bez 230 V na vstupu: výstup vypnutý');
     if (d.type === 'patron') {
       const list = (m: number | undefined, p: string): string => [1, 2, 3, 4].filter((i) => (m ?? 0) & (1 << (i - 1))).map((i) => p + i).join(' ') || '–';
+      if (s.lit && s.po !== undefined) return s.stop ? t('powered, in STOP: outputs off', 'pod napětím, ve STOP: výstupy vypnuté') : t(`in RUN · on: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`, `v RUN · zapnuté: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`);
       return s.lit ? t(`running, DirectSwitch: DOx follows DIx · on: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`, `běží, DirectSwitch: DOx kopíruje DIx · zapnuté: ${list(s.din, 'DI')} · ${list(s.dout, 'DO')}`) : t('no 24 V on +24V and GND: off', 'bez 24 V na +24V a GND: vypnutý');
     }
     return '';
@@ -522,20 +801,54 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   });
 
   function renderFeed(): void {
+    feedEls.forEach((x, i) => {
+      const html = feedHtml(i > 0);
+      if (x.dataset.now !== html) x.innerHTML = x.dataset.now = html;
+    });
+  }
+  function feedHtml(short: boolean): string {
     if (st.fuse) {
-      feedEl.innerHTML = `<span class="cab-blown">${t('Feed fuse blown', 'Pojistka přívodu přepálená')}</span><button class="btn small" type="button" data-fuse>${t('Replace fuse', 'Vyměnit pojistku')}</button>`;
-      return;
+      return `<span class="cab-blown">${t('Feed fuse blown', 'Pojistka přívodu přepálená')}</span><button class="btn small" type="button" data-fuse>${t('Replace fuse', 'Vyměnit pojistku')}</button>`;
     }
-    feedEl.innerHTML = `<button class="btn small cab-switch${st.feed ? ' live' : ''}" type="button" data-feed role="switch" aria-checked="${st.feed}" title="${t('The isolator in front of the cabinet', 'Vypínač před rozvaděčem')}"><span>${st.feed ? t('Feed ON · live!', 'Přívod ZAP · pod napětím!') : t('Feed OFF', 'Přívod VYP')}</span><span class="knob"></span></button>`;
+    return `<button class="btn small cab-switch${st.feed ? ' live' : ''}" type="button" data-feed role="switch" aria-checked="${st.feed}" title="${t('The isolator in front of the cabinet', 'Vypínač před rozvaděčem')}"><span>${short ? t('Feed', 'Přívod') : st.feed ? t('Feed ON · live!', 'Přívod ZAP · pod napětím!') : t('Feed OFF', 'Přívod VYP')}</span><span class="knob"></span></button>`;
   }
 
   function renderGoals(): void {
-    const met = def.goals.map((g) => g.met(st));
-    goalsList.replaceChildren(...def.goals.map((g, i) => h('li', { class: met[i] ? 'met' : '' }, fragment(met[i] ? ICONS.check : ICONS.circle), h('span', {}, g.label))));
+    const met = wiringMet();
+    const wired = met.every(Boolean);
+    const prog = def.plc ? panel?.met() ?? [...def.plc.goals.map(() => false), false] : [];
+    const key = JSON.stringify([met, prog]);
+    if (graded && key !== goalsWas) {
+      goalsWas = key;
+      const row = (label: string, ok: boolean, later = false): HTMLElement => h('li', { class: `${ok ? 'met' : ''}${later ? ' later' : ''}` }, fragment(ok ? ICONS.check : ICONS.circle), h('span', {}, label));
+      const head = (text: string, done: boolean): HTMLElement => h('li', { class: `goal-phase${done ? ' met' : ''}` }, text);
+      const p = def.plc;
+      goalsList.replaceChildren(
+        ...(p ? [head(t('1 · Wiring', '1 · Zapojení'), wired)] : []),
+        ...def.goals.map((g, i) => row(g.label, met[i])),
+        ...(p ? [head(t('2 · Program', '2 · Program'), prog.every(Boolean)), ...[...p.goals.map((g) => g.label), TRY].map((label, i) => row(label, prog[i], !wired))] : []),
+      );
+    }
+    if (def.plc && wired && !wiredOnce) {
+      wiredOnce = true;
+      if (ready && !prog.every(Boolean)) {
+        toast(t('Wiring done. Phase 2: the program, in the Code window.', 'Zapojeno. Fáze 2: program v okně Kód.'));
+        codeSeen = false;
+        if (winRoom() > 1) openCode();
+        else layout();
+      }
+    }
     const hint = hintFor(met);
-    hintEl.className = `hint ${hint.level}`;
+    hintEl.className = `hint ${hint.level}${tall ? ' row' : ''}`;
     hintEl.replaceChildren(fragment(hint.level === 'good' ? ICONS.check : hint.level === 'info' ? ICONS.info : ICONS.warning), h('span', {}, hint.text));
-    if (!completedShown && met.every(Boolean)) finish();
+    if (!completedShown && graded && wired && prog.every(Boolean)) finish();
+  }
+  let goalsWas = '';
+  /** The program is next: cabinet and code side by side. */
+  function openCode(): void {
+    open = winRoom() === 3 && open.includes('sch') && window.innerWidth >= 1500 ? ['sch', 'cab', 'code'] : ['cab', 'code'];
+    if (winRoom() === 1) view = 'code';
+    layout();
   }
 
   /** What to look at next: a fault first, then a wire that breaks the rules, then the first goal not met. */
@@ -549,7 +862,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       if (bad) return { level: 'warn', text: t(`Wire ${pad(bad.num)}: ${wireChecks(st)[bad.id].problems[0]}`, `Vodič ${pad(bad.num)}: ${wireChecks(st)[bad.id].problems[0]}`) };
       return { level: 'info', text: st.devs.every((d) => d.fixed) ? t('Drag the first part from the bin onto a rail.', 'Přetáhni první přístroj ze zásobníku na lištu.') : t('A free cabinet: no goals, just you and the parts.', 'Volná rozvodnice: žádné cíle, jen ty a přístroje.') };
     }
+    if (met.every(Boolean) && def.plc && !completedShown) return { level: 'info', text: st.feed ? t('The wiring is right. The program is in the Code window: write it, then switch to RUN.', 'Zapojení je správně. Program je v okně Kód: napiš ho a přepni do RUN.') : t('The wiring is right. Switch the feed on, then write the program in the Code window.', 'Zapojení je správně. Zapni přívod a v okně Kód napiš program.') };
     if (met.every(Boolean)) return { level: 'good', text: def.success };
+    if (def.plc && !hasPlc()) return { level: 'info', text: t('Start with the PLC: drag it from the bin onto the lower rail. The 24 V supply G1 is wired already.', 'Začni s PLC: přetáhni ho ze zásobníku na spodní lištu. Zdroj 24 V G1 už je zapojený.') };
     const checks = wireChecks(st);
     const bad = st.wires.find((w) => !checks[w.id].ok);
     if (bad) return { level: 'warn', text: t(`Wire ${pad(bad.num)}: ${checks[bad.id].problems[0]}`, `Vodič ${pad(bad.num)}: ${checks[bad.id].problems[0]}`) };
@@ -614,6 +929,17 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const dev = tg.closest('[data-dev]');
     const inp = tg.closest('[data-input]');
     const rtest = tg.closest('[data-rtest]');
+    const ctl = tg.closest('[data-ctl]')?.getAttribute('data-ctl');
+    if (ctl) {
+      if (!panel) {
+        toast(hasPlc() ? t('The machine needs a program: choose a language in the Code window', 'Stroj potřebuje program: vyber jazyk v okně Kód') : t('The machine is for a PLC: put one on a rail first', 'Stroj je pro PLC: nejdřív nějaké dej na lištu'));
+        return;
+      }
+      drag = { kind: 'ctl' };
+      cabSvg.setPointerCapture(e.pointerId);
+      panel.press(ctl);
+      return;
+    }
     if (rtest) {
       const d = st.devs.find((x) => x.id === rtest.getAttribute('data-rtest'));
       if (!d) return;
@@ -698,6 +1024,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     const dg = drag;
     if (!dg || dg.kind === 'new' || dg.kind === 'piece' || dg.kind === 'seg') return;
     drag = null;
+    if (dg.kind === 'ctl') {
+      panel?.release();
+      return;
+    }
     if (dg.kind === 'press') {
       dg.d.st.pressed = false;
       update();
@@ -750,6 +1080,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     update();
   });
   cabSvg.addEventListener('pointercancel', () => {
+    panel?.release();
     drag = null;
     drawCab();
   });
@@ -782,7 +1113,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       for (let r = 0; r < railCount; r++) {
         const x = isJumper(dg.type) ? jumperSpot(st, r, JUMPER_POLES[0], 0) : freeSpot(st, r, PARTS[dg.type].w, 0);
         if (x !== null) {
-          sel = { kind: 'dev', id: addDevice(st, dg.type, r, x).id };
+          place(dg.type, r, x);
           update();
           return;
         }
@@ -794,7 +1125,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
       const p = cabPz.toWorld(e.clientX, e.clientY);
       const spot = dropSpot(dg.type, p.x, p.y);
-      if (spot) sel = { kind: 'dev', id: addDevice(st, dg.type, spot.rail, spot.x).id };
+      if (spot) place(dg.type, spot.rail, spot.x);
       else toast(isJumper(dg.type) ? t('Drop the bridge onto terminal blocks side by side', 'Pusť můstek na svorky vedle sebe') : t('Drop it onto a rail with room', 'Pusť ho na lištu, kde je místo'));
     }
     update();
@@ -898,7 +1229,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (w) w.cs = cs;
     update();
   });
-  feedEl.addEventListener('click', (e) => {
+  for (const x of feedEls) x.addEventListener('click', (e) => {
     const tg = e.target as Element;
     if (tg.closest('[data-fuse]')) {
       st.fuse = false;
@@ -911,6 +1242,17 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   const onKey = (e: KeyboardEvent): void => {
     if (document.querySelector('dialog[open]')) return;
     if ((e.target as Element | null)?.closest?.('input, textarea, select, .calculator')) return;
+    if (panel) {
+      if (active === 'code' && shown().includes('code')) {
+        if (panel.key(e)) return e.preventDefault();
+      }
+      if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const c = plant?.controls[Number(e.key) - 1];
+        if (c && !e.repeat) panel.press(c.key);
+        return;
+      }
+      if (active === 'code' && shown().includes('code')) return;
+    }
     const d0 = selDev();
     if (e.key === ' ' && d0 && actuable(d0)) {
       // Space works the selected switch: a push-button for as long as Space is held.
@@ -950,6 +1292,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   };
   document.addEventListener('keydown', onKey);
   const onKeyUp = (e: KeyboardEvent): void => {
+    panel?.keyUp(e);
     if (e.key !== ' ') return;
     const d0 = selDev();
     if (d0 && actuable(d0)) e.preventDefault(); // not also a click on a focused button
@@ -991,10 +1334,20 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     return true;
   }
 
+  /** The first drawing is done: from now on what changes is news. */
+  let ready = false;
+  if (plant && !hasPlc()) drawMachine(plant.draw(plant.fresh(), [false, false, false, false], 0));
   renderBin();
   track(`challenge-start/${def.id}`);
   const fixedUp = settled.moved.length + settled.removed.length > 0;
   update(fixedUp);
+  ready = true;
+  // Back to a level with the wiring done, or to a program just opened: the code is what comes next.
+  if (def.plc && wiredOnce) {
+    codeSeen = true;
+    openCode();
+  }
+  layout();
   if (fixedUp) {
     const what = [
       ...(settled.moved.length ? [t(`moved aside: ${settled.moved.join(', ')}`, `posunuto: ${settled.moved.join(', ')}`)] : []),
@@ -1003,7 +1356,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     window.setTimeout(() => toast(t(`Some parts no longer fit where they were (${what.join('; ')}).`, `Některé přístroje se už nevejdou na své místo (${what.join('; ')}).`)), 400);
   }
   requestAnimationFrame(() => {
-    cabPz.fit({ ...BOUNDS, h: BOUNDS.h + 110 }, 0.01); // room under the loads for the hint
+    cabPz.fit({ ...BOUNDS, h: BOUNDS.h + (tall ? 0 : 110) }, 0.01); // room under the loads for the hint
     schPz.fit(SHEET, 0.02);
   });
 
@@ -1037,6 +1390,9 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       window.removeEventListener('pointercancel', onWinCancel);
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('keyup', onKeyUp);
+      panel?.destroy();
+      cancelAnimationFrame(drawFrame);
+      window.removeEventListener('resize', onResize);
       setMotorHum(0);
       clearTimeout(toastTimer);
     },

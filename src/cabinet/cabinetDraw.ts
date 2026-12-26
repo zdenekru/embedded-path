@@ -30,11 +30,11 @@ export let WALL_BOT = 720;
 export let BOUNDS = { x: -10, y: -90, w: 700, h: 960 };
 
 /** Sizes the cabinet for n rails: a first challenge gets a small one-row cabinet. */
-export function useRails(n: number): void {
+export function useRails(n: number, machine = false): void {
   RAILS = RAIL_Y.slice(0, n);
   DUCTS = DUCT_Y.slice(0, n + 1);
   WALL_BOT = DUCTS[n] + 48;
-  BOUNDS = { x: -10, y: -90, w: 700, h: WALL_BOT + 240 };
+  BOUNDS = { x: -10, y: -90, w: 700, h: WALL_BOT + (machine ? 376 : 240) };
 }
 const lastDuct = (): number => DUCTS[DUCTS.length - 1];
 
@@ -348,7 +348,7 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
       return body('#e9eaeb', '#8d9296') + termNumbers('patron', x0, y, w, '#333').replace(/font-size="6.5"/g, 'font-size="6"')
         + `<rect x="${x0 + 4}" y="${y - 23}" width="${w - 8}" height="46" rx="2" fill="#2f353a"/>`
         + `<text x="${x0 + 10}" y="${y - 8}" font-size="11" font-weight="700" fill="#fff">unipi</text><text x="${x0 + 10}" y="${y + 2}" font-size="7" fill="#cfd4d8">Patron S107</text>` // i18n-ignore (brand names)
-        + led(x0 + 14, y + 10, Boolean(st.lit), '#ff5a4a', 'PWR') + led(x0 + 34, y + 10, Boolean(st.lit), '#5dff5d', 'RUN')
+        + led(x0 + 14, y + 10, Boolean(st.lit), '#ff5a4a', 'PWR') + led(x0 + 34, y + 10, Boolean(st.lit) && !st.stop, '#5dff5d', 'RUN')
         + `<text x="${x0 + w - 70}" y="${y - 11}" font-size="5.5" text-anchor="end" fill="#cfd4d8">DI</text><text x="${x0 + w - 70}" y="${y + 9}" font-size="5.5" text-anchor="end" fill="#cfd4d8">DO</text>`
         + row(y - 14, st.din) + row(y + 7, st.dout)
         + `<rect x="${x0 + w - 29}" y="${y + 38}" width="22" height="10" rx="1.5" fill="#fff" stroke="#bbb" stroke-width=".5"/><text x="${x0 + w - 18}" y="${y + 45.6}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#222">${d.name}</text>`
@@ -475,6 +475,10 @@ function cables(st: CabinetState, tm: Record<string, Term>, sh: Record<string, n
   return s;
 }
 
+/** Where the PLC's machine stands under the cabinet; the screen draws it there, over and over while it moves. */
+export const MACHINE_BOX = { x: 288, w: 384, h: 240, scale: 0.96 };
+export const machineAt = (): { x: number; y: number } => ({ x: MACHINE_BOX.x, y: WALL_BOT + 42 });
+
 function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   const on = st.out[l.id] === 'on';
   const part = st.out[l.id] === 'part';
@@ -545,7 +549,8 @@ function field(st: CabinetState): string {
     loads.forEach((l, i) => {
       const bx = start + i * span;
       s += `<path d="M${gx} ${b + 28} L${gx} ${b + 32} Q${gx} ${b + 38} ${bx + 55} ${b + 38} L${bx + 55} ${b + 42}" fill="none" stroke="#55595d" stroke-width="7"/>`;
-      s += loadArt(st, l, bx, b + 42);
+      if (l.io) s += `<text x="16" y="${b + 66}" font-size="13" font-weight="700" fill="#e6e9eb">${l.name}</text><rect x="${MACHINE_BOX.x - 4}" y="${b + 38}" width="${MACHINE_BOX.w + 8}" height="${MACHINE_BOX.h + 8}" rx="8" fill="#55595d"/>`;
+      else s += loadArt(st, l, bx, b + 42);
     });
   }
   return s;
@@ -562,7 +567,7 @@ export interface CabinetDrawOpts {
 }
 
 export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
-  useRails(st.setup.rails ?? RAIL_Y.length);
+  useRails(st.setup.rails ?? RAIL_Y.length, st.setup.loads.some((l) => l.io));
   const tm = termMap(st, o.float);
   const sh = shifts(st);
   let s = plate(st.setup.enclosure !== 'plastic', earthedRails(st));

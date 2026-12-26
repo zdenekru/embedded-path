@@ -24,6 +24,10 @@ export interface DevState {
   /** A PLC's inputs and outputs that are on: bit 0 = DI1 / DO1. */
   din?: number;
   dout?: number;
+  /** What a PLC's program wants its outputs to do (same bits). Left out: no program, DirectSwitch copies the inputs. */
+  po?: number;
+  /** A PLC in STOP. */
+  stop?: boolean;
 }
 
 export interface Device {
@@ -107,7 +111,21 @@ export interface StripDef {
   terms: StripTermDef[];
 }
 
-export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'led24' | 'float';
+export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'led24' | 'float' | 'plant';
+
+/** A machine for the PLC (kind 'plant'): what hangs on each terminal of its strip. Terminal keys on the strip's outer side. */
+export interface PlantPins {
+  /** +24 V out to its contacts and loads, and 0 V for its analog parts. */
+  plus: string;
+  zero?: string;
+  /** A contact each, between plus and the terminal; closed while `inputs['di1']`… is on. */
+  di: { n: number; sym: string; pin: string }[];
+  /** A 24 V load each, between plus and the terminal: runs while the terminal is pulled to 0 V. */
+  out: { n: number; sym: string; pin: string }[];
+  /** 0–10 V from it (to AI) and to it (from AO). */
+  ai?: { sym: string; pin: string };
+  ao?: { sym: string; pin: string };
+}
 
 /** Something outside the cabinet, on a strip's outer side. */
 export interface LoadDef {
@@ -119,6 +137,8 @@ export interface LoadDef {
   kind: LoadKind;
   /** Terminal keys it hangs on (outer side of a strip): heater U V W, pump / coil L N, 24 V light + −. */
   pins: string[];
+  /** A machine for the PLC: its terminals. */
+  io?: PlantPins;
   /** A float switch (input): the input it drives. */
   input?: string;
   /** Its running current, A (per phase for a three-phase load; LOAD_A when left out). */
@@ -149,7 +169,15 @@ export interface CabinetSetup {
   feedText: string;
   strips: StripDef[];
   loads: LoadDef[];
+  /** Parts and wires that are in the cabinet from the start (the player can take them off like any other). */
+  pre?: { parts: { id: string; type: PartType; rail: number; x: number }[]; wires: { a: string; b: string; color: WireColor; cs: number }[] };
 }
+
+/** The input a machine's contact drives, and where the simulation keeps what its load, or its analog wire, does. */
+export const contactKey = (n: number): string => `di${n}`;
+export const outKey = (l: LoadDef, what: number | 'ai' | 'ao'): string => `${l.id}:${what}`;
+/** The `out` entries of a load: one, or for a machine one per terminal it is worked by. */
+const outKeys = (l: LoadDef): string[] => (l.kind === 'float' ? [] : l.io ? [...l.io.out.map((o) => outKey(l, o.n)), ...(l.io.ai ? [outKey(l, 'ai')] : []), ...(l.io.ao ? [outKey(l, 'ao')] : [])] : [l.id]);
 
 export interface CabinetState {
   setup: CabinetSetup;
@@ -245,10 +273,13 @@ export function freshCabinet(setup: CabinetSetup): CabinetState {
       cores.push({ num: ++num, term: `${tm.id}.${strip.ext === 'top' ? 't' : 'b'}`, color: tm.core.color, cs: tm.core.cs, strip: strip.name });
     });
   }
-  return {
+  const st: CabinetState = {
     setup: structuredClone(setup), devs, wires: [], cores, next: num + 1, feed: false, fuse: false, dcFault: false,
-    inputs: {}, out: Object.fromEntries(setup.loads.filter((l) => l.kind !== 'float').map((l) => [l.id, 'off'])), seq: 0, schPos: {}, schRot: {},
+    inputs: {}, out: Object.fromEntries(setup.loads.flatMap(outKeys).map((k) => [k, 'off'])), seq: 0, schPos: {}, schRot: {},
   };
+  for (const p of setup.pre?.parts ?? []) devs.push({ ...p, ...nextName(st, p.type), locked: true, st: hasLever(p.type) ? { on: true } : {} });
+  for (const w of setup.pre?.wires ?? []) addWire(st, w.a, w.b, w.color, w.cs);
+  return st;
 }
 
 /** The next free name for a new part: Q1, Q2… (terminal blocks: X9:1, X9:2…). */

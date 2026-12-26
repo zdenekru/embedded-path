@@ -1,6 +1,7 @@
 /**
  * The Cabinet sandbox (Rozvodnice): a free cabinet with a three-phase feed and three things
- * outside to run (a heater, a pump and a float switch in a tank), no goals, and every part from
+ * outside to run (a heater, a pump and a float switch in a tank), or in their place a 24 V machine
+ * for a PLC; no goals, and every part from
  * the cabinet challenges the player has finished.
  */
 
@@ -8,6 +9,8 @@ import { t } from '../i18n';
 import { RAIL_MM, TERM_W } from './model';
 import { BIN_ORDER, type PartType } from './parts';
 import { CAB_BASICS, CAB_CHALLENGES, type CabinetChallengeDef } from './cabChallenges';
+import type { Plant } from '../plc/plants';
+import { MACHINE, plantSheet, plantStrip } from './plcSetup';
 
 export const CABINET_SANDBOX_ID = 'cabinet-sandbox';
 
@@ -17,7 +20,30 @@ export function cabinetSandboxBin(completed: (challengeId: string) => boolean): 
   return BIN_ORDER.filter((p) => met.has(p));
 }
 
-export function cabinetSandbox(bin: PartType[]): CabinetChallengeDef {
+export function cabinetSandbox(bin: PartType[], machine: Plant | null = null): CabinetChallengeDef {
+  const def = heaterPumpFloat(bin);
+  if (!machine) return def;
+  const { strip, load } = plantStrip(machine, 2);
+  const sheet = plantSheet(machine, { in: 210, out: 330, ana: 492, plus: 180, zero: 466, y: 225, top: 78 });
+  const slots = def.sch.slots;
+  return {
+    ...def,
+    brief: t(
+      `A free cabinet: three phases come in on X1. Outside, on X2, stands a 24 V machine for a PLC: ${machine.title}. Give it +24 V on X2:+, wire its contacts and loads to a PLC, and write the program in the Code window.`,
+      `Volná rozvodnice: na X1 přicházejí tři fáze. Venku na X2 stojí stroj na 24 V pro PLC: ${machine.title}. Přiveď mu +24 V na X2:+, jeho kontakty a zátěže zapoj do PLC a program napiš v okně Kód.`,
+    ),
+    setup: { ...def.setup, strips: [def.setup.strips[0], strip], loads: [load] },
+    sch: {
+      ...def.sch,
+      fixed: { X1L1: { x: 35, y: 45, dir: 1 }, X1L2: { x: 68, y: 45, dir: 1 }, X1L3: { x: 101, y: 45, dir: 1 }, X1N: { x: 134, y: 45, dir: 1 }, X1PE: { x: 186, y: 45, dir: 1 }, ...sheet.fixed },
+      slots: { ...slots, mcb1: [{ x: 48, y: 110 }, { x: 100, y: 110 }, ...slots.mcb1], psu: [{ x: 60, y: 225 }], 'patron:pwr': [{ x: 48, y: 350 }], 'patron:in': [{ x: 210, y: 350 }], 'patron:out': [{ x: 330, y: 350 }], 'patron:ana': [{ x: 492, y: 350 }], mcb3: [{ x: 60, y: 430 }], mcb1c: [{ x: 200, y: 430 }], 'km:main': [{ x: 60, y: 490 }, { x: 200, y: 490 }], 'relay:coil': [{ x: 330, y: 430 }, { x: 380, y: 430 }], 'relay:con': [{ x: 330, y: 490 }, { x: 380, y: 490 }], 'km:coil': [{ x: 430, y: 430 }, { x: 480, y: 430 }] },
+      loads: { [MACHINE]: sheet.load },
+      dense: 'X2',
+    },
+  };
+}
+
+function heaterPumpFloat(bin: PartType[]): CabinetChallengeDef {
   // Outputs spread along the bottom rail, so the things outside have room: heater X2, pump X3, float X4.
   const x4 = RAIL_MM - 2 * TERM_W;
   const x3 = Math.round(RAIL_MM / 2 - 1.5 * TERM_W);
@@ -91,7 +117,7 @@ export function cabinetSandbox(bin: PartType[]): CabinetChallengeDef {
         'km:main': [{ x: 40, y: 230 }, { x: 190, y: 230 }], 'km:coil': [{ x: 420, y: 330 }, { x: 470, y: 330 }],
         'km:aux': [{ x: 420, y: 270 }, { x: 470, y: 270 }], 'km:aux2': [{ x: 510, y: 270 }, { x: 510, y: 210 }],
         'relay:coil': [{ x: 320, y: 330 }, { x: 370, y: 330 }], 'relay:con': [{ x: 320, y: 230 }, { x: 370, y: 230 }],
-        psu: [{ x: 280, y: 170 }], 'patron:pwr': [{ x: 150, y: 330 }], 'patron:in': [{ x: 180, y: 270 }], 'patron:out': [{ x: 180, y: 330 }], sw: [{ x: 420, y: 200 }, { x: 470, y: 200 }], stop: [{ x: 420, y: 150 }], lamp: [{ x: 510, y: 330 }, { x: 510, y: 390 }],
+        psu: [{ x: 280, y: 170 }], 'patron:pwr': [{ x: 110, y: 330 }], 'patron:in': [{ x: 180, y: 270 }], 'patron:out': [{ x: 180, y: 330 }], sw: [{ x: 420, y: 200 }, { x: 470, y: 200 }], stop: [{ x: 420, y: 150 }], lamp: [{ x: 510, y: 330 }, { x: 510, y: 390 }],
       },
       loads: {
         E1: { box: { x: 25, y: 420, w: 120, h: 40 }, lines: [[[40, 390], [40, 420]], [[70, 390], [70, 420]], [[100, 390], [100, 420]], [[130, 390], [130, 420]]] },

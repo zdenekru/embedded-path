@@ -8,7 +8,7 @@
 
 import { t } from '../i18n';
 import { PARTS, isJumper, isPE, isQuad, isTerminal, termLabel } from './parts';
-import { bridged, devName, type CabinetState, type Device, type Wire } from './model';
+import { bridged, contactKey, devName, outKey, type CabinetState, type Device, type LoadDef, type Wire } from './model';
 import type { SimResult } from './sim';
 import { pad, type Pt } from './cabinetDraw';
 
@@ -63,6 +63,8 @@ export interface SchLayout {
   slots: Record<string, Pt[]>;
   /** Things outside the cabinet: a dashed box, and the lines from the strip terminals into it. */
   loads: Record<string, { box: { x: number; y: number; w: number; h: number }; lines: [number, number][][] }>;
+  /** A strip whose terminals sit close together: its name once, on the left, then only the terminals' own. */
+  dense?: string;
 }
 
 export interface Piece {
@@ -153,6 +155,8 @@ export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
       add(d, 'pwr', 'patron:pwr');
       add(d, 'in', 'patron:in');
       add(d, 'out', 'patron:out');
+      // Its analog terminals only where there is something for them.
+      if (layout.slots['patron:ana'] || st.wires.some((w) => [w.a, w.b].some((k) => /\.(AO|AI|AGND)$/.test(k) && k.startsWith(`${d.id}.`)))) add(d, 'ana', 'patron:ana');
     } else add(d, 'sym', d.type === 'sel' || d.type === 'start' ? 'sw' : d.type === 'lampRed' ? 'lamp' : d.type);
   }
   return out;
@@ -160,6 +164,9 @@ export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
 
 /** The contact mirror beside a coil, right-aligned so it ends before the coil. */
 const xrefs = (x: number, y: number, list: string[]): string => list.map((r, i) => `<text x="${x - 14}" y="${y + 14 + i * 8}" class="xref" text-anchor="end">${r}</text>`).join('');
+
+/** The leftmost terminal of a strip. */
+const st0 = (layout: SchLayout, strip: string): string => Object.entries(layout.fixed).filter(([id]) => id.startsWith(strip)).sort((a, b) => a[1].x - b[1].x)[0]?.[0] ?? '';
 
 /** Each piece's symbol, and where its terminals are. */
 function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, refs: Record<string, string[]>): string {
@@ -175,7 +182,9 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
       P('t2', x, y, d.fixed ? dir : -1);
       P('b2', x, y, dir);
     }
-    let s = sTerm(x, y, devName(d));
+    const dense = d.fixed && layout.dense === d.name;
+    let s = sTerm(x, y, dense ? d.label ?? '' : devName(d));
+    if (dense && d.id === st0(layout, d.name)) s += T(x - 20, y + 3, d.name, 'nm');
     // A PE block clamps onto its rail: the protective earth symbol beside it says so.
     if (isPE(d.type)) s += `<g><title>${t('Joined to the DIN rail it sits on', 'Spojená s DIN lištou, na které sedí')}</title>${L(x - 3.4, y, x - 9, y)}${L(x - 9, y - 4.5, x - 9, y + 4.5)}${L(x - 11.5, y - 3, x - 11.5, y + 3)}${L(x - 14, y - 1.5, x - 14, y + 1.5)}</g>`;
     // The feed comes in from outside: a stub away from where the wires go.
@@ -279,6 +288,7 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
       };
       if (pc.part === 'pwr') return box(1, '24 V') + pin('P24', 0, -1) + pin('GND', 0, 1);
       if (pc.part === 'in') return box(4, 'DI') + [1, 2, 3, 4].map((i) => pin(`DI${i}`, i - 1, -1)).join('') + pin('DIGND', 0, 1);
+      if (pc.part === 'ana') return box(2, '0–10 V') + pin('AI', 0, -1) + pin('AO', 1, -1) + pin('AGND', 0, 1);
       return box(5, 'DO · NPN') + pin('FBD', 0, -1) + [1, 2, 3, 4].map((i) => pin(`DO${i}`, i, -1)).join('') + pin('DOGND', 0, 1);
     }
     case 'psu':
@@ -365,6 +375,35 @@ function frame(title: string): string {
   return s;
 }
 
+/** A machine for the PLC: its contacts and loads hang on one +24 V line inside its box, each over its own terminal. */
+function machineBox(st: CabinetState, l: LoadDef, layout: SchLayout, g: SchLayout['loads'][string]): string {
+  const { x, y, w, h } = g.box;
+  const io = l.io!;
+  const at = (pin: string): number => layout.fixed[pin.split('.')[0]]?.x ?? x;
+  const bus = y + 26;
+  const end = y + h;
+  const cy = (bus + end) / 2 + 2;
+  const top = [...io.di, ...io.out].map((k) => at(k.pin));
+  let s = `<g class="sch-load">${g.lines.map((pts) => `<path d="${pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join(' ')}"/>`).join('')}`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="load-box" stroke-dasharray="4 3"/>` + T(x + 6, y + 12, l.name, 'tl') + T(x + 6, y + 21, '+24 V', 'tn')
+    + L(at(io.plus), bus, Math.max(at(io.plus), ...top), bus) + L(at(io.plus), bus, at(io.plus), end);
+  for (const c of io.di) {
+    const cx = at(c.pin);
+    s += L(cx, bus, cx, cy - 20) + sNO(cx, cy, { closed: Boolean(st.inputs[contactKey(c.n)]) }) + L(cx, cy + 20, cx, end) + T(cx + 3, bus + 10, c.sym, 'tn');
+  }
+  for (const o of io.out) {
+    const cx = at(o.pin);
+    s += L(cx, bus, cx, cy - 7) + `<rect x="${cx - 8}" y="${cy - 7}" width="16" height="14" class="${st.out[outKey(l, o.n)] === 'on' ? 'on' : ''}"/>` + L(cx, cy + 7, cx, end) + T(cx + 3, bus + 10, o.sym, 'tn');
+  }
+  for (const a of [io.ai, io.ao]) {
+    if (!a) continue;
+    const cx = at(a.pin);
+    s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'U', 'tl') + L(cx, cy + 9, cx, end) + T(cx - 8, cy - 13, a.sym, 'tn');
+  }
+  if (io.zero) s += L(at(io.zero), end - 14, at(io.zero), end) + L(at(io.zero) - 7, end - 14, at(io.zero) + 7, end - 14);
+  return `${s}</g>`;
+}
+
 /** The loads outside, as dashed boxes with their symbol inside. */
 function loads(st: CabinetState, layout: SchLayout): string {
   let s = '';
@@ -372,6 +411,10 @@ function loads(st: CabinetState, layout: SchLayout): string {
     const g = layout.loads[l.id];
     if (!g) continue;
     const { x, y, w, h } = g.box;
+    if (l.io) {
+      s += machineBox(st, l, layout, g);
+      continue;
+    }
     const on = l.kind === 'float' ? Boolean(l.input && st.inputs[l.input]) : st.out[l.id] === 'on';
     const cls = on ? 'hot' : st.out[l.id] === 'part' ? 'warm' : '';
     s += `<g class="sch-load">${g.lines.map((pts) => `<path d="${pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join(' ')}"/>`).join('')}`;

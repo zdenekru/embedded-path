@@ -7,7 +7,21 @@ import { StRun, type StErr, type StProgram } from './st';
 /** The analog terminals work in volts, 0–10 V in 4096 steps (12 bits). */
 const adc = (v: number): number => Math.round((Math.min(10, Math.max(0, Number.isFinite(v) ? v : 0)) / 10) * 4095) / 409.5;
 
+/** The wiring between the PLC and the machine, as it is in the player's cabinet. */
+export interface Link {
+  /** The PLC has its 24 V. */
+  on: boolean;
+  /** What its inputs really see, and which of the machine's loads really run. */
+  di: boolean[];
+  out: boolean[];
+  /** Whether the 0–10 V wires arrive. */
+  ai: boolean;
+  ao: boolean;
+}
+
 export class Rig {
+  /** Left out: wired as it should be (a goal's scene). */
+  link: Link | null = null;
   /** A ladder program's bits, timers and counters. */
   plc: PlcState = freshPlc();
   /** Structured Text: the program at work. Null with a ladder. */
@@ -41,20 +55,31 @@ export class Rig {
     return new Rig(plant, prog).wait(50);
   }
 
+  /** The program is at work: in RUN, and the PLC has power. */
+  get live(): boolean {
+    return this.run && (this.link?.on ?? true);
+  }
   /** The outputs as they are at the terminals: all off in STOP. */
   get out(): boolean[] {
-    return this.run ? this.st?.out ?? outputs(this.plc) : [false, false, false, false];
+    return this.live ? this.st?.out ?? outputs(this.plc) : [false, false, false, false];
   }
   /** Volts on AO1. */
   get ao(): number {
-    return this.run && this.st ? adc(this.st.ao) : 0;
+    return this.live && this.st ? adc(this.st.ao) : 0;
   }
   /** Volts on AI1. */
   get ai(): number {
-    return adc(this.plant.ai?.(this.m) ?? 0);
+    return this.link && !this.link.ai ? 0 : adc(this.plant.ai?.(this.m) ?? 0);
   }
   get di(): boolean[] {
-    return this.plant.read(this.m);
+    return this.link?.di ?? this.plant.read(this.m);
+  }
+  /** What reaches the machine of the outputs, and of AO1. */
+  get works(): boolean[] {
+    return this.link?.out ?? this.out;
+  }
+  get volts(): number {
+    return this.link && !this.link.ao ? 0 : this.ao;
   }
   /** Output n (1–4). */
   on(n: number): boolean {
@@ -63,11 +88,11 @@ export class Rig {
 
   /** One scan of the PLC, then the machine moves on by as much. */
   tick(): void {
-    if (this.run) {
+    if (this.live) {
       if (this.st) this.st.scan(this.di, this.ai, SCAN_MS);
       else scan(this.ladder, this.plc, this.di);
     }
-    this.plant.step(this.m, this.out, SCAN_MS, this.ao);
+    this.plant.step(this.m, this.works, SCAN_MS, this.volts);
     this.now += SCAN_MS;
   }
 

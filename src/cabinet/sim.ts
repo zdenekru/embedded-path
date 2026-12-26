@@ -9,7 +9,7 @@ import { t } from '../i18n';
 
 const nice = (x: number): string => String(Math.round(x * 10) / 10);
 import { COLOR, PARTS, clampMax, clampRange, hasLever, isBreaker, isCoil, isJumper, isLamp, isPE, isRcd, isTerminal, size, sizeFor, termLabel, type WireColor } from './parts';
-import { bridged, devName, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
+import { bridged, contactKey, devName, outKey, railNode, splitKey, type CabinetState, type Device, type LoadDef, type LoadKind, type Src } from './model';
 
 export interface UnionFind {
   f(k: string): string;
@@ -94,6 +94,8 @@ export function nets(st: CabinetState, mode: 'state' | 'prot' = 'state'): UnionF
   for (const w of st.wires) uf.u(w.a, w.b);
   // A float switch outside is a contact between its two terminals: closed while the water is up.
   for (const l of st.setup.loads) if (l.kind === 'float' && (mode === 'prot' || (l.input && st.inputs[l.input]))) uf.u(l.pins[0], l.pins[1]);
+  // A machine's contacts: each between the strip's + and its own terminal.
+  for (const l of st.setup.loads) for (const c of l.io?.di ?? []) if (mode === 'prot' || st.inputs[contactKey(c.n)]) uf.u(l.io!.plus, c.pin);
   // A short in a load's cable: its first two cores touch (L and N, or two phases).
   if (mode === 'state') for (const l of st.setup.loads) if (l.fault && st.inputs[l.fault]) uf.u(l.pins[0], l.pins[1]);
   return uf;
@@ -183,9 +185,9 @@ export const INRUSH = 7;
 /** Running current of a pump outside (0.55 kW, 230 V) unless its load says otherwise, A. */
 export const PUMP_A = 4;
 /** Running current of each kind of load when its def gives none, A (three-phase: per phase). */
-export const LOAD_A: Record<LoadKind, number> = { heater3: 13, heater1: 8.7, pump1: PUMP_A, motor3: 4.8, xfmr: 4.3, coil: 0, led24: 0, float: 0 };
+export const LOAD_A: Record<LoadKind, number> = { heater3: 13, heater1: 8.7, pump1: PUMP_A, motor3: 4.8, xfmr: 4.3, coil: 0, led24: 0, float: 0, plant: 0 };
 /** Switch-on current of each kind, × its running current: motors about 7, a transformer's core up to 15 and more. */
-export const LOAD_INRUSH: Record<LoadKind, number> = { heater3: 1, heater1: 1, pump1: INRUSH, motor3: INRUSH, xfmr: 15, coil: 1, led24: 1, float: 1 };
+export const LOAD_INRUSH: Record<LoadKind, number> = { heater3: 1, heater1: 1, pump1: INRUSH, motor3: INRUSH, xfmr: 15, coil: 1, led24: 1, float: 1, plant: 1 };
 /** A jammed motor draws this many times its rated current. */
 export const JAM = 1.2;
 /**
@@ -478,7 +480,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
         break;
       }
     }
-    // A PLC reads its inputs and sets its outputs: here by its DirectSwitch, DOx follows DIx with no program.
+    // A PLC reads its inputs and sets its outputs: as its program says (po), or with none by its DirectSwitch, DOx follows DIx.
     if (!changed) {
       for (const d of st.devs) {
         if (d.type !== 'patron') continue;
@@ -491,8 +493,9 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
         // Supply the wrong way round: protected, it just stays off.
         d.st.lit = !d.st.burnt && at('P24') === 'P24' && at('GND') === 'M0';
         d.st.din = d.st.lit && at('DIGND') === 'M0' ? [1, 2, 3, 4].reduce((m, i) => (at(`DI${i}`) === 'P24' ? m | (1 << (i - 1)) : m), 0) : 0;
-        if (d.st.din !== (d.st.dout ?? 0)) {
-          d.st.dout = d.st.din;
+        const want = d.st.lit ? d.st.po ?? d.st.din : 0;
+        if (want !== (d.st.dout ?? 0)) {
+          d.st.dout = want;
           changed = true;
           break;
         }
@@ -521,7 +524,18 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
   }
   for (const l of st.setup.loads) {
     if (l.kind === 'float') continue;
-    if (l.kind === 'led24') {
+    if (l.io) {
+      // A machine: each load runs while its terminal is pulled to 0 V; an analog wire counts once both ends share a 0 V.
+      const io = l.io;
+      const at = (k: string): Src | null => potential(srcs, uf, k);
+      const fed = at(io.plus) === 'P24';
+      for (const o of io.out) st.out[outKey(l, o.n)] = fed && at(o.pin) === 'M0' ? 'on' : 'off';
+      const a = st.devs.find((d) => d.type === 'patron');
+      const ref = fed && Boolean(a?.st.lit) && at(`${a!.id}.AGND`) === 'M0' && Boolean(io.zero) && at(io.zero!) === 'M0';
+      const joined = (pin: string, term: string): boolean => ref && uf.f(pin) === uf.f(`${a!.id}.${term}`) && at(pin) === null;
+      if (io.ai) st.out[outKey(l, 'ai')] = joined(io.ai.pin, 'AI') ? 'on' : 'off';
+      if (io.ao) st.out[outKey(l, 'ao')] = joined(io.ao.pin, 'AO') ? 'on' : 'off';
+    } else if (l.kind === 'led24') {
       // A 24 V LED light cares which way round it is: plus on its first pin.
       const [p, m] = l.pins.map((k) => potential(srcs, uf, k));
       st.out[l.id] = p === 'P24' && m === 'M0' ? 'on' : p === 'M0' && m === 'P24' ? 'rev' : 'off';
@@ -539,7 +553,7 @@ function settle(st: CabinetState): SimResult & { was: Record<string, string> } {
 
 /* ------------------------------------------------------------------ wire checks */
 
-export type WireKind = 'PE' | 'N' | 'dc' | 'feed' | 'power' | 'control' | 'open';
+export type WireKind = 'PE' | 'N' | 'dc' | 'analog' | 'feed' | 'power' | 'control' | 'open';
 
 export interface WireCheck {
   kind: WireKind;
@@ -567,6 +581,7 @@ export function kindName(k: WireKind, pole: WireCheck['pole'] = null): string {
     case 'PE': return t('protective earth', 'ochranný vodič');
     case 'N': return t('neutral', 'střední vodič');
     case 'dc': return t('DC control circuit (24 V)', 'ovládací obvod DC (24 V)');
+    case 'analog': return t('analog signal, 0–10 V DC', 'analogový signál 0–10 V DC');
     case 'feed': return t('power, before any breaker', 'silový, ještě před jističem');
     case 'power': return t('power circuit', 'silový obvod');
     case 'control': return t('AC control circuit', 'ovládací obvod AC');
@@ -612,6 +627,8 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
   for (const k of [...st.cores.map((c) => c.term), ...st.wires.flatMap((w) => [w.a, w.b])]) perTerm[k] = (perTerm[k] ?? 0) + 1;
   /** Nets that feed a power supply: a wire from a breaker through a terminal block to it may be the shared trunk of power and control. */
   const psuNets = new Set(st.devs.filter((d) => d.type === 'psu').map((d) => uf.f(`${d.id}.L`)));
+  /** Nets of the 0–10 V signals: from a PLC's analog terminal or a machine's. */
+  const analog = new Set([...st.devs.filter((d) => d.type === 'patron').flatMap((d) => [`${d.id}.AI`, `${d.id}.AO`]), ...st.setup.loads.flatMap((l) => [l.io?.ai?.pin, l.io?.ao?.pin])].filter((k): k is string => Boolean(k)).map((k) => uf.f(k)));
   const passes = (d: Device | undefined): boolean => Boolean(d && (isBreaker(d.type) || isTerminal(d.type)));
   const res: Record<string, WireCheck> = {};
   const peWires: string[] = [];
@@ -661,6 +678,12 @@ export function wireChecks(st: CabinetState): Record<string, WireCheck> {
       if (kind === 'control' && psuNets.has(r) && ends.every((e) => passes(e.d))) also = ['black'];
       need = Math.max(sizeFor(p.rating ?? 0), kind === 'control' ? 0.75 : 0);
       if (kind === 'power') powerNeed = Math.max(powerNeed, need);
+    } else if (analog.has(r)) {
+      // A signal of the 24 V side: blue like the rest of it; red passes as for any other plus.
+      kind = 'analog';
+      color = 'dblue';
+      also = ['red'];
+      need = 0.5;
     }
     res[w.id] = { kind, prot, color, also, pole, need, ok: true, problems: [], twin: [w.a, w.b].some((k) => perTerm[k] > 1) };
     for (const e of ends) {
@@ -718,6 +741,8 @@ export const press = (type: 'start' | 'stop', on: boolean): Step => each((d) => 
 export const selector = (name: string, on: boolean): Step => each((d) => void (d.type === 'sel' && d.name === name && (d.st.on = on)));
 export const allSelectors = (on: boolean): Step => each((d) => void (d.type === 'sel' && (d.st.on = on)));
 export const input = (id: string, on: boolean): Step => (st) => void (st.inputs[id] = on);
+/** What the PLC's program does: these outputs on (bit 0 = DO1). */
+export const program = (mask: number): Step => each((d) => void (d.type === 'patron' && (d.st.po = mask)));
 export const feed = (on: boolean): Step => (st) => void (st.feed = on);
 export const breakers = (type: Device['type'], on: boolean): Step => each((d) => void (d.type === type && (d.st.on = on)));
 /** Rails that carry PE: a PE terminal block on it (or, in a metal cabinet, on any rail) brings it. */

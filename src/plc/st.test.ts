@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLC_PRACTICE, plcId } from '../practice/plcPractice';
-import { ANALOG_PLANTS, FREE_PLANTS, freePlants, kitLangs, plcKit, plcSandbox, type PlcChallengeDef } from './plcChallenges';
+import { ANALOG_PLANTS, BARE, FREE_PLANTS, freePlants, kitLangs, plcKit, plcSandbox, type PlcChallengeDef } from './plcChallenges';
 import { Rig } from './rig';
 import { StRun, WORDS, compile, tokens, type Word } from './st';
 import { ST_LEVELS } from './stChallenges';
@@ -241,16 +241,16 @@ describe('Structured Text levels and challenges', () => {
     for (const d of ST_LEVELS) for (const w of d.fresh ?? []) expect(d.words, d.id).toContain(w);
   });
 
-  it('offers the workshop the languages and machines that are known', () => {
+  it('offers the free cabinet the languages and machines that are known', () => {
+    expect(freePlants(plcKit(() => false))).toEqual([]);
     const st = plcKit((id) => id === 'st-first');
     expect(kitLangs(st)).toEqual(['st']);
-    expect(freePlants(st, 'st')).toEqual(FREE_PLANTS);
-    expect(plcSandbox(st).lang).toBe('st');
+    expect(freePlants(st)).toEqual(FREE_PLANTS);
     const all = plcKit(() => true);
     expect(kitLangs(all)).toEqual(['ladder', 'st']);
-    expect(freePlants(all, 'ladder')).toEqual(FREE_PLANTS);
-    expect(plcSandbox(all, 'oven', 'st').plant.id).toBe('oven');
-    expect(plcSandbox(all, 'oven', 'ladder').plant.id).toBe(FREE_PLANTS[0].id);
+    expect(freePlants(all)).toEqual([...FREE_PLANTS, ...ANALOG_PLANTS]);
+    expect(plcSandbox(all, ANALOG_PLANTS[0], 'st').plant).toBe(ANALOG_PLANTS[0]);
+    expect(plcSandbox(all, null, 'ladder').plant).toBe(BARE);
   });
 
   it('draws every machine in every state it gets into', () => {

@@ -21,7 +21,6 @@ const NAMES: Record<ProjectKind, string> = {
   sandbox: t('Sandbox', 'Sandbox'),
   'pcb-maker': t('PCB Maker', 'Návrhář DPS'),
   cabinet: t('Cabinet', 'Rozvodnice'),
-  plc: t('PLC Workshop', 'Dílna PLC'),
 };
 
 /** Save the project to a file, open one: two buttons for the top bar. */

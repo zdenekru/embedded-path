@@ -2,7 +2,7 @@
  * The Structured Text levels of three hexes: Structured Text 1 (STA: words instead of rungs),
  * 2 (STB: numbers, time and steps) and 3 (STC: volts, arrays and blocks of one's own), with their
  * off-shoots. Which level is where: src/map/hexes.ts. Every level opens a few words of the language
- * (`fresh`); what a player has met stays available in every later level and in the workshop.
+ * (`fresh`); what a player has met stays available in every later level and in the free cabinet.
  */
 
 import type { KnowledgeCard } from '../challenge/challenges';
@@ -286,7 +286,7 @@ const ST1: PlcChallengeDef[] = [
     intro: {
       kicker: t('A new language', 'Nový jazyk'),
       headline: t('Structured Text', 'Strukturovaný text'),
-      body: t('The same Patron, the same machines, but you write the program instead of drawing it. Type it, or tap the words on the left and have them written for you. Every level adds a few words, and you keep them.', 'Stejný Patron, stejné stroje, jen program píšeš, místo abys ho kreslil. Piš na klávesnici, nebo klepej na slova v nabídce a napíšou se sama. Každá úroveň přidá pár slov a ta ti zůstanou.'),
+      body: t('The same Patron, the same machines, but you write the program instead of drawing it. Type it, or tap the words in the list and have them written for you. Every level adds a few words, and you keep them.', 'Stejný Patron, stejné stroje, jen program píšeš, místo abys ho kreslil. Piš na klávesnici, nebo klepej na slova v nabídce a napíšou se sama. Každá úroveň přidá pár slov a ta ti zůstanou.'),
       tools: [t('A text editor with a word palette', 'Textový editor s nabídkou slov'), t('Values behind the lines while it runs', 'Hodnoty za řádky, když program běží')],
       knowledge: [t('Statements, := and the semicolon', 'Příkazy, := a středník'), t('NOT', 'NOT')],
     },
@@ -782,7 +782,7 @@ const ST3: PlcChallengeDef[] = [
 
 export const ST_LEVELS: PlcChallengeDef[] = [...ST1, ...ST2, ...ST3];
 
-/** The words a player has met: every level finished adds its own, for all later levels and the workshop. */
+/** The words a player has met: every level finished adds its own, for all later levels and the free cabinet. */
 export function stWords(completed: (id: string) => boolean): Set<Word> {
   return new Set(ST_LEVELS.filter((d) => completed(d.id)).flatMap((d) => d.words ?? []));
 }

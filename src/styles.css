@@ -4596,13 +4596,78 @@ body.col-resizing .maker-workbench .panel {
 .cab-bench {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: 280px minmax(0, var(--cab-a, 1.05fr)) 8px minmax(0, var(--cab-b, 1fr));
-  column-gap: 6px;
-  row-gap: 12px;
-  padding: 12px;
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px 12px;
+}
+.cab-side {
+  flex: 0 0 280px;
+}
+.cab-win {
+  container: win / inline-size;
+}
+@container win (max-width: 600px) {
+  .cab-panel .panel-sub,
+  .cab-sch-panel .panel-sub {
+    display: none;
+  }
+}
+.cab-win > .hint.row {
+  position: static;
+  flex: none;
+  border-radius: 0;
+  border-top: 1px solid var(--border);
+  box-shadow: none;
+}
+/* The windows share the room beside the parts; the dividers between them move it about. */
+.cab-win {
+  flex: var(--w, 1) 1 0;
+  min-width: 0;
+}
+.cab-win.closed,
+.cab-split[hidden],
+.cab-bench.only-code .cab-side {
+  display: none;
+}
+.cab-bench > .toast {
+  top: 62px;
+  z-index: 20;
+  width: max-content;
+  max-width: min(560px, calc(100% - 40px));
+}
+.cab-tabs {
+  display: flex;
+  justify-content: flex-start;
+  padding: 10px 12px 0;
+}
+.cab-tabs .tab {
+  flex: none;
+  height: 32px;
+  padding: 0 18px;
+}
+.cab-tabs .tab.on {
+  background: var(--topbar);
+  border-color: var(--topbar);
+  color: var(--topbar-text);
+}
+.cab-tabs .tab[hidden] {
+  display: none;
+}
+.cab-tabs .tab.fresh:not(.on) {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: tab-fresh 1.2s ease-in-out infinite alternate;
+}
+@keyframes tab-fresh {
+  to { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cab-tabs .tab.fresh:not(.on) { animation: none; }
 }
 .cab-split {
+  flex: none;
+  width: 8px;
   cursor: col-resize;
   border-radius: 4px;
   position: relative;
@@ -4662,15 +4727,6 @@ body.col-resizing .maker-workbench .panel {
   height: auto;
   min-height: 44px;
   gap: 8px;
-}
-.cab-right {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-}
-.cab-sch-panel {
-  flex: 1;
 }
 .cab-goals-panel {
   background: var(--surface);
@@ -5066,19 +5122,9 @@ body.col-resizing .maker-workbench .panel {
   stroke: var(--accent);
 }
 
-/* No room for both drawings side by side: tabs switch between them. */
-@media (max-width: 1100px) {
-  .cab-tabs {
-    display: flex;
-  }
-  .cab-bench {
-    grid-template-columns: 240px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .cab-split,
-  .cab-bench:not([data-view='sch']) .cab-right,
-  .cab-bench[data-view='sch'] .cab-panel {
-    display: none;
+@media (max-width: 1249px) {
+  .cab-side {
+    flex-basis: 236px;
   }
 }
 @media (min-width: 901px) {
@@ -5092,16 +5138,30 @@ body.col-resizing .maker-workbench .panel {
    it; the third tab has the whole wire tool and the details of what is selected. */
 @media (max-width: 900px) {
   .cab-bench {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    row-gap: 8px;
+    flex-direction: column;
+    gap: 8px;
     padding: 8px;
   }
-  .cab-bench[data-view='info'],
-  .cab-bench[data-view='sch'] {
-    grid-template-rows: minmax(0, 1fr);
+  .cab-side {
+    flex: none;
   }
-  .cab-bench[data-view='info'] .cab-panel,
+  .cab-bench[data-view='info'] .cab-side {
+    flex: 1;
+    min-height: 0;
+  }
+  .cab-tabs {
+    gap: 4px;
+    padding: 8px 8px 0;
+  }
+  .cab-tabs .tab {
+    flex: 1 1 auto;
+    height: 38px;
+    padding: 0 6px;
+  }
+  .cab-bench > .toast {
+    top: 14px;
+  }
+  .cab-bench[data-view='code'] .cab-side,
   .cab-bench[data-view='info'] .cab-bin,
   .cab-bench[data-view='sch'] .cab-side,
   .cab-bench[data-view='cab'] .cab-info,
@@ -5248,19 +5308,129 @@ body.col-resizing .maker-workbench .panel {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr) minmax(320px, 400px);
-  gap: 12px;
-  padding: 12px;
+  grid-template-columns: 220px minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-rows: minmax(0, 1fr);
+}
+.plc-side {
+  border-right: 1px solid var(--border);
+}
+.plc-right {
+  border-left: 1px solid var(--border);
 }
 .plc-side,
 .plc-prog,
 .plc-right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   background: var(--surface);
 }
-.plc-bench .panel-head {
-  background: var(--surface-2);
+.plc-right-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 0 12px;
+  font-size: 13px;
+}
+/* The Code window: a bar with the PLC's switches, the editor, the hint. Its own width decides what fits side by side. */
+.code-win,
+.code-slot {
+  background: var(--surface);
+}
+.code-slot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container: code / inline-size;
+}
+.code-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.code-bar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 44px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.code-edit {
+  display: flex;
+  gap: 6px;
+}
+.code-lang {
   color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.plc-views {
+  display: none;
+}
+.plc-views .plc-mode {
+  letter-spacing: 0;
+}
+.plc-views .plc-mode.on {
+  background: var(--accent);
+  color: #fff;
+}
+.code-note {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 460px;
+  padding: 22px;
+  overflow: auto;
+}
+.code-note p {
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.code-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  font: 14px var(--font);
+  cursor: pointer;
+}
+.code-choice span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.code-choice.on,
+.code-choice:not(:disabled):hover {
+  border-color: var(--accent);
+}
+.code-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.goals .goal-phase {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.goals .goal-phase.met {
+  color: var(--good);
+}
+.goals .goal-phase:not(:first-child) {
+  margin-top: 6px;
+}
+.goals li.later {
+  opacity: 0.55;
 }
 .plc-palette {
   overflow: auto;
@@ -5434,7 +5604,7 @@ body.col-resizing .maker-workbench .panel {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.plc-prog .plc-hint {
+.code-body > .plc-hint {
   position: static;
   flex: none;
   max-width: none;
@@ -5799,13 +5969,16 @@ body.col-resizing .maker-workbench .panel {
   background: color-mix(in srgb, var(--good) 35%, transparent);
 }
 
-@media (max-width: 1100px) {
-  .plc-tabs {
+@container code (max-width: 959px) {
+  .plc-views {
     display: flex;
   }
   .plc-bench {
-    grid-template-columns: 230px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .plc-side,
+  .plc-right {
+    border: 0;
   }
   .plc-bench[data-view='prog'] .plc-right,
   .plc-bench[data-view='machine'] .plc-side,
@@ -5822,22 +5995,27 @@ body.col-resizing .maker-workbench .panel {
   }
 }
 
-/* Phones: the program on top, the elements in a strip under it, and what is selected under that. */
-@media (max-width: 900px) {
+/* A narrow window or a phone: the program on top, the elements in a strip under it, and what is selected under that. */
+@container code (max-width: 619px) {
   .plc-bench,
   .plc-bench[data-view='machine'] {
     grid-template-columns: minmax(0, 1fr);
-    padding: 8px;
-    gap: 8px;
   }
   .plc-bench[data-view='prog'] {
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .plc-side {
     order: 1;
+    border-top: 1px solid var(--border);
   }
-  .plc-side .panel-head {
+  .code-lang {
     display: none;
+  }
+  .code-bar {
+    column-gap: 6px;
+  }
+  .code-bar .plc-mode {
+    padding: 0 10px;
   }
   .plc-palette {
     display: flex;
