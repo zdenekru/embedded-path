@@ -63,6 +63,8 @@ export interface Plant {
   ai?(s: PlantState): number;
   /** Move the machine on by dt ms with these outputs (`ao`: volts on AO1). */
   step(s: PlantState, out: readonly boolean[], dt: number, ao?: number): void;
+  /** The output (1–4) that rings a bell. */
+  bell?: number;
   /** What went wrong with the machine, if anything did. */
   fault?(s: PlantState): string | null;
   /** The picture, in a 400 × 250 box. Controls carry data-ctl. */
@@ -145,6 +147,8 @@ export interface PanelOut {
   sym: string;
   name: string;
   kind: 'lamp' | 'motor' | 'fan' | 'horn';
+  /** It is a bell: it can be heard. */
+  bell?: boolean;
   tint?: Tint;
 }
 
@@ -166,6 +170,7 @@ export function panel(id: string, title: string, ins: PanelIn[], outs: PanelOut[
     inputs: ins.map((x, i) => ({ n: i + 1, sym: x.sym, name: `${x.name} (${x.kind === 'switch' ? (x.nc ? t('contact, NC: 0 at I', 'kontakt, rozpínací: v poloze I je 0') : t('switch', 'přepínač')) : x.nc ? t('button, NC', 'tlačítko, rozpínací') : t('button, NO', 'tlačítko, spínací')})` })),
     outputs: outs.map((x, i) => ({ n: i + 1, sym: x.sym, name: x.name })),
     controls: [...ins.map((x, i): Control => ({ key: `i${i + 1}`, label: `${x.sym} ${x.name}`, kind: x.kind === 'switch' ? 'tap' : 'hold' })), ...(cut >= 0 ? [{ key: 'cut', label: t(`Cut the wire of ${ins[cut].sym}`, `Přestřihnout vodič k ${ins[cut].sym}`), kind: 'tap' } as Control] : []), ...(an.knob ? dialSteps('pot', an.knob.sym) : [])],
+    ...(outs.some((x) => x.bell) && { bell: outs.findIndex((x) => x.bell) + 1 }),
     ain: an.knob,
     aout: an.out,
     fresh: (): PlantState => (an.knob ? { pot: 0 } : {}),

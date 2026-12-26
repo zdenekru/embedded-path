@@ -295,7 +295,7 @@ const lastWins: PlcChallengeDef = {
   brief: t('The bell H1 (DO1) should ring with either button: S1 (DI1) at the front door or S2 (DI2) at the back. A colleague gave each button a rung of its own, both with the coil DO1. In RUN only the back door works. Watch the rungs while you hold S1, then put the program right.', 'Zvonek H1 (DO1) má zvonit na kterékoli tlačítko: S1 (DI1) u předních dveří i S2 (DI2) u zadních. Kolega dal každému tlačítku vlastní příčku, obě s cívkou DO1. V RUN fungují jen zadní dveře. Drž S1, sleduj příčky a pak program oprav.'),
   success: t('One output, one coil. Whatever may switch it on goes side by side in front of it.', 'Jeden výstup, jedna cívka. Všechno, co ji smí zapnout, patří vedle sebe před ni.'),
   knowledge: [K_SCAN, K_FINDING, K_LADDER],
-  plant: panel('panel-bell', t('Doorbell', 'Zvonek'), [{ sym: 'S1', name: t('front door', 'přední dveře'), kind: 'button', tint: 'white' }, { sym: 'S2', name: t('back door', 'zadní dveře'), kind: 'button', tint: 'white' }], [{ sym: 'H1', name: t('bell', 'zvonek'), kind: 'horn' }]),
+  plant: panel('panel-bell', t('Doorbell', 'Zvonek'), [{ sym: 'S1', name: t('front door', 'přední dveře'), kind: 'button', tint: 'white' }, { sym: 'S2', name: t('back door', 'zadní dveře'), kind: 'button', tint: 'white' }], [{ sym: 'H1', name: t('bell', 'zvonek'), kind: 'horn', bell: true }]),
   pal: BASE,
   start: 'DI1 = DO1\nDI2 = DO1',
   goals: [

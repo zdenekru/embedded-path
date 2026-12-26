@@ -141,6 +141,52 @@ export function playChime(): void {
   });
 }
 
+/** The electric bell, while it rings. */
+let bell: { ac: AudioContext; src: AudioBufferSourceNode; out: GainNode } | null = null;
+let bellSound: AudioBuffer | null = null;
+
+/** Half a second of a hammer beating a metal bell 20 times a second. Every tone fits in whole, so it loops without a seam. */
+function bellBuffer(ac: AudioContext): AudioBuffer {
+  if (bellSound && bellSound.sampleRate === ac.sampleRate) return bellSound;
+  const len = Math.round(ac.sampleRate / 2);
+  bellSound = ac.createBuffer(1, len, ac.sampleRate);
+  const data = bellSound.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    const at = i / ac.sampleRate;
+    const hit = at % 0.05;
+    const beat = Math.min(1, hit / 0.0015) * (0.25 + 0.75 * Math.exp(-hit / 0.018));
+    let v = 0;
+    for (const [f, a] of [[1860, 0.5], [2794, 0.3], [4438, 0.25], [6122, 0.12]]) v += a * Math.sin(2 * Math.PI * f * at);
+    data[i] = v * beat;
+  }
+  return bellSound;
+}
+
+/** An electric doorbell: rings for as long as it is on, then dies away. */
+export function setBell(on: boolean): void {
+  if (!on || !store.get().settings.sound) {
+    if (!bell) return;
+    const { ac, src, out } = bell;
+    bell = null;
+    const at = ac.currentTime;
+    out.gain.cancelScheduledValues(at);
+    out.gain.setTargetAtTime(0, at, 0.08);
+    src.stop(at + 0.5);
+    return;
+  }
+  if (bell) return;
+  const ac = audio();
+  if (!ac) return;
+  const src = ac.createBufferSource();
+  src.buffer = bellBuffer(ac);
+  src.loop = true;
+  const out = ac.createGain();
+  out.gain.value = 0.12;
+  src.connect(out).connect(ac.destination);
+  src.start();
+  bell = { ac, src, out };
+}
+
 /** The running motor's hum, while one is on: its nodes, to ramp down and stop. */
 let hum: { stop(): void; level(n: number): void } | null = null;
 

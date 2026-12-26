@@ -8,7 +8,7 @@ import { t } from '../i18n';
 import { iconButton } from '../ui/chrome';
 import { h, s, fragment } from '../ui/dom';
 import { ICONS } from '../ui/icons';
-import { playClick } from '../ui/sound';
+import { playClick, setBell } from '../ui/sound';
 import { store } from '../state/store';
 import type { Hint } from './editor';
 import { readFbd } from './fbd';
@@ -255,6 +255,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
       stopBtn.setAttribute('aria-pressed', String(!rig.run));
       bench.classList.toggle('running', run);
     }
+    if (def.plant.bell) setBell(rig.works[def.plant.bell - 1]);
     ed.paint(run);
     const di = rig.di;
     const out = rig.out;
@@ -362,6 +363,7 @@ export function codePanel(def: PlcChallengeDef, saveId: string, host: CodeHost):
     },
     destroy() {
       cancelAnimationFrame(frame);
+      setBell(false);
       ed.destroy();
       window.removeEventListener('blur', release);
     },

@@ -434,7 +434,7 @@ const ST1: PlcChallengeDef[] = [
     brief: t('The bell P1 (DO1) should ring while either of two buttons is held: S1 (DI1) at the gate or S2 (DI2) at the door. Only the door works. The program loads without a complaint, so the mistake is in what it says. Switch to RUN, hold S1 and read the values behind the lines.', 'Zvonek P1 (DO1) má zvonit, dokud někdo drží kterékoli z tlačítek: S1 (DI1) u branky nebo S2 (DI2) u dveří. Fungují jen dveře. Program se nahraje bez výhrad, chyba je tedy v tom, co říká. Přepni do RUN, drž S1 a čti hodnoty za řádky.'),
     success: t('The second IF always wrote the last word. One output, one place that decides it.', 'Druhý IF měl vždycky poslední slovo. Jeden výstup, jedno místo, které o něm rozhoduje.'),
     knowledge: [K_ELSE, K_LOGIC],
-    plant: panel('st-fix-order', t('Bell', 'Zvonek'), [{ sym: 'S1', name: t('gate', 'branka'), kind: 'button' }, { sym: 'S2', name: t('door', 'dveře'), kind: 'button', tint: 'white' }], [{ sym: 'P1', name: t('bell', 'zvonek'), kind: 'horn' }]),
+    plant: panel('st-fix-order', t('Bell', 'Zvonek'), [{ sym: 'S1', name: t('gate', 'branka'), kind: 'button' }, { sym: 'S2', name: t('door', 'dveře'), kind: 'button', tint: 'white' }], [{ sym: 'P1', name: t('bell', 'zvonek'), kind: 'horn', bell: true }]),
     words: W4,
     pal: [],
     start: 'IF DI1 THEN\n  DO1 := TRUE;\nELSE\n  DO1 := FALSE;\nEND_IF;\nIF DI2 THEN\n  DO1 := TRUE;\nELSE\n  DO1 := FALSE;\nEND_IF;',
