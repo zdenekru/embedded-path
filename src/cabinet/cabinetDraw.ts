@@ -6,8 +6,8 @@
 
 import { t } from '../i18n';
 import { COLOR, PARTS, clampRange, isJumper, isQuad, size, termLabel, type PartType } from './parts';
-import { earthedRails } from './sim';
-import { RAIL_MM, TERM_W, devName, devW, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
+import { earthedRails, runs } from './sim';
+import { RAIL_MM, TERM_W, contactShut, devName, devW, type CabinetState, type Core, type Device, type LoadDef, type StripDef, type Wire } from './model';
 
 export const SC = 2.6; // px per mm
 export const RX0 = 82;
@@ -30,11 +30,11 @@ export let WALL_BOT = 720;
 export let BOUNDS = { x: -10, y: -90, w: 700, h: 960 };
 
 /** Sizes the cabinet for n rails: a first challenge gets a small one-row cabinet. */
-export function useRails(n: number, machine = false): void {
+export function useRails(n: number, machine = false, more = 0): void {
   RAILS = RAIL_Y.slice(0, n);
   DUCTS = DUCT_Y.slice(0, n + 1);
   WALL_BOT = DUCTS[n] + 48;
-  BOUNDS = { x: -10, y: -90, w: 700, h: WALL_BOT + (machine ? 376 : 240) };
+  BOUNDS = { x: -10, y: -90, w: 700, h: WALL_BOT + (machine ? 376 : 240 + more) };
 }
 const lastDuct = (): number => DUCTS[DUCTS.length - 1];
 
@@ -74,6 +74,15 @@ export function termsOf(d: Device, float?: Floating | null): Term[] {
     const cx = g.x0 + g.w / 2;
     const at = (term: string, side: -1 | 1, inner: boolean): Term => ({ d, term, key: `${d.id}.${term}`, side, x: cx + (inner ? QUAD_DX : -QUAD_DX), y: g.y + side * (inner ? QUAD_IN : QUAD_OUT) });
     return [at('t', -1, false), at('t2', -1, true), at('b', 1, false), at('b2', 1, true)];
+  }
+  // Two rows at each end: the first half of the list further out, the second further in, half a step apart.
+  if (p.rows) {
+    const row = (list: string[], side: -1 | 1): Term[] => list.map((term, i) => {
+      const n = list.length / 2;
+      const inner = i >= n;
+      return { d, term, key: `${d.id}.${term}`, side, x: g.x0 + (g.w * ((i % n) + (inner ? 0.72 : 0.28))) / n, y: g.y + side * (inner ? 30 : 50) };
+    });
+    return [...row(p.top, -1), ...row(p.bot, 1)];
   }
   return [
     ...p.top.map((term, i) => ({ d, term, key: `${d.id}.${term}`, side: -1 as const, x: g.x0 + (g.w * (i + 0.5)) / p.top.length, y: g.y - TY })),
@@ -301,8 +310,39 @@ function partArt(d: Device, g: { x0: number; y: number; w: number }): string {
       return body('#e1e2e3', '#7a7f84') + `<rect x="${x0 + 2}" y="${y - 50}" width="${w - 4}" height="18" fill="#4b4f53"/><rect x="${x0 + 2}" y="${y + 32}" width="${w - 4}" height="18" fill="#4b4f53"/>`
         + termNumbers('km', x0, y, w, '#333', y - 25, y + 30)
         + `<rect x="${cx - 14}" y="${y - 14}" width="28" height="18" rx="2" fill="#2f3337"/><rect x="${cx - 9}" y="${y - 10}" width="18" height="10" fill="${on ? '#f6c344' : '#f2f2f2'}"/>`
-        + `<text x="${cx}" y="${y - 2.5}" font-size="7" text-anchor="middle" font-weight="700" fill="#333">${on ? 'I' : 'O'}</text>`
-        + tag(d.name, y + 12) + (st.burnt ? `<text x="${cx}" y="${y - 18}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${t('BURNT', 'SHOŘEL')}</text>` : '');
+        + `<text x="${cx}" y="${y - 2.5}" font-size="7" text-anchor="middle" font-weight="700" fill="#333">${on || st.weld ? 'I' : 'O'}</text>`
+        + tag(d.name, y + 12) + (st.burnt || st.weld ? `<text x="${cx}" y="${y - 18}" font-size="8" text-anchor="middle" fill="#c62828" font-weight="700">${st.burnt ? t('BURNT', 'SHOŘEL') : t('WELDED', 'SVAŘENÝ')}</text>` : '');
+    }
+    case 'olr': {
+      // Schneider LRD: the setting dial, the blue RESET and the TEST tongue; a flag shows a trip.
+      const p = PARTS.olr;
+      const [lo, hi] = p.adjust!;
+      const set = d.set ?? hi;
+      const ang = -120 + ((set - lo) / (hi - lo)) * 240;
+      const dx = x0 + 28;
+      const dy = y - 5;
+      return body('#e3e4e5', '#7a7f84') + termNumbers('olr', x0, y, w, '#333') + `<rect x="${x0 + 4}" y="${y - 24}" width="${w - 8}" height="42" rx="2" fill="#4b4f53"/>`
+        + `<g><title>${t(`Set to ${set} A: tap the part, then − and +`, `Nastaveno na ${set} A: klepni na přístroj, pak − a +`)}</title><circle cx="${dx}" cy="${dy}" r="12" fill="#f4f4f2" stroke="#222" stroke-width=".8"/><line x1="${dx}" y1="${dy}" x2="${dx + 9 * Math.sin((ang * Math.PI) / 180)}" y2="${dy - 9 * Math.cos((ang * Math.PI) / 180)}" stroke="#c62828" stroke-width="2" stroke-linecap="round"/><text x="${dx}" y="${dy + 20}" font-size="7.5" font-weight="700" text-anchor="middle" fill="#fff">${set} A</text></g>`
+        + `<g data-act="${d.id}"><title>${st.tripped ? t('RESET', 'RESET') : t('TEST: trips it by hand', 'TEST: vypne ho ručně')}</title><rect x="${x0 + w - 60}" y="${y - 18}" width="50" height="22" rx="3" fill="${st.tripped ? '#2f6fd0' : '#6b7278'}" stroke="#111"/><text x="${x0 + w - 35}" y="${y - 3.5}" font-size="9" font-weight="700" text-anchor="middle" fill="#fff">${st.tripped ? 'RESET' : 'TEST'}</text></g>` // i18n-ignore (as printed on the part)
+        + tag(d.name, y + 30) + (st.tripped ? `<text x="${x0 + w - 35}" y="${y + 14}" font-size="7.5" text-anchor="middle" fill="#ff8a80" font-weight="700">${t('TRIP', 'VYPADL')}</text>` : '');
+    }
+    case 'tmr': {
+      const step = st.step ?? 0;
+      return body('#e9eaeb', '#8d9296') + termNumbers('tmr', x0, y, w, '#333') + `<rect x="${x0 + 4}" y="${y - 22}" width="${w - 8}" height="38" rx="2" fill="#d4d6d8"/>`
+        + `<circle cx="${cx}" cy="${y - 11}" r="7" fill="#2f73b8" stroke="#222" stroke-width=".6"/><line x1="${cx}" y1="${y - 11}" x2="${cx + 4}" y2="${y - 15}" stroke="#fff" stroke-width="1.6"/>`
+        + `<text x="${cx}" y="${y + 5}" font-size="7.5" text-anchor="middle" fill="#222">5 s</text><text x="${cx - 7}" y="${y + 14.5}" font-size="10" text-anchor="middle" font-weight="700" fill="${step === 1 ? '#d32f2f' : '#999'}">Y</text><text x="${cx + 7}" y="${y + 14.5}" font-size="10" text-anchor="middle" font-weight="700" fill="${step === 3 ? '#d32f2f' : '#999'}">Δ</text>`
+        + `<text x="${cx}" y="${y + 24.5}" font-size="7.5" text-anchor="middle" class="cab-mono" fill="#222">${d.name}</text>`;
+    }
+    case 'srel': {
+      // Harmony XPSUAF: yellow band of a safety part, lights for the supply, each channel and the outputs.
+      const led = (i: number, on: boolean, c: string, name: string): string => `<circle cx="${x0 + 10}" cy="${y - 13 + i * 7}" r="2.4" fill="${on ? c : '#4a4f54'}"/><text x="${x0 + 16}" y="${y - 10.8 + i * 7}" font-size="6" fill="#fff">${name}</text>`;
+      const p = PARTS.srel;
+      const n = p.top.length / 2;
+      const lab = (list: string[], out: number, inn: number): string => list.map((k, i) => `<text x="${x0 + (w * ((i % n) + (i >= n ? 0.72 : 0.28))) / n}" y="${i >= n ? inn : out}" font-size="5" text-anchor="middle" fill="#222">${k}</text>`).join('');
+      return `<rect class="cab-outline" x="${x0 + 0.6}" y="${y - 60}" width="${w - 1.2}" height="120" rx="2.5" fill="#e9eaeb" stroke="#8d9296"/>` + lab(p.top, y - 41, y - 21) + lab(p.bot, y + 45.5, y + 25)
+        + `<rect x="${x0 + 3}" y="${y - 18}" width="${w - 6}" height="37" rx="2" fill="#2f353a"/><rect x="${x0 + w - 9}" y="${y - 18}" width="6" height="37" fill="#f2c200"/>`
+        + led(0, Boolean(st.lit), '#5dff5d', 'PWR') + led(1, Boolean(st.coil), '#5dff5d', 'OUT') + led(2, Boolean(st.fault || st.burnt), '#ff5a4a', 'ERR') // i18n-ignore (as printed)
+        + `<text x="${cx - 2}" y="${y + 16}" font-size="8" text-anchor="middle" class="cab-mono" fill="#fff">${d.name}</text>`;
     }
     case 'relay': {
       const on = Boolean(st.coil);
@@ -479,9 +519,67 @@ function cables(st: CabinetState, tm: Record<string, Term>, sh: Record<string, n
 export const MACHINE_BOX = { x: 288, w: 384, h: 240, scale: 0.96 };
 export const machineAt = (): { x: number; y: number } => ({ x: MACHINE_BOX.x, y: WALL_BOT + 42 });
 
+/** A switch or a sensor outside: tap it to work it. */
+function outsideArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
+  const hit = Boolean(l.input && st.inputs[l.input]);
+  const cx = x + 55;
+  const cy = y + 28;
+  const led = (lx: number, ly: number, on: boolean, c: string): string => (on ? `<circle cx="${lx}" cy="${ly}" r="6" fill="${c}" opacity=".5" filter="url(#cab-glow)"/>` : '') + `<circle cx="${lx}" cy="${ly}" r="2.6" fill="${on ? c : '#5b6066'}"/>`;
+  let s = '';
+  let title = t('Hold to press', 'Podrž pro stisk');
+  switch (l.look) {
+    case 'estop':
+      title = hit ? t('Twist to release', 'Otočením odblokovat') : t('Hit the emergency stop', 'Udeřit do nouzového zastavení');
+      s = `<rect x="${cx - 24}" y="${cy - 24}" width="48" height="48" rx="5" fill="#f2c200" stroke="#8a6d00"/><circle cx="${cx}" cy="${cy + (hit ? 1 : 0)}" r="${hit ? 15 : 17.5}" fill="#d32f2f" stroke="#7d1b1b" stroke-width="${hit ? 3 : 1.5}"/><path d="M${cx - 8} ${cy - 3}a9 9 0 0 1 15 -2l3 -3v8h-8l3 -3a6 6 0 0 0 -9 1z" fill="#fff" opacity=".85"/>`;
+      break;
+    case 'door':
+      title = hit ? t('Close the guard door', 'Zavřít ochranný kryt') : t('Open the guard door', 'Otevřít ochranný kryt');
+      s = `<rect x="${cx - 38}" y="${cy - 22}" width="76" height="44" fill="none" stroke="#c9cdd0" stroke-width="3"/><rect x="${cx - 36}" y="${cy - 20}" width="${hit ? 20 : 60}" height="40" fill="#8fc7e8" opacity=".55" stroke="#c9cdd0"/><rect x="${cx + 25}" y="${cy - 9}" width="12" height="18" rx="1.5" fill="#d32f2f"/><rect x="${hit ? cx - 18 : cx + 20}" y="${cy - 2.5}" width="7" height="5" fill="#e8e8e6"/>`;
+      break;
+    case 'limit':
+      title = hit ? t('Move away from the lever', 'Odjet od páčky') : t('Run into the lever', 'Najet na páčku');
+      s = `<rect x="${cx - 12}" y="${cy - 2}" width="24" height="24" rx="2" fill="#2f5f9e" stroke="#111"/><line x1="${cx}" y1="${cy + 2}" x2="${cx + (hit ? 10 : 0)}" y2="${cy - (hit ? 11 : 15)}" stroke="#dfe2e4" stroke-width="3"/><circle cx="${cx + (hit ? 10 : 0)}" cy="${cy - (hit ? 11 : 15)}" r="5" fill="#f2f2f2" stroke="#333"/><rect x="${hit ? cx - 31 : cx - 50}" y="${cy - 22}" width="36" height="20" rx="2" fill="#b98a4a" stroke="#5c4321"/>`;
+      break;
+    case 'ind':
+    case 'cap':
+    case 'photo': {
+      const out = st.out[l.id] === 'on';
+      const powered = out || st.out[l.id] === 'part';
+      const seen = hit || (l.sees ?? []).some((k) => st.inputs[k]);
+      title = seen ? t('Take it away', 'Odebrat') : t('Put something in front of it', 'Dát něco před snímač');
+      if (l.look === 'photo') {
+        s = `<rect x="${cx - 48}" y="${cy - 13}" width="16" height="26" rx="2" fill="#2f73b8" stroke="#111"/><rect x="${cx + 38}" y="${cy - 14}" width="7" height="28" fill="#e8b33a" stroke="#6b4e10"/>`
+          + (powered ? `<line x1="${cx - 32}" y1="${cy}" x2="${seen ? cx - 12 : cx + 38}" y2="${cy}" stroke="#ff5145" stroke-width="2" stroke-dasharray="4 3"/>` : '') + (seen ? `<rect x="${cx - 12}" y="${cy - 16}" width="30" height="32" rx="2" fill="#b98a4a" stroke="#5c4321"/>` : '')
+          + led(cx - 40, cy - 7, powered, '#5dff5d') + led(cx - 40, cy + 6, out, '#ffc53a');
+      } else {
+        const metal = l.look === 'ind';
+        s = `<rect x="${cx - 48}" y="${cy - 9}" width="54" height="18" rx="2" fill="${metal ? '#b9bec2' : '#7f868c'}" stroke="#333"/>${[0, 1, 2, 3, 4, 5].map((i) => `<line x1="${cx - 28 + i * 5}" y1="${cy - 9}" x2="${cx - 28 + i * 5}" y2="${cy + 9}" stroke="#6b7177" stroke-width=".8"/>`).join('')}<rect x="${cx + 6}" y="${cy - 8}" width="5" height="16" fill="${metal ? '#2f73b8' : '#e0b020'}"/>`
+          + led(cx - 40, cy, powered && out, '#ffc53a') + (seen ? `<rect x="${cx + 16}" y="${cy - 17}" width="24" height="34" rx="2" fill="${st.inputs.metal || (metal && !l.sees?.length) ? '#aeb6bd' : st.inputs.low || st.inputs.high ? '#2f74b5' : '#e08a3a'}" stroke="#333"/>` : '');
+      }
+      break;
+    }
+    default:
+      s = `<rect x="${cx - 18}" y="${cy - 22}" width="36" height="44" rx="4" fill="#c9cdd0" stroke="#6d7378"/><circle cx="${cx}" cy="${cy}" r="${hit ? 10 : 12.5}" fill="${l.contacts?.[0].nc ? '#d32f2f' : '#2e9e3e'}" stroke="${hit ? '#000' : '#fff'}" stroke-opacity=".5" stroke-width="1.5"/><text x="${cx}" y="${cy + 3.5}" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">${l.contacts?.[0].nc ? 'O' : 'I'}</text>`;
+  }
+  return l.input ? `<g data-input="${l.input}"><title>${title}</title><rect x="${x + 2}" y="${y + 2}" width="106" height="52" fill="transparent"/>${s}</g>` : s;
+}
+
+/** What it says now, in words. */
+function outsideState(st: CabinetState, l: LoadDef): string {
+  if (l.kind === 'sensor') {
+    const o = st.out[l.id];
+    return o === 'on' ? (l.npn ? t('output on: joined to −', 'výstup sepnutý: spojený s −') : t('output on: +24 V', 'výstup sepnutý: +24 V')) : o === 'part' ? t('powered, output off', 'napájený, výstup vypnutý') : o === 'rev' ? t('+ and − swapped: dead', 'prohozené + a −: nefunguje') : t('no supply: dead', 'bez napájení: nefunguje');
+  }
+  return (l.contacts ?? []).map((c, i) => {
+    const shut = contactShut(st, l, i);
+    return `${c.n[0]}-${c.n[1]} ${shut ? t('closed', 'sepnuto') : t('open', 'rozepnuto')}`;
+  }).join(' · ');
+}
+
 function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
-  const on = st.out[l.id] === 'on';
+  const on = l.kind === 'motor3' || l.kind === 'motor6' ? runs(st, l) : st.out[l.id] === 'on';
   const part = st.out[l.id] === 'part';
+  const rev = st.out[l.id] === 'rev';
   let s = `<rect x="${x}" y="${y}" width="110" height="56" rx="6" fill="#44494e" stroke="#222"/>`;
   const cx = x + 55;
   const cy = y + 28;
@@ -496,11 +594,13 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   } else if (l.kind === 'xfmr') {
     const c = on ? '#ffd27a' : '#888';
     s += `<rect x="${cx - 26}" y="${cy - 20}" width="52" height="40" rx="3" fill="#2f3337" stroke="#888"/><circle cx="${cx - 7}" cy="${cy}" r="11" fill="none" stroke="${c}" stroke-width="2.5"/><circle cx="${cx + 7}" cy="${cy}" r="11" fill="none" stroke="${c}" stroke-width="2.5"/>`;
-  } else if (l.kind === 'pump1' || l.kind === 'motor3') {
-    s += `<circle cx="${cx}" cy="${cy}" r="20" fill="#2f3337" stroke="#888"/><g class="${on ? 'cab-spin' : ''}" style="transform-origin:${cx}px ${cy}px">`
+  } else if (l.kind === 'contact' || l.kind === 'sensor') {
+    s += outsideArt(st, l, x, y);
+  } else if (l.kind === 'pump1' || l.kind === 'motor3' || l.kind === 'motor6') {
+    s += `<circle cx="${cx}" cy="${cy}" r="20" fill="#2f3337" stroke="#888"/><g class="${on ? `cab-spin${rev ? ' back' : ''}${st.out[l.id] === 'star' ? ' slow' : ''}` : ''}" style="transform-origin:${cx}px ${cy}px">`
       + [0, 120, 240].map((a) => `<path d="M${cx} ${cy} L${cx + 15} ${cy - 5} L${cx + 15} ${cy + 5} Z" fill="${on ? '#7fd1ff' : '#777'}" transform="rotate(${a} ${cx} ${cy})"/>`).join('') + '</g>'
       + `<text x="${cx}" y="${cy + 4}" font-size="10" text-anchor="middle" fill="#fff" font-weight="700">M</text>`
-      + (l.kind === 'motor3' ? `<text x="${cx + 30}" y="${cy + 4}" font-size="9" fill="#ddd" font-weight="700">3~</text>` : '');
+      + (l.kind !== 'pump1' ? `<text x="${cx + 30}" y="${cy + 4}" font-size="9" fill="#ddd" font-weight="700">3~</text>` : '');
   } else if (l.kind === 'coil') {
     s += `<rect x="${cx - 30}" y="${cy - 14}" width="60" height="28" rx="3" fill="#2f3337"/><circle cx="${cx}" cy="${cy}" r="8" fill="${on ? '#9dff9d' : '#2d6a35'}"/>`
       + (on ? `<circle cx="${cx}" cy="${cy}" r="12" fill="#7dff7d" opacity=".55" filter="url(#cab-glow)"/>` : '');
@@ -517,7 +617,7 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
       + `<ellipse cx="${x + 30}" cy="${up ? y + 16 : y + 38}" rx="9" ry="5" fill="#f2c200"/>`
       + `<text x="${x + 68}" y="${y + 30}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">${up ? t('UP', 'NAHOŘE') : t('DOWN', 'DOLE')}</text></g>`;
   }
-  const state = l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : l.kind === 'led24' ? (on ? t('shining', 'svítí') : st.out[l.id] === 'rev' ? t('+ and − swapped: dark', 'prohozené + a −: nesvítí') : t('dark', 'nesvítí')) : on ? t('running', 'běží') : part ? t('one phase missing: weak', 'chybí fáze: slabě') : t('off', 'stojí');
+  const state = l.kind === 'contact' || l.kind === 'sensor' ? outsideState(st, l) : l.kind === 'motor6' && on ? (st.out[l.id] === 'star' ? t('in star: a third of the current', 've hvězdě: třetina proudu') : rev ? t('in delta, turning backwards', 'v trojúhelníku, točí se obráceně') : t('in delta: full power', 'v trojúhelníku: plný výkon')) : l.dir && on ? (rev ? t('turning left ↺', 'točí se doleva ↺') : t('turning right ↻', 'točí se doprava ↻')) : l.kind === 'float' ? (l.input && st.inputs[l.input] ? t('signal: 24 V', 'signál: 24 V') : t('signal: none', 'signál: žádný')) : l.kind === 'led24' ? (on ? t('shining', 'svítí') : st.out[l.id] === 'rev' ? t('+ and − swapped: dark', 'prohozené + a −: nesvítí') : t('dark', 'nesvítí')) : on ? t('running', 'běží') : part ? (l.kind === 'motor6' ? t('windings joined wrongly: it hums', 'vinutí špatně spojená: jen bručí') : t('one phase missing: weak', 'chybí fáze: slabě')) : t('off', 'stojí');
   s += `<text x="${cx}" y="${y + 70}" font-size="10" text-anchor="middle" fill="#eee" font-weight="600">${l.name} · ${l.desc}</text>`;
   s += `<text x="${cx}" y="${y + 83}" font-size="9.5" text-anchor="middle" fill="${on ? '#ffb27a' : '#aaa'}">${state}</text>`;
   // What the player can set off out here: one button per thing, red while it is happening.
@@ -525,11 +625,16 @@ function loadArt(st: CabinetState, l: LoadDef, x: number, y: number): string {
   if (l.fault) acts.push([l.fault, t('⚡ Short in the cable', '⚡ Zkrat v kabelu'), t('⚡ Short! Tap: repaired', '⚡ Zkrat! Klepni: opraveno'), t('Two cores of the cable touch: a short circuit', 'Dvě žíly kabelu se dotknou: zkrat')]);
   if (l.leak) acts.push([l.leak, t('✋ Touch the cracked case', '✋ Sáhnout na prasklý kryt'), t('✋ Touching! Tap: let go', '✋ Dotýká se! Klepni: pustit'), t('A person touches a live part: current flows through them to earth', 'Člověk se dotkne živé části: proud teče přes něj do země')]);
   if (l.jam) acts.push([l.jam, t('⚙ Jam the shaft', '⚙ Zablokovat hřídel'), t('⚙ Jammed! Tap: free it', '⚙ Zablokovaný! Klepni: uvolnit'), t('The load on the shaft is too heavy: the motor draws more than its rated current', 'Zátěž na hřídeli je moc těžká: motor bere víc než svůj jmenovitý proud')]);
+  if (l.cut) acts.push([l.cut, t('✂ Break its wire', '✂ Přerušit vodič'), t('✂ Broken! Tap: mended', '✂ Přerušený! Klepni: opravit'), t('A wire to it breaks: a worn cable, a loose screw', 'Vodič k ní se přeruší: prodřený kabel, povolený šroub')]);
+  if (l.stuck) acts.push([l.stuck, t('⚠ Channel 1 sticks', '⚠ Kanál 1 se zasekne'), t('⚠ Stuck! Tap: mended', '⚠ Zaseklý! Klepni: opravit'), t('The first contact stays closed whatever happens', 'První kontakt zůstane sepnutý, ať se děje cokoli')]);
+  for (const w of l.weld ?? []) acts.push([w.key, t(`⚠ ${w.km} welds`, `⚠ ${w.km} se svaří`), t(`⚠ ${w.km} welded! Tap: new`, `⚠ ${w.km} svařený! Klepni: nový`), t(`The main contacts of ${w.km} weld together while it is in`, `Hlavní kontakty ${w.km} se svaří, když je sepnutý`)]);
+  if (l.light) acts.push([l.light, t('L/D switch: D (dark)', 'Přepínač L/D: D (tma)'), t('L/D switch: L (light)', 'Přepínač L/D: L (světlo)'), t('L: the output is on while the light comes back. D: while it does not', 'L: výstup je sepnutý, když se světlo vrací. D: když se nevrací')]);
+  for (const k of l.tries ?? []) acts.push([k.key, k.off, k.on, k.title]);
   acts.forEach(([id, off, onTxt, title], i) => {
-    const act = Boolean(st.inputs[id]);
+    const act = Boolean(st.inputs[id]) && id !== l.light;
     const by = y + 90 + i * 17;
     s += `<g data-input="${id}"><title>${title}</title><rect x="${x}" y="${by}" width="110" height="14" rx="3" fill="${act ? '#c62828' : '#3a3f44'}" stroke="${act ? '#ff8a80' : '#777'}"/>`
-      + `<text x="${cx}" y="${by + 10}" font-size="8.5" text-anchor="middle" fill="#fff">${act ? onTxt : off}</text></g>`;
+      + `<text x="${cx}" y="${by + 10}" font-size="8.5" text-anchor="middle" fill="#fff">${st.inputs[id] ? onTxt : off}</text></g>`;
   });
   return s;
 }
@@ -566,8 +671,11 @@ export interface CabinetDrawOpts {
   selDev: string | null;
 }
 
+/** Rows of buttons under the loads beyond the one there is room for. */
+export const actRows = (loads: LoadDef[]): number => Math.max(0, ...loads.map((l) => [l.fault, l.leak, l.jam, l.cut, l.stuck, l.light].filter(Boolean).length + (l.weld?.length ?? 0) + (l.tries?.length ?? 0) - 1));
+
 export function drawCabinet(st: CabinetState, o: CabinetDrawOpts): string {
-  useRails(st.setup.rails ?? RAIL_Y.length, st.setup.loads.some((l) => l.io));
+  useRails(st.setup.rails ?? RAIL_Y.length, st.setup.loads.some((l) => l.io), actRows(st.setup.loads) * 17);
   const tm = termMap(st, o.float);
   const sh = shifts(st);
   let s = plate(st.setup.enclosure !== 'plastic', earthedRails(st));

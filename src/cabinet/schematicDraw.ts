@@ -8,7 +8,7 @@
 
 import { t } from '../i18n';
 import { PARTS, isJumper, isPE, isQuad, isTerminal, termLabel } from './parts';
-import { bridged, contactKey, devName, outKey, type CabinetState, type Device, type LoadDef, type Wire } from './model';
+import { bridged, contactKey, contactShut, devName, outKey, type CabinetState, type Device, type LoadDef, type Wire } from './model';
 import type { SimResult } from './sim';
 import { pad, type Pt } from './cabinetDraw';
 
@@ -65,6 +65,8 @@ export interface SchLayout {
   loads: Record<string, { box: { x: number; y: number; w: number; h: number }; lines: [number, number][][] }>;
   /** A strip whose terminals sit close together: its name once, on the left, then only the terminals' own. */
   dense?: string;
+  /** Coils so close together that the list of their contacts would not fit under them. */
+  noRefs?: boolean;
 }
 
 export interface Piece {
@@ -151,6 +153,19 @@ export function pieces(st: CabinetState, layout: SchLayout): Piece[] {
     } else if (d.type === 'relay' || d.type === 'relay24') {
       add(d, 'coil', 'relay:coil');
       add(d, 'con', 'relay:con');
+    } else if (d.type === 'olr') {
+      add(d, 'main', 'olr:main');
+      add(d, 'nc', 'olr:nc');
+      add(d, 'no', 'olr:no');
+    } else if (d.type === 'tmr') {
+      add(d, 'coil', 'tmr:coil');
+      add(d, 'con', 'tmr:con');
+    } else if (d.type === 'srel') {
+      add(d, 'pwr', 'srel:pwr');
+      add(d, 'in', 'srel:in');
+      add(d, 'c1', 'srel:out');
+      add(d, 'c2', 'srel:out');
+      add(d, 'c3', 'srel:out');
     } else if (d.type === 'patron') {
       add(d, 'pwr', 'patron:pwr');
       add(d, 'in', 'patron:in');
@@ -234,7 +249,7 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
         let s = '';
         [0, 40, 80].forEach((dx, i) => {
           const [a, b] = [['1', '3', '5'][i], ['2', '4', '6'][i]];
-          s += sNO(x + dx, y, { km: true, n: [a, b], closed: Boolean(d.st.coil) });
+          s += sNO(x + dx, y, { km: true, n: [a, b], closed: Boolean(d.st.coil || d.st.weld) });
           P(a, x + dx, y - 20, -1);
           P(b, x + dx, y + 20, 1);
         });
@@ -248,7 +263,7 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
       if (pc.part === 'aux2') {
         P('21', x, y - 20, -1);
         P('22', x, y + 20, 1);
-        return sNCplain(x, y, ['21', '22'], Boolean(d.st.coil)) + nm(x + 12, y + 3);
+        return sNCplain(x, y, ['21', '22'], Boolean(d.st.coil || d.st.weld)) + nm(x + 12, y + 3);
       }
       P('A1', x, y - 20, -1);
       P('A2', x, y + 20, 1);
@@ -290,6 +305,51 @@ function drawPiece(pc: Piece, layout: SchLayout, pins: Record<string, SchPin>, r
       if (pc.part === 'in') return box(4, 'DI') + [1, 2, 3, 4].map((i) => pin(`DI${i}`, i - 1, -1)).join('') + pin('DIGND', 0, 1);
       if (pc.part === 'ana') return box(2, '0–10 V') + pin('AI', 0, -1) + pin('AO', 1, -1) + pin('AGND', 0, 1);
       return box(5, 'DO · NPN') + pin('FBD', 0, -1) + [1, 2, 3, 4].map((i) => pin(`DO${i}`, i, -1)).join('') + pin('DOGND', 0, 1);
+    }
+    case 'olr': {
+      if (pc.part === 'nc' || pc.part === 'no') {
+        const [a, b] = pc.part === 'nc' ? ['95', '96'] : ['97', '98'];
+        P(a, x, y - 20, -1);
+        P(b, x, y + 20, 1);
+        return (pc.part === 'nc' ? sNCplain(x, y, [a, b], Boolean(d.st.tripped)) : sNO(x, y, { n: [a, b], closed: Boolean(d.st.tripped) })) + nm(x + 14, y + 3);
+      }
+      // The heaters: three bent lines in one box, always in the circuit.
+      let s = `<rect x="${x - 12}" y="${y - 9}" width="104" height="18" class="${d.st.tripped ? 'on' : ''}"/>`;
+      [0, 40, 80].forEach((dx, i) => {
+        const [a, b] = [['1', '3', '5'][i], ['2', '4', '6'][i]];
+        P(a, x + dx, y - 20, -1);
+        P(b, x + dx, y + 20, 1);
+        s += `<path d="M${x + dx} ${y - 20}v15h6v10h-6v15" fill="none"/>` + T(x + dx + 4, y - 13, a, 'tn') + T(x + dx + 4, y + 19, b, 'tn');
+      });
+      return s + nm(x - 42, y + 3) + T(x - 42, y + 13, `${d.set ?? PARTS.olr.rating} A`, 'tn');
+    }
+    case 'tmr': {
+      if (pc.part === 'coil') {
+        P('A1', x, y - 20, -1);
+        P('A2', x, y + 20, 1);
+        return sCoil(x, y, Boolean(d.st.coil)) + L(x - 10, y - 7, x + 10, y + 7) + nm(x - 38, y + 3) + T(x - 38, y + 13, '5 s', 'tn');
+      }
+      P('17', x, y - 20, -1);
+      P('18', x - 16, y + 20, 1);
+      P('28', x + 16, y + 20, 1);
+      const leg = (dx: number, on: boolean): string => L(x, y - 12, x + dx, y - 12) + L(x + dx, y - 12, x + dx, y - 6) + (on ? L(x + dx, y + 8, x + dx - 1, y - 6, MOVED) : L(x + dx, y + 8, x + dx - 7, y - 6)) + L(x + dx, y + 8, x + dx, y + 20);
+      return L(x, y - 20, x, y - 12) + leg(-16, d.st.step === 1) + leg(16, d.st.step === 3) + T(x + 4, y - 14, '17', 'tn') + T(x - 30, y + 19, '18 Y', 'tn') + T(x + 19, y + 19, '28 Δ', 'tn') + nm(x - 50, y + 3);
+    }
+    case 'srel': {
+      const pin = (term: string, px: number, side: -1 | 1, h: number): string => {
+        P(term, px, y + side * 20, side);
+        return L(px, y + side * h, px, y + side * 20) + T(px + 2, y + side * 15 + 3, term, 'tn');
+      };
+      if (pc.part === 'pwr') return `<rect x="${x - 13}" y="${y - 12}" width="26" height="24" class="${d.st.lit ? 'on' : ''}"/>` + T(x - 9, y + 4, '24 V', 'tn') + nm(x - 36, y + 3) + pin('A1', x, -1, 12) + pin('A2', x, 1, 12);
+      if (pc.part === 'in') {
+        // Each loop over its own way back: S11 above S12, S21 above S22, the start loop hangs below, from Y1 to Y2.
+        return `<rect x="${x - 14}" y="${y - 12}" width="122" height="24" class="${d.st.coil ? 'on' : ''}"/>` + T(x - 10, y + 4, t('channel 1', 'kanál 1'), 'tn') + T(x + 27, y + 4, t('channel 2', 'kanál 2'), 'tn') + T(x + 76, y + 4, 'start', 'tn') + nm(x - 38, y + 3)
+          + pin('S11', x, -1, 12) + pin('S12', x, 1, 12) + pin('S21', x + 40, -1, 12) + pin('S22', x + 40, 1, 12) + pin('Y1', x + 68, 1, 12) + pin('Y2', x + 102, 1, 12);
+      }
+      const k = pc.part.slice(1);
+      P(`${k}3`, x, y - 20, -1);
+      P(`${k}4`, x, y + 20, 1);
+      return sNO(x, y, { n: [`${k}3`, `${k}4`], closed: Boolean(d.st.coil) }) + nm(x + 10, y + 3);
     }
     case 'psu':
       P('L', x - 12, y - 20, -1);
@@ -404,6 +464,30 @@ function machineBox(st: CabinetState, l: LoadDef, layout: SchLayout, g: SchLayou
   return `${s}</g>`;
 }
 
+/** A switch or a sensor outside. A contact stands between its two lines (the first point of lines 2i and 2i + 1), a sensor is a box on three. */
+function outside(st: CabinetState, l: LoadDef, g: SchLayout['loads'][string]): string {
+  const { x, y, w, h } = g.box;
+  const line = (pts: [number, number][]): string => `<path d="${pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join(' ')}"/>`;
+  let s = `<g class="sch-load">${g.lines.map(line).join('')}<rect x="${x}" y="${y}" width="${w}" height="${h}" class="load-box ${st.out[l.id] === 'on' ? 'hot' : ''}" stroke-dasharray="4 3"/>`;
+  if (l.kind === 'sensor') {
+    const xs = g.lines.map((p) => p[p.length - 1][0]);
+    const cy = y + h / 2 - 5;
+    s += `<rect x="${xs[0] - 8}" y="${cy - 9}" width="${xs[xs.length - 1] - xs[0] + 16}" height="18" class="${st.out[l.id] === 'on' ? 'on' : ''}"/>` + xs.map((px, i) => L(px, y, px, cy - 9) + T(px + 2, y + 9, ['+', '−', l.npn ? 'NPN' : 'PNP'][i], 'tn')).join('')
+      + T(xs[0] - 3, cy + 4, l.look === 'ind' ? '◇ Fe' : l.look === 'cap' ? '◇ C' : '⇄', 'tl');
+  } else {
+    l.contacts?.forEach((c, i) => {
+      const [p, q] = [g.lines[2 * i], g.lines[2 * i + 1]].map((pts) => pts[pts.length - 1][0]);
+      const worked = Boolean(l.input && st.inputs[l.input]);
+      const shut = contactShut(st, l, i);
+      const cy = y + h / 2 - 4;
+      // Lying down: from the left line across the blade to the right line.
+      s += L(p, y, p, cy) + L(p, cy, p + 6, cy) + L(q - 6, cy, q, cy) + L(q, cy, q, y) + (shut ? L(p + 6, cy, q - 6, cy - (c.nc ? 2 : 1), worked === Boolean(c.nc) ? MOVED : '') : L(p + 6, cy, q - 7, cy - 8, worked === Boolean(c.nc) ? MOVED : '')) + (c.nc ? L(q - 6, cy, q - 6, cy - 5) : '')
+        + T(p - 2, y - 3, c.n[0], 'tn') + T(q - 2, y - 3, c.n[1], 'tn');
+    });
+  }
+  return `${s}<text x="${x + 4}" y="${y + h - 4}" class="tn">${l.name} · ${l.desc}</text></g>`;
+}
+
 /** The loads outside, as dashed boxes with their symbol inside. */
 function loads(st: CabinetState, layout: SchLayout): string {
   let s = '';
@@ -411,11 +495,15 @@ function loads(st: CabinetState, layout: SchLayout): string {
     const g = layout.loads[l.id];
     if (!g) continue;
     const { x, y, w, h } = g.box;
+    if (l.kind === 'contact' || l.kind === 'sensor') {
+      s += outside(st, l, g);
+      continue;
+    }
     if (l.io) {
       s += machineBox(st, l, layout, g);
       continue;
     }
-    const on = l.kind === 'float' ? Boolean(l.input && st.inputs[l.input]) : st.out[l.id] === 'on';
+    const on = l.kind === 'float' ? Boolean(l.input && st.inputs[l.input]) : ['on', 'rev', 'star'].includes(st.out[l.id]) && !(l.kind === 'led24' && st.out[l.id] === 'rev');
     const cls = on ? 'hot' : st.out[l.id] === 'part' ? 'warm' : '';
     s += `<g class="sch-load">${g.lines.map((pts) => `<path d="${pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join(' ')}"/>`).join('')}`;
     s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="load-box ${cls}" stroke-dasharray="4 3"/>`;
@@ -424,7 +512,7 @@ function loads(st: CabinetState, layout: SchLayout): string {
     if (l.kind === 'heater3') s += [0, 1, 2].map((i) => `<rect x="${cx - 26 + i * 22}" y="${cy - 9}" width="8" height="18"/>`).join('');
     else if (l.kind === 'heater1') s += `<rect x="${cx - 4}" y="${cy - 9}" width="8" height="18"/>`;
     else if (l.kind === 'xfmr') s += `<circle cx="${cx}" cy="${cy - 6}" r="8"/><circle cx="${cx}" cy="${cy + 6}" r="8"/>`;
-    else if (l.kind === 'pump1' || l.kind === 'motor3') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, l.kind === 'motor3' ? '3~' : '1~', 'tn');
+    else if (l.kind === 'pump1' || l.kind === 'motor3' || l.kind === 'motor6') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + T(cx - 4, cy + 3, 'M', 'tl') + T(cx + 11, cy + 3, l.kind === 'pump1' ? '1~' : '3~', 'tn');
     else if (l.kind === 'coil') s += `<rect x="${cx - 9}" y="${cy - 6}" width="18" height="12"/>`;
     else if (l.kind === 'led24') s += `<circle cx="${cx}" cy="${cy}" r="9"/>` + L(cx - 6.4, cy - 6.4, cx + 6.4, cy + 6.4) + L(cx - 6.4, cy + 6.4, cx + 6.4, cy - 6.4);
     else s += on ? L(cx, cy - 20, cx, cy + 20) + L(cx - 3, cy - 8, cx + 3, cy - 8) : sNO(cx, cy, {});
@@ -448,13 +536,14 @@ export function drawSchematic(st: CabinetState, layout: SchLayout, sim: SimResul
     if (pc.dev.type === 'km' && pc.part === 'main') (refs[pc.dev.id] ??= []).push(`1-2 3-4 5-6 ▸ ${sheetRef(pc.x + 40, pc.y)}`);
     if (pc.dev.type === 'km' && pc.part === 'aux') (refs[pc.dev.id] ??= []).push(`13-14 ▸ ${sheetRef(pc.x, pc.y)}`);
     if (pc.dev.type === 'km' && pc.part === 'aux2') (refs[pc.dev.id] ??= []).push(`21-22 ▸ ${sheetRef(pc.x, pc.y)}`);
+    if (pc.dev.type === 'tmr' && pc.part === 'con') (refs[pc.dev.id] ??= []).push(`17-18-28 ▸ ${sheetRef(pc.x, pc.y)}`);
     if ((pc.dev.type === 'relay' || pc.dev.type === 'relay24') && pc.part === 'con') (refs[pc.dev.id] ??= []).push(`11-12-14 ▸ ${sheetRef(pc.x, pc.y)}`);
   }
   const pins: Record<string, SchPin> = {};
   let syms = '';
   for (const pc of pcs) {
     const own: Record<string, SchPin> = {};
-    let body = `<rect class="hit" x="${pc.x - 26}" y="${pc.y - 22}" width="${pc.dev.type === 'mcb3' || pc.part === 'main' || (pc.dev.type === 'patron' && pc.part !== 'pwr') ? 132 : 52}" height="44"/>` + drawPiece(pc, layout, own, refs);
+    let body = `<rect class="hit" x="${pc.x - 26}" y="${pc.y - 22}" width="${pc.dev.type === 'mcb3' || pc.part === 'main' || (pc.dev.type === 'srel' && pc.part === 'in') || (pc.dev.type === 'patron' && pc.part !== 'pwr') ? 132 : 52}" height="44"/>` + drawPiece(pc, layout, own, layout.noRefs ? {} : refs);
     const q = pc.dev.fixed ? 0 : (((st.schRot?.[pc.key] ?? 0) % 4) + 4) % 4;
     for (const k in own) pins[k] = q ? turnPin(own[k], pc.x, pc.y, q) : own[k];
     if (q) {

@@ -19,6 +19,9 @@ import { COLORS, PARTS, SIZES, isJumper, type PartType, type WireColor } from '.
 
 /** Every part type there is: a new PartType fails to compile until it is listed here. */
 const PART_TYPES: Record<PartType, true> = {
+  olr: true,
+  tmr: true,
+  srel: true,
   term: true,
   termN: true,
   termPE: true,

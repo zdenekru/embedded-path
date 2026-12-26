@@ -21,7 +21,7 @@ import {
   RAIL_COUNT, addDevice, addWire, bridgeOver, bridged, clampFull, devName, devW, freeSpot, freshCabinet, jumperSpot, refitStrips, removeDevice, settleParts, splitKey,
   contactKey, outKey, type CabinetState, type Device,
 } from './model';
-import { colorNames, kindName, simulate, wireChecks, type SimResult } from './sim';
+import { colorNames, elapse, kindName, runs, simulate, wireChecks, type SimResult } from './sim';
 import { BOUNDS, MACHINE_BOX, RAILS, RX0, SC, drawCabinet, machineAt, geom, pad, railAt, useRails, type Floating } from './cabinetDraw';
 import { SHEET, SNAP, drawSchematic, type SchDraw } from './schematicDraw';
 import type { CabinetChallengeDef } from './rlyChallenges';
@@ -52,7 +52,9 @@ function loadCabinet(def: CabinetChallengeDef): CabinetState | null {
     const devs = st.devs.filter((d) => d.rail < rails && (!d.fixed || ids.has(d.id)) && d.type in PARTS);
     const keep = new Set(devs.map((d) => d.id));
     const wires = st.wires.filter((w) => keep.has(w.a.split('.')[0]) && keep.has(w.b.split('.')[0]));
-    const kept: CabinetState = { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs: {}, alarms: [] };
+    // A sensor's L/D switch is a setting and stays; what stood in front of things does not.
+    const inputs = Object.fromEntries((def.setup.loads ?? []).flatMap((l) => (l.light && st.inputs?.[l.light] ? [[l.light, true]] : [])));
+    const kept: CabinetState = { ...st, devs, wires, schRot: st.schRot ?? {}, setup: def.setup, feed: false, fuse: false, dcFault: false, inputs, alarms: [] };
     if (def.setup.strips.some((x) => x.terms.some((y) => !keep.has(y.id)))) {
       // Other terminals than then (another machine outside): the strips and cables are new, the parts and the wires that still lead somewhere stay.
       const fresh = freshCabinet({ ...def.setup, pre: undefined });
@@ -86,6 +88,7 @@ export function forgetCabinet(id: string): void {
 
 type Drag =
   | { kind: 'wire'; from: string; x: number; y: number }
+  | { kind: 'input'; id: string }
   | { kind: 'press'; d: Device }
   | { kind: 'ctl' }
   | { kind: 'dev'; d: Device; dx: number; dy: number; sx: number; sy: number; moved: boolean }
@@ -480,7 +483,21 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       toast(sim.events.join(' · '));
       playFuse();
     }
-    setMotorHum(st.setup.loads.filter((l) => (l.kind === 'pump1' || l.kind === 'motor3') && st.out[l.id] === 'on').length);
+    setMotorHum(st.setup.loads.filter((l) => ['pump1', 'motor3', 'motor6'].includes(l.kind) && runs(st, l)).length);
+    armTimers();
+  }
+
+  /** Star-delta timers really take their 5 s. */
+  let timerAt = 0;
+  function armTimers(): void {
+    const counting = st.devs.some((d) => d.type === 'tmr' && d.st.step === 1);
+    if (counting === Boolean(timerAt)) return;
+    window.clearTimeout(timerAt);
+    timerAt = counting ? window.setTimeout(() => {
+      timerAt = 0;
+      elapse(st);
+      update();
+    }, 5000) : 0;
   }
 
   function update(save = true): void {
@@ -629,13 +646,16 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
         + `<rect x="19" y="7" width="24" height="6" rx="1.5" fill="#dfe2e4" stroke="#6d7378" stroke-width=".8"/></svg>`;
     }
     const w = Math.max(PARTS[type].w * 1.1, 8);
-    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', term4: '#a9adb1', termN4: '#3f7fc4', termPE4: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', psu: '#e4e4df', patron: '#2f353a', sel: '#ecebe6' };
+    const fill: Partial<Record<PartType, string>> = { term: '#a9adb1', termN: '#3f7fc4', termPE: '#2e9e3e', term4: '#a9adb1', termN4: '#3f7fc4', termPE4: '#2e9e3e', mcb3: '#f3f2ee', mcb3n: '#f3f2ee', mcb1: '#f3f2ee', mcb1c: '#f3f2ee', mcb1d: '#f3f2ee', rcd: '#f3f2ee', mpcb: '#d4d6d8', km: '#e1e2e3', relay: '#2f3337', relay24: '#2f3337', olr: '#4b4f53', tmr: '#e9eaeb', srel: '#2f353a', psu: '#e4e4df', patron: '#2f353a', sel: '#ecebe6' };
     const dot: Partial<Record<PartType, string>> = { start: '#2e9e3e', stop: '#d32f2f', lamp: '#2d6a35', lampRed: '#7a2a24' };
     const c = 31 - w / 2;
     return `<svg width="62" height="34" viewBox="0 0 62 34" aria-hidden="true"><rect x="0" y="15" width="62" height="5" fill="#c9cdd0"/><rect x="${c}" y="2" width="${w}" height="30" rx="2" fill="${fill[type] ?? '#3a3d40'}" stroke="#666" stroke-width=".8"/>`
       + (dot[type] ? (type === 'lamp' || type === 'lampRed' ? `<rect x="25.5" y="9.5" width="11" height="11" rx="1" fill="${dot[type]}"/>` : `<circle cx="31" cy="15" r="6" fill="${dot[type]}"/>`) : '')
       + (isQuad(type) ? [6, 11, 23, 28].map((y) => `<circle cx="31" cy="${y}" r="1.9" fill="#e8eaec" stroke="#444" stroke-width=".6"/>`).join('') : '')
       + (type === 'rcd' ? `<circle cx="38" cy="10" r="3.5" fill="#f2c200"/>` : '')
+      + (type === 'olr' ? `<circle cx="22" cy="16" r="6" fill="#f4f4f2"/><rect x="32" y="12" width="14" height="8" rx="1.5" fill="#2f6fd0"/>` : '')
+      + (type === 'tmr' ? `<circle cx="31" cy="12" r="5" fill="#2f73b8"/><text x="31" y="28" font-size="9" text-anchor="middle" fill="#222">YΔ</text>` : '')
+      + (type === 'srel' ? `<rect x="37" y="4" width="5" height="26" fill="#f2c200"/><circle cx="26" cy="12" r="2" fill="#5dff5d"/>` : '')
       + (type === 'mpcb' ? `<circle cx="24" cy="15" r="7" fill="#24272a"/><circle cx="40" cy="12" r="5" fill="#f4f4f2" stroke="#555" stroke-width=".6"/>` : '')
       + (hasLever(type) && type !== 'mpcb' ? `<rect x="${31 - Math.min(w - 6, 30) / 2}" y="10" width="${Math.min(w - 6, 30)}" height="8" fill="#2f3337"/>` : '')
       + (type === 'sel' ? `<circle cx="31" cy="15" r="6" fill="#24272a"/><rect x="29" y="7" width="4" height="16" rx="2" fill="#24272a" transform="rotate(-45 31 15)"/>` : '')
@@ -747,6 +767,10 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     if (d.type === 'sel') return s.on ? t('position I: 13-14 closed', 'poloha I: 13-14 sepnuto') : t('position 0: 13-14 open', 'poloha 0: 13-14 rozepnuto');
     if (d.type === 'start') return s.pressed ? t('pressed: 13-14 closed', 'stisknuté: 13-14 sepnuto') : t('released: 13-14 open', 'puštěné: 13-14 rozepnuto');
     if (d.type === 'stop') return s.pressed ? t('pressed: 11-12 open', 'stisknuté: 11-12 rozepnuto') : t('released: 11-12 closed', 'puštěné: 11-12 sepnuto');
+    if (d.type === 'olr') return s.tripped ? t('tripped: 95-96 open, 97-98 closed', 'vypnuté: 95-96 rozepnuto, 97-98 sepnuto') : t('ready: 95-96 closed, 97-98 open', 'připravené: 95-96 sepnuto, 97-98 rozepnuto');
+    if (d.type === 'tmr') return s.step === 1 ? t('star: 17-18 closed, time running', 'hvězda: 17-18 sepnuto, čas běží') : s.step === 3 ? t('delta: 17-28 closed', 'trojúhelník: 17-28 sepnuto') : t('no supply: both contacts open', 'bez napětí: oba kontakty rozepnuté');
+    if (d.type === 'srel') return !s.lit ? t('no 24 V: contacts open', 'bez 24 V: kontakty rozepnuté') : s.coil ? t('released: safe contacts closed', 'uvolněné: bezpečné kontakty sepnuté') : s.fault ? t('fault: only one channel opened', 'porucha: rozpojil se jen jeden kanál') : t('safe: contacts open, waiting for the start button', 'bezpečný stav: kontakty rozepnuté, čeká na tlačítko startu');
+    if (d.type === 'km' && s.weld && !s.coil) return t('coil off, but the main contacts are welded', 'cívka bez proudu, ale hlavní kontakty jsou svařené');
     if (d.type === 'km' || d.type === 'relay' || d.type === 'relay24') return s.coil ? t('coil on: pulled in', 'cívka pod proudem: přitaženo') : t('coil off: at rest', 'cívka bez proudu: v klidu');
     if (d.type === 'lamp' || d.type === 'lampRed') return s.lit ? t('lit', 'svítí') : t('dark', 'nesvítí');
     if (d.type === 'psu') return s.lit ? t('DC OK: 24 V on + and −', 'DC OK: 24 V na + a −') : t('no 230 V in: output off', 'bez 230 V na vstupu: výstup vypnutý');
@@ -955,7 +979,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
     }
     if (inp) {
       const id = inp.getAttribute('data-input')!;
-      st.inputs[id] = !st.inputs[id];
+      // A push-button outside is down for as long as it is held; everything else is tapped over.
+      const button = st.setup.loads.some((l) => l.look === 'button' && l.input === id);
+      st.inputs[id] = button || !st.inputs[id];
+      if (button) {
+        drag = { kind: 'input', id };
+        cabSvg.setPointerCapture(e.pointerId);
+      }
       st.dcFault = false;
       playClick();
       update();
@@ -1028,6 +1058,11 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       panel?.release();
       return;
     }
+    if (dg.kind === 'input') {
+      st.inputs[dg.id] = false;
+      update();
+      return;
+    }
     if (dg.kind === 'press') {
       dg.d.st.pressed = false;
       update();
@@ -1081,8 +1116,13 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   });
   cabSvg.addEventListener('pointercancel', () => {
     panel?.release();
+    const dg = drag;
     drag = null;
-    drawCab();
+    if (dg?.kind === 'input' || dg?.kind === 'press') {
+      if (dg.kind === 'input') st.inputs[dg.id] = false;
+      else dg.d.st.pressed = false;
+      update();
+    } else drawCab();
   });
 
   /* ------------------------------------------------------------ bin: drag a new part */
@@ -1305,10 +1345,16 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
 
   /** Switches the player can work: breakers, selectors, push-buttons. */
   function actuable(d: Device): boolean {
-    return hasLever(d.type) || d.type === 'sel' || d.type === 'start' || d.type === 'stop';
+    return hasLever(d.type) || d.type === 'olr' || d.type === 'sel' || d.type === 'start' || d.type === 'stop';
   }
   /** Flips a breaker or a selector switch. */
   function operate(d: Device): void {
+    if (d.type === 'olr') {
+      playClick();
+      d.st.tripped = !d.st.tripped;
+      update();
+      return;
+    }
     if (!hasLever(d.type) && d.type !== 'sel') return;
     if (d.st.burnt) {
       toast(t(`${d.name} is wrecked: take it off and fit a new one`, `${d.name} je zničený: sundej ho a dej tam nový`));
@@ -1395,6 +1441,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       window.removeEventListener('resize', onResize);
       setMotorHum(0);
       clearTimeout(toastTimer);
+      window.clearTimeout(timerAt);
     },
   };
 }

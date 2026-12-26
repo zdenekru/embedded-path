@@ -28,6 +28,15 @@ export interface DevState {
   po?: number;
   /** A PLC in STOP. */
   stop?: boolean;
+  /** A contactor whose main contacts have welded together. */
+  weld?: boolean;
+  /** A star-delta timer: 0 at rest, 1 star, 2 its time is up (neither), 3 delta. */
+  step?: number;
+  /** A safety relay: its start button is held; which channels have opened since it let go; the two disagree. */
+  rst?: boolean;
+  o1?: boolean;
+  o2?: boolean;
+  fault?: boolean;
 }
 
 export interface Device {
@@ -52,7 +61,7 @@ export interface Device {
   ext?: 'top' | 'bot';
   /** A comb bridge: how many terminal blocks it joins. */
   poles?: number;
-  /** A motor breaker: where its thermal trip is set, A. */
+  /** A motor breaker or an overload relay: where its thermal trip is set, A. */
   set?: number;
   st: DevState;
 }
@@ -111,7 +120,7 @@ export interface StripDef {
   terms: StripTermDef[];
 }
 
-export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'xfmr' | 'coil' | 'led24' | 'float' | 'plant';
+export type LoadKind = 'heater3' | 'heater1' | 'pump1' | 'motor3' | 'motor6' | 'xfmr' | 'coil' | 'led24' | 'float' | 'contact' | 'sensor' | 'plant';
 
 /** A machine for the PLC (kind 'plant'): what hangs on each terminal of its strip. Terminal keys on the strip's outer side. */
 export interface PlantPins {
@@ -127,6 +136,30 @@ export interface PlantPins {
   ao?: { sym: string; pin: string };
 }
 
+/** A switch outside (kind 'contact'): one or two contacts worked together; `n` is what they are printed as. */
+export interface OutsideContact {
+  a: string;
+  b: string;
+  nc?: boolean;
+  n: [string, string];
+}
+/** A button under a load: an input it turns on and off, and what it says then. */
+export interface TryDef {
+  key: string;
+  off: string;
+  on: string;
+  title: string;
+}
+
+/** Whether contact i of a switch outside is closed now: at rest or worked, its cable broken, its first contact stuck. */
+export function contactShut(st: CabinetState, l: LoadDef, i: number): boolean {
+  const on = (k?: string): boolean => Boolean(k && st.inputs[k]);
+  if (i === 0 && on(l.stuck)) return true;
+  // Two channels run in cables of their own; the two contacts of a push-button share one.
+  if ((i === 0 || l.look === 'button') && on(l.cut)) return false;
+  return on(l.input) !== Boolean(l.contacts?.[i].nc);
+}
+
 /** Something outside the cabinet, on a strip's outer side. */
 export interface LoadDef {
   id: string;
@@ -135,12 +168,30 @@ export interface LoadDef {
   /** What it is (translated). */
   desc: string;
   kind: LoadKind;
-  /** Terminal keys it hangs on (outer side of a strip): heater U V W, pump / coil L N, 24 V light + −. */
+  /** Terminal keys it hangs on (outer side of a strip): heater U V W, pump / coil L N, 24 V light + −, a six-lead motor U1 V1 W1 U2 V2 W2. */
   pins: string[];
   /** A machine for the PLC: its terminals. */
   io?: PlantPins;
-  /** A float switch (input): the input it drives. */
+  /** A float switch, a contact or a sensor: the input that works it (a tap on it). */
   input?: string;
+  /** A contact outside: what it looks like and its contacts. */
+  look?: 'button' | 'limit' | 'door' | 'estop' | 'ind' | 'cap' | 'photo';
+  contacts?: OutsideContact[];
+  /** A sensor with electronics (pins: + brown, − blue, output black): it switches its output to − instead of to +. */
+  npn?: boolean;
+  /** What a sensor reacts to besides its own input (the same part in front of two sensors). */
+  sees?: string[];
+  /** A light barrier comes with its L/D switch at D (output on while the beam is broken): the input that turns it to L. A setting, so a goal's scene keeps it. */
+  light?: string;
+  /** Faults of a contact or sensor: its cable broken (of two separate channels only the first); its first contact stuck closed. */
+  cut?: string;
+  stuck?: string;
+  /** While such an input is on, the contactor of this name welds as soon as it pulls in. */
+  weld?: { key: string; km: string }[];
+  /** A motor that must turn the right way: 'rev' in `out` tells when it does not. */
+  dir?: boolean;
+  /** More buttons under it. */
+  tries?: TryDef[];
   /** Its running current, A (per phase for a three-phase load; LOAD_A when left out). */
   amps?: number;
   /** How many times its running current it draws for a moment when switched on (motors 7, LOAD_INRUSH when left out). */
@@ -170,14 +221,14 @@ export interface CabinetSetup {
   strips: StripDef[];
   loads: LoadDef[];
   /** Parts and wires that are in the cabinet from the start (the player can take them off like any other). */
-  pre?: { parts: { id: string; type: PartType; rail: number; x: number }[]; wires: { a: string; b: string; color: WireColor; cs: number }[] };
+  pre?: { parts: { id: string; type: PartType; rail: number; x: number; set?: number }[]; wires: { a: string; b: string; color: WireColor; cs: number }[] };
 }
 
 /** The input a machine's contact drives, and where the simulation keeps what its load, or its analog wire, does. */
 export const contactKey = (n: number): string => `di${n}`;
 export const outKey = (l: LoadDef, what: number | 'ai' | 'ao'): string => `${l.id}:${what}`;
 /** The `out` entries of a load: one, or for a machine one per terminal it is worked by. */
-const outKeys = (l: LoadDef): string[] => (l.kind === 'float' ? [] : l.io ? [...l.io.out.map((o) => outKey(l, o.n)), ...(l.io.ai ? [outKey(l, 'ai')] : []), ...(l.io.ao ? [outKey(l, 'ao')] : [])] : [l.id]);
+const outKeys = (l: LoadDef): string[] => (l.kind === 'float' || l.kind === 'contact' ? [] : l.io ? [...l.io.out.map((o) => outKey(l, o.n)), ...(l.io.ai ? [outKey(l, 'ai')] : []), ...(l.io.ao ? [outKey(l, 'ao')] : [])] : [l.id]);
 
 export interface CabinetState {
   setup: CabinetSetup;
@@ -194,8 +245,8 @@ export interface CabinetState {
   dcFault: boolean;
   /** Inputs from outside (float switch up). */
   inputs: Record<string, boolean>;
-  /** What each load outside does. */
-  out: Record<string, 'on' | 'part' | 'rev' | 'off'>;
+  /** What each load outside does. A sensor: its output on, only its supply there (part), the supply swapped (rev). A six-lead motor in star: star. */
+  out: Record<string, 'on' | 'part' | 'rev' | 'star' | 'off'>;
   seq: number;
   /** Schematic symbols the player moved, by piece key. */
   schPos: Record<string, { x: number; y: number }>;
@@ -277,7 +328,7 @@ export function freshCabinet(setup: CabinetSetup): CabinetState {
     setup: structuredClone(setup), devs, wires: [], cores, next: num + 1, feed: false, fuse: false, dcFault: false,
     inputs: {}, out: Object.fromEntries(setup.loads.flatMap(outKeys).map((k) => [k, 'off'])), seq: 0, schPos: {}, schRot: {},
   };
-  for (const p of setup.pre?.parts ?? []) devs.push({ ...p, ...nextName(st, p.type), locked: true, st: hasLever(p.type) ? { on: true } : {} });
+  for (const p of setup.pre?.parts ?? []) devs.push({ ...p, ...nextName(st, p.type), ...(PARTS[p.type].adjust ? { set: p.set ?? PARTS[p.type].adjust![1] } : {}), locked: true, st: hasLever(p.type) ? { on: true } : {} });
   for (const w of setup.pre?.wires ?? []) addWire(st, w.a, w.b, w.color, w.cs);
   return st;
 }
@@ -362,7 +413,7 @@ export function addDevice(st: CabinetState, type: PartType, rail: number, x: num
   const d: Device = { id: `d${++st.seq}`, type, ...nextName(st, type), rail, x, locked: false, st: {} };
   // A comb bridge is pushed into its terminal blocks: it holds there by itself.
   if (isJumper(type)) Object.assign(d, { poles: JUMPER_POLES[0], locked: true });
-  // A motor breaker comes from the box set to the top of its range.
+  // A motor breaker or an overload relay comes from the box set to the top of its range.
   const adj = PARTS[type].adjust;
   if (adj) d.set = adj[1];
   st.devs.push(d);

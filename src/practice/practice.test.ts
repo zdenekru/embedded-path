@@ -327,7 +327,7 @@ describe('unlocking', () => {
     const levels = Object.values(PLC_CHALLENGES);
     for (const d of PLC_PRACTICE) {
       const met = new Set(levels.filter((l) => d.after.includes(l.id)).flatMap((l) => l.pal));
-      expect(d.after.every((x) => levels.some((l) => l.id === x)), d.id).toBe(true);
+      expect(d.after.every((x) => levels.some((l) => l.id === x) || x in CAB_CHALLENGES), d.id).toBe(true);
       expect(d.pal.filter((x) => !met.has(x)), d.id).toEqual([]);
       const words = new Set(levels.filter((l) => d.after.includes(l.id)).flatMap((l) => l.words ?? []));
       expect((d.words ?? []).filter((x) => !words.has(x)), d.id).toEqual([]);

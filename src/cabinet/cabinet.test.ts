@@ -736,3 +736,43 @@ describe('circuit breakers', () => {
     expect(addDevice(st, 'mpcb', 0, 60).set).toBe(6.3);
   });
 });
+
+describe('motors, safety and sensors', () => {
+  const built = (id: string): CabinetState => { const d = CAB_CHALLENGES[id]; const st = freshCabinet(d.setup); d.solve(st); simulate(st); return st; };
+  const failed = (id: string, st: CabinetState): number => CAB_CHALLENGES[id].goals.filter((g) => !g.met(st)).length;
+  const recolour = (st: CabinetState, from: string, to: string): void => { for (const w of st.wires) { if (w.a === from) w.a = to; else if (w.b === from) w.b = to; } };
+
+  it('an overload relay set too high lets the winding burn', () => {
+    const st = built('mtr-overload');
+    expect(failed('mtr-overload', st)).toBe(0);
+    st.devs.find((d) => d.type === 'olr')!.set = 8;
+    expect(failed('mtr-overload', st)).toBeGreaterThan(0);
+  });
+
+  it('a second contactor wired straight does not turn the motor round', () => {
+    const st = built('mtr-swap');
+    const [a, b] = ['KM2.2', 'KM2.6'].map((k) => st.wires.find((w) => w.a === k || w.b === k)!);
+    const other = (w: typeof a): 'a' | 'b' => (w.a.startsWith('KM2') ? 'b' : 'a');
+    [a[other(a)], b[other(b)]] = [b[other(b)], a[other(a)]];
+    expect(failed('mtr-swap', st)).toBeGreaterThan(0);
+  });
+
+  it('a stop on the NO contact of the button at the machine is refused', () => {
+    const st = built('saf-broken-wire');
+    recolour(st, 'X31.t', 'X33.t');
+    recolour(st, 'X32.t', 'X34.t');
+    expect(failed('saf-broken-wire', st)).toBeGreaterThan(0);
+  });
+
+  it('one contact bridged to both channels of the safety relay is refused', () => {
+    const st = built('saf-relay-two');
+    st.wires = st.wires.filter((w) => ![w.a, w.b].some((k) => /\.S2[12]$/.test(k)));
+    expect(failed('saf-relay-two', st)).toBeGreaterThan(0);
+  });
+
+  it('an NPN sensor wired like a PNP one pulls nothing in', () => {
+    const st = built('sns-npn-relay');
+    recolour(st, 'X4S.t', 'X4M.t');
+    expect(failed('sns-npn-relay', st)).toBeGreaterThan(0);
+  });
+});

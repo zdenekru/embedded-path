@@ -87,7 +87,7 @@ export function lamp(x: number, y: number, c: Tint, on: boolean, sym: string, na
     + (on ? `<ellipse cx="${x - 4}" cy="${y - 5}" rx="4" ry="2.5" fill="#fff" opacity=".7"/>` : '') + T(x, y + 29, sym, 'pl-s') + T(x, y + 40, name);
 }
 
-function motor(x: number, y: number, turn: number, on: boolean, sym: string, name: string, fan = false): string {
+export function motor(x: number, y: number, turn: number, on: boolean, sym: string, name: string, fan = false): string {
   const a = (turn % 360).toFixed(0);
   return `<circle cx="${x}" cy="${y}" r="19" fill="${on ? '#4f86b8' : '#7d868d'}" stroke="#333"/>`
     + `<g transform="rotate(${a} ${x} ${y})">${(fan ? [0, 120, 240] : [0, 90, 180, 270]).map((k) => (fan ? `<ellipse cx="${x}" cy="${y - 9}" rx="4.5" ry="8" fill="#e8ecef" transform="rotate(${k} ${x} ${y})"/>` : `<rect x="${x - 1.5}" y="${y - 15}" width="3" height="9" fill="#e8ecef" transform="rotate(${k} ${x} ${y})"/>`)).join('')}<circle cx="${x}" cy="${y}" r="3.5" fill="#222"/></g>`

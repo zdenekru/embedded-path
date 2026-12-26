@@ -9,6 +9,7 @@ import { breakers, burnt, feed, has, lit, press, selector, tryOut, wireChecks } 
 import { BASIC_BIN, FEED_1, K_BREAKER, K_CABINET, K_COLOURS, K_HOLD, K_RELAY, K_SIGNAL, N_FOUR, allLocked, coilOn, feed1, wiresOk, type CabinetChallengeDef } from '../cabinet/rlyChallenges';
 import { K_RAIL, K_TERMINALS, core, joined, lnpe, outStrip } from '../cabinet/trmChallenges';
 import { FOUR_BIN, K_FOUR, K_JUMPER, K_WAYS, allRun, branched, bridgedPair, mixedSheet, mixedStrip } from '../cabinet/jctChallenges';
+import { DRIVE_CAB_PRACTICE } from './driveCabPractice';
 
 export const cabId = (n: number): string => `sbx-cab-${String(n).padStart(2, '0')}`;
 
@@ -482,4 +483,4 @@ const c10: CabinetChallengeDef = {
   },
 };
 
-export const CAB_PRACTICE: CabinetChallengeDef[] = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10];
+export const CAB_PRACTICE: CabinetChallengeDef[] = [c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, ...DRIVE_CAB_PRACTICE];

@@ -134,7 +134,7 @@ export const K_HOLD: KnowledgeCard = {
   ),
   wiki: 'Ladder_logic',
 };
-const K_LOCK: KnowledgeCard = {
+export const K_LOCK: KnowledgeCard = {
   title: t('Interlocking', 'Vzájemné blokování'),
   html: t(
     '<p>Two contactors that must never be on together (two pumps on one small feed, forward and reverse of one motor) <b>lock each other out</b>: each coil is fed through the other contactor’s <b>NC contact 21-22</b>. Whichever pulls in first opens the other’s path.</p>',

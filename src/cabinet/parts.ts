@@ -5,12 +5,12 @@
 
 import { t } from '../i18n';
 
-export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu' | 'patron';
+export type PartType = 'term' | 'termN' | 'termPE' | 'term4' | 'termN4' | 'termPE4' | 'jumper' | 'mcb3' | 'mcb3n' | 'mcb1' | 'mcb1c' | 'mcb1d' | 'rcd' | 'mpcb' | 'km' | 'relay' | 'relay24' | 'sel' | 'start' | 'stop' | 'lamp' | 'lampRed' | 'psu' | 'patron' | 'olr' | 'tmr' | 'srel';
 
 export interface PartDef {
   /** Width on the rail, mm (one module = 18 mm); a comb bridge: per pole. */
   w: number;
-  /** Device letter (IEC 81346): Q breaker, F control breaker, KM contactor, K relay, S switch, H light, G power supply, X terminal. */
+  /** Device letter (IEC 81346): Q breaker, F control breaker, KM contactor, K relay (KT timer, KS safety relay, FT overload relay), S switch, H light, G power supply, X terminal. */
   prefix: string;
   name: string;
   spec: string;
@@ -25,12 +25,14 @@ export interface PartDef {
   curve?: string;
   /** Breakers: the short-circuit current it can still break, kA (Icn, EN 60898; Icu for a motor breaker). */
   icn?: number;
-  /** A motor breaker: the range its thermal trip can be set to, A. */
+  /** A motor breaker or an overload relay: the range its thermal trip can be set to, A. */
   adjust?: [number, number];
   /** A motor breaker: its fixed magnetic trip, A (datasheet). */
   magnetic?: number;
   /** A residual-current device: its trip current, mA. */
   ma?: number;
+  /** Eight terminals at each end, in two rows: the first half of `top` and `bot` sits further out. */
+  rows?: boolean;
   /** What a terminal is printed as, where that differs from its key (an RCD's N poles). */
   labels?: Record<string, string>;
   /** The real product it is: maker, type as printed, order code, datasheet (PDF). */
@@ -84,11 +86,16 @@ export const PARTS: Record<PartType, PartDef> = {
   psu: { w: 52.5, prefix: 'G', name: t('Power supply 24 V DC', 'Napájecí zdroj 24 V DC'), spec: t('in 230 V AC (L, N) · out 24 V DC 2.5 A (+, −) · 0.5–2.5 mm²', 'vstup 230 V AC (L, N) · výstup 24 V DC 2.5 A (+, −) · 0.5–2.5 mm²'), top: ['L', 'N'], bot: ['+', '-'], range: [0.5, 2.5], maker: 'Mean Well', pn: 'HDR-60-24', code: 'HDR-60-24', datasheet: 'https://www.meanwell.com/Upload/PDF/HDR-60/HDR-60-SPEC.PDF' }, // i18n-ignore (brand names)
   // Unipi Patron S107: 70 × 90 × 60 mm, pluggable terminals up to 2.5 mm². Only the terminals used here; its RS485, RS232 and 1-Wire ones stay empty. Top row as on the front: AOR AGND AI, DIGND DI1…DI4.
   patron: { w: 70, prefix: 'A', name: t('PLC Unipi Patron S107', 'PLC Unipi Patron S107'), spec: t('24 V DC · 4 inputs 24 V · 4 transistor outputs (NPN, switch to DOGND) 0.75 A · 1 analog input and output 0–10 V · up to 2.5 mm²', '24 V DC · 4 vstupy 24 V · 4 tranzistorové výstupy (NPN, spínají k DOGND) 0.75 A · 1 analogový vstup a výstup 0–10 V · do 2.5 mm²'), top: ['AO', 'AGND', 'AI', 'DIGND', 'DI1', 'DI2', 'DI3', 'DI4'], bot: ['FBD', 'DO1', 'DO2', 'DO3', 'DO4', 'DOGND', 'GND', 'P24'], labels: { P24: '+24V', AO: 'AOR' }, range: [0.5, 2.5], maker: 'Unipi', pn: 'Patron S107', code: '2020019-1', datasheet: DS_PATRON }, // i18n-ignore (brand names)
+  // Schneider TeSys LRD12: hangs under the contactor, or stands beside it on the adapter LAD7B106, as here. It has no contacts in the power circuit: it only opens 95-96.
+  olr: { w: 45, prefix: 'FT', name: t('Overload relay', 'Nadproudové relé'), spec: t('thermal, set 5.5–8 A · class 10 A · 95-96 NC opens, 97-98 NO closes on a trip · resets by hand · power 1–4 mm², contacts 1–2.5 mm²', 'tepelné, nastavitelné 5.5–8 A · třída 10 A · při vypnutí 95-96 rozepne, 97-98 sepne · ruční reset · silové svorky 1–4 mm², kontakty 1–2.5 mm²'), top: ['1', '3', '5', '95', '97'], bot: ['2', '4', '6', '96', '98'], range: [1, 4], rangeCoil: [1, 2.5], adjust: [5.5, 8], rating: 8, maker: 'Schneider Electric', pn: 'LRD12', code: 'LRD12 + LAD7B106', datasheet: 'https://cdn.eleczo.com/media/catalog/product/file/Schneider_Electric_LRD12_TeSys_Overload_Relay_Technical_Datasheet_PDF.pdf' }, // i18n-ignore (brand names)
+  tmr: { w: 17.5, prefix: 'KT', name: t('Star-delta timer', 'Časové relé hvězda-trojúhelník'), spec: t('24–240 V AC/DC · set to 5 s · 17-18 star, 17-28 delta · short pause between them · 0.5–2.5 mm²', '24–240 V AC/DC · nastavené na 5 s · 17-18 hvězda, 17-28 trojúhelník · mezi nimi krátká pauza · 0.5–2.5 mm²'), top: ['A2', 'A1'], bot: ['17', '18', '28'], range: [0.5, 2.5], maker: 'Finder', pn: '80.82.0.240.0000', code: '80.82.0.240.0000', datasheet: 'https://cdn.findernet.com/app/uploads/S80EN.pdf' }, // i18n-ignore (brand names)
+  // Harmony XPSUAF: every one of its 16 terminals, in the two rows it has at each end.
+  srel: { w: 22.5, prefix: 'KS', name: t('Safety relay', 'Bezpečnostní relé'), spec: t('24 V · two channels S11-S12, S21-S22 · start on releasing a button at Y1-Y2 · 3 safe contacts 13-14, 23-24, 33-34 · up to PL e · 0.25–2.5 mm²', '24 V · dva kanály S11-S12, S21-S22 · start puštěním tlačítka na Y1-Y2 · 3 bezpečné kontakty 13-14, 23-24, 33-34 · až PL e · 0.25–2.5 mm²'), top: ['A1', '13', '23', '33', 'Y1', 'Y2', 'S11', 'S12'], bot: ['A2', '14', '24', '34', 'B2', 'Z1', 'S21', 'S22'], rows: true, range: [0.25, 2.5], maker: 'Schneider Electric', pn: 'XPSUAF13AP', code: 'XPSUAF13AP', datasheet: 'https://docs.rs-online.com/4b37/A700000007186749.pdf' }, // i18n-ignore (brand names)
   lampRed: { w: 17.5, prefix: 'H', name: t('Pilot light, red', 'Signálka, červená'), spec: t('230 V AC LED · 0.75–6 mm²', '230 V AC LED · 0.75–6 mm²'), top: ['X1'], bot: ['X2'], range: [0.75, 6], maker: 'OEZ', pn: 'MKA-SC-A230', code: 'OEZ:37276', datasheet: DS_MKA },
 };
 
 /** The order of the parts bin (a challenge offers some of them). */
-export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'relay', 'relay24', 'psu', 'patron', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
+export const BIN_ORDER: PartType[] = ['mcb3', 'mcb3n', 'mcb1c', 'mcb1d', 'mcb1', 'rcd', 'mpcb', 'km', 'olr', 'relay', 'relay24', 'tmr', 'srel', 'psu', 'patron', 'sel', 'start', 'stop', 'lamp', 'lampRed', 'term', 'termN', 'termPE', 'term4', 'termN4', 'termPE4', 'jumper'];
 
 /** A terminal block with four clamps, two at each end. */
 export const isQuad = (type: PartType): boolean => type === 'term4' || type === 'termN4' || type === 'termPE4';
@@ -109,12 +116,12 @@ export const isRcd = (type: PartType): boolean => type === 'rcd';
 export const hasLever = (type: PartType): boolean => isBreaker(type) || isRcd(type);
 /** How a terminal is printed on its part. */
 export const termLabel = (type: PartType, term: string): string => PARTS[type].labels?.[term] ?? term;
-export const isCoil = (type: PartType): boolean => type === 'km' || type === 'relay' || type === 'relay24';
+export const isCoil = (type: PartType): boolean => type === 'km' || type === 'relay' || type === 'relay24' || type === 'tmr';
 export const isLamp = (type: PartType): boolean => type === 'lamp' || type === 'lampRed';
 
 export function clampRange(type: PartType, term: string): [number, number] {
   const p = PARTS[type];
-  if (p.rangeCoil && ['A1', 'A2', '13', '14', '21', '22'].includes(term)) return p.rangeCoil;
+  if (p.rangeCoil && ['A1', 'A2', '13', '14', '21', '22', '95', '96', '97', '98'].includes(term)) return p.rangeCoil;
   return p.range;
 }
 

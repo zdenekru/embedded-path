@@ -18,7 +18,7 @@ import { isBreaker, isRcd, type PartType } from './parts';
 /* ------------------------------------------------------------------ shared pieces */
 
 /** A three-phase feed on X1 (L1 L2 L3 N PE), its cores this thick. */
-const feed3 = (cs: number, cable: StripDef['cable'], fourN = false): StripDef => ({
+export const feed3 = (cs: number, cable: StripDef['cable'], fourN = false): StripDef => ({
   name: 'X1', rail: 0, x: 0, ext: 'top', cable,
   terms: [
     { id: 'X1L1', label: 'L1', type: 'term', src: 'L1', core: { color: 'brown', cs } },
@@ -30,7 +30,7 @@ const feed3 = (cs: number, cable: StripDef['cable'], fourN = false): StripDef =>
 });
 
 /** U V W PE out to a three-phase load. */
-const uvwpe = (name: string, rail: number, cs: number, x?: number): StripDef => outStrip(name, rail, { type: `4G${cs}`, gland: 'M20', dia: '6–13' }, [
+export const uvwpe = (name: string, rail: number, cs: number, x?: number): StripDef => outStrip(name, rail, { type: `4G${cs}`, gland: 'M20', dia: '6–13' }, [
   { id: `${name}U`, label: 'U', type: 'term', power: true, core: { color: 'brown', cs } },
   { id: `${name}V`, label: 'V', type: 'term', power: true, core: { color: 'black', cs } },
   { id: `${name}W`, label: 'W', type: 'term', power: true, core: { color: 'grey', cs } },
@@ -49,7 +49,7 @@ const ofType = (st: CabinetState, f: (t: PartType) => boolean): Device[] => st.d
 const allBreakersOff = each((d) => void (isBreaker(d.type) && (d.st.on = false)));
 const rcdTripped = (st: CabinetState): boolean => ofType(st, isRcd).some((d) => d.st.tripped);
 const shocked = (st: CabinetState): boolean => (st.alarms ?? []).some((a) => a.startsWith('shock:'));
-const cooked = (st: CabinetState): boolean => (st.alarms ?? []).some((a) => a.startsWith('hot:'));
+export const cooked = (st: CabinetState): boolean => (st.alarms ?? []).some((a) => a.startsWith('hot:'));
 
 /* ------------------------------------------------------------------ knowledge */
 

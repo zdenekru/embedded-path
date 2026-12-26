@@ -700,8 +700,9 @@ describe('Datasheets', () => {
     const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const { PLC_CHALLENGES } = await import('../plc/plcChallenges');
     const { PLC_PRACTICE } = await import('../practice/plcPractice');
+    const { CAB_PRACTICE } = await import('../practice/cabPractice');
     const texts: string[] = [];
-    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...CAB_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
       texts.push(def.title, def.brief, def.success, ...def.knowledge.flatMap((k) => [k.title, k.html]));
       if (def.intro) texts.push(def.intro.headline, def.intro.body, ...def.intro.tools, ...def.intro.knowledge);
     }
@@ -726,7 +727,8 @@ describe('Datasheets', () => {
     const { CAB_CHALLENGES } = await import('../cabinet/cabChallenges');
     const { PLC_CHALLENGES } = await import('../plc/plcChallenges');
     const { PLC_PRACTICE } = await import('../practice/plcPractice');
-    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
+    const { CAB_PRACTICE } = await import('../practice/cabPractice');
+    for (const def of [...Object.values(CHALLENGES), ...Object.values(PCB_CHALLENGES), ...Object.values(CAB_CHALLENGES), ...Object.values(PLC_CHALLENGES), ...PLC_PRACTICE, ...CAB_PRACTICE, ...Object.values(AIR_CHALLENGES)]) {
       for (const card of def.knowledge) {
         const article = decodeURIComponent(card.wiki.split('#')[0]).toUpperCase();
         for (const pn of Object.keys(DATASHEETS)) expect(article.includes(pn.toUpperCase()), `${def.id} “${card.title}” links to ${card.wiki}`).toBe(false);
