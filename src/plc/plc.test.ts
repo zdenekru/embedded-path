@@ -40,7 +40,7 @@ describe('PLC levels and challenges', () => {
       expect(toText(prog)).toBe(d.start);
       expect(met(d, d.start), d.id).toContain(false);
     }
-    expect(ALL.filter((d) => d.start).map((d) => d.id)).toEqual(['plc-last-wins', 'plc-fix-address', 'plc-fix-nc']);
+    expect(ALL.filter((d) => d.start).map((d) => d.id)).toEqual(['plc-last-wins', 'plc-fix-address', 'plc-fix-nc', 'mod-cable-out']);
   });
 
   const WRONG: [string, string, string][] = [

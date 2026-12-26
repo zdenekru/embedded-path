@@ -8,7 +8,7 @@
 import type { KnowledgeCard } from '../challenge/challenges';
 import { t } from '../i18n';
 import type { PlcChallengeDef } from '../plc/plcChallenges';
-import type { Plant } from '../plc/plants';
+import { tableRows, type Plant } from '../plc/plants';
 import { linkUp, plug, rowOk, type NetSetup } from '../net/net';
 import { RAIL_MM, TERM_W, builder, contactKey, outKey, type CabinetSetup, type CabinetState, type LoadDef, type StripDef, type StripTermDef } from './model';
 import { FEED_1, allLocked, feed1, wiresOk, type CabinetChallengeDef, type CabinetGoal } from './rlyChallenges';
@@ -155,8 +155,9 @@ const powered = (st: CabinetState): { sw: boolean; plc: boolean } => {
   return { sw: lit('esw'), plc: lit('patron') };
 };
 function netGoals(plant: Plant): CabinetGoal[] {
-  const rows = (dir: 'in' | 'out') => (st: CabinetState): boolean => plant.net!.vars.every((v) => v.dir !== dir || rowOk(st.net!, v));
-  const names = (dir: 'in' | 'out'): string => plant.net!.vars.filter((v) => v.dir === dir).map((v) => v.v).join(', ');
+  const table = tableRows(plant.net!);
+  const rows = (dir: 'in' | 'out' | 'set') => (st: CabinetState): boolean => table.every((v) => v.dir !== dir || rowOk(st.net!, v));
+  const names = (dir: 'in' | 'out' | 'set'): string => table.filter((v) => v.dir === dir && !v.link).map((v) => v.v).join(', ');
   return [
     {
       label: t('A1, P1 and Y1 are plugged into the switch and all of them have a link.', 'A1, P1 i Y1 jsou zapojené do switche a všechny mají spojení.'),
@@ -167,6 +168,7 @@ function netGoals(plant: Plant): CabinetGoal[] {
     },
     { label: t(`The PLC’s table, what it reads: ${names('in')}.`, `Tabulka PLC, co čte: ${names('in')}.`), met: rows('in') },
     { label: t(`The PLC’s table, what it writes: ${names('out')}.`, `Tabulka PLC, co zapisuje: ${names('out')}.`), met: rows('out') },
+    ...(plant.net!.sets ? [{ label: t(`The PLC’s table, the watchdogs: ${names('set')}.`, `Tabulka PLC, hlídací časy: ${names('set')}.`), met: rows('set') }] : []),
   ];
 }
 
@@ -230,7 +232,7 @@ export function plcCabinetDef(def: PlcChallengeDef): CabinetChallengeDef {
       if (plant.aout) w('X2AO.t', `${a}.AO`);
       if (plant.net) {
         plug(st.net!, 'A1:lan', 'sw:1');
-        st.net!.map = Object.fromEntries(plant.net.vars.map(({ v, node, addr, bit, on }) => [v, { node, addr, bit, on }]));
+        st.net!.map = Object.fromEntries(tableRows(plant.net).filter((v) => !v.link).map(({ v, node, addr, bit, on }) => [v, { node, addr, bit, on }]));
       }
       st.feed = true;
     },

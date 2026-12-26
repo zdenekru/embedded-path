@@ -3,6 +3,9 @@
 import { t } from '../i18n';
 import { HOW, K_DEAD, K_METER, K_METHOD, K_NEUTRAL, again, clean } from '../cabinet/faultChallenges';
 import { mendAll } from '../cabinet/mend';
+import { BIN as NET_BIN, COMET, K_ADDRESS, K_ONE_OFF, K_POE, near, note, noted, setup as netSetup, sheet as netSheet, write } from '../cabinet/modChallenges';
+import { C2, HOURS, K_COMP, K_UDP } from '../cabinet/netChallenges';
+import { alive, compWorld, plug, reach, world } from '../net/net';
 import { builder, type CabinetState, type LoadDef } from '../cabinet/model';
 import { HOIST_A, K_DOL, K_OLR, K_REVERSE_LOCK, NAME_A, POWER, TRIP, fan, goWays, winch } from '../cabinet/mtrChallenges';
 import { BASIC_BIN, K_HOLD, K_LOCK, RLY_CHALLENGES, coilOn, type CabinetChallengeDef } from '../cabinet/rlyChallenges';
@@ -255,6 +258,7 @@ const bothSee: CabinetChallengeDef = {
   },
 };
 
+const DEW = note('dew', t('Dew point in the hall', 'Rosný bod v hale'), '°C', (net, v) => near(world(net).dew, 0.05)(v));
 const STANDS = t('We press START and nothing happens.', 'Mačkáme START a nic se neděje.');
 const pumpCalls: CabinetChallengeDef = {
   id: 'sbx-cab-16',
@@ -291,4 +295,35 @@ const pumpCalls: CabinetChallengeDef = {
   solve: (st) => mendAll(st, (s) => { press('start', true)(s); simulate(s); press('start', false)(s); simulate(s); }),
 };
 
-export const DRIVE_CAB_PRACTICE: CabinetChallengeDef[] = [jog, inOrder, toTheEnd, inSeries, bothSee, pumpCalls];
+const handedOver: CabinetChallengeDef = {
+  id: 'sbx-cab-17',
+  after: ['mod-udp-hello'],
+  title: t('The colleague’s laptop', 'Notebook po kolegovi'),
+  brief: t('A colleague went on holiday in the middle of the job and left you the laptop: “everything is set, just read it”. Nothing answers. Sensor B1 has its factory address 192.168.1.213 and lives from the network cable, compressor C2 is at 192.168.1.45. Get both of them to talk, and write down the dew point in the hall (register 53, Int*10) and the hours until C2’s service (register 2). There are four mistakes, and the manuals count from 0.', 'Kolega odjel uprostřed práce na dovolenou a nechal ti notebook: „všechno je nastavené, stačí to přečíst“. Neodpovídá nic. Snímač B1 má tovární adresu 192.168.1.213 a žije ze síťového kabelu, kompresor C2 je na 192.168.1.45. Rozmluv oba a zapiš rosný bod v hale (registr 53, Int*10) a hodiny do servisu C2 (registr 2). Chyby jsou tu čtyři a návody počítají od 0.'),
+  success: t('Power, address, protocol, register: the same order as always, and no mistake could hide.', 'Napájení, adresa, protokol, registr: pořadí jako vždycky, a žádná chyba se neschová.'),
+  knowledge: [K_POE, K_ADDRESS, K_UDP, K_ONE_OFF, K_COMP],
+  setup: netSetup({
+    nodes: [COMET, C2], cables: [['B1:lan', 'sw:5'], ['C2:lan', 'sw:2'], ['pc:lan', 'sw:1']],
+    pc: { ip: COMET.ip, mask: '255.255.255.0' }, tool: { ip: COMET.ip, addr: 53, count: 1, base: 1, proto: 'udp' },
+  }, true),
+  bin: NET_BIN,
+  sch: netSheet,
+  net: { notes: [DEW, HOURS], open: ['net'] },
+  goals: [
+    { label: t('B1 has power from its cable.', 'B1 má z kabelu napájení.'), met: (st) => alive(st.net!, COMET, true) },
+    { label: t('The laptop has an address of its own in their network.', 'Notebook má v jejich síti vlastní adresu.'), met: (st) => 'node' in reach(st.net!, st.setup.net!, true, C2.ip) && 'node' in reach(st.net!, st.setup.net!, true, COMET.ip) },
+    noted(DEW, t('The dew point is in the notebook, in °C.', 'Rosný bod je v zápisníku, ve °C.')),
+    noted(HOURS, t('The hours until C2’s service are in the notebook.', 'Hodiny do servisu C2 jsou v zápisníku.')),
+  ],
+  solve(st) {
+    const net = st.net!;
+    plug(net, 'B1:lan', 'sw:3');
+    net.pc.ip = '192.168.1.10';
+    Object.assign(net.tool, { base: 0, proto: 'tcp' });
+    write(st, DEW, world(net).dew);
+    write(st, HOURS, compWorld(net).hours);
+    st.feed = true;
+  },
+};
+
+export const DRIVE_CAB_PRACTICE: CabinetChallengeDef[] = [jog, inOrder, toTheEnd, inSeries, bothSee, pumpCalls, handedOver];

@@ -38,13 +38,21 @@ export interface Analog {
 export interface PlantNet {
   /** What a program knows of them, with the line of the PLC's table that is right for each. */
   vars: NetVar[];
+  /** Lines of the table that no program sees: written all the time (watchdogs). */
+  sets?: NetVar[];
   /** What each node is (net.ts, NetModel). */
   models: Record<string, string>;
   /** A device's registers now, by its node's id. */
   regs(s: PlantState, node: string): Map<number, number>;
   /** An order arrives that the device takes (checked before: net.ts, refuses). */
   write(s: PlantState, node: string, addr: number, value: number): void;
+  /** Its cable, or the PLC's, is out. */
+  silent?(s: PlantState, node: string): boolean;
+  /** The PLC has just spoken to it. */
+  hear?(s: PlantState, node: string): void;
 }
+/** Every line of the PLC's table. */
+export const tableRows = (n: PlantNet): NetVar[] => [...n.vars, ...(n.sets ?? [])];
 
 export interface Plant {
   id: string;

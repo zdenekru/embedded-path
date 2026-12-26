@@ -31,7 +31,7 @@ import { cabinetProject, projectPlc, readCabinetProject } from './project';
 import { netPanel, type NetPanel } from '../net/netPanel';
 import { codePanel, TRY, type CodePanel } from '../plc/codePanel';
 import { inLang, langCards, langsOf, plcSandbox, sandboxSlot, type PlcChallengeDef, type PlcKit, type PlcLang } from '../plc/plcChallenges';
-import type { Plant, PlantState } from '../plc/plants';
+import { tableRows, type Plant, type PlantState } from '../plc/plants';
 import { rowsLive, type Live, type Power } from '../net/net';
 import type { Link } from '../plc/rig';
 import { saveProgram } from '../plc/save';
@@ -657,14 +657,14 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
   const machineNow = (): PlantState => panel?.machine() ?? still!;
   const live = (): Live | undefined => {
     const net = def.plc?.plant.net;
-    return net && { regs: (n) => net.regs(machineNow(), n.id), write: (n, addr, value) => net.write(machineNow(), n.id, addr, value) };
+    return net && { regs: (n) => net.regs(machineNow(), n.id), write: (n, addr, value) => net.write(machineNow(), n.id, addr, value), silent: (n) => Boolean(net.silent?.(machineNow(), n.id)) };
   };
   const netPower = (): Power => ({ sw: st.devs.some((d) => d.type === 'esw' && d.st.lit), plc: st.devs.some((d) => d.type === 'patron' && d.st.lit) });
   const network: NetPanel | null = def.net && def.setup.net
     ? netPanel({
       power: netPower,
       live,
-      vars: def.plc?.plant.net?.vars ?? [],
+      vars: def.plc?.plant.net ? tableRows(def.plc.plant.net) : [],
       net: () => st.net!,
       setup: def.setup.net,
       notes: def.net.notes,
@@ -719,7 +719,7 @@ export function cabinetScreen(def: CabinetChallengeDef, hex: HexDef | null, nav:
       out: machine ? [1, 2, 3, 4].map((n) => at(outKey(machine, n))) : mask(a?.st.dout),
       ai: Boolean(machine && at(outKey(machine, 'ai'))),
       ao: Boolean(machine && at(outKey(machine, 'ao'))),
-      ...(def.plc?.plant.net && { net: rowsLive(st.net!, st.setup.net!, netPower(), def.plc.plant.net.vars) }),
+      ...(def.plc?.plant.net && { net: rowsLive(st.net!, st.setup.net!, netPower(), tableRows(def.plc.plant.net)) }),
     };
   }
 

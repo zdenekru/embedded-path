@@ -17,7 +17,7 @@ import { tryOut } from './sim';
 
 /* ------------------------------------------------------------------ knowledge */
 
-const K_ADDRESS: KnowledgeCard = {
+export const K_ADDRESS: KnowledgeCard = {
   title: t('In the same network', 'Ve stejné síti'),
   html: t(
     '<p>Every device on a network has an <b>IP address</b> of its own: four numbers, such as 192.168.1.213. The <b>mask</b> says how much of it names the network. With 255.255.255.0 it is the first three numbers; the last one names the device.</p><table><tr><td>192.168.1.<b>10</b></td><td>same network</td></tr><tr><td>192.168.1.<b>213</b></td><td>same network</td></tr><tr><td>10.0.0.<b>25</b></td><td>another one: they do not hear each other</td></tr></table><p>A new device comes with a <b>factory address</b>, printed in its manual. You go to it, not it to you: give your laptop a free address in its network, never the very same one.</p>',
@@ -25,7 +25,7 @@ const K_ADDRESS: KnowledgeCard = {
   ),
   wiki: 'Subnet', // i18n-ignore (article name)
 };
-const K_POE: KnowledgeCard = {
+export const K_POE: KnowledgeCard = {
   title: t('Switch and PoE', 'Switch a PoE'),
   html: t(
     '<p>A <b>switch</b> joins the network cables of everything in a cabinet and passes each message to the socket where its addressee lives. A light at the socket means a <b>link</b>: something awake is at the other end.</p><p>Our PLANET IGS-504HPT also sends <b>power</b> down the cable (PoE, IEEE 802.3af): a small sensor then needs no other wire. Only sockets <b>1 to 4</b> do that. Socket 5 carries messages only, for a laptop or the way to the rest of the plant.</p><p>From 24 V it makes the roughly 50 V that PoE needs by itself.</p>',
@@ -33,7 +33,7 @@ const K_POE: KnowledgeCard = {
   ),
   wiki: 'Power_over_Ethernet',
 };
-const K_MODBUS: KnowledgeCard = {
+export const K_MODBUS: KnowledgeCard = {
   title: t('Modbus: ask, and you get numbers', 'Modbus: zeptej se a dostaneš čísla'),
   html: t(
     '<p><b>Modbus</b> is from 1979 and it is everywhere: sensors, pumps, valves, compressors. One side asks, the other only answers. Inside each device is a table of numbered <b>registers</b>, each holding one 16-bit number, 0 to 65535.</p><p>A question says: <b>function</b> 03 (read), <b>from which register</b>, <b>how many</b>. That is all. What the number means is only in the <b>manual</b>. From the one of Web Sensor T3610:</p><table><tr><th>Register</th><th>Value</th><th>Type</th></tr><tr><td>49</td><td>temperature</td><td>Int*10</td></tr><tr><td>50</td><td>relative humidity</td><td>Int*10</td></tr><tr><td>53</td><td>dew point</td><td>Int*10</td></tr></table><p><b>Int*10</b>: a whole number, ten times too big. 215 is 21.5.</p>',
@@ -41,7 +41,7 @@ const K_MODBUS: KnowledgeCard = {
   ),
   wiki: 'Modbus', // i18n-ignore (article name)
 };
-const K_ONE_OFF: KnowledgeCard = {
+export const K_ONE_OFF: KnowledgeCard = {
   title: t('Counted from 0 or from 1', 'Počítáno od 0, nebo od 1'),
   html: t(
     '<p>On the wire registers are counted <b>from 0</b>. Some manuals and tools do the same. Others count from 1, as people do, and quietly take one away before they send:</p><table><tr><th>You type</th><th>Tool from 0 sends</th><th>Tool from 1 sends</th></tr><tr><td>50</td><td>50</td><td>49</td></tr><tr><td>51</td><td>51</td><td>50</td></tr></table><p>The manual of T3610 warns of it in one sentence: the address “could be by 1 higher” depending on your library. Nothing reports the mistake: the neighbour has a number too, and it looks <b>quite believable</b>.</p><p>Two cures: read a value you can <b>check</b> some other way, and when in doubt look at the <b>bytes</b>.</p>',
@@ -49,7 +49,7 @@ const K_ONE_OFF: KnowledgeCard = {
   ),
   wiki: 'Off-by-one_error',
 };
-const K_FRAME: KnowledgeCard = {
+export const K_FRAME: KnowledgeCard = {
   title: t('Twelve bytes', 'Dvanáct bajtů'),
   html: t(
     '<p>The whole question is 12 bytes, written in hexadecimal:</p><table><tr><td><code>00 01</code></td><td>transaction: a number, the answer repeats it</td></tr><tr><td><code>00 00</code></td><td>protocol, 0 = Modbus</td></tr><tr><td><code>00 06</code></td><td>length: 6 more bytes</td></tr><tr><td><code>01</code></td><td>unit</td></tr><tr><td><code>03</code></td><td>function: read</td></tr><tr><td><code>00 32</code></td><td>start address: 0x32 = 3 · 16 + 2 = <b>50</b></td></tr><tr><td><code>00 01</code></td><td>how many registers</td></tr></table><p>The device refuses by setting the top bit of the function (<code>83</code>) and adding a reason: <b>02</b> means “no such register”. A refusal is good news: the cable, the address and the device are all right.</p>',
@@ -57,7 +57,7 @@ const K_FRAME: KnowledgeCard = {
   ),
   wiki: 'Hexadecimal', // i18n-ignore (article name)
 };
-const K_NO_LOCK: KnowledgeCard = {
+export const K_NO_LOCK: KnowledgeCard = {
   title: t('No lock on the door', 'Dveře bez zámku'),
   html: t(
     '<p>Modbus asks for <b>no password</b> and hides nothing: whoever reaches the device may read it, and if it allows writing, may run it. It comes from a time when the only way in was a cable in a locked cabinet.</p><ul><li>Never let a Modbus device be reached <b>from the internet</b>. Port 502 is searched for day and night.</li><li>Keep machines in a <b>network of their own</b>, apart from the office, with a firewall between.</li><li>From elsewhere come in through a <b>VPN</b>.</li></ul>',
@@ -84,19 +84,19 @@ const K_ENDIAN: KnowledgeCard = {
 
 /* ------------------------------------------------------------------ shared pieces */
 
-const COMET: NetNode = { id: 'B1', name: 'B1', desc: t('air in the hall', 'vzduch v hale'), model: 'comet', ip: '192.168.1.213', mask: '255.255.255.0' };
+export const COMET: NetNode = { id: 'B1', name: 'B1', desc: t('air in the hall', 'vzduch v hale'), model: 'comet', ip: '192.168.1.213', mask: '255.255.255.0' };
 const VACUU: NetNode = { id: 'B2', name: 'B2', desc: t('vacuum chamber', 'vakuová komora'), model: 'vacuu', ip: '192.168.1.50', mask: '255.255.255.0' };
 
 const SUPPLY: PrePart[] = [['F1', 'mcb1', 0, 30], ['G1', 'psu', 0, 60]];
 const SUPPLY_W: PreWire[] = [['X1L.b', 'F1.1', 'black', 2.5], ['F1.2', 'G1.L', 'black', 1], ['G1.N', 'X1N.b', 'lblue', 1]];
-const setup = (net: NetSetup, ready: boolean): CabinetSetup => ({
+export const setup = (net: NetSetup, ready: boolean): CabinetSetup => ({
   rails: 2, fuseA: 16, feedText: FEED_1, strips: [feed1()], loads: [], net,
   pre: ready
     ? pre([...SUPPLY, ['KF1', 'esw', 1, 40]], [...SUPPLY_W, ['G1.+', 'KF1.V1+', 'red', 1], ['G1.-', 'KF1.V1-', 'black', 1]])
     : pre(SUPPLY, SUPPLY_W),
 });
-const BIN: PartType[] = ['mcb1', 'psu', 'esw', ...BASIC_BIN];
-const sheet: SchLayout = {
+export const BIN: PartType[] = ['mcb1', 'psu', 'esw', ...BASIC_BIN];
+export const sheet: SchLayout = {
   title: t('=A1 Network', '=A1 Síť'),
   fixed: { X1L: { x: 80, y: 60, dir: 1 }, X1N: { x: 150, y: 60, dir: 1 }, X1PE: { x: 220, y: 60, dir: 1 } },
   slots: { mcb1: [{ x: 80, y: 140 }], psu: [{ x: 110, y: 255 }], esw: [{ x: 134, y: 360 }] },
@@ -106,18 +106,18 @@ const sheet: SchLayout = {
 /** The switch has its 24 V once the feed is on. */
 const swOn = (st: CabinetState): boolean => tryOut(st, []).st.devs.some((d) => d.type === 'esw' && d.st.lit);
 const node = (st: CabinetState): NetNode => st.setup.net!.nodes[0];
-const near = (a: number, tol: number) => (v: number): boolean => Math.abs(v - a) <= tol + 1e-9;
+export const near = (a: number, tol: number) => (v: number): boolean => Math.abs(v - a) <= tol + 1e-9;
 /** Notes: each becomes a goal too. */
-const note = (id: string, label: string, unit: string, ok: (net: NetState, v: number) => boolean): Note => ({ id, label, unit, ok });
-const noted = (n: Note, label: string): CabinetGoal => ({ label, met: (st) => noteOk(st.net!, n) });
-const write = (st: CabinetState, n: Note, v: number): void => void (st.net!.notes[n.id] = String(v));
-const did = (label: string, node: string, addr: number, counts: number[], base: (0 | 1)[]): CabinetGoal => ({
+export const note = (id: string, label: string, unit: string, ok: (net: NetState, v: number) => boolean): Note => ({ id, label, unit, ok });
+export const noted = (n: Note, label: string): CabinetGoal => ({ label, met: (st) => noteOk(st.net!, n) });
+export const write = (st: CabinetState, n: Note, v: number): void => void (st.net!.notes[n.id] = String(v));
+export const did = (label: string, node: string, addr: number, counts: number[], base: (0 | 1)[]): CabinetGoal => ({
   label, met: (st) => counts.some((c) => base.some((b) => st.net!.did.includes(readKey(node, addr, c, b)))),
 });
 
 /* ------------------------------------------------------------------ MBT-0-1 */
 
-const TEMP = note('temp', t('Temperature in the hall', 'Teplota v hale'), '°C', (net, v) => near(world(net).temp, 0.05)(v));
+export const TEMP = note('temp', t('Temperature in the hall', 'Teplota v hale'), '°C', (net, v) => near(world(net).temp, 0.05)(v));
 
 const hello: CabinetChallengeDef = {
   id: 'mod-hello',
@@ -229,7 +229,7 @@ const threeRegisters: CabinetChallengeDef = {
 
 /* ------------------------------------------------------------------ MBT-0-4 */
 
-const K_WRITE: KnowledgeCard = {
+export const K_WRITE: KnowledgeCard = {
   title: t('Writing: the echo is not the deed', 'Zápis: ozvěna není čin'),
   html: t(
     '<p>Function <b>06</b> writes one register: its address and the new value. (Function 16 writes several at once.) The device answers with <b>the very same message</b>, byte for byte.</p><p>That echo says only: <i>your order has arrived</i>. Whether the valve moved, the echo does not know. So after each write <b>read back</b> what really happened: the position, not the setpoint.</p>',
@@ -237,7 +237,7 @@ const K_WRITE: KnowledgeCard = {
   ),
   wiki: 'Modbus', // i18n-ignore (article name)
 };
-const Y1: NetNode = { id: 'Y1', name: 'Y1', desc: t('valve', 'ventil'), model: 'valve', ip: '192.168.1.40', mask: '255.255.255.0' };
+export const Y1: NetNode = { id: 'Y1', name: 'Y1', desc: t('valve', 'ventil'), model: 'valve', ip: '192.168.1.40', mask: '255.255.255.0' };
 const REFUSED = note('refused', t('Asked for 120 %, Y1 answers with exception No.', 'Na žádost o 120 % odpoví Y1 výjimkou č.'), '', (_net, v) => v === 3);
 
 const openValve: CabinetChallengeDef = {
@@ -268,5 +268,5 @@ const openValve: CabinetChallengeDef = {
   },
 };
 
-/** MBT-0-5 has a program: src/plc/netLevels.ts. */
+/** MBT-0-5 has a program: src/plc/netLevels.ts. The off-shoots: netChallenges.ts. */
 export const MOD_CHALLENGES: CabinetChallengeDef[] = [hello, oneTooHigh, threeRegisters, openValve];

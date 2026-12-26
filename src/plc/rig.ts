@@ -4,7 +4,7 @@ import { FbdRun, type FbdProgram } from './fbd';
 import { SCAN_MS, freshPlc, outputs, scan, type PlcState, type Program } from './ladder';
 import { WRITABLE } from '../net/devices';
 import type { MapRow } from '../net/net';
-import type { Plant, PlantState } from './plants';
+import { tableRows, type Plant, type PlantState } from './plants';
 import { StRun, type StErr, type StProgram } from './st';
 
 /** A program in any of the languages. */
@@ -116,16 +116,20 @@ export class Rig {
   /** Goes through the table one way: read before the scan, written after it. A line that gets no answer leaves everything as it was. */
   private poll(dir: 'in' | 'out'): void {
     const { net } = this.plant;
-    for (const v of net?.vars ?? []) {
-      if (v.dir !== dir) continue;
+    for (const v of net ? tableRows(net) : []) {
+      if ((v.dir === 'in') !== (dir === 'in')) continue;
       const row = this.link?.net ? this.link.net[v.v] : v;
-      if (!row) continue;
+      const heard = Boolean(row) && !net!.silent?.(this.m, row!.node);
+      if (v.link) this.setBit(v.v, heard);
+      if (!row || !heard) continue;
+      net!.hear?.(this.m, row.node);
+      if (v.link) continue;
       const regs = net!.regs(this.m, row.node);
       if (dir === 'in') {
         const x = regs.get(row.addr);
         if (x !== undefined) this.setBit(v.v, Boolean((x >> row.bit) & 1));
       } else {
-        const value = this.bit(v.v) ? row.on : 0;
+        const value = v.dir === 'set' || this.bit(v.v) ? row.on : 0;
         const range = WRITABLE[net!.models[row.node]]?.[row.addr];
         if (range && value >= range[0] && value <= range[1]) net!.write(this.m, row.node, row.addr, value);
       }

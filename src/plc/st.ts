@@ -219,7 +219,7 @@ const RETURN = Symbol('return');
 /** A variable that comes (in) or goes (out) over the network. */
 export interface NetName {
   v: string;
-  dir: 'in' | 'out';
+  dir: 'in' | 'out' | 'set';
 }
 
 /** Text into a program, or the first thing wrong with it. `words`: what may be used (all, if left out); `net`: the network's variables, there without declaring them. */

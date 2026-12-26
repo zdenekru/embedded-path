@@ -8,8 +8,8 @@ import { t } from '../i18n';
 import { h, s } from '../ui/dom';
 import { playClick } from '../ui/sound';
 import {
-  FMTS, FN_NAME, SW_PORTS, alive, ask, cableAt, decode, exText, hex, linkUp, netLive, noteOk, noteValue, otherEnd, plug, proofs, reach, rowState, unplug,
-  type Exchange, type Field, type Fmt, type Fn, type Live, type MapRow, type NetNode, type NetSetup, type NetState, type NetVar, type Note, type Power,
+  FMTS, FN_NAME, SW_PORTS, alive, ask, cableAt, decode, exText, hex, linkUp, netLive, noteOk, noteValue, otherEnd, plug, proofs, reach, rowState, series, seriesProofs, unplug,
+  type Exchange, type Failed, type Field, type Fmt, type Fn, type Live, type MapRow, type NetNode, type NetSetup, type NetState, type NetVar, type Note, type Power, type Proto, type Series,
 } from './net';
 
 export interface NetHost {
@@ -51,15 +51,17 @@ export function netPanel(host: NetHost): NetPanel {
   let from: string | null = null;
   let drag: { id: number; x: number; y: number; moved: boolean; to: { x: number; y: number } | null; was: boolean } | null = null;
   let tid = 0;
-  let log: (Exchange & { fail?: undefined } | { n: number; fail: string })[] = [];
+  let log: (Exchange & { fail?: undefined } | { n: number; fail: string; req?: Field[] })[] = [];
   /** The message shown in Traffic; 0: always the newest. */
   let open = 0;
   let view: 'poll' | 'traffic' | 'map' = host.vars.length ? 'map' : 'poll';
-  let last: (Exchange & { typed: number; fail?: undefined }) | { fail: string } | { pong: string } | null = null;
+  let last: (Exchange & { typed: number; fail?: undefined }) | Failed | { pong: string } | { sum: Series } | null = null;
   const { power } = host;
   const live = (): Live => host.live() ?? netLive(host.net(), Date.now());
   /** Registers can be written here at all. */
-  const writes = setup.nodes.some((n) => n.model === 'valve' || n.model === 'pump');
+  const writes = setup.nodes.some((n) => n.model === 'valve' || n.model === 'pump' || n.model === 'comp');
+  /** The tool can ask over UDP too. */
+  const choice = host.net().tool.proto !== undefined;
 
   /* ------------------------------------------------------------ the plan */
   const svg = s('svg', { class: 'net-plan', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': t('Network: laptop, switch and devices', 'Síť: notebook, switch a zařízení') });
@@ -85,7 +87,7 @@ export function netPanel(host: NetHost): NetPanel {
   }
   function deviceArt(n: NetNode, x: number): string {
     const on = alive(host.net(), n, power());
-    if (n.model === 'patron' || n.model === 'valve' || n.model === 'pump') return moverArt(n, x, on) + label(n, x, on);
+    if (['patron', 'valve', 'pump', 'gauge', 'comp', 'station'].includes(n.model)) return moverArt(n, x, on) + label(n, x, on);
     const pumping = n.model === 'vacuu' && host.net().pump > 0;
     const art = n.model === 'comet'
       ? `<rect x="${x - 26}" y="142" width="52" height="28" rx="4" class="net-box white"/><rect x="${x - 19}" y="147" width="38" height="13" rx="1.5" fill="${on ? '#b9c8a5' : '#8e9688'}"/><path d="M${x - 14} 165h28" stroke="#9aa3a8" stroke-width="1.5" stroke-dasharray="3 2"/>`
@@ -99,7 +101,10 @@ export function netPanel(host: NetHost): NetPanel {
   function moverArt(n: NetNode, x: number, on: boolean): string {
     const led = `<circle class="net-led${on ? ' on' : ''}" cx="${x - 22}" cy="148" r="2"/>`;
     if (n.model === 'patron') return `<rect x="${x - 28}" y="142" width="56" height="28" rx="2" fill="#e9eaea" stroke="#7a858c"/><rect x="${x - 28}" y="152" width="56" height="8" fill="#2b6f9e"/>${led}`;
+    if (n.model === 'station') return `<rect x="${x - 24}" y="142" width="48" height="26" rx="2" fill="#23282c" stroke="#5d666d"/><rect x="${x - 20}" y="145" width="40" height="18" fill="#dfe9f2"/><path d="M${x - 15} 158v-5m6 5v-9m6 9v-3m6 3v-7m6 7v-10" stroke="#4c7ea8" stroke-width="2.4"/><path d="M${x - 8} 171h16" stroke="#5d666d" stroke-width="3"/>`;
+    if (n.model === 'gauge') return `<circle cx="${x}" cy="156" r="14" class="net-box white"/><path d="M${x - 8} 163a11 11 0 1 1 16 0" fill="none" stroke="#7a858c" stroke-width="1.6"/><path d="M${x} 157l6-7" stroke="#c0392b" stroke-width="2"/><circle cx="${x}" cy="157" r="1.8" fill="#23282c"/>${led}`;
     const regs = live().regs(n);
+    if (n.model === 'comp') return `<rect x="${x - 28}" y="142" width="56" height="28" rx="4" fill="#4f86b8" stroke="#333"/><circle cx="${x - 14}" cy="156" r="8" fill="#dfe6eb" stroke="#333"/><path d="M${x - 14} 150v12M${x - 20} 156h12" stroke="#333" stroke-width="2"/><text x="${x + 11}" y="159" class="net-art" text-anchor="middle">${(regs.get(0)! / 100).toFixed(1)}</text>${led}`;
     if (n.model === 'pump') {
       const run = regs.get(0) === 1;
       return `<rect x="${x - 28}" y="142" width="56" height="28" rx="4" fill="${run ? '#4f86b8' : '#7d868d'}" stroke="#333"/><text x="${x + 5}" y="160" class="net-art" text-anchor="middle">${Math.round((regs.get(4)! / 1450) * 100)} %</text>${led}`;
@@ -239,6 +244,7 @@ export function netPanel(host: NetHost): NetPanel {
     field(L.pcIp, text(() => net().pc.ip, (v) => { net().pc.ip = v.trim(); host.changed(); }, L.pcIp), 'ip'),
     field(L.mask, text(() => net().pc.mask, (v) => { net().pc.mask = v.trim(); host.changed(); }, L.mask), 'ip'),
   );
+  const L2 = { proto: t('Carried by', 'Přenáší'), again: t('Ask again', 'Zeptat se znovu'), check: t('check the transaction number', 'hlídat číslo transakce') };
   const pumps = setup.nodes.filter((n) => n.model === 'vacuu').map((n) => {
     const b = h('button', { class: 'btn small', type: 'button' });
     b.addEventListener('click', () => {
@@ -282,6 +288,31 @@ export function netPanel(host: NetHost): NetPanel {
   const countField = field(L.count, text(() => show(tool().count), (v) => { tool().count = whole(v); }, L.count, 'numeric'), 'num');
   const valueField = field(L.value, text(() => show(tool().value ?? 0), (v) => { tool().value = whole(v); }, L.value, 'numeric'), 'num');
   const everyField = h('label', { class: 'net-every' }, every, h('span', {}, t('every second', 'každou sekundu')));
+  const checkBox = h('input', { type: 'checkbox' });
+  checkBox.addEventListener('change', edit(() => (tool().check = checkBox.checked)));
+  syncs.push(() => void (checkBox.checked = Boolean(tool().check)));
+  const manyBtn = h('button', { class: 'btn small net-many', type: 'button', title: t('Asks the same thing twenty times and counts what comes back', 'Dvacetkrát se zeptá na totéž a spočítá, co přijde zpátky') }, t('Read 20×', 'Číst 20×'));
+  manyBtn.addEventListener('click', () => {
+    playClick();
+    const { sum, all } = series(net(), setup, power(), Date.now(), tid + 1, live());
+    all.forEach((r, i) => (log = [note(r, (tid + 1 + i) & 0xffff), ...log].slice(0, KEEP)));
+    tid += all.length;
+    const refused = all.find((r) => 'fail' in r && !r.req);
+    last = refused && 'fail' in refused ? refused : { sum };
+    proved(refused ? [] : seriesProofs(net(), sum));
+    renderResult();
+    renderTraffic();
+    result.scrollIntoView({ block: 'nearest' });
+  });
+  const againField = field(L2.again, pick(['0', '1', '2', '3'].map((x): [string, string] => [x, `${x}×`]), () => String(tool().again ?? 0), (v) => edit(() => (tool().again = Number(v)))(), L2.again));
+  const checkField = h('label', { class: 'net-every' }, checkBox, h('span', {}, L2.check));
+  const way = choice
+    ? [field(L2.proto, pick<Proto>([['tcp', 'TCP'], ['udp', 'UDP']], () => tool().proto!, (v) => edit(() => (tool().proto = v))(), L2.proto)), againField, checkField]
+    : [];
+  syncs.push(() => {
+    againField.hidden = checkField.hidden = tool().proto !== 'udp';
+    manyBtn.hidden = !setup.line || tool().fn === 6;
+  });
   syncs.push(() => {
     const w = tool().fn === 6;
     countField.hidden = everyField.hidden = w;
@@ -297,23 +328,28 @@ export function netPanel(host: NetHost): NetPanel {
     field(L.ip, text(() => tool().ip, (v) => { tool().ip = v.trim(); host.changed(); }, L.ip), 'ip'), pingBtn, field(L.unit, text(() => show(tool().unit), (v) => { tool().unit = whole(v); }, L.unit, 'numeric'), 'num'),
     field(L.fn, pick(([3, 4, ...(writes ? [6 as const] : [])] as Fn[]).map((n): [`${Fn}`, string] => [`${n}`, `0${n} · ${FN_NAME[n]}`]), () => `${tool().fn}`, (v) => edit(() => (tool().fn = Number(v) as Fn))(), L.fn), 'wide'),
     field(L.base, pick([['0', t('from 0', 'od 0')], ['1', t('from 1', 'od 1')]], () => String(tool().base) as '0' | '1', (v) => edit(() => (tool().base = Number(v) as 0 | 1))(), L.base)),
-    field(L.addr, text(() => show(tool().addr), (v) => { tool().addr = whole(v); }, L.addr, 'numeric'), 'num'), countField, valueField, readBtn, everyField);
+    field(L.addr, text(() => show(tool().addr), (v) => { tool().addr = whole(v); }, L.addr, 'numeric'), 'num'), countField, valueField, ...way, readBtn, manyBtn, everyField);
   form.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.target as Element).matches('input[type=text]')) poll();
   });
 
+  const note = (r: Exchange | Failed, n: number): (typeof log)[number] => ('fail' in r ? { n, fail: r.fail, ...(r.req && { req: r.req }) } : r);
+  /** Goals look at what was found out. */
+  function proved(keys: string[], more = false): void {
+    const found = keys.filter((k) => !net().did.includes(k));
+    net().did.push(...found);
+    if (found.length || more) host.changed();
+  }
   function poll(): void {
     const typed = tool().addr;
     const r = ask(net(), setup, power(), Date.now(), ++tid & 0xffff, live());
     if ('fail' in r) {
-      last = { fail: r.fail };
-      log = [{ n: tid, fail: r.fail }, ...log].slice(0, KEEP);
+      last = r;
+      log = [note(r, tid), ...log].slice(0, KEEP);
     } else {
       last = { ...r, typed };
       log = [r, ...log].slice(0, KEEP);
-      const found = proofs(net(), r).filter((k) => !net().did.includes(k));
-      net().did.push(...found);
-      if (found.length || r.wrote) host.changed();
+      proved(proofs(net(), r), Boolean(r.wrote));
     }
     renderResult();
     renderTraffic();
@@ -326,14 +362,24 @@ export function netPanel(host: NetHost): NetPanel {
       return;
     }
     if ('pong' in last) return result.replaceChildren(h('p', { class: 'net-msg good' }, last.pong));
-    if (last.fail !== undefined) return result.replaceChildren(h('p', { class: 'net-msg bad' }, last.fail));
-    const x = last;
+    if ('sum' in last) {
+      const { right, mixed, lost } = last.sum;
+      return result.replaceChildren(h('p', { class: `net-msg ${mixed || lost ? 'bad' : 'good'}` }, t(`Asked 20 times: ${right} right answers, ${mixed} that belong to an older question, ${lost} times nothing.`, `Dotazů 20: správných odpovědí ${right}, odpovědí na starší dotaz ${mixed}, bez odpovědi ${lost}.`)));
+    }
+    if ('fail' in last && last.fail !== undefined) return result.replaceChildren(h('p', { class: 'net-msg bad' }, last.fail));
+    const x = last as Exchange & { typed: number };
+    const extra = x.mixed
+      ? [h('p', { class: 'net-msg bad' }, t(`Careful: this answer carries No. ${x.mixed}, but the question was No. ${x.req[0].bytes[0] * 256 + x.req[0].bytes[1]}. It is late, and belongs to an older question.`, `Pozor: tahle odpověď nese č. ${x.mixed}, ale dotaz měl č. ${x.req[0].bytes[0] * 256 + x.req[0].bytes[1]}. Přišla pozdě a patří staršímu dotazu.`))]
+      : x.tries && (tool().proto !== 'udp' || x.tries > 1)
+        ? [h('p', { class: 'net-msg' }, tool().proto === 'udp' ? t(`It took ${x.tries} questions.`, `Bylo potřeba dotazů: ${x.tries}.`) : t(`The line lost something ${x.tries}×; TCP sent it again by itself.`, `Linka něco ztratila (${x.tries}×); TCP to samo poslalo znovu.`))]
+        : [];
     if (x.ex) return result.replaceChildren(h('p', { class: 'net-msg bad' }, t(`The device answered, but refused: exception ${hex(x.ex)}, ${exText(x.ex, (x.req.find((f) => f.key === 'fn')?.bytes[0] ?? 3) as Fn)}.`, `Zařízení odpovědělo, ale odmítlo: výjimka ${hex(x.ex)}, ${exText(x.ex, (x.req.find((f) => f.key === 'fn')?.bytes[0] ?? 3) as Fn)}.`)));
-    if (x.wrote) return result.replaceChildren(h('p', { class: 'net-msg good' }, t(`${x.node} received the order: ${x.wrote.value} into register ${x.typed}. It sent the same message back.`, `${x.node} povel dostal: ${x.wrote.value} do registru ${x.typed}. Poslal zpátky tu samou zprávu.`)));
+    if (x.wrote) return result.replaceChildren(h('p', { class: 'net-msg good' }, t(`${x.node} received the order: ${x.wrote.value} into register ${x.typed}. It sent the same message back.`, `${x.node} povel dostal: ${x.wrote.value} do registru ${x.typed}. Poslal zpátky tu samou zprávu.`)), ...extra);
     const vals = decode(x.regs!, tool().fmt);
     const fmt = pick(FMTS.map((f) => [f, FMT_NAME[f]]), () => tool().fmt, (v) => { tool().fmt = v; host.changed(); renderResult(); }, L.fmt);
     syncs.pop(); // drawn anew each time
     result.replaceChildren(
+      ...extra,
       field(L.fmt, fmt, 'wide'),
       h('table', { class: 'net-regs' },
         h('thead', {}, h('tr', {}, h('th', {}, L.addr), h('th', {}, t('Hex', 'Hex')), h('th', {}, t('Value', 'Hodnota')))),
@@ -365,12 +411,17 @@ export function netPanel(host: NetHost): NetPanel {
       return b;
     }));
     const what = (fs: Field[], side: string): HTMLElement => h('table', { class: 'net-what' }, h('tbody', {}, ...fs.map((f, i) => h('tr', { class: mark === `${side}${i}` ? 'on' : '' }, h('td', {}, h('i', { class: `net-dot ${f.key}` }), f.name), h('td', { class: 'mono' }, f.bytes.map((x) => hex(x)).join(' ')), h('td', {}, f.text)))));
-    const detail = cur.fail !== undefined
+    const way1 = (p: Proto | undefined, sent: boolean): HTMLElement[] => (!choice || !p ? [] : [h('p', { class: 'net-packets small' }, h('b', {}, p.toUpperCase()), ' ', p === 'tcp'
+      ? t('→ may I? (SYN) · ← yes, and may I? (SYN-ACK) · → yes (ACK) · → question · ← answer', '→ smím? (SYN) · ← ano, a já? (SYN-ACK) · → ano (ACK) · → dotaz · ← odpověď')
+      : sent ? t('→ question · ← answer', '→ dotaz · ← odpověď') : t('→ question · and then silence', '→ dotaz · a pak ticho'))]);
+    const detail = cur.fail !== undefined && cur.req
+      ? [...way1('udp', false), h('h4', {}, t('Question', 'Dotaz')), bytes(cur.req, '→'), what(cur.req, '→'), h('p', { class: 'net-msg bad' }, cur.fail)]
+      : cur.fail !== undefined
       ? [h('p', { class: 'net-msg bad' }, cur.fail), h('p', { class: 'muted small' }, t('There was no connection, so no Modbus went over the wire.', 'Spojení nevzniklo, takže po kabelu žádný Modbus nešel.'))]
-      : [h('h4', {}, t('Question', 'Dotaz')), bytes(cur.req, '→'), what(cur.req, '→'), h('h4', {}, t('Answer', 'Odpověď')), bytes(cur.res, '←'), what(cur.res, '←')];
+      : [...way1(cur.by, true), h('h4', {}, t('Question', 'Dotaz')), bytes(cur.req, '→'), what(cur.req, '→'), h('h4', {}, t('Answer', 'Odpověď')), bytes(cur.res, '←'), what(cur.res, '←')];
     traffic.replaceChildren(
       h('div', { class: 'net-log', role: 'listbox', 'aria-label': t('Messages', 'Zprávy') }, ...log.map((x) => {
-        const b = h('button', { type: 'button', role: 'option', 'aria-selected': String(x === cur), class: `net-line${x === cur ? ' on' : ''}${x.fail !== undefined || x.ex ? ' bad' : ''}` }, `${x.n} · ${x.fail !== undefined ? t('no connection', 'bez spojení') : x.ex ? t(`exception ${hex(x.ex)}`, `výjimka ${hex(x.ex)}`) : x.wrote ? t('write', 'zápis') : t(`${x.regs!.length} reg.`, `${x.regs!.length} reg.`)}`);
+        const b = h('button', { type: 'button', role: 'option', 'aria-selected': String(x === cur), class: `net-line${x === cur ? ' on' : ''}${x.fail !== undefined || x.ex || x.mixed ? ' bad' : ''}` }, `${x.n} · ${x.fail !== undefined ? (x.req ? t('no answer', 'bez odpovědi') : t('no connection', 'bez spojení')) : x.mixed ? t(`answer ${x.mixed}!`, `odpověď ${x.mixed}!`) : x.ex ? t(`exception ${hex(x.ex)}`, `výjimka ${hex(x.ex)}`) : x.wrote ? t('write', 'zápis') : t(`${x.regs!.length} reg.`, `${x.regs!.length} reg.`)}`);
         b.addEventListener('click', () => {
           open = x === log[0] ? 0 : x.n;
           mark = null;
@@ -383,11 +434,12 @@ export function netPanel(host: NetHost): NetPanel {
   }
 
   /* ------------------------------------------------------------ the PLC's table */
-  const rowOf = (v: NetVar): MapRow => ((net().map ??= {})[v.v] ??= { node: '', addr: NaN, bit: v.dir === 'in' ? NaN : 0, on: v.dir === 'out' ? NaN : 1 });
+  const rowOf = (v: NetVar): MapRow => ((net().map ??= {})[v.v] ??= { node: '', addr: NaN, bit: v.dir === 'in' ? NaN : 0, on: v.dir === 'in' ? 1 : NaN });
   const states: (() => void)[] = [];
   const mapBox = h('div', { class: 'net-map' },
     h('p', { class: 'muted small' }, t('What A1 asks and orders, again and again. Registers count from 0 here.', 'Na co se A1 pořád dokola ptá a co nařizuje. Registry se tady počítají od 0.')),
     ...host.vars.map((v) => {
+      const kind = v.link ? t('A1 knows it itself', 'A1 to ví samo') : v.dir === 'in' ? t('reads', 'čte') : v.dir === 'set' ? t('keeps writing', 'stále zapisuje') : t('writes', 'zapisuje');
       const state = h('div', { class: 'net-mapstate' });
       states.push(() => {
         const s0 = rowState(net(), setup, power(), live(), v);
@@ -397,11 +449,11 @@ export function netPanel(host: NetHost): NetPanel {
       const num = (key: 'addr' | 'bit' | 'on', label: string): HTMLElement => field(label, text(() => show(rowOf(v)[key] ?? NaN), (x) => { rowOf(v)[key] = whole(x); host.changed(); }, `${v.v}: ${label}`, 'numeric'), 'num');
       const nodeLabel = t('Device', 'Zařízení');
       return h('div', { class: 'net-maprow' },
-        h('div', { class: 'net-mapname' }, h('b', {}, v.v), h('small', {}, `${v.dir === 'in' ? t('reads', 'čte') : t('writes', 'zapisuje')} · ${v.what}`)),
-        h('div', { class: 'net-row' },
+        h('div', { class: 'net-mapname' }, h('b', {}, v.v), h('small', {}, `${kind} · ${v.what}`)),
+        v.link ? null : h('div', { class: 'net-row' },
           field(nodeLabel, pick([['', '–'], ...setup.nodes.filter((n) => n.model !== 'patron').map((n): [string, string] => [n.id, n.name])], () => rowOf(v).node, (x) => { rowOf(v).node = x; host.changed(); }, `${v.v}: ${nodeLabel}`)),
           num('addr', L.addr),
-          v.dir === 'in' ? num('bit', t('Bit', 'Bit')) : num('on', t('1 is sent as', '1 se pošle jako'))),
+          v.dir === 'in' ? num('bit', t('Bit', 'Bit')) : num('on', v.dir === 'set' ? L.value : t('1 is sent as', '1 se pošle jako'))),
         state);
     }));
 

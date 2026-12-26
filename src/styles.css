@@ -6735,6 +6735,7 @@ body.col-resizing .maker-workbench .panel {
   background: var(--surface-2);
   font-size: 13.5px;
 }
+.net-packets { margin: 6px 0; }
 .net-msg.good { border-color: var(--good); }
 .net-regs {
   margin-top: 8px;

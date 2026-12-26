@@ -55,10 +55,12 @@ export interface PlcChallengeDef {
   solve: string;
   /** The player may choose another language than `lang`: a right program in each. */
   also?: Partial<Record<PlcLang, string>>;
+  /** `start` in those languages. */
+  alsoStart?: Partial<Record<PlcLang, string>>;
 }
 
 /** A level in one of its other languages. */
-export const inLang = (d: PlcChallengeDef, lang: PlcLang): PlcChallengeDef => (d.also?.[lang] === undefined ? d : { ...d, lang, solve: d.also[lang]! });
+export const inLang = (d: PlcChallengeDef, lang: PlcLang): PlcChallengeDef => (d.also?.[lang] === undefined ? d : { ...d, lang, solve: d.also[lang]!, start: d.alsoStart?.[lang] });
 /** Every language a level can be done in, its own first. */
 export const langsOf = (d: PlcChallengeDef): PlcLang[] => [d.lang ?? 'ladder', ...(Object.keys(d.also ?? {}) as PlcLang[])];
 

@@ -5,10 +5,13 @@
  */
 
 import { t } from '../i18n';
-import { WRITABLE, freshValve, valveAt, valveRegs, type Valve } from './devices';
+import { WRITABLE, compNow, compRegs, freshComp, freshValve, valveAt, valveRegs, type Comp, type Valve } from './devices';
 
-/** `valve` and `pump` are made up (devices.ts); `patron` is the PLC in the cabinet, which only asks. */
-export type NetModel = 'comet' | 'vacuu' | 'valve' | 'pump' | 'patron';
+/** `valve`, `pump`, `gauge` and `comp` are made up (devices.ts, cards); `patron` (the PLC in the cabinet) and `station` (the control room's screen) only ask. */
+export type NetModel = 'comet' | 'vacuu' | 'valve' | 'pump' | 'patron' | 'gauge' | 'comp' | 'station';
+/** What a question travels in. The compressor listens on UDP only, everything else on TCP only. */
+export type Proto = 'tcp' | 'udp';
+export const speaks = (m: NetModel): Proto | null => (m === 'patron' || m === 'station' ? null : m === 'comp' ? 'udp' : 'tcp');
 
 /** A device outside the cabinet with a network socket. */
 export interface NetNode {
@@ -29,6 +32,10 @@ export interface NetSetup {
   cables?: [string, string][];
   pc?: { ip: string; mask: string };
   tool?: Partial<PollTool>;
+  /** What becomes of each question on a bad line, over and over: `.` fine, `q` the question is lost, `a` the answer, `l` the answer comes too late. */
+  line?: string;
+  /** The first answer to every order gets lost. */
+  echoLost?: boolean;
 }
 
 /** What has power in the cabinet: the switch, and the PLC. */
@@ -54,6 +61,12 @@ export interface PollTool {
   value: number;
   base: 0 | 1;
   fmt: Fmt;
+  /** Set in the levels that have a choice; else TCP. */
+  proto?: Proto;
+  /** UDP: how many times to ask again when nothing comes. */
+  again?: number;
+  /** UDP: throw away an answer whose transaction number is not the question's. */
+  check?: boolean;
 }
 
 export interface NetState {
@@ -70,6 +83,10 @@ export interface NetState {
   pump: number;
   /** The valves, by their node's id. */
   valves?: Record<string, Valve>;
+  /** The compressor. */
+  comp?: Comp;
+  /** UDP on the laptop's side: questions sent so far, and answers that came after their question was given up. */
+  udp?: { k: number; late: Exchange[] };
   /** The PLC's table: where each of its network variables lives. */
   map?: Record<string, MapRow>;
 }
@@ -85,12 +102,17 @@ export interface MapRow {
 export interface NetVar extends MapRow {
   v: string;
   what: string;
-  dir: 'in' | 'out';
+  /** `set`: no variable of the program, the PLC writes `on` there all the time. */
+  dir: 'in' | 'out' | 'set';
+  /** Not in any register: the PLC itself knows whether `node` answers. */
+  link?: boolean;
 }
 /** The devices as they are now: the net's own, or those of a machine that a program is working. */
 export interface Live {
   regs(n: NetNode): Map<number, number>;
   write(n: NetNode, addr: number, value: number): void;
+  /** Its cable is out, on the machine's side. */
+  silent?(n: NetNode): boolean;
 }
 
 /** Ports 1 to 4 of the switch feed a device over its cable (PoE), port 5 does not. */
@@ -252,21 +274,52 @@ function registers(net: NetState, n: NetNode, now: number): Map<number, number> 
     const v = net.valves?.[n.id] ?? freshValve();
     return valveRegs(v.sp, valveAt(v, now), v.ctl);
   }
+  if (n.model === 'gauge') return gaugeRegs(net, n, now);
+  if (n.model === 'comp') return compRegs(compNow(net.comp ?? freshComp(), now, rivalIn(net, n)), compWorld(net), now);
   if (n.model !== 'vacuu') return new Map();
   const [hi, lo] = floatRegs(pressure(net, now));
   return new Map([[40812, 1], [40912, lo], [40913, hi], [40914, 0x8000]]);
 }
 
-/** The devices that live in the net itself; only its valves can be written to. */
+/** The control room's station is plugged in, and so is the compressor. */
+export const rivalIn = (net: NetState, n: NetNode): boolean => ['OP1', n.id].every((id) => otherEnd(net, `${id}:lan`)?.startsWith('sw:'));
+/** The compressor's oil (0.1 °C) and hours to service in this cabinet. */
+export const compWorld = (net: NetState): { oil: number; hours: number } => ({ oil: 740 + (net.seed % 90), hours: 210 + ((net.seed * 7) % 900) });
+
+/** Three gauges on one pipe: which one is right, which one says itself that its value is not valid, and which one has frozen. */
+export function gauges(net: NetState): { good: number; invalid: number; frozen: number; bar: number } {
+  const [good, invalid, frozen] = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]][net.seed % 6];
+  return { good, invalid, frozen, bar: (620 + (Math.floor(net.seed / 6) % 60)) / 100 };
+}
+/** A gauge: 0 pressure in 0.01 bar, 1 status bits (0 reading not valid, 1 above the range, 2 powered), 2 seconds since it was switched on. */
+function gaugeRegs(net: NetState, n: NetNode, now: number): Map<number, number> {
+  const g = gauges(net);
+  const i = Number(n.id.slice(1));
+  const c = Math.round(g.bar * 100);
+  const sec = Math.floor(now / 1000);
+  if (i === g.invalid) return new Map([[0, c - 87], [1, 5], [2, (sec + 900) % 65536]]);
+  if (i === g.frozen) return new Map([[0, c + 64], [1, 4], [2, 4711]]);
+  return new Map([[0, c + Math.round(2 * Math.sin(now / 1300))], [1, 4], [2, (sec + 300) % 65536]]);
+}
+
+/** The devices that live in the net itself; its valves and its compressor can be written to. */
 export const netLive = (net: NetState, now: number): Live => ({
   regs: (n) => registers(net, n, now),
   write(n, addr, value) {
+    if (n.model === 'comp') {
+      const c = compNow(net.comp ?? freshComp(), now, rivalIn(net, n));
+      const sp = addr === 4 ? value : addr === 5 ? Math.min(100, c.sp + value) : c.sp;
+      net.comp = { sp, by: addr === 7 ? c.by : lastNo(net.pc.ip), only: addr === 7 ? value : c.only, t: now };
+      return;
+    }
     if (n.model !== 'valve') return;
     const v = ((net.valves ??= {})[n.id] ??= freshValve());
     // From here on it heads somewhere else.
     Object.assign(v, { from: valveAt(v, now), t0: now }, addr === 0 ? { sp: value } : { ctl: value });
   },
 });
+/** The last of an address's four numbers. */
+const lastNo = (ip: string): number => (parseIp(ip) ?? 0) & 255;
 /** How a device takes a write: 0 it does, else the exception's number. */
 export function refuses(n: NetNode, regs: Map<number, number>, addr: number, value: number): number {
   const w = WRITABLE[n.model];
@@ -295,6 +348,17 @@ export interface Exchange {
   /** Exception code. */
   ex?: number;
   node: string;
+  /** UDP: how many questions it took. TCP on a bad line: how many times the connection itself repeated something. */
+  tries?: number;
+  /** What carried it. */
+  by?: Proto;
+  /** The answer belongs to this older question. */
+  mixed?: number;
+}
+/** Nothing came of it. With `req`: that question did leave the laptop. */
+export interface Failed {
+  fail: string;
+  req?: Field[];
 }
 
 const w2 = (x: number): number[] => [(x >> 8) & 255, x & 255];
@@ -309,6 +373,7 @@ export function exText(code: number, fn: Fn = 3): string {
   if (code === 1) return t('illegal function: this device does not know that function code', 'neplatná funkce: tenhle kód funkce zařízení nezná');
   if (code === 2 && fn === 6) return t('illegal data address: there is no such register, or it can only be read', 'neplatná adresa: takový registr tu není, nebo se dá jen číst');
   if (code === 3 && fn === 6) return t('illegal data value: this register does not take such a number', 'neplatná hodnota: takové číslo tenhle registr nevezme');
+  if (code === 4) return t('the device cannot do it: it takes orders from another address only', 'zařízení to nemůže provést: povely bere jen z jiné adresy');
   if (code === 2) return t('illegal data address: there is no such register', 'neplatná adresa: takový registr tu není');
   return t('illegal data value: the question itself makes no sense (1 to 125 registers at a time)', 'neplatná hodnota: samotný dotaz nedává smysl (najednou jde číst 1 až 125 registrů)');
 }
@@ -329,7 +394,7 @@ export const wireAddr = (tool: PollTool): number => tool.addr - tool.base;
 export const readKey = (node: string, addr: number, count: number, base: 0 | 1): string => `${node} ${addr}+${count} b${base}`;
 
 /** The tool asks once. The connection fails before any Modbus is sent, or there is an answer (which may be a refusal). */
-export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n: number, live: Live = netLive(net, now)): Exchange | { fail: string } {
+export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n: number, live: Live = netLive(net, now)): Exchange | Failed {
   const { tool } = net;
   const addr = wireAddr(tool);
   if (!Number.isInteger(tool.addr) || addr < 0 || addr > 0xffff) {
@@ -340,7 +405,10 @@ export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n
   if (!Number.isInteger(tool.unit) || tool.unit < 0 || tool.unit > 255) return { fail: t('The unit is a number from 0 to 255.', 'Jednotka je číslo od 0 do 255.') };
   const r = reach(net, setup, power, tool.ip);
   if ('fail' in r) return r;
-  if (r.node.model === 'patron') return { fail: t(`${r.node.name} is there, but it does not answer Modbus: this PLC only asks.`, `${r.node.name} tam je, ale na Modbus neodpovídá: tohle PLC se jen ptá.`) };
+  if (!speaks(r.node.model)) return { fail: r.node.model === 'station' ? t(`${r.node.name} is there, but it does not answer Modbus: it only asks and orders.`, `${r.node.name} tam je, ale na Modbus neodpovídá: jen se ptá a dává povely.`) : t(`${r.node.name} is there, but it does not answer Modbus: this PLC only asks.`, `${r.node.name} tam je, ale na Modbus neodpovídá: tohle PLC se jen ptá.`) };
+  if (live.silent?.(r.node)) return { fail: t(`Timeout: nobody at ${tool.ip} answers.`, `Vypršel čas: na ${tool.ip} nikdo neodpovídá.`) };
+  const proto = tool.proto ?? 'tcp';
+  if (proto === 'tcp' && speaks(r.node.model) === 'udp') return { fail: t(`Refused at once: ${r.node.name} is there, but nobody listens on its TCP port 502.`, `Hned odmítnuto: ${r.node.name} tam je, ale na jeho TCP portu 502 nikdo neposlouchá.`) };
   const { count, fn, unit, value } = tool;
   const fnField: Field = { key: 'fn', name: t('Function', 'Funkce'), bytes: [fn], text: `${hex(fn)}: ${FN_NAME[fn]}` };
   const addrField: Field = { key: 'addr', name: fn === 6 ? t('Address', 'Adresa') : t('Start address', 'Počáteční adresa'), bytes: w2(addr), text: `0x${hex(addr, 4)} = ${addr}` };
@@ -351,12 +419,53 @@ export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n
       ? { key: 'value', name: t('New value', 'Nová hodnota'), bytes: w2(value), text: `0x${hex(value, 4)} = ${value}` }
       : { key: 'qty', name: t('How many', 'Kolik'), bytes: w2(count), text: t(count === 1 ? '1 register' : `${count} registers`, `registrů: ${count}`) },
   ]);
-  const map = live.regs(r.node);
+  if (proto === 'udp') return askUdp(net, setup, r.node, req, () => serve(net, r.node, n, req, live));
+  const line = setup.line;
+  let resent = 0;
+  if (line) for (const u = (net.udp ??= { k: 0, late: [] }); line[u.k++ % line.length] !== '.'; ) resent++;
+  return { ...serve(net, r.node, n, req, live), by: proto, ...(resent ? { tries: resent } : {}) };
+}
+
+/** What the laptop waits for an answer over UDP, ms. */
+export const WAIT_MS = 500;
+/**
+ * Over UDP a question is one packet and nobody looks after it: here the tool has to. It waits, asks again
+ * if it is told to, and takes the first answer that comes, unless it looks at the number.
+ */
+function askUdp(net: NetState, setup: NetSetup, node: NetNode, req: Field[], serve: () => Exchange): Exchange | Failed {
+  const { again = 0, check, fn } = net.tool;
+  const n = req[0].bytes[0] * 256 + req[0].bytes[1];
+  const u = (net.udp ??= { k: 0, late: [] });
+  const times = 1 + again;
+  const deaf = speaks(node.model) !== 'udp';
+  for (let i = 0; i < times && !deaf; i++) {
+    const fate = setup.echoLost && fn === 6 && !i ? 'a' : setup.line ? setup.line[u.k++ % setup.line.length] : '.';
+    const made = fate === 'q' ? null : serve();
+    const box = [...u.late, ...(made && fate === '.' ? [made] : [])];
+    u.late = made && fate === 'l' ? [made] : [];
+    const at = box.findIndex((x) => !check || x.n === n);
+    if (at < 0) continue;
+    u.late.unshift(...box.slice(at + 1));
+    const x = box[at];
+    return { ...x, n, req, by: 'udp', tries: i + 1, ...(x.n === n ? {} : { mixed: x.n }) };
+  }
+  return {
+    req,
+    fail: t(`Timeout: asked ${times}×, and nothing came within ${WAIT_MS} ms. Was the question lost, or the answer, or is nobody listening there on UDP? From here it looks the same.`, `Vypršel čas: dotaz odešel ${times}× a do ${WAIT_MS} ms nic nepřišlo. Ztratil se dotaz, nebo odpověď, nebo tam na UDP nikdo neposlouchá? Odtud to vypadá stejně.`),
+  };
+}
+
+/** The device takes the question and answers it. */
+function serve(net: NetState, node: NetNode, n: number, req: Field[], live: Live): Exchange {
+  const { count, fn, unit, value } = net.tool;
+  const addr = wireAddr(net.tool);
+  const fnField = req.find((f) => f.key === 'fn')!;
+  const map = live.regs(node);
   const want = Array.from({ length: Math.min(count, 126) }, (_, i) => addr + i);
-  const ex = fn === 6 ? refuses(r.node, map, addr, value) : fn !== 3 ? 1 : count > 125 ? 3 : want.every((a) => map.has(a)) ? 0 : 2;
+  const ex = fn === 6 ? refuses(node, map, addr, value) || (map.get(7) && node.model === 'comp' && addr !== 7 && map.get(7) !== lastNo(net.pc.ip) ? 4 : 0) : fn !== 3 ? 1 : count > 125 ? 3 : want.every((a) => map.has(a)) ? 0 : 2;
   if (ex) {
     return {
-      n, req, ex, node: r.node.id,
+      n, req, ex, node: node.id,
       res: frame(n, unit, [
         { key: 'fn', name: t('Function', 'Funkce'), bytes: [fn | 0x80], text: t(`${hex(fn)} with the top bit set (+80): an exception`, `${hex(fn)} s nastaveným horním bitem (+80): výjimka`) },
         { key: 'ex', name: t('Exception', 'Výjimka'), bytes: [ex], text: `${hex(ex)}: ${exText(ex, fn)}` },
@@ -364,13 +473,13 @@ export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n
     };
   }
   if (fn === 6) {
-    live.write(r.node, addr, value);
+    live.write(node, addr, value);
     // The answer to a write is the very same message once more.
-    return { n, req, res: req, wrote: { addr, value }, node: r.node.id };
+    return { n, req, res: req, wrote: { addr, value }, node: node.id };
   }
   const regs = want.map((a) => map.get(a)!);
   return {
-    n, req, regs, node: r.node.id,
+    n, req, regs, node: node.id,
     res: frame(n, unit, [
       fnField,
       { key: 'bytes', name: t('Bytes of data', 'Bajtů dat'), bytes: [count * 2], text: t(`${count * 2}: two for each register`, `${count * 2}: dva na každý registr`) },
@@ -380,14 +489,42 @@ export function ask(net: NetState, setup: NetSetup, power: Power, now: number, n
 }
 
 /** What an exchange proves, for the goals: a read, a refused write, a valve found standing where it was told to. */
-export function proofs(net: NetState, x: Exchange): string[] {
+export function proofs(net: NetState, x: Exchange, now = Date.now()): string[] {
   const addr = wireAddr(net.tool);
+  // An answer to another question proves nothing.
+  if (x.mixed) return [];
   if (x.ex) return net.tool.fn === 6 ? [`${x.node} no ${addr} ex${x.ex}`] : [];
   if (!x.regs) return [];
   const v = net.valves?.[x.node];
   const at = x.regs[1 - addr];
-  return [readKey(x.node, addr, x.regs.length, net.tool.base), ...(v?.ctl && addr <= 1 && at === v.sp ? [`${x.node} at ${at}`] : [])];
+  return [...compProofs(net, x, addr, x.regs[4 - addr], now), ...(net.tool.proto ? [`${net.tool.proto} ${x.node}`] : []), readKey(x.node, addr, x.regs.length, net.tool.base), ...(v?.ctl && addr <= 1 && at === v.sp ? [`${x.node} at ${at}`] : [])];
 }
+
+/** What a read of the compressor shows: the pressure it keeps, that it still keeps it after a while, and who ordered it. */
+function compProofs(net: NetState, x: Exchange, addr: number, sp: number | undefined, now: number): string[] {
+  if (x.node !== 'C2' || !x.regs) return [];
+  const by = x.regs[6 - addr];
+  return [
+    ...(sp !== undefined && addr <= 4 ? [`C2 sp ${sp}`] : []),
+    ...(sp !== undefined && addr <= 4 && net.comp && net.comp.sp === sp && now - net.comp.t > 3000 ? [`C2 keeps ${sp}`] : []),
+    ...(by !== undefined && addr <= 6 ? [`C2 by ${by}`] : []), // i18n-ignore (a key)
+  ];
+}
+
+export interface Series {
+  right: number;
+  mixed: number;
+  lost: number;
+}
+/** The same read, twenty times over: how many right answers, how many that belong to an older question, how many times nothing. */
+export function series(net: NetState, setup: NetSetup, power: Power, now: number, n: number, live?: Live, count = 20): { sum: Series; all: (Exchange | Failed)[] } {
+  const all = Array.from({ length: count }, (_, i) => ask(net, setup, power, now, (n + i) & 0xffff, live));
+  const got = all.filter((x): x is Exchange => !('fail' in x));
+  const mixed = got.filter((x) => x.mixed).length;
+  return { sum: { right: got.filter((x) => x.regs && !x.mixed).length, mixed, lost: count - got.length }, all };
+}
+/** What a series proves, for the goals. */
+export const seriesProofs = (net: NetState, s: Series): string[] => (net.tool.proto !== 'udp' ? [] : [...(s.lost ? ['series lost'] : []), ...(s.mixed ? ['series mixed'] : []), ...(!s.lost && !s.mixed && s.right ? ['series right'] : [])]);
 
 /* ------------------------------------------------------------------ the PLC's table */
 
@@ -406,16 +543,23 @@ export function plcCut(net: NetState, setup: NetSetup, power: Power, node: strin
 export const rowDone = (v: NetVar, r: MapRow | undefined): r is MapRow => Boolean(r && r.node) && [r!.addr, v.dir === 'in' ? r!.bit : r!.on].every((x) => Number.isInteger(x) && x >= 0) && r!.addr <= 0xffff && (v.dir === 'in' ? r!.bit < 16 : r!.on <= 0xffff);
 /** Whether a line leads where it should. */
 export const rowOk = (net: NetState, v: NetVar): boolean => {
+  if (v.link) return true;
   const r = net.map?.[v.v];
   return rowDone(v, r) && r.node === v.node && r.addr === v.addr && (v.dir === 'in' ? r.bit === v.bit : r.on === v.on);
 };
 /** What a line does right now, as the PLC would report it. */
 export function rowState(net: NetState, setup: NetSetup, power: Power, live: Live, v: NetVar): { ok: boolean; text: string } {
+  if (v.link) {
+    const n = setup.nodes.find((x) => x.id === v.node)!;
+    const ok = !plcCut(net, setup, power, v.node) && !live.silent?.(n);
+    return { ok, text: ok ? t(`1: ${n.name} answers`, `1: ${n.name} odpovídá`) : t(`0: ${n.name} does not answer`, `0: ${n.name} neodpovídá`) };
+  }
   const r = net.map?.[v.v];
   if (!rowDone(v, r)) return { ok: false, text: t('not filled in yet', 'zatím nevyplněno') };
   const cut = plcCut(net, setup, power, r.node);
   if (cut) return { ok: false, text: cut };
   const n = setup.nodes.find((x) => x.id === r.node)!;
+  if (live.silent?.(n)) return { ok: false, text: t(`timeout: ${n.name} does not answer`, `vypršel čas: ${n.name} neodpovídá`) };
   const regs = live.regs(n);
   if (n.model === 'patron') return { ok: false, text: t('A1 cannot ask itself', 'A1 se nemůže ptát samo sebe') };
   if (v.dir === 'in') {
@@ -425,11 +569,13 @@ export function rowState(net: NetState, setup: NetSetup, power: Power, live: Liv
   }
   const ex = refuses(n, regs, r.addr, r.on);
   if (ex) return { ok: false, text: t(`exception ${hex(ex)}: ${exText(ex, 6)}`, `výjimka ${hex(ex)}: ${exText(ex, 6)}`) };
+  if (v.dir === 'set') return { ok: true, text: t(`sends ${r.on} to register ${r.addr}, now ${regs.get(r.addr)}`, `posílá ${r.on} do registru ${r.addr}, teď ${regs.get(r.addr)}`) };
   return { ok: true, text: t(`sends 0 or ${r.on} to register ${r.addr}, now ${regs.get(r.addr)}`, `posílá 0 nebo ${r.on} do registru ${r.addr}, teď ${regs.get(r.addr)}`) };
 }
 /** The lines a program can really use now. */
 export function rowsLive(net: NetState, setup: NetSetup, power: Power, vars: readonly NetVar[]): Record<string, MapRow> {
   return Object.fromEntries(vars.flatMap((v) => {
+    if (v.link) return plcCut(net, setup, power, v.node) ? [] : [[v.v, { node: v.node, addr: v.addr, bit: v.bit, on: v.on }]];
     const r = net.map?.[v.v];
     return rowDone(v, r) && !plcCut(net, setup, power, r.node) ? [[v.v, r]] : [];
   }));

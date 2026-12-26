@@ -166,4 +166,52 @@ export const MODBUS_QUESTIONS: QuestionGen[] = [
       [t('The operating hours', 'Provozní hodiny'), t('The setpoint of a valve', 'Žádaná poloha ventilu'), t('The pressure in a chamber', 'Tlak v komoře')],
       t('A cable can be pulled out and a message can get lost. The emergency stop has wires of its own to a safety relay.', 'Kabel jde vytáhnout a zpráva se může ztratit. Nouzové zastavení má vlastní vodiče do bezpečnostního relé.')),
   },
+  {
+    id: 'mod-late',
+    make(rng) {
+      const n = pick(rng, [12, 27, 41, 58]);
+      return choice(rng,
+        t(`Over UDP you sent question No. ${n + 1}, and an answer comes with No. ${n}. What do you do with it?`, `Po UDP odešel dotaz č. ${n + 1} a přijde odpověď s č. ${n}. Co s ní?`),
+        t('Throw it away and go on waiting', 'Zahodit ji a čekat dál'),
+        [t('Use it: an answer is an answer', 'Použít ji: odpověď je odpověď'), t('Add one to its number', 'Přičíst k jejímu číslu jedničku'), t('Switch the device off and on', 'Zařízení vypnout a zapnout')],
+        t('It is a late answer to the question before. Taken for the new one, it puts every value one question behind.', 'Je to opožděná odpověď na předchozí dotaz. Když ji vezmeš jako novou, budou všechny hodnoty o dotaz pozadu.'));
+    },
+  },
+  {
+    id: 'mod-repeat',
+    make(rng) {
+      const [ok, bad] = pick(rng, [
+        [t('Keep 6.5 bar', 'Drž 6,5 bar'), t('Raise it by 0.5 bar', 'Přidej 0,5 bar')],
+        [t('Open the valve to 40 %', 'Otevři ventil na 40 %'), t('Open the valve by 10 % more', 'Otevři ventil o 10 % víc')],
+      ]);
+      return choice(rng,
+        t('The answer to an order did not come, and you do not know whether the order arrived. Which one may be repeated without harm?', 'Odpověď na povel nepřišla a nevíš, jestli povel dorazil. Který jde bez škody zopakovat?'), ok,
+        [bad, t('Change over the pump', 'Přepni čerpadla'), t('Count one more piece', 'Připočti další kus')],
+        t('An order that says where to ends the same, however often it is said. One that says by how much is carried out each time.', 'Povel, který říká kam, skončí pokaždé stejně, ať zazní kolikrát chce. Ten, který říká o kolik, se provede pokaždé znovu.'));
+    },
+  },
+  {
+    id: 'mod-udp-silence',
+    make: (rng) => choice(rng,
+      t('You ask over UDP and nothing comes back. What do you know for sure?', 'Zeptáš se po UDP a nic nepřijde. Co víš jistě?'),
+      t('Only that no answer came', 'Jen to, že odpověď nepřišla'),
+      [t('The device did not get the question', 'Zařízení dotaz nedostalo'), t('The device is switched off', 'Zařízení je vypnuté'), t('The register does not exist', 'Registr neexistuje')],
+      t('The question, or the answer, or the device: from outside it looks the same. A register that does not exist would come back as exception 02.', 'Dotaz, nebo odpověď, nebo zařízení: zvenku to vypadá stejně. Registr, který neexistuje, by se ohlásil výjimkou 02.')),
+  },
+  {
+    id: 'mod-heartbeat',
+    make: (rng) => choice(rng,
+      t('A device answers every question, but its counter of seconds has shown the same number for a minute. What does it mean?', 'Zařízení odpovídá na každý dotaz, ale jeho počítadlo sekund ukazuje už minutu stejné číslo. Co to znamená?'),
+      t('It has frozen inside: do not trust its values', 'Uvnitř zamrzlo: jeho hodnotám nevěř'),
+      [t('All is well: it answers', 'Všechno je v pořádku: odpovídá'), t('The cable is out', 'Je vytažený kabel'), t('You ask too seldom', 'Ptáš se moc zřídka')],
+      t('An answer only proves that the network part lives. The heartbeat shows whether the part that measures does.', 'Odpověď dokazuje jen to, že žije síťová část. Jestli žije i ta, která měří, ukáže tlukot srdce.')),
+  },
+  {
+    id: 'mod-watchdog',
+    make: (rng) => choice(rng,
+      t('A PLC told a pump to run, then somebody pulled out the PLC’s network cable. The pump’s watchdog is 0. What does the pump do?', 'PLC řeklo čerpadlu, ať běží, a pak někdo vytáhl síťový kabel PLC. Čerpadlo má watchdog 0. Co udělá?'),
+      t('It runs on: its last order still holds', 'Běží dál: poslední povel pořád platí'),
+      [t('It stops at once', 'Hned se zastaví'), t('It stops after 0 seconds of silence', 'Zastaví se po 0 sekundách ticha'), t('It runs backwards', 'Poběží pozpátku')],
+      t('0 mostly means that the watchdog is off. Set a time, and the device goes to its safe state when nobody speaks to it.', '0 většinou znamená, že je watchdog vypnutý. Nastav čas a zařízení přejde do bezpečného stavu, když na ně nikdo nemluví.')),
+  },
 ];

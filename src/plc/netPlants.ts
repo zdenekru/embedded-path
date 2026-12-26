@@ -75,3 +75,53 @@ export function vacuumChamber(id: string): Plant {
     },
   };
 }
+
+const quietVars: NetVar[] = [
+  ...vars,
+  { v: 'Online', dir: 'in', link: true, what: t('P1 answers', 'P1 odpovídá'), node: 'P1', addr: 0, bit: 0, on: 1 }, // i18n-ignore (program text)
+];
+const quietSets: NetVar[] = [
+  { v: 'WatchY1', dir: 'set', what: t('Y1 shuts after so many seconds of silence', 'Y1 se zavře po tolika sekundách ticha'), node: 'Y1', addr: 4, bit: 0, on: 3 }, // i18n-ignore (program text)
+  { v: 'WatchP1', dir: 'set', what: t('P1 stops after so many seconds of silence', 'P1 se zastaví po tolika sekundách ticha'), node: 'P1', addr: 5, bit: 0, on: 5 }, // i18n-ignore (program text)
+];
+
+/** The same chamber with watchdogs in both devices, a lamp for a silent pump, and two cables to pull out. */
+export function quietChamber(id: string): Plant {
+  const base = vacuumChamber(id);
+  const net = base.net!;
+  const silent = (s: PlantState, node: string): boolean => Boolean(s.cutA || (node === 'P1' && s.cutP));
+  return {
+    ...base,
+    outputs: [...base.outputs, { n: 2, sym: 'H2', name: t('yellow: P1 is silent', 'žlutá: P1 mlčí') }],
+    controls: [...base.controls, { key: 'cutP', label: t('pull out P1’s network cable', 'vytáhnout síťový kabel P1'), kind: 'tap' }, { key: 'cutA', label: t('pull out A1’s network cable', 'vytáhnout síťový kabel A1'), kind: 'tap' }],
+    net: {
+      ...net,
+      vars: quietVars,
+      sets: quietSets,
+      silent,
+      hear(s, node) {
+        s[node === 'P1' ? 'quietP' : 'quietY'] = 0;
+      },
+      regs: (s, node) => (node === 'P1' ? pumpRegs({ ...pump(s), dog: s.dogP }) : node === 'Y1' ? valveRegs(s.sp, s.at, s.ctl, s.dogY) : new Map()),
+      write(s, node, addr, value) {
+        if (node === 'P1' && addr === 5) s.dogP = value;
+        else if (node === 'Y1' && addr === 4) s.dogY = value;
+        else net.write(s, node, addr, value);
+      },
+    },
+    fresh: () => ({ ...base.fresh(), cutP: 0, cutA: 0, dogP: 0, dogY: 0, quietP: 0, quietY: 0 }),
+    step(s, out, dt, volts) {
+      s.quietP += dt;
+      s.quietY += dt;
+      if (s.dogP && s.quietP > s.dogP * 1000) s.run = 0;
+      if (s.dogY && s.quietY > s.dogY * 1000) s.sp = 0;
+      base.step(s, out, dt, volts);
+    },
+    draw(s, out) {
+      const plug = (key: string, y: number, off: boolean, name: string): string => small(key, 252, y, 118, off, off ? t(`plug ${name} in again`, `zapojit ${name}`) : t(`pull ${name}’s cable`, `vytáhnout ${name}`));
+      return base.draw(s, out).replace(/<g data-ctl="(vent|trip)"/g, '<g data-ctl="$1" transform="translate(0 -11)"')
+        + plug('cutP', 189, Boolean(s.cutP), 'P1') + plug('cutA', 213, Boolean(s.cutA), 'A1')
+        + `<circle cx="44" cy="226" r="8" fill="${out[1] ? '#ffd23c' : '#6b5a1c'}" stroke="#111"/><text x="58" y="230" class="pl-s">H2 · ${t('P1 is silent', 'P1 mlčí')}</text>`;
+    },
+  };
+}
