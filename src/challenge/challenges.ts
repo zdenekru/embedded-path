@@ -1840,7 +1840,20 @@ const gateBuilt = (ctx: GoalCtx): boolean => transistors(ctx.circuit).length >= 
 
 function gateMet(ctx: GoalCtx, rule: (a: boolean, b: boolean) => boolean): boolean {
   if (!gateBuilt(ctx)) return false;
-  return gateTable(ctx).every((r) => r.lit === rule(r.inputs[0], r.inputs[1]) && r.inputA < SIGNAL_MAX_A);
+  return gateTable(ctx).every((r) => r.lit === rule(r.inputs[0], r.inputs[1]) && r.inputA < SIGNAL_MAX_A) && transistorsSwitch(ctx, rule);
+}
+
+/**
+ * At least two transistors do the work: without any one of them the table goes wrong. A dim LED on
+ * a big resistor keeps even switches that carry its current under SIGNAL_MAX_A, so the current alone
+ * would let a gate of bare switches pass, with the transistors idle beside it.
+ */
+function transistorsSwitch(ctx: GoalCtx, rule: (a: boolean, b: boolean) => boolean): boolean {
+  const needed = transistors(ctx.circuit).filter((q) => {
+    const without = { ...ctx, circuit: { ...ctx.circuit, parts: ctx.circuit.parts.filter((p) => p !== q) } };
+    return gateTable(without).some((r) => r.lit !== rule(r.inputs[0], r.inputs[1]));
+  });
+  return needed.length >= 2;
 }
 
 const bit = (x: boolean): string => (x ? '1' : '0');
@@ -1860,6 +1873,7 @@ function gateHint(ctx: GoalCtx, name: string, rule: (a: boolean, b: boolean) => 
   if (heavy) return { level: 'warn', text: t(`A switch carries ${formatAmps(heavy.inputA)}: it is switching the LED itself. The inputs may only feed the bases, through 10 kΩ; the transistors do the switching.`, `Spínačem teče ${formatAmps(heavy.inputA)}: spíná LED sám. Vstupy smějí jen napájet báze přes 10 kΩ; spínají tranzistory.`) };
   const shown = table.map((r) => `${bit(r.inputs[0])}${bit(r.inputs[1])}→${bit(r.lit)}`).join('  ');
   const wrong = table.find((r) => r.lit !== rule(r.inputs[0], r.inputs[1]));
+  if (!wrong && !transistorsSwitch(ctx, rule)) return { level: 'warn', text: t(`The table is right, but not both transistors are at work: take one out and the LED still does the same. The switches may only feed the bases; the transistors must switch the LED. ${recipe}`, `Tabulka sedí, ale nepracují oba tranzistory: jeden vytáhneš a LED se chová pořád stejně. Spínače smějí jen napájet báze; LED musí spínat tranzistory. ${recipe}`) };
   if (!wrong) return { level: 'good', text: t(`${name}, every row right: ${shown} (${a} ${b} → LED).`, `${name}, všechny řádky správně: ${shown} (${a} ${b} → LED).`) };
   const state = (on: boolean): string => (on ? t('on', 'zapnutý') : t('off', 'vypnutý'));
   return {

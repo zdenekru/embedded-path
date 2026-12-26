@@ -78,4 +78,22 @@ describe('Logic Gates', () => {
     expect(g.parts).toBe(true);
     expect(g.table).toBe(false);
   });
+
+  it('switches alone do not count when a dim LED keeps their current small', () => {
+    // Two 10 kΩ side by side: 1.4 mA lights the LED, and the switches stay under the signal limit.
+    const feed = [npn('q1', 'a24', 'a26'), npn('q2', 'a28', 'a30'), wire('wp', 'bp4', 'j4'), res('r1', 10000, 'i4', 'i8'), res('r2', 10000, 'h4', 'h8')];
+    const series = [sw('sa', 'g8', 'g10'), sw('sb', 'f10', 'f12')];
+    const parallel = [sw('sa', 'g8', 'g10'), sw('sb', 'f8', 'f10')];
+    const boards: Record<string, Part[]> = {
+      'lg-and': [...feed, ...series, led('d1', 'j12', 'j14'), wire('wn', 'i14', 'bn14')],
+      'lg-or': [...feed, ...parallel, led('d1', 'j10', 'j12'), wire('wn', 'i12', 'bn12')],
+      'lg-nand': [...feed, ...series, wire('ws', 'j12', 'bn12'), led('d1', 'j8', 'j9'), wire('wn', 'i9', 'bn9')],
+      'lg-nor': [...feed, ...parallel, led('d1', 'j8', 'j10'), wire('wn', 'i10', 'bn10')],
+    };
+    for (const [id, parts] of Object.entries(boards)) {
+      const g = goals(id, parts);
+      expect(g.parts, id).toBe(true);
+      expect(g.table, id).toBe(false);
+    }
+  });
 });
