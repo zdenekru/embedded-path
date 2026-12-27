@@ -7,6 +7,7 @@ import { QUIZ_BANKS } from '../quiz/banks';
 import { DEV_MODE, devViewAll, setDevViewAll } from '../devMode';
 import { store } from '../state/store';
 import { iconButton, topbar } from '../ui/chrome';
+import { communityLinks } from '../ui/community';
 import { clear, fragment, h, s } from '../ui/dom';
 import { ICONS } from '../ui/icons';
 import { PanZoom } from '../views/panzoom';
@@ -78,7 +79,7 @@ export function mapScreen(nav: MapNav, justMastered?: string, focusHex?: string)
   );
   const detail = h('aside', { class: 'hex-detail', 'aria-live': 'polite' });
   const stage = h('div', { class: 'map-stage' }, svg, h('div', { class: 'map-corner' }, progressBadge(), sandboxButton(nav.sandbox), ...(store.isMastered(PCB_MAKER_GATE) ? [pcbMakerButton(nav.pcbMaker)] : []), cabinetButton(nav.cabinet)), legend(), detail);
-  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: [t('Map', 'Mapa')], onHome: nav.toMenu, extra: DEV_MODE ? [editButton(), viewAllButton()] : [] }), stage);
+  const el = h('div', { class: 'screen map-screen' }, topbar({ crumbs: [t('Map', 'Mapa')], onHome: nav.toMenu, extra: [...(DEV_MODE ? [editButton(), viewAllButton()] : []), communityLinks(true)] }), stage);
 
   const visible = HEXES.filter((x) => statusOf(x) !== 'hidden');
   const xs = visible.map((x) => hexCenter(x).x);

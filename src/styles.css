@@ -4364,8 +4364,8 @@ body.col-resizing .maker-workbench .panel {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
-  padding: 0 20px 0 16px;
+  height: 46px;
+  padding: 0 18px 0 14px;
   border: 1px solid #000;
   border-radius: 6px;
   background: #ffdd00;
@@ -4385,6 +4385,90 @@ body.col-resizing .maker-workbench .panel {
 .bmc-button:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Join the Discord: the dark badge with the orange chip. */
+.discord-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 46px;
+  padding: 0 10px 0 7px;
+  border: 2px solid #d9782d;
+  border-radius: 8px;
+  background: #1e2124;
+  color: #f1eee9;
+  font: 600 16px var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.discord-button:hover {
+  background: #2a2e32;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.discord-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.discord-chip { flex: none; }
+.dc-pins, .dc-trace {
+  fill: none;
+  stroke: #d9782d;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dc-body { fill: #d9782d; }
+.dc-trace { stroke: #1e2124; }
+.dc-pad { fill: #1e2124; }
+
+.community-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+.menu-card .community-links {
+  margin: 0 -20px; /* the row may use some of the card's padding: the Czech badge is wider */
+}
+
+/* In the map's top bar: as high as the buttons there, pictures only when the bar is narrow. */
+.community-links.small {
+  flex-wrap: nowrap;
+  flex: none;
+}
+.community-links.small .bmc-button,
+.community-links.small .discord-button {
+  height: 36px;
+  box-shadow: none;
+}
+.community-links.small .bmc-button {
+  padding: 0 12px 0 9px;
+  font-size: 21px;
+}
+.community-links.small .bmc-cup { width: 17px; height: 24px; }
+.community-links.small .discord-button { font-size: 14px; }
+.community-links.small .discord-chip { width: 25px; height: 25px; }
+@media (max-width: 1100px) {
+  .community-links.small span { display: none; }
+  .community-links.small .bmc-button,
+  .community-links.small .discord-button {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+@media (max-width: 560px) {
+  .topbar:has(.community-links) .brand {
+    font-size: 16px;
+    line-height: 1.1;
+    text-align: left;
+  }
+  .topbar:has(.community-links) .brand-version { display: none; }
 }
 
 .menu-disclaimer {
