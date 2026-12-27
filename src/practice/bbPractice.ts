@@ -1,5 +1,5 @@
 /**
- * Breadboard Sandbox challenges (SBX-BB-01 … 50): short exercises for practice by repetition.
+ * Breadboard Sandbox challenges (SBX-BB-01 … 59): short exercises for practice by repetition.
  * Each one opens by itself once the sandbox holds every part and instrument it needs (see
  * practice.ts); nothing new is taught here that a hex has not taught first.
  */
@@ -8,6 +8,8 @@ import type { Part } from '../circuit/types';
 import { t } from '../i18n';
 import { simulate, motorSpeed, type SimResult } from '../sim/analyze';
 import { formatAmps } from '../ui/format';
+import { POWER, WHOLE, inputs, ledsOn, litLeds, log, mcuHint, outputs, pinLit, pressed, repeats, spans } from '../mcu/checks';
+import { ALL_WORDS, BLINK } from '../mcu/words';
 import { AC_9V, BATTERY, CHALLENGES, labSupply, circuitHint, troubleHint, type ChallengeDef, type Goal, type GoalCtx, type Hint, type KnowledgeCard, type ToolItem } from '../challenge/challenges';
 
 // ---------------------------------------------------------------- goal helpers
@@ -140,6 +142,8 @@ interface Spec {
   /** The lab supply instead of the battery, as it starts: set volts, limit, OUT off. */
   supply?: { volts: number; limitA: number };
   meter?: boolean;
+  /** The microcontroller board beside the breadboard, Blink in the Code window. */
+  mcu?: boolean;
   /** What to try when nothing is wrong yet. */
   tip?: string;
 }
@@ -183,7 +187,8 @@ function bb(n: number, s: Spec): ChallengeDef {
     toolbox: s.tools,
     goals: s.goals,
     knowledge: knowledgeFrom(s.know),
-    hint: practiceHint(s.goals, s.tip),
+    ...(s.mcu ? { mcu: { start: BLINK, words: ALL_WORDS } } : {}),
+    hint: s.mcu ? mcuHint(s.goals, () => s.tip ?? null) : practiceHint(s.goals, s.tip),
   };
 }
 
@@ -827,6 +832,64 @@ export const BB_PRACTICE: ChallengeDef[] = [
     goals: [{ id: 'tight', label: t('The bulb at 6.00 V in CV, limit 50 mA', 'Žárovka na 6.00 V v CV, limit 50 mA'), met: (ctx) => bulbLit(ctx, 0.045) && psuIs('cv', 6)(ctx) && psuLimit(ctx) <= 0.05 + 1e-9 }, noBurnt],
     know: ['psu-lamp'],
     tip: t('Step the limit down with the ‹ under the amps until CC lights, then one step back up.', 'Snižuj limit tlačítkem ‹ pod ampéry, dokud se nerozsvítí CC, pak o krok zpět.'),
+  }),
+  bb(57, {
+    title: t('Taking turns', 'Na střídačku'),
+    brief: t('Like at a level crossing: two LEDs on two pins, half a second each, never both and never none.', 'Jako na železničním přejezdu: dvě LED na dvou pinech, každá půl sekundy, nikdy obě a nikdy žádná.'),
+    success: t('Switch one off and the other on in the same breath, then wait. The wait belongs to the picture, not to the light.', 'Jednu zhasni, druhou hned rozsviť a teprve pak čekej. Čekání patří k celému obrazu, ne k jednomu světlu.'),
+    tools: [{ kind: 'led' }, { kind: 'led', ledColor: 'yellow' }, R(220), R(470), R(1000)],
+    mcu: true,
+    goals: [
+      POWER,
+      {
+        id: 'turns',
+        label: t('Two LEDs take turns, 500 ms each', 'Dvě LED se střídají po 500 ms'),
+        met: (ctx) => {
+          const pins = outputs(ctx).filter((pin) => ledsOn(ctx, pin).length === 1);
+          return pins.length === 2 && repeats(spans(log(ctx), pins), pins.map((on) => ({ on, ms: 500 })));
+        },
+      },
+      WHOLE,
+    ],
+    know: ['mcu-led', 'mcu-traffic'],
+    tip: t('Each LED needs a pin and a resistor of its own.', 'Každá LED potřebuje svůj pin a svůj rezistor.'),
+  }),
+  bb(58, {
+    title: t('Out while you hold', 'Zhasni, když držím'),
+    brief: t('The LED is lit by itself and goes out for as long as you hold the button. The button only talks to the program: it must not switch the LED’s current.', 'LED svítí sama a zhasne, dokud držíš tlačítko. Tlačítko mluví jen s programem: proud LED spínat nesmí.'),
+    success: t('With a pull-up, released reads 1. So here the pin’s reading can go straight to the LED: no turning over needed.', 'S pull-upem se puštěné tlačítko čte jako 1. Tady tedy může přečtená hodnota rovnou na LED: nic se neotáčí.'),
+    tools: [{ kind: 'button' }, { kind: 'led' }, R(470), R(1000), R(10000)],
+    mcu: true,
+    goals: [
+      POWER,
+      { id: 'lit', label: t('Released: the LED is lit', 'Puštěné: LED svítí'), latch: true, holdS: 0.4, met: (ctx) => inputs(ctx).length > 0 && !pressed(ctx) && pinLit(ctx) },
+      { id: 'dark', label: t('Held: the LED is dark', 'Držené: LED nesvítí'), latch: true, holdS: 0.4, met: (ctx) => Boolean(ctx.latched?.has('lit')) && inputs(ctx).length > 0 && pressed(ctx) && !litLeds(ctx).length },
+      { id: 'back', label: t('Let go: it is lit again', 'Puštěné: zase svítí'), latch: true, holdS: 0.4, met: (ctx) => Boolean(ctx.latched?.has('dark')) && !pressed(ctx) && pinLit(ctx) },
+      WHOLE,
+    ],
+    know: ['mcu-button'],
+    tip: t('Button between a pin and GND, the pin with its pull-up.', 'Tlačítko mezi pin a GND, pin s pull-upem.'),
+  }),
+  bb(59, {
+    title: t('Three and a pause', 'Třikrát a pauza'),
+    brief: t('A fault light with a code: three flashes, 150 ms on and 150 ms off, then a second of dark, and again. Try it with for.', 'Kontrolka, která hlásí kód závady: tři bliknutí, 150 ms svítí a 150 ms ne, pak sekunda tmy a znovu. Zkus to pomocí for.'),
+    success: t('Machines really talk like this: count the flashes, look them up in the manual. With for, five flashes are one digit away.', 'Stroje takhle opravdu mluví: spočítej bliknutí a najdi si je v návodu. S for je pět bliknutí jen o jednu číslici dál.'),
+    tools: [{ kind: 'led' }, R(220), R(470), R(1000)],
+    mcu: true,
+    goals: [
+      POWER,
+      {
+        id: 'code',
+        label: t('Three flashes of 150 ms, then dark for about a second, twice in a row', 'Tři bliknutí po 150 ms, pak asi sekunda tmy, dvakrát po sobě'),
+        met: (ctx) => outputs(ctx).some((on) => {
+          const s = spans(log(ctx), [on]);
+          return ledsOn(ctx, on).length > 0 && [1000, 1150].some((dark) => repeats(s, [150, 150, 150, 150, 150, dark].map((ms, i) => ({ on: i % 2 ? '' : on, ms }))));
+        }),
+      },
+      WHOLE,
+    ],
+    know: ['mcu-led', 'mcu-blink'],
+    tip: t('The pause comes after the loop that flashes, not inside it.', 'Pauza patří až za smyčku, která bliká, ne do ní.'),
   }),
 ];
 

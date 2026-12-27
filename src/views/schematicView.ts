@@ -1,4 +1,5 @@
-import { BATTERY_ID, type LedColor, type Part } from '../circuit/types';
+import { BATTERY_ID, MCU_ID, type LedColor, type Part } from '../circuit/types';
+import { SOCKETS } from '../mcu/uno';
 import type { BenchActions, BenchState } from '../challenge/bench';
 import { npnPins, potPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
 import { REG_MODELS, fetModel, fetRoles, fetSpec, regRoles } from '../sim/analyze';
@@ -40,7 +41,7 @@ interface Placement {
 
 interface Item {
   id: string;
-  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'xpri' | 'xsec' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor' | 'fet';
+  kind: 'battery' | 'resistor' | 'led' | 'switch' | 'button' | 'coil' | 'npn' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'xpri' | 'xsec' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'meter' | 'motor' | 'fet' | 'mcu';
   label: string;
   value: string;
   /** Nets of terminal 0 and terminal 1 (for an LED: anode, cathode; for the battery: +, −). */
@@ -56,8 +57,8 @@ interface Item {
   pnp?: boolean;
   /** Transistors: the base's net (nets holds collector, emitter). Pots: the wiper's (nets holds pin 1, pin 3). */
   baseNet?: string;
-  /** A 555: its side pins and their nets (nets holds pin 8 and pin 1). */
-  pins?: { name: string; net: string }[];
+  /** A 555 or a microcontroller board: its side pins and their nets (nets holds the supply), with the current out of each when it is known. */
+  pins?: { name: string; net: string; out?: number }[];
 }
 
 /** What a burnt part's value reads. */
@@ -148,7 +149,7 @@ export class SchematicView {
       onPinchStart: () => this.endDrag(),
       onTap: (target) => {
         const id = target.closest('[data-part-id]')?.getAttribute('data-part-id') ?? null;
-        this.actions.select(id === BATTERY_ID || id === METER_ID ? null : id);
+        this.actions.select(id === BATTERY_ID || id === METER_ID || id === MCU_ID ? null : id);
       },
       minWidth: 150,
       maxWidth: 3000,
@@ -292,6 +293,16 @@ export class SchematicView {
     ];
     const channels = ledChannels(circuit);
     let col = 0;
+    if (circuit.mcu) {
+      // The board beside the breadboard: a box between VIN and GND, with only the pins something is wired to.
+      const used = new Set(circuit.parts.flatMap((p) => (p.kind === 'wire' ? p.legs : [])));
+      const pins = SOCKETS.filter((q) => used.has(q.id) && q.label !== 'VIN' && q.label !== 'GND').map((q) => {
+        const name = q.id.slice(2);
+        return { name: q.label.length < 3 && name.startsWith('D') ? name : q.label, net: nl.netOfHole(q.id), out: sim.mcu?.pins[name]?.i ?? sim.mcu?.out[name] ?? 0 };
+      });
+      items.push({ id: MCU_ID, simId: MCU_ID, kind: 'mcu', label: 'UNO', value: circuit.mcu.dead.includes('board') ? BURNT : 'R4 WiFi', nets: [nl.netOfHole('u:VIN'), nl.netOfHole('u:GND1')], pins, x: X0 + COL_GAP * ++col });
+      col += Math.ceil((boxHalf({ kind: 'mcu' }) + TIMER_LEAD_DX * pins.length - 40) / COL_GAP);
+    }
     circuit.parts
       .filter((p) => p.kind !== 'wire')
       .flatMap((p) =>
@@ -680,11 +691,12 @@ export class SchematicView {
       if (it.pins) {
         // Side pins: right out of the box, each a little further, then up or down to its net.
         it.pins.forEach((pin, k) => {
-          const y = timerPinY(ym, k);
-          const px = it.x + TIMER_BOX_HALF + TIMER_LEAD_DX * (k + 1);
-          g.append(s('path', { class: 'sch-line', d: `M${it.x + TIMER_BOX_HALF} ${y} H${px} V${levelY.get(pin.net)!}` }));
+          const y = sidePinY(ym, k, it.pins!.length);
+          const px = it.x + boxHalf(it) + TIMER_LEAD_DX * (k + 1);
+          g.append(s('path', { class: 'sch-line', d: `M${it.x + boxHalf(it)} ${y} H${px} V${levelY.get(pin.net)!}` }));
           addTerminal(pin.net, px);
-          flowTerms.push({ net: pin.net, x: px, i: null });
+          flowTerms.push({ net: pin.net, x: px, i: pin.out === undefined ? null : -pin.out });
+          if (pin.out !== undefined) flowPaths.push({ pts: [[px, levelY.get(pin.net)!], [px, y], [it.x + boxHalf(it), y]], i: -pin.out });
         });
       }
       symbols.append(g);
@@ -813,6 +825,8 @@ function itemFlow(it: Item, state: BenchState): { i0: number; i1: number; ib?: n
     }
     case 'timer':
       return null;
+    case 'mcu':
+      return { i0: -(sim.mcu?.out.VIN ?? 0), i1: -(sim.mcu?.out.GND ?? 0), ib: 0 };
     default: {
       const i = cur(it.simId);
       return { i0: i, i1: -i };
@@ -827,7 +841,7 @@ function itemKey(it: Item): string {
 
 /** Two-terminal symbols can lie across; the battery, transistors and chips always stand. */
 function rotatable(it: Item): boolean {
-  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'fet' && it.kind !== 'timer' && it.kind !== 'xpri' && it.kind !== 'xsec' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
+  return it.kind !== 'battery' && it.kind !== 'npn' && it.kind !== 'fet' && it.kind !== 'timer' && it.kind !== 'mcu' && it.kind !== 'xpri' && it.kind !== 'xsec' && it.kind !== 'pot' && it.kind !== 'reg' && it.nets[0] !== it.nets[1];
 }
 
 /** Half the length of a lying symbol, end to end. */
@@ -866,17 +880,19 @@ function drawTurned(g: SVGGElement, it: Item, firstOnTop: boolean, state: BenchS
   );
 }
 
-/** Half the width of the 555's box. */
-const TIMER_BOX_HALF = 42;
+/** Half the width of a chip's box: the 555's, and the microcontroller board's with its longer names. */
+const boxHalf = (it: Pick<Item, 'kind'>): number => (it.kind === 'mcu' ? 58 : 42);
 
-/** Height of the 555's k-th side pin. */
-function timerPinY(ym: number, k: number): number {
-  return ym + (k - (TIMER_SIDE.length - 1) / 2) * TIMER_PIN_GAP;
+/** Height of a chip's k-th side pin out of `n`. */
+function sidePinY(ym: number, k: number, n: number): number {
+  return ym + (k - (n - 1) / 2) * TIMER_PIN_GAP;
 }
+/** Half a chip's box: room for its side pins, and for its name when it has few. */
+const chipHalf = (it: Item): number => Math.max(38, sidePinY(0, it.pins!.length - 1, it.pins!.length) + 14);
 
 /** Half a standing symbol's length: the 555's box is taller than the rest. */
 function symbolHalf(it: Item): number {
-  return it.kind === 'timer' ? Math.max(LEAD_MIN, timerPinY(0, TIMER_SIDE.length - 1) + 24) : LEAD_MIN;
+  return it.pins ? chipHalf(it) + 10 : LEAD_MIN;
 }
 
 function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, firstOnTop: boolean, state: BenchState, ym: number): void {
@@ -924,21 +940,21 @@ function drawSymbol(g: SVGGElement, it: Item, yTop: number, yBottom: number, fir
     return;
   }
 
-  if (it.kind === 'timer') {
-    const half = TIMER_BOX_HALF;
-    const top = timerPinY(ym, 0) - 14;
-    const bottom = timerPinY(ym, TIMER_SIDE.length - 1) + 14;
-    const vccTop = firstOnTop;
+  if (it.pins) {
+    const half = boxHalf(it);
+    const top = ym - chipHalf(it);
+    const bottom = ym + chipHalf(it);
+    const [upper, lower] = it.kind === 'mcu' ? ['VIN', 'GND'] : ['VCC', 'GND'];
     g.append(
       line(yTop, top),
       line(bottom, yBottom),
       s('rect', { class: `sch-body sch-chip${it.part?.timer === 'high' ? ' on' : ''}`, x: x - half, y: top, width: 2 * half, height: bottom - top }),
-      s('text', { class: 'sch-chip-pin', x: x, y: top + 11, 'text-anchor': 'middle' }, vccTop ? 'VCC' : 'GND'),
-      s('text', { class: 'sch-chip-pin', x: x, y: bottom - 4, 'text-anchor': 'middle' }, vccTop ? 'GND' : 'VCC'),
+      s('text', { class: 'sch-chip-pin', x: x, y: top + 11, 'text-anchor': 'middle' }, firstOnTop ? upper : lower),
+      s('text', { class: 'sch-chip-pin', x: x, y: bottom - 4, 'text-anchor': 'middle' }, firstOnTop ? lower : upper),
       s('text', { class: 'sch-label', x: x - half + 4, y: ym - 4 }, it.label),
       s('text', { class: 'sch-value', x: x - half + 4, y: ym + 10 }, it.value),
     );
-    TIMER_SIDE.forEach(([, name], k) => g.append(s('text', { class: 'sch-chip-pin', x: x + half - 3, y: timerPinY(ym, k) + 3, 'text-anchor': 'end' }, name)));
+    it.pins.forEach(({ name }, k) => g.append(s('text', { class: 'sch-chip-pin', x: x + half - 3, y: sidePinY(ym, k, it.pins!.length) + 3, 'text-anchor': 'end' }, name)));
     if (it.part?.burnt) g.append(s('path', { class: 'sch-burnt', d: `M${x - 14} ${ym - 14} l28 28 M${x + 14} ${ym - 14} l-28 28` }));
     return;
   }

@@ -3,6 +3,8 @@ import type { HoleId } from '../circuit/breadboard';
 import { newMeter, type MeterMode, type MeterState } from '../circuit/meter';
 import type { Battery, FetModel, LedColor, Part, RegModel } from '../circuit/types';
 import { simulate } from '../sim/analyze';
+import { Bench } from '../challenge/testBench';
+import { buttonD2, pinLed, powerWires } from '../mcu/solutions';
 import { CHALLENGES, labSupply, type ChallengeDef, type GoalCtx } from '../challenge/challenges';
 import { HEXES } from '../map/hexes';
 import { CAB_CHALLENGES } from '../cabinet/cabChallenges';
@@ -56,6 +58,9 @@ interface Proof {
   meters?: MeterState[];
   /** The source as the player has set it (the lab supply's volts, limit and OUT). */
   battery?: Battery;
+  /** The program in the microcontroller board, and whether the button is tried. */
+  code?: string;
+  press?: boolean;
 }
 
 const PROOFS: Record<number, () => Proof> = {
@@ -130,10 +135,32 @@ const PROOFS: Record<number, () => Proof> = {
   54: () => ({ parts: [w('bp10', 'j10'), led('g10', 'g11'), led('f11', 'f12'), w('j12', 'bn12')], battery: labSupply(9, 0.015, true) }),
   55: () => ({ parts: [w('bp10', 'j10'), lamp('f10', 'f14'), w('j14', 'bn14')], battery: labSupply(3, 0.1, true) }),
   56: () => ({ parts: [w('bp10', 'j10'), lamp('f10', 'f14'), w('j14', 'bn14')], battery: labSupply(6, 0.05, true) }),
+  57: () => ({
+    parts: [...powerWires(), ...pinLed('D8', 8), ...pinLed('D9', 18, 'yellow')],
+    code: 'void setup() { pinMode(8, OUTPUT); pinMode(9, OUTPUT); }\nvoid loop() { digitalWrite(9, LOW); digitalWrite(8, HIGH); delay(500); digitalWrite(8, LOW); digitalWrite(9, HIGH); delay(500); }',
+  }),
+  58: () => ({
+    parts: [...powerWires(), ...pinLed('D8', 8), ...buttonD2()],
+    code: 'void setup() { pinMode(8, OUTPUT); pinMode(2, INPUT_PULLUP); }\nvoid loop() { digitalWrite(8, digitalRead(2)); delay(5); }',
+    press: true,
+  }),
+  59: () => ({
+    parts: [...powerWires(), ...pinLed('D8', 8)],
+    code: 'void setup() { pinMode(8, OUTPUT); }\nvoid loop() { for (int i = 0; i < 3; i++) { digitalWrite(8, HIGH); delay(150); digitalWrite(8, LOW); delay(150); } delay(1000); }',
+  }),
 };
 
 /** Runs the proof through the challenge's goals, latching as the bench does; returns the goals never met. */
 function unmetGoals(def: ChallengeDef, proof: Proof): string[] {
+  if (def.mcu) {
+    const b = new Bench(def, proof.parts);
+    if (proof.code) expect(b.desk!.upload('cpp', proof.code)).toBeNull();
+    b.run(1);
+    for (const closed of proof.press ? [true, false] : []) b.act(() => void (b.part('S1').closed = closed)).run(0.8);
+    if (!proof.press) b.run(5);
+    expect(def.hint(b.ctx()).text.length).toBeGreaterThan(0);
+    return Object.entries(b.goals()).filter(([, met]) => !met).map(([g]) => g);
+  }
   const latched = new Set<string>();
   const parts = proof.parts;
   let last: Record<string, boolean> = {};
@@ -151,8 +178,8 @@ function unmetGoals(def: ChallengeDef, proof: Proof): string[] {
 }
 
 describe('Breadboard Sandbox challenges', () => {
-  it('there are 56, numbered SBX-BB-01 … 56', () => {
-    expect(BB_PRACTICE.map((d) => d.id)).toEqual(Array.from({ length: 56 }, (_, i) => bbId(i + 1)));
+  it('there are 59, numbered SBX-BB-01 … 59', () => {
+    expect(BB_PRACTICE.map((d) => d.id)).toEqual(Array.from({ length: 59 }, (_, i) => bbId(i + 1)));
     expect(practiceCode(bbId(7))).toBe('SBX-BB-07');
   });
 

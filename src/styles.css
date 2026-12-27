@@ -6357,6 +6357,370 @@ body.col-resizing .maker-workbench .panel {
   }
 }
 
+/* ===================================================================== the microcontroller: board, cable, Code window */
+
+.panel-head .btn[hidden] {
+  display: none;
+}
+@media (min-width: 901px) {
+  .workbench.has-code {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}
+.socket-tag {
+  pointer-events: none;
+}
+.socket-tag rect {
+  fill: #fff8e1;
+  stroke: #7a6a35;
+  vector-effect: non-scaling-stroke;
+}
+.socket-tag text {
+  fill: #1f1f1f;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.workbench[data-side='code'] .sch-panel,
+.workbench:not([data-side='code']) .code-panel {
+  display: none;
+}
+.has-code .sch-panel .panel-title,
+.has-code .sch-panel .panel-sub {
+  display: none;
+}
+.side-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: -6px;
+}
+.side-tab {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font: 700 13px var(--font);
+  cursor: pointer;
+}
+.side-tab:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.side-tab[aria-pressed='true'] {
+  background: var(--topbar);
+  color: var(--topbar-text);
+}
+.code-panel {
+  background: var(--surface);
+}
+.code-panel .panel-head {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+}
+.code-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.code-langs {
+  flex-wrap: nowrap;
+}
+.code-langs .seg-btn {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.code-body,
+.code-work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.code-body [hidden] {
+  display: none;
+}
+.code-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.code-bar .btn {
+  flex: none;
+}
+.code-status {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-2);
+}
+.code-status.good {
+  color: #2e7d32;
+}
+.code-status.bad {
+  color: #c62828;
+}
+[data-theme='night'] .code-status.good {
+  color: #7fd486;
+}
+[data-theme='night'] .code-status.bad {
+  color: #ff9a8f;
+}
+.code-words {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+.code-word {
+  flex: none;
+  max-width: 190px;
+  display: grid;
+  gap: 1px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: 12px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.code-word:hover {
+  border-color: var(--accent);
+}
+.code-word b {
+  font: 600 13px var(--mono);
+}
+.code-word small {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.code-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.code-scroll:focus-within {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.code-lock {
+  margin: auto;
+  max-width: 380px;
+  padding: 24px;
+  text-align: center;
+}
+.code-lock p {
+  margin: 8px 0 18px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.uno-pcb {
+  fill: #12606b;
+  stroke: #0b444c;
+  stroke-width: 1.5;
+}
+.uno.dead .uno-pcb {
+  fill: #3a4a4b;
+}
+.uno-drill {
+  fill: var(--desk);
+  stroke: #d8c27a;
+  stroke-width: 2.5;
+}
+.uno-metal {
+  fill: #c3c7cc;
+  stroke: #8a8e95;
+}
+.uno-jack,
+.uno-chip,
+.uno-header {
+  fill: #1d1f22;
+}
+.uno-radio {
+  fill: #aeb4ba;
+  stroke: #7c8288;
+}
+.uno-chip-text {
+  fill: #5d646b;
+  font: 700 12px var(--mono);
+}
+.uno-chip + .uno-chip-text {
+  fill: #b9bec4;
+}
+.uno-dot {
+  fill: #0a3a41;
+}
+.uno-name {
+  fill: #eaf6f7;
+  font: 700 19px var(--font);
+}
+.uno-hole {
+  fill: #050607;
+  stroke: #6e6a55;
+}
+.uno-hole.gone {
+  fill: #7a1d12;
+  stroke: #ff6a55;
+}
+.uno-pin {
+  fill: #eaf6f7;
+  font: 700 9px var(--mono);
+}
+.uno-pin.num {
+  font-size: 11.5px;
+}
+.uno-pin.power {
+  fill: #ffd98a;
+}
+.uno-pin.over {
+  fill: #ff9a8f;
+}
+.uno-mark {
+  fill: #eaf6f7;
+  font: 700 10px var(--mono);
+}
+.uno-light {
+  fill: #dfe6df;
+  opacity: 0.55;
+}
+.uno-light.lit {
+  opacity: 1;
+}
+.uno-light.on.lit {
+  fill: #6dff7f;
+}
+.uno-light.l.lit {
+  fill: #ffc23d;
+}
+.uno-glow {
+  opacity: 0.4;
+}
+.uno-glow.on {
+  fill: url(#bb-glow-green);
+}
+.uno-glow.l {
+  fill: url(#bb-glow-yellow);
+  opacity: 0.8;
+}
+.uno-reset,
+.usb {
+  cursor: pointer;
+  outline: none;
+}
+.uno-knob {
+  fill: #e8e4d8;
+  stroke: #6b6b6b;
+}
+.uno-reset:hover .uno-knob {
+  fill: #fff;
+}
+.uno-char {
+  fill: #0b0908;
+  opacity: 0.65;
+}
+.uno-pcb,
+.uno-pin,
+.uno-hole,
+.uno-chip,
+.uno-dot,
+.uno-chip-text,
+.uno-name,
+.uno-mark {
+  pointer-events: none;
+}
+.usb-hit {
+  fill: transparent;
+}
+.usb-cable {
+  fill: none;
+  stroke: #ececec;
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+.usb-shell {
+  fill: #f2f2f2;
+  stroke: #a5a5a5;
+}
+.usb-tip {
+  fill: #b5bac0;
+  stroke: #7c8288;
+}
+.usb-call {
+  fill: none;
+  stroke: #ffd98a;
+  stroke-width: 2.5;
+  stroke-dasharray: 6 5;
+}
+.usb:is(:hover, :focus-visible) :is(.usb-shell, .laptop-lid) {
+  stroke: #ffd98a;
+  stroke-width: 2.5;
+}
+.uno-reset:focus-visible .uno-metal {
+  stroke: #ffd98a;
+  stroke-width: 2.5;
+}
+.laptop-lid {
+  fill: #3b4148;
+  stroke: #23272c;
+}
+.laptop-base {
+  fill: #aeb4ba;
+}
+.laptop-screen {
+  fill: #101418;
+}
+.laptop-screen.on {
+  fill: #17233a;
+}
+.laptop-line {
+  fill: #7db8ec;
+}
+.laptop-line.l1 {
+  fill: #cf9be6;
+}
+.laptop-line.l2 {
+  fill: #67cdc4;
+}
+.laptop-text {
+  fill: #9aa3ad;
+  font: 700 18px var(--font);
+}
+
+@media (max-width: 900px) {
+  .workbench.has-code[data-view='bb'] :is(.sch-panel, .code-panel),
+  .workbench.has-code[data-view='code'] :is(.bb-panel, .sch-panel),
+  .workbench.has-code[data-view='sch'] :is(.bb-panel, .code-panel) {
+    display: none;
+  }
+  .has-code .side-tabs {
+    display: none;
+  }
+  .has-code .sch-panel .panel-title {
+    display: inline;
+  }
+  .code-tools {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .code-word small {
+    display: none;
+  }
+  .code-word {
+    align-items: center;
+    min-height: 36px;
+  }
+}
+
 /* ===================================================================== the air bench (Pneumatics) */
 
 .air-bench {

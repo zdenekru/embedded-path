@@ -63,6 +63,8 @@ export interface BenchActions {
   scopeCommand(cmd: ScopeCommand): void;
   /** The bench scope: put a cursor here (divisions: x from the left, y above the middle). */
   moveCursor(id: CursorId, at: number): void;
+  /** The microcontroller board: its USB-C cable, its RESET button. */
+  mcu(cmd: 'usb' | 'reset'): void;
   /** Short message for the player, e.g. why a drop did not work. */
   notify(text: string): void;
 }

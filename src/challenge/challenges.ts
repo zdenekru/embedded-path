@@ -8,6 +8,9 @@ import type { Battery, Circuit, FetModel, LedColor, LightLevel, Part, RegModel }
 import { bodeGain, toDb } from '../sim/bode';
 import { AC_SAMPLES, FET_MODELS, LAMP, LDR_OHMS, LED_MODEL, MOTOR, REG_MODELS, fetModel, fetRoles, limitText, motorSpeed, regRoles, rememberGates, simulate, type FetState, type MeterReading, type SimResult, type TransistorState } from '../sim/analyze';
 import { formatAmps, formatOhms, formatTurns, formatWatts } from '../ui/format';
+import type { McuView } from '../mcu/desk';
+import { MCU_LEVELS } from '../mcu/levels';
+import type { McuSetup } from '../mcu/words';
 import { TARGET_TOL, crossing, currentAt, straight, through, voltsAt, type TracerRange, type TracerTarget, type TracerView } from '../sim/tracer';
 
 export type ToolItem =
@@ -51,6 +54,8 @@ export interface GoalCtx {
   tracer?: TracerView | null;
   /** The Bode plotter's points (frequency → gain) on this circuit; null with any other instrument. */
   bode?: ReadonlyMap<number, number> | null;
+  /** The microcontroller board and its program, when there is one on the desk. */
+  mcu?: McuView | null;
 }
 
 export interface Goal {
@@ -114,6 +119,8 @@ export interface ChallengeDef {
   tour?: 'basics';
   /** The player may swap the source's leads (a button in the top bar of the board). */
   reversible?: boolean;
+  /** A microcontroller board lies beside the breadboard, with a Code window behind its USB-C cable. */
+  mcu?: McuSetup;
   toolbox: ToolItem[];
   goals: Goal[];
   knowledge: KnowledgeCard[];
@@ -7892,5 +7899,6 @@ export const CHALLENGES: Record<string, ChallengeDef> = Object.fromEntries(
     TN_PICK,
     TN_CHAIN,
     IS_OHMS,
+    ...MCU_LEVELS,
   ].map((c) => [c.id, c]),
 );

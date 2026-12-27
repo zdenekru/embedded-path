@@ -31,7 +31,11 @@ import { csPlural, t } from '../i18n';
 import { projectButtons } from '../ui/projectButtons';
 import { SANDBOX_NAMES, practiceCode, practiceKicker } from '../practice/practice';
 import { challengesButton, practiceBefore, practiceDone, unlockNote, type OpenPractice } from '../practice/practiceUi';
-import { INSTRUMENT_NAMES, readSandboxProject, sandboxDef, sandboxProject, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
+import { codeWindow, keepProgram, type CodeWindow } from '../mcu/codeWindow';
+import { McuDesk } from '../mcu/desk';
+import { freshBoard, isSocket } from '../mcu/uno';
+import { ALL_WORDS, BLINK } from '../mcu/words';
+import { INSTRUMENT_NAMES, keptBoard, readSandboxProject, sandboxDef, sandboxProject, saveSandbox, type SandboxInstrument, type SandboxKit, type SandboxSave } from './sandbox';
 
 export interface ChallengeNav {
   toMenu(): void;
@@ -104,11 +108,25 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   let frame = 0;
   let lastFrame = 0;
   let lastSave = 0;
+  // The microcontroller board: its program runs on the bench clock, and the Code window writes it.
+  const mcuSetup = def.mcu ?? (sandbox?.kit.mcu ? { start: BLINK, words: ALL_WORDS } : undefined);
+  let desk = null as McuDesk | null;
+  let code: CodeWindow | null = null;
+  let deadBefore = 0;
+  /** Lay the board on the desk (the circuit's `mcu`), or take it away. */
+  function setDesk(): void {
+    desk = circuit.mcu ? new McuDesk(circuit, () => settle(INSTANT_S)) : null;
+    deadBefore = circuit.mcu?.dead.length ?? 0;
+  }
 
   /** Put the board (and meter) back to how the challenge starts. */
   function restart(): void {
     circuit.parts = (def.initial ?? []).map((p) => ({ ...p, legs: [...p.legs] as [HoleId, HoleId] }));
     recount();
+    // The sandbox keeps the UNO and its program too.
+    if (def.mcu) circuit.mcu = freshBoard();
+    else if (circuit.mcu) circuit.mcu = keptBoard(circuit.mcu);
+    setDesk();
     meter = freshMeter();
     // The sandbox keeps its source (DC or AC, either way round) when the board is cleared.
     circuit.battery = sandbox ? { ...circuit.battery } : { ...def.battery };
@@ -144,9 +162,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     // The saved board may have an AC source the player can no longer pick (after a progress reset).
     if (!sandbox.kit.ac) circuit.battery.ac = undefined;
     if (!sandbox.kit.supply && circuit.battery.supply) circuit.battery = { ...BATTERY, plus: circuit.battery.plus, minus: circuit.battery.minus };
+    if (sandbox.kit.mcu && sandbox.saved.mcu) circuit.mcu = keptBoard(sandbox.saved.mcu);
+    circuit.parts = circuit.parts.filter((p) => circuit.mcu || !p.legs.some(isSocket));
+    setDesk();
     recount();
   }
   let sim = simulate(circuit, meter, INSTANT_S);
+  desk?.after(sim);
   sweep();
 
   const rolling = (): boolean => def.instrument === 'scope' && !def.scopeSingle && !circuit.battery.ac && meter?.mode === 'V';
@@ -155,7 +177,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const bodeLog = newBodeLog();
   const bodeNow = (): BenchState['bode'] => (def.bode ? { points: bodeLog.points, hz: circuit.battery.ac?.hz ?? 0, gain: bodeGain(circuit, sim) } : null);
   const state = (): BenchState => ({ circuit, sim, selectedId, hoverId, meter, hideCurrents: def.hideCurrents, capture, roll: rolling() ? { now: clock, points: roll } : null, scope: scopeNow(), tracer: trace, scopeOnDesk: def.instrument === 'scope', bode: bodeNow() });
-  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace, bode: def.bode ? bodeLog.points : null });
+  const goalCtx = (): GoalCtx => ({ sim, circuit, meter, reading: sim.meter, burntCount, latched, capture, scope: scopeNow(), tracer: trace, bode: def.bode ? bodeLog.points : null, mcu: desk?.view() ?? null });
   /** Knobs, buttons and cursors changed: the circuit did not, but goals may look at the settings. */
   function scopeChanged(): void {
     render();
@@ -287,6 +309,21 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       scopeSet = { ...scopeSet, [id]: Number(clamped.toFixed(2)) };
       scopeChanged();
     },
+    mcu(cmd) {
+      if (!circuit.mcu) return;
+      playClick();
+      if (cmd === 'reset') {
+        desk?.start();
+        update();
+        return;
+      }
+      circuit.mcu.usb = !circuit.mcu.usb;
+      update();
+      // The cable opens the Code window; pulled out, there is only the board to watch.
+      if (circuit.mcu.usb) showView('code');
+      else if (workbench.dataset.view === 'code') showView('bb');
+      if (circuit.mcu.usb && matchMedia('(pointer: fine)').matches) code?.focus();
+    },
     notify(text) {
       toast(text);
     },
@@ -296,6 +333,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const rails = [a, b].map((x) => x.slice(0, 2));
     if (rails.includes('tp') || rails.includes('bp')) return '#C9281C';
     if (rails.includes('tn') || rails.includes('bn')) return '#1F1F1F';
+    if ([a, b].some((x) => x === 'u:VIN' || x === 'u:5V' || x === 'u:3V3')) return '#C9281C';
+    if ([a, b].some((x) => x.startsWith('u:GND'))) return '#1F1F1F';
     return WIRE_COLORS[(counters.W - 1 + WIRE_COLORS.length) % WIRE_COLORS.length];
   }
 
@@ -329,7 +368,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     );
   let toolbox = makeToolbox();
   // With a prebuilt board or a meter, the button restarts the whole attempt, not just the board.
-  const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter));
+  const prebuilt = !sandbox && ((def.initial ?? []).length > 0 || Boolean(def.meter) || Boolean(def.mcu));
   const resetBtn = iconButton(
     ICONS.reset,
     prebuilt ? (practice ? t('Reset this challenge', 'Obnovit tuto výzvu') : t('Reset this level', 'Obnovit tuto úroveň')) : t('Clear the breadboard', 'Vyčistit nepájivé pole'),
@@ -337,7 +376,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       modal(
         [
           h('h2', {}, prebuilt ? (practice ? t('Reset this challenge?', 'Obnovit tuto výzvu?') : t('Reset this level?', 'Obnovit tuto úroveň?')) : t('Clear the breadboard?', 'Vyčistit nepájivé pole?')),
-          h('p', {}, prebuilt ? t('The board, the meter and your progress on this attempt go back to the start.', 'Deska, multimetr i tvůj postup v tomto pokusu se vrátí na začátek.') : sandbox ? t('All parts and wires will be removed. The source and the instrument stay.', 'Všechny součástky a dráty zmizí. Zdroj a přístroj zůstanou.') : t('All parts and wires will be removed. The battery stays.', 'Všechny součástky a dráty zmizí. Baterie zůstane.')),
+          h('p', {}, def.mcu ? t('The wiring, the board and your progress on this attempt go back to the start. Your program stays in the Code window.', 'Zapojení, deska i tvůj postup v tomto pokusu se vrátí na začátek. Tvůj program v okně Kód zůstane.') : prebuilt ? t('The board, the meter and your progress on this attempt go back to the start.', 'Deska, multimetr i tvůj postup v tomto pokusu se vrátí na začátek.') : sandbox ? t('All parts and wires will be removed. The source and the instrument stay.', 'Všechny součástky a dráty zmizí. Zdroj a přístroj zůstanou.') : t('All parts and wires will be removed. The battery stays.', 'Všechny součástky a dráty zmizí. Baterie zůstane.')),
         ],
         [
           { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
@@ -372,7 +411,33 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   // Sandbox: more breadboards side by side.
   const addBoardBtn = iconButton(ICONS.plus, t('Put another breadboard to the right', 'Přidat vpravo další nepájivé pole'), () => setBoards((circuit.boards ?? 1) + 1), { text: t('Add breadboard', 'Přidat pole'), cls: 'small' });
   const removeBoardBtn = iconButton(ICONS.minus, t('Take the rightmost breadboard away (it must be empty)', 'Odstranit nepájivé pole úplně vpravo (musí být prázdné)'), () => setBoards((circuit.boards ?? 1) - 1), { text: t('Remove', 'Odstranit'), cls: 'small' });
+  // Sandbox: the microcontroller board, once it has been met; anywhere: a new one for a burnt one.
+  const unoBtn = iconButton(ICONS.plus, t('Put the UNO R4 WiFi beside the breadboard, or take it away', 'Položit UNO R4 WiFi vedle nepájivého pole, nebo ji odnést'), () => {
+    if (circuit.mcu) {
+      const onIt = (x: HoleId): boolean => isSocket(x);
+      const probes = meter ? (['red', 'black'] as const).some((w) => { const pos = meter![w]; return 'hole' in pos && onIt(pos.hole); }) : false;
+      if (circuit.parts.some((p) => p.legs.some(onIt)) || probes) {
+        toast(t('Take all wires out of the board first.', 'Nejdřív z desky vytáhni všechny dráty.'));
+        return;
+      }
+      delete circuit.mcu;
+    } else circuit.mcu = freshBoard();
+    setDesk();
+    if (!circuit.mcu && workbench.dataset.side === 'code') showView('sch');
+    paintBoardBtns();
+    playClick();
+    update();
+  }, { text: 'UNO', cls: 'small' });
+  const newUnoBtn = iconButton(ICONS.reset, t('Put a new UNO in place of the burnt one', 'Dát místo spálené desky UNO novou'), () => {
+    desk?.replace();
+    deadBefore = 0;
+    playClick();
+    update();
+  }, { text: t('New board', 'Nová deska'), cls: 'small' });
+  newUnoBtn.hidden = true;
   const paintBoardBtns = (): void => {
+    unoBtn.setAttribute('aria-pressed', String(Boolean(circuit.mcu)));
+    unoBtn.replaceChildren(fragment(circuit.mcu ? ICONS.minus : ICONS.plus), h('span', {}, 'UNO'));
     const n = circuit.boards ?? 1;
     addBoardBtn.hidden = n >= MAX_BOARDS;
     removeBoardBtn.hidden = n <= 1;
@@ -382,7 +447,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   const bbPanel = h(
     'section',
     { class: 'panel bb-panel', 'aria-label': t('Breadboard', 'Nepájivé pole') },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Breadboard', 'Nepájivé pole')), selectionBar, h('div', { class: 'spacer' }), ...(sandbox ? [addBoardBtn, removeBoardBtn] : []), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
+    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Breadboard', 'Nepájivé pole')), selectionBar, h('div', { class: 'spacer' }), newUnoBtn, ...(sandbox?.kit.mcu ? [unoBtn] : []), ...(sandbox ? [addBoardBtn, removeBoardBtn] : []), ...(def.reversible || sandbox ? [swapBtn] : []), resetBtn),
     h('div', { class: 'bb-body' }, toolbox, bbStage),
   );
   // Parts dragged around the schematic go back to where the automatic layout puts them.
@@ -404,21 +469,54 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   function rotateSelected(): void {
     if (selectedId && sch.canRotate(selectedId)) sch.rotate(selectedId);
   }
+  /** With a microcontroller the right side is shared: the schematic, or the Code window. */
+  function sideTabs(now: 'sch' | 'code'): HTMLElement {
+    return h('div', { class: 'side-tabs', role: 'group', 'aria-label': t('What this side shows', 'Co je na této straně') }, ...(['sch', 'code'] as const).map((v) => {
+      const b = h('button', { class: 'side-tab', type: 'button', 'aria-pressed': String(v === now) }, v === 'sch' ? t('Schematic', 'Schéma') : t('Code', 'Kód'));
+      b.addEventListener('click', () => showView(v));
+      return b;
+    }));
+  }
   const schPanel = h(
     'section',
     { class: 'panel sch-panel', 'aria-label': t('Schematic', 'Schéma') },
-    h('div', { class: 'panel-head' }, h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('live mirror of the breadboard', 'živý obraz nepájivého pole')), h('div', { class: 'spacer' }), flowBtn, rotateBtn, autoLayoutBtn),
+    h('div', { class: 'panel-head' }, ...(mcuSetup ? [sideTabs('sch')] : []), h('span', { class: 'panel-title' }, t('Schematic', 'Schéma')), h('span', { class: 'panel-sub' }, t('live mirror of the breadboard', 'živý obraz nepájivého pole')), h('div', { class: 'spacer' }), flowBtn, rotateBtn, autoLayoutBtn),
     h('div', { class: 'stage sch-stage' }, sch.el, zoomControls(sch)),
   );
 
   const tabBb = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'true' }, t('Breadboard', 'Nepájivé pole'));
   const tabSch = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, t('Schematic', 'Schéma'));
-  const workbench = h('main', { class: 'workbench', 'data-view': 'bb' }, bbPanel, schPanel);
-  const showView = (v: 'bb' | 'sch'): void => {
+  const tabCode = h('button', { class: 'tab', type: 'button', role: 'tab', 'aria-selected': 'false' }, t('Code', 'Kód'));
+  if (mcuSetup) {
+    code = codeWindow({
+      id: def.id,
+      setup: mcuSetup,
+      desk: () => desk,
+      changed: () => update(),
+      plug: () => actions.mcu('usb'),
+      toast: (text) => toast(text),
+    });
+  }
+  const codePanel = code && h(
+    'section',
+    { class: 'panel code-panel', 'aria-label': t('Code', 'Kód') },
+    h('div', { class: 'panel-head' }, sideTabs('code'), h('div', { class: 'spacer' }), code.tools),
+    code.el,
+  );
+  const workbench = h('main', { class: `workbench${codePanel ? ' has-code' : ''}`, 'data-view': 'bb', 'data-side': 'sch' }, bbPanel, schPanel, ...(codePanel ? [codePanel] : []));
+  /** On a phone one of the three is seen; on a desktop the breadboard and one of the other two. */
+  const showView = (v: 'bb' | 'sch' | 'code'): void => {
+    if (v === 'code' && !circuit.mcu) {
+      toast(t('Put the UNO beside the breadboard first.', 'Nejdřív polož vedle nepájivého pole UNO.'));
+      return;
+    }
     workbench.dataset.view = v;
+    if (v !== 'bb') workbench.dataset.side = v;
     tabBb.setAttribute('aria-selected', String(v === 'bb'));
     tabSch.setAttribute('aria-selected', String(v === 'sch'));
+    tabCode.setAttribute('aria-selected', String(v === 'code'));
   };
+  tabCode.addEventListener('click', () => showView('code'));
   tabBb.addEventListener('click', () => showView('bb'));
   tabSch.addEventListener('click', () => showView('sch'));
 
@@ -608,11 +706,14 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     topExtra.unshift(
       ...projectButtons({
         kind: 'sandbox',
-        data: () => sandboxProject({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 }),
-        isEmpty: () => circuit.parts.length === 0,
+        data: () => sandboxProject({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1, mcu: circuit.mcu }),
+        isEmpty: () => circuit.parts.length === 0 && !circuit.mcu,
         read: (data) => {
           const r = readSandboxProject(data, sandbox.kit);
-          return { skipped: r.skipped, apply: () => sandbox.load(r.save) };
+          return { skipped: r.skipped, apply: () => {
+            if (r.save.mcu?.flash) keepProgram('sandbox', r.save.mcu.flash.lang, r.save.mcu.flash.text);
+            sandbox.load(r.save);
+          } };
         },
         toast,
       }),
@@ -627,12 +728,18 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     'div',
     { class: 'screen challenge-screen' },
     topbarEl,
-    h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch),
+    h('div', { class: 'view-tabs', role: 'tablist' }, tabBb, tabSch, ...(code ? [tabCode] : [])),
     workbench,
     footer,
   );
 
   // ---------------------------------------------------------------- behaviour
+
+  /** Solve the circuit and show it to the microcontroller board, whose program may ask in the middle of its work. */
+  function settle(dt: number): void {
+    sim = simulate(circuit, meter, dt, sim);
+    desk?.after(sim);
+  }
 
   /**
    * Simulate the next moment, `dt` seconds on. A change the player makes is an instant (a tiny step);
@@ -640,7 +747,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
    */
   function update(dt = INSTANT_S): void {
     const scopeBefore = sim?.scope?.[0] ?? 0;
-    sim = simulate(circuit, meter, dt, sim);
+    settle(dt);
     if (def.bode) recordBode(bodeLog, circuit, sim);
     if (dt === INSTANT_S || !trace) sweep();
     // Capacitors keep their charge from one moment to the next.
@@ -696,13 +803,19 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     const beep = Boolean(sim.meter?.beep);
     if (beep && !beeping) playBeep();
     beeping = beep;
-    if (sim.newlyBurnt.length) playBurn();
+    const dead = circuit.mcu?.dead ?? [];
+    if (sim.newlyBurnt.length || dead.length > deadBefore) playBurn();
+    for (const x of dead.slice(deadBefore)) {
+      bb.puffMcu(x);
+      track(`burnt/uno-${x === 'board' ? 'board' : 'pin'}/${def.id}`);
+    }
+    deadBefore = dead.length;
     for (const id of sim.newlyBurnt) bb.puffSmoke(id);
     if (sim.short) trackOnce(`short-circuit/${def.id}`);
     // While the clock runs, save about once a second.
     if (sandbox && (dt === INSTANT_S || clock - lastSave > 1)) {
       lastSave = clock;
-      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
+      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1, mcu: circuit.mcu });
     }
     checkComplete();
     schedule();
@@ -710,6 +823,10 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
 
   /** Whether the bench clock has to run: something is still changing, or waiting to be held, or a scope rolls. */
   function live(): boolean {
+    return stirring() || Boolean(desk?.machine?.running);
+  }
+  /** Something in the circuit itself changes in time (not only a program that waits). */
+  function stirring(): boolean {
     const holding = def.goals.some((g) => g.holdS && heldSince.has(g.id) && !latched.has(g.id));
     return capsChanging || holding || rolling();
   }
@@ -731,6 +848,13 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     lastFrame = now;
     const dt = Math.min(0.1, elapsed);
     clock += dt;
+    const moved = desk?.advance(dt * 1000);
+    if (desk && !moved && !stirring()) {
+      // The program waits: nothing in the circuit has changed since the last picture.
+      code?.paint();
+      schedule();
+      return;
+    }
     update(dt);
   }
 
@@ -762,6 +886,8 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
     goalsList.replaceChildren(
       ...def.goals.map((g, i) => h('li', { class: met[i] ? 'met' : '' }, fragment(met[i] ? ICONS.check : ICONS.circle), h('span', {}, g.label))),
     );
+    code?.paint();
+    newUnoBtn.hidden = !circuit.mcu?.dead.length;
     tour?.check();
     const hint = def.hint(goalCtx());
     hintEl.className = `hint ${hint.level}`;
@@ -962,7 +1088,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
   /** Sandbox: the breadboard's circuit, drawn as a schematic in the PCB Maker, ready for a board. */
   function moveToMakerButton(maker: NonNullable<SandboxSetup['pcbMaker']>): HTMLButtonElement {
     const go = (): void => {
-      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1 });
+      saveSandbox({ battery: circuit.battery, parts: circuit.parts, instrument, boards: circuit.boards ?? 1, mcu: circuit.mcu });
       maker.move(circuit);
     };
     return iconButton(
@@ -973,9 +1099,17 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
           toast(t('Put some parts on the breadboard first: the PCB Maker draws them as a schematic.', 'Nejdřív dej na nepájivé pole nějaké součástky: Návrhář DPS je nakreslí jako schéma.'));
           return;
         }
-        if (!maker.inUse()) return go();
+        const stays = circuit.mcu ? [h('p', {}, t('The UNO stays on the desk: the PCB Maker has no symbol for it yet. Whatever was wired to it moves with a loose end.', 'UNO zůstane na stole: Návrhář DPS pro něj ještě nemá značku. Co k němu bylo připojené, se přesune s volným koncem.'))] : [];
+        if (!maker.inUse()) {
+          if (!stays.length) return go();
+          modal([h('h2', {}, t('Move without the UNO?', 'Přesunout bez UNO?')), ...stays], [
+            { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
+            { label: t('Move', 'Přesunout'), primary: true, onClick: go },
+          ]);
+          return;
+        }
         modal(
-          [h('h2', {}, t('Replace the PCB Maker design?', 'Nahradit návrh v Návrháři DPS?')), h('p', {}, t('The PCB Maker already holds a schematic and a board. Moving this circuit there replaces them. The breadboard stays as it is.', 'V Návrháři DPS už je schéma a deska. Přesunutím tohoto obvodu je nahradíš. Nepájivé pole zůstane, jak je.'))],
+          [h('h2', {}, t('Replace the PCB Maker design?', 'Nahradit návrh v Návrháři DPS?')), ...stays, h('p', {}, t('The PCB Maker already holds a schematic and a board. Moving this circuit there replaces them. The breadboard stays as it is.', 'V Návrháři DPS už je schéma a deska. Přesunutím tohoto obvodu je nahradíš. Nepájivé pole zůstane, jak je.'))],
           [
             { label: t('Cancel', 'Zrušit'), onClick: () => undefined },
             { label: t('Replace', 'Nahradit'), primary: true, onClick: go },
@@ -1155,6 +1289,7 @@ export function challengeScreen(def: ChallengeDef, hex: HexDef | null, nav: Chal
       window.clearTimeout(toastTimer);
       cancelAnimationFrame(frame);
       tour?.destroy();
+      code?.destroy();
       bb.destroy();
     },
   };

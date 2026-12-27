@@ -3,6 +3,7 @@ import { csPlural, t } from '../i18n';
 import { LADDER_1_QUESTIONS, LADDER_2_QUESTIONS, PLC_QUESTIONS } from './plcBank';
 import { PNEUMATICS_QUESTIONS } from './pnuBank';
 import { MOTOR_QUESTIONS, SAFETY_QUESTIONS, SENSOR_QUESTIONS } from './driveBank';
+import { MCU_QUESTIONS } from './mcuBank';
 import { MODBUS_QUESTIONS } from './modBank';
 import { FB_1_QUESTIONS, FB_2_QUESTIONS, FB_3_QUESTIONS } from './fbdBank';
 import { ST_1_QUESTIONS, ST_2_QUESTIONS, ST_3_QUESTIONS } from './stBank';
@@ -2651,6 +2652,7 @@ const PSU: QuestionGen[] = [
 
 export const QUIZ_BANKS: Record<string, QuizBank> = {
   'lab-supply': { hexId: 'lab-supply', ask: 5, questions: PSU },
+  microcontroller: { hexId: 'microcontroller', ask: 5, questions: MCU_QUESTIONS },
   protection: { hexId: 'protection', ask: 5, questions: PRT },
   terminals: { hexId: 'terminals', ask: 5, questions: TRM },
   junctions: { hexId: 'junctions', ask: 5, questions: JCT },

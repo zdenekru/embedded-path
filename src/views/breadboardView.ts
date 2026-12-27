@@ -8,6 +8,7 @@ import {
   holeId,
   holePos,
   nearestHole,
+  nearestSocket,
   parseHole,
   type HoleId,
   type Point,
@@ -26,6 +27,8 @@ import { hzText } from '../sim/scope';
 import { drawTracerBody } from './tracerDraw';
 import { METER_FRAME, drawBodeBody, drawLead, drawMeterBody, drawPlug, drawProbe, drawScopeBody, probeTip } from './meterDraw';
 import { PanZoom } from './panzoom';
+import { UNO, isOn, socketOf } from '../mcu/uno';
+import { UNO_ROOM, drawUno, drawUsb } from './unoDraw';
 
 /** Fixed battery placement below the board (world units). */
 const BATTERY_BOX = { x: 60, y: 448, w: 180, h: 84 };
@@ -69,6 +72,10 @@ export class BreadboardView {
   private readonly meterLayer: SVGGElement;
   private world: { x: number; y: number; w: number; h: number };
   private readonly boardLayer: SVGGElement;
+  /** The microcontroller board, its cable and the laptop. */
+  private readonly mcuLayer: SVGGElement;
+  private hasMcu = false;
+  private mcuKey = '';
   private boardCount = 1;
   private readonly loupe: HTMLElement;
   private readonly loupeSvg: SVGSVGElement;
@@ -93,12 +100,13 @@ export class BreadboardView {
       'aria-label': t('Breadboard. Drag parts from the parts bin onto it; drag between holes to add wires.', 'Nepájivé pole. Přetahuj na něj součástky ze zásobníku; tahem mezi otvory přidáš drát.'),
     });
     const world = s('g', { id: 'bb-world' });
+    this.mcuLayer = s('g');
     this.highlightLayer = s('g', { class: 'bb-highlights' });
     this.partsLayer = s('g', { class: 'bb-parts' });
     this.glowLayer = s('g', { class: 'bb-glows', 'pointer-events': 'none' });
     this.labelsLayer = s('g', { class: 'bb-labels', 'pointer-events': 'none' });
     this.meterLayer = s('g', { class: 'bb-meter' });
-    world.append(this.boardLayer, this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer, this.meterLayer);
+    world.append(this.boardLayer, this.mcuLayer, this.highlightLayer, this.partsLayer, this.glowLayer, this.labelsLayer, this.meterLayer);
     this.svg.append(buildDefs(), world);
 
     this.loupeSvg = s('svg', { class: 'loupe-svg', 'aria-hidden': 'true' }, s('use', { href: '#bb-world' }));
@@ -128,15 +136,23 @@ export class BreadboardView {
         e.preventDefault();
         this.actions.scopeCommand(knob.getAttribute('data-scope') as ScopeCommand);
       }
+      const mcu = (e.target as Element).closest('[data-mcu]');
+      if (mcu && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        const cmd = mcu.getAttribute('data-mcu') as 'usb' | 'reset';
+        this.actions.mcu(cmd);
+        // It was drawn anew: the keyboard stays on it.
+        this.mcuLayer.querySelector<SVGElement>(`[data-mcu='${cmd}']`)?.focus();
+      }
     });
 
     document.addEventListener('keydown', this.onKey, true);
 
     this.pz = new PanZoom(this.svg, this.world, {
-      canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe], [data-scope], [data-cursor], .dso .scope-screen'),
+      canStartPan: (e) => this.drag === null && !(e.target as Element).closest('[data-dial], [data-probe], [data-scope], [data-cursor], [data-mcu], .dso .scope-screen'),
       onPinchStart: () => this.cancelDrag(),
       minWidth: 120,
-      maxWidth: 1400,
+      maxWidth: 2600,
     });
   }
 
@@ -175,12 +191,18 @@ export class BreadboardView {
   render(state: BenchState): void {
     this.state = state;
     const boards = state.circuit.boards ?? 1;
-    if (boards !== this.boardCount) {
+    const mcu = Boolean(state.circuit.mcu);
+    if (boards !== this.boardCount || mcu !== this.hasMcu) {
       // Boards were added or taken away: redraw them and show the whole bench.
       this.boardCount = boards;
+      this.hasMcu = mcu;
       this.boardLayer.replaceChildren(...Array.from({ length: boards }, (_, k) => buildBoard(k)));
       this.world = { ...(this.opts.meter ? WORLD_WITH_METER : WORLD) };
       this.world.w += (boards - 1) * BOARD_STEP;
+      if (mcu) {
+        this.world.x -= UNO_ROOM;
+        this.world.w += UNO_ROOM;
+      }
       requestAnimationFrame(() => this.fit());
     }
     this.renderParts();
@@ -201,6 +223,28 @@ export class BreadboardView {
     this.smoke.push({ at: midpoint(holePos(part.legs[0]), holePos(part.legs[1])), until: performance.now() + 2200 });
     this.renderParts();
     window.setTimeout(() => this.renderParts(), 2300);
+  }
+
+  /** A burnt pin of the microcontroller board, or the whole board. */
+  puffMcu(name: string): void {
+    const at = name === 'board' ? { x: UNO.x + 243, y: UNO.y + 230 } : holePos(`u:${name}`);
+    this.smoke.push({ at, until: performance.now() + 2200 });
+    this.renderParts();
+    window.setTimeout(() => this.renderParts(), 2300);
+  }
+
+  /** The hole at a point: on the breadboards, or a socket of the microcontroller board. */
+  private holeAt(x: number, y: number, maxDist: number): HoleId | null {
+    return nearestHole(x, y, maxDist, this.boards()) ?? (this.hasMcu ? nearestSocket(x, y, maxDist) : null);
+  }
+  /** A part dropped on the microcontroller board: say what goes there. */
+  private onUno(client: Point): boolean {
+    if (!this.hasMcu) return false;
+    const p = this.pz.toWorld(client.x, client.y);
+    return p.x > UNO.x && p.x < UNO.x + UNO.w - 20 && p.y > UNO.y && p.y < UNO.y + UNO.h;
+  }
+  private notOnUno(): void {
+    this.actions.notify(t('Only wires go into the board’s sockets. Put the part on the breadboard and lead a wire to it.', 'Do zdířek desky patří jen dráty. Součástku dej na nepájivé pole a natáhni k ní drát.'));
   }
 
   /** Start dragging a new part out of the parts bin. */
@@ -262,7 +306,8 @@ export class BreadboardView {
       } else if (drag.legs && legsValid(state.circuit, kind, drag.legs)) {
         this.actions.addPart(spec, drag.legs);
       } else {
-        if (drag.legs) this.actions.notify(t('Those holes are taken: drop it somewhere free.', 'Tyhle otvory jsou obsazené: pusť ji někam, kde je volno.'));
+        if (this.onUno(drag.client)) this.notOnUno();
+        else if (drag.legs) this.actions.notify(t('Those holes are taken: drop it somewhere free.', 'Tyhle otvory jsou obsazené: pusť ji někam, kde je volno.'));
         this.renderParts();
         this.renderHighlights();
       }
@@ -321,7 +366,7 @@ export class BreadboardView {
    */
   private freeHoleUnderWire(partEl: Element, p: Point): boolean {
     if (!partEl.classList.contains('wire') || !this.state) return false;
-    const hole = nearestHole(p.x, p.y, 5, this.boards());
+    const hole = this.holeAt(p.x, p.y, 5);
     return hole !== null && !occupiedHoles(this.state.circuit).has(hole);
   }
 
@@ -367,7 +412,13 @@ export class BreadboardView {
     const probeEl = target.closest('[data-probe]');
     const knobEl = target.closest('[data-scope]');
     const cursorEl = target.closest('[data-cursor]');
+    const mcuEl = target.closest('[data-mcu]');
 
+    if (mcuEl) {
+      this.actions.mcu(mcuEl.getAttribute('data-mcu') as 'usb' | 'reset');
+      e.preventDefault();
+      return;
+    }
     if (dialEl) {
       this.actions.setMeterMode(dialEl.getAttribute('data-dial') as MeterMode);
       e.preventDefault();
@@ -414,7 +465,7 @@ export class BreadboardView {
       if (pressed) this.actions.pressButton(id, true);
       return;
     } else {
-      const hole = nearestHole(p.x, p.y, touch ? 9 : 8, this.boards());
+      const hole = this.holeAt(p.x, p.y, touch ? 9 : 8);
       if (!hole) return; // let PanZoom pan
       if (occupiedHoles(this.state.circuit).has(hole)) return;
       const under = partEl?.classList.contains('wire') ? (partEl.getAttribute('data-part-id') ?? undefined) : undefined;
@@ -432,7 +483,7 @@ export class BreadboardView {
 
     if (!drag || drag.t === 'new') {
       if (e.pointerType === 'mouse' && !this.pz.isGesturing()) {
-        const hole = nearestHole(p.x, p.y, 8, this.boards());
+        const hole = this.holeAt(p.x, p.y, 8);
         if (hole !== this.hoverHole) {
           this.hoverHole = hole;
           this.renderHighlights();
@@ -451,7 +502,7 @@ export class BreadboardView {
     }
     if (drag.t === 'probe') {
       const tip = { x: p.x - drag.offset.x, y: p.y - drag.offset.y };
-      const hole = nearestHole(tip.x, tip.y, 12, this.boards());
+      const hole = this.holeAt(tip.x, tip.y, 12);
       const before = 'hole' in drag.pos ? drag.pos.hole : null;
       drag.pos = hole ? { hole } : { park: tip };
       // Probes measure live while they slide from hole to hole.
@@ -467,14 +518,14 @@ export class BreadboardView {
       this.placePart(drag, part);
     } else if (drag.t === 'leg') {
       const part = state.circuit.parts.find((x) => x.id === drag.id)!;
-      const hole = nearestHole(p.x, p.y, 14, this.boards());
+      const hole = part.kind === 'wire' ? this.holeAt(p.x, p.y, 14) : nearestHole(p.x, p.y, 14, this.boards());
       if (hole) {
         const legs: [HoleId, HoleId] = [...part.legs];
         legs[drag.leg] = hole;
         drag.legs = legs;
       } else drag.legs = null;
     } else {
-      drag.to = nearestHole(p.x, p.y, 10, this.boards());
+      drag.to = this.holeAt(p.x, p.y, 10);
       drag.end = p;
     }
     if (drag.touch) this.showLoupe(e.clientX, e.clientY, p);
@@ -528,7 +579,10 @@ export class BreadboardView {
       if (drag.legs && legsValid(state.circuit, part.kind, drag.legs, part.id)) {
         this.actions.moveLegs(part.id, drag.legs);
         this.actions.select(part.id);
-      } else this.rejected(drag.legs !== null, part.kind, drag.t === 'leg');
+      } else {
+        if (drag.t === 'part' && !drag.legs && this.onUno(drag.client)) this.notOnUno();
+        this.rejected(drag.legs !== null, part.kind, drag.t === 'leg');
+      }
     }
   };
 
@@ -617,6 +671,7 @@ export class BreadboardView {
     const drag = this.drag;
     const { circuit, sim } = state;
 
+    this.renderMcu();
     this.partsLayer.append(drawBattery(circuit.battery, sim, state.selectedId === BATTERY_ID || state.hoverId === BATTERY_ID));
 
     // Wires under components, like on a real board.
@@ -784,6 +839,30 @@ export class BreadboardView {
     }
   }
 
+  /** Drawn again only when something on it changes: buttons redrawn under a finger would lose it. */
+  private renderMcu(): void {
+    const { circuit, sim } = this.state!;
+    const b = circuit.mcu;
+    const st = sim.mcu;
+    const key = b ? JSON.stringify([b.usb, b.dead, isOn(st?.mode), (st?.pins.D13.v ?? 0) > 2.5, Object.entries(st?.pins ?? {}).filter(([, p]) => Math.abs(p.i) > 0.008).map(([k]) => k)]) : '';
+    if (key === this.mcuKey) return;
+    this.mcuKey = key;
+    this.mcuLayer.replaceChildren(...(b ? [drawUsb(b), drawUno(b, st)] : []));
+  }
+
+  /** The name of the socket under the pointer, readable however far the view is zoomed out. */
+  private tagSocket(hole: HoleId | null): void {
+    this.svg.querySelector('.socket-tag')?.remove();
+    const q = hole && this.hasMcu ? socketOf(hole) : undefined;
+    const scale = this.svg.getScreenCTM()?.a;
+    if (!q || !scale) return;
+    const k = 1 / scale;
+    const text = /^\d+$/.test(q.label) ? `pin ${q.label}` : q.label;
+    const w = (text.length * 9 + 14) * k;
+    const top = q.y < UNO.y + UNO.h / 2 ? q.y - 38 * k : q.y + 14 * k;
+    this.labelsLayer.parentNode!.append(s('g', { class: 'socket-tag' }, s('rect', { x: q.x - w / 2, y: top, width: w, height: 24 * k, rx: 5 * k }), s('text', { x: q.x, y: top + 17 * k, 'text-anchor': 'middle', 'font-size': 15 * k }, text)));
+  }
+
   private renderHighlights(): void {
     const state = this.state;
     clear(this.highlightLayer);
@@ -809,6 +888,7 @@ export class BreadboardView {
         s('rect', { class: bad ? 'hole-hl bad' : 'hole-hl', x: p.x - 6, y: p.y - 6, width: 12, height: 12, rx: 2.5 }),
       );
     }
+    this.tagSocket(drag?.t === 'wire' ? (drag.to ?? drag.from) : drag?.t === 'leg' ? (preview?.part.legs[drag.leg] ?? null) : drag?.t === 'probe' ? ('hole' in drag.pos ? drag.pos.hole : null) : focus);
   }
 }
 

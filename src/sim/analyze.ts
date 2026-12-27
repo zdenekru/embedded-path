@@ -11,6 +11,9 @@ import {
 } from '../circuit/meter';
 import { buildNetlist, type Netlist } from '../circuit/netlist';
 import { fetPins, npnPins, potPins, regPins, rgbPins, spdtPins, timerPins, transformerPins } from '../circuit/rules';
+import { PINS, UNO_SPEC, type McuBoard, type McuState } from '../mcu/uno';
+import { MCU_ID } from '../circuit/types';
+import { burntMcu, mcuClamps, mcuElems, nextMcuMode, readMcu } from './mcu';
 import type { Battery, Circuit, FetModel, LedColor, LightLevel, Part, RegModel, TimerState } from '../circuit/types';
 import { t } from '../i18n';
 import { bjtCurrents, diodeCurrent, fetCurrent, lampCurrent, nodeVoltage, solveDC, type Elem, type FetLaw, type LampModel } from './solver';
@@ -493,6 +496,8 @@ export interface SimResult {
   scope: number[] | null;
   /** Capacitors: voltage + to − by part id. */
   caps: Map<string, number>;
+  /** The microcontroller board, when there is one. */
+  mcu?: McuState;
   /** AC sources: every simulated moment, for goals that look at both half-waves. */
   ac?: { samples: SimResult[]; source: number[] };
 }
@@ -680,7 +685,15 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
   // A lab supply starts holding its voltage and drops to its current limit if the load wants more.
   const sup = circuit.battery.supply;
   let supplyMode: SupplyMode = sup && !sup.on ? 'off' : 'cv';
-  const live = (): Circuit => (sup ? { ...circuit, battery: supplySource(circuit.battery, supplyMode) } : circuit);
+  // The microcontroller board starts as it was a moment ago and finds what feeds it by trying.
+  const board: McuBoard | undefined = circuit.mcu && { ...circuit.mcu, dead: [...circuit.mcu.dead], mode: circuit.mcu.mode === 'short' ? 'off' : (circuit.mcu.mode ?? 'off') };
+  let starved = false;
+  let tripped = false;
+  const newlyDead: string[] = [];
+  const live = (): Circuit => {
+    const c = sup ? { ...circuit, battery: supplySource(circuit.battery, supplyMode) } : circuit;
+    return board ? { ...c, mcu: { ...board } } : c;
+  };
   const outVolts = (r: Solved): number => r.netVolts.get(r.netlist.netOfHole(circuit.battery.plus)) ?? 0;
   let result = solveOnce(live(), burnt, probes, load(), relays, undefined, caps, guess, timers, regModes);
   // A burnt part, a blown fuse or a relay that moves changes everything else: repeat until stable.
@@ -693,6 +706,31 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
     else if (sup && supplyMode === 'cc' && outVolts(result) > circuit.battery.volts + 1e-6) supplyMoved = true;
     if (supplyMoved) supplyMode = supplyMode === 'cv' ? 'cc' : 'cv';
     let changed = regMoved || supplyMoved;
+    let mcuMoved = false;
+    if (board && result.mcu) {
+      const st = result.mcu;
+      const next = nextMcuMode(board, st, starved, tripped);
+      if (board.mode === 'vin' && next !== 'vin' && !supplyMoved) starved = true;
+      if (next === 'short') tripped = true;
+      if (next !== board.mode) {
+        board.mode = next;
+        mcuMoved = changed = true;
+      }
+      // What the converter takes from VIN follows what the 5 V side gives.
+      const vinA = board.mode === 'vin' && st.vin > 1 ? (st.v5 * Math.max(0, st.railA)) / (UNO_SPEC.efficiency * st.vin) : 0;
+      if (Math.abs(vinA - (board.vinA ?? 0)) > 1e-5) {
+        board.vinA = vinA;
+        changed = true;
+      }
+      if (!mcuMoved && !supplyMoved && !regMoved) {
+        const died = burntMcu(board, st);
+        for (const x of died) {
+          board.dead.push(x);
+          newlyDead.push(x);
+          changed = true;
+        }
+      }
+    }
     for (const [id, closed] of relays) {
       const coil = Math.abs(result.current.get(`${id}:coil`) ?? 0);
       const next = closed ? coil >= RELAY.dropOutA : coil >= RELAY.pullInA;
@@ -748,7 +786,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
       const part = circuit.parts.find((p) => p.id === id);
       if (part?.film ? Math.abs(v) > (part.ratedV ?? FILM_CAP.ratedV) : v < -CAPACITOR.reverseV || v > (part?.ratedV ?? CAPACITOR.ratedV)) over.add(id);
     }
-    for (const id of regMoved || supplyMoved ? [] : over) {
+    for (const id of regMoved || supplyMoved || mcuMoved ? [] : over) {
       if (burnt.has(id)) continue;
       burnt.add(id);
       newlyBurnt.push(id);
@@ -760,6 +798,7 @@ function simulateDC(circuit: Circuit, meter: MeterState | null = null, caps?: Ca
 
   const { probeDiff: _diff, ...rest } = result;
   const out: SimResult = { ...rest, newlyBurnt, relays, timers, kicks: coilKicks(live(), result, burnt, probes, load(), relays) };
+  if (out.mcu) out.mcu = { ...out.mcu, starved: starved && out.mcu.vin >= UNO_SPEC.vinMin, newlyDead };
   if (sup) {
     // The limit is the supply's own protection: no short circuit, just CC.
     out.short = false;
@@ -944,6 +983,10 @@ function solveOnce(
   };
 
   const plusNode = nodeOf(netlist.plus);
+  // The microcontroller board's nets that its circuits touch.
+  const mcu = circuit.mcu;
+  const uNode = (net: string): number => nodeOf(netlist.netOfHole(net));
+  const uNodes = mcu ? { gnd: uNode('u:GND1'), vin: uNode('u:VIN'), v5: uNode('u:5V'), v3: uNode('u:3V3'), pins: PINS.map((p) => uNode(`u:${p}`)) } : null;
   const legNodes = new Map<string, [number, number]>();
   for (const p of components) {
     legNodes.set(p.id, [nodeOf(netlist.netOfHole(p.legs[0])), nodeOf(netlist.netOfHole(p.legs[1]))]);
@@ -1153,8 +1196,13 @@ function solveOnce(
     } else elems.push({ kind: 'I', a, b, i: load.i });
   }
 
+  if (mcu && uNodes) mcuElems(mcu, uNodes, elems);
+
   // Which nodes something connects to − (or +, which the battery joins to it): a gate outside them floats.
   const grounded = connectedToGround(index.size, elems);
+  // A microcontroller's pin is held when something joins it to the board's own GND.
+  const heldByMcu = uNodes ? connectedToGround(index.size, elems, uNodes.gnd) : [];
+  if (mcu && uNodes) holds.push(...mcuClamps(mcu, uNodes));
   elems.push(...holds);
   const start = guess ? Float64Array.from([...index.keys()], (net) => guess.get(net) ?? 0) : undefined;
   const sol = solveDC(index.size, elems, start);
@@ -1353,6 +1401,12 @@ function solveOnce(
     current.set(p.id, i);
   }
 
+  let mcuState: McuState | undefined;
+  if (mcu && uNodes) {
+    mcuState = readMcu(mcu, uNodes, volts, heldByMcu);
+    for (const [name, p] of Object.entries(mcuState.pins)) current.set(`${MCU_ID}:${name}`, p.i);
+  }
+
   const batteryCurrent = (battery.volts - volts(plusNode)) * gInt;
 
   return {
@@ -1375,6 +1429,7 @@ function solveOnce(
     lamps,
     regs,
     caps: capVolts,
+    ...(mcuState ? { mcu: mcuState } : {}),
     kicks: new Map(),
     scope: null,
     probeDiff: probeNodes ? volts(probeNodes[0]) - volts(probeNodes[1]) : 0,
@@ -1382,10 +1437,10 @@ function solveOnce(
 }
 
 /**
- * For every node, whether a path of parts joins it to ground (node −1): conductances, diodes, lamps,
+ * For every node, whether a path of parts joins it to ground (node −1, or another `root`): conductances, diodes, lamps,
  * transistors and FET channels count, current sources do not (nor does a FET's gate).
  */
-function connectedToGround(n: number, elems: readonly Elem[]): boolean[] {
+function connectedToGround(n: number, elems: readonly Elem[], root = -1): boolean[] {
   const parent = Array.from({ length: n + 1 }, (_, i) => i);
   // Node −1 is slot n.
   const slot = (k: number): number => (k < 0 ? n : k);
@@ -1403,7 +1458,7 @@ function connectedToGround(n: number, elems: readonly Elem[]): boolean[] {
       join(e.c, e.e);
     } else if (e.kind === 'M') join(e.d, e.s);
   }
-  const g = find(n);
+  const g = find(slot(root));
   return Array.from({ length: n }, (_, k) => find(k) === g);
 }
 

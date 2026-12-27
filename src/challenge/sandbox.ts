@@ -9,6 +9,7 @@ import { HEXES } from '../map/hexes';
 import { FET_MODELS, LIGHT_LEVELS, REG_MODELS, SUPPLY, stepSupplyLimit, stepSupplyVolts } from '../sim/analyze';
 import { isObj, list, num, oneOf, Skipped, str } from '../state/projectFile';
 import { t } from '../i18n';
+import { PINS, freshBoard, isSocket, type McuBoard } from '../mcu/uno';
 import { BATTERY, CHALLENGES, type ChallengeDef, type GoalCtx, type Hint, type ToolItem } from './challenges';
 
 export type SandboxInstrument = 'none' | 'meter' | 'scope' | 'single' | 'tracer';
@@ -26,6 +27,8 @@ export interface SandboxKit {
   supply?: boolean;
   /** A heatsink for regulators has been met (Regulators: Heat). */
   heatsink?: boolean;
+  /** The microcontroller board has been met (Microcontroller). */
+  mcu?: boolean;
   /** How many challenges the kit was gathered from. */
   from: number;
 }
@@ -37,6 +40,8 @@ export interface SandboxSave {
   instrument: SandboxInstrument;
   /** Breadboards side by side; 1 when missing. */
   boards?: number;
+  /** The microcontroller board beside them, with the program in its memory. */
+  mcu?: McuBoard;
 }
 
 /** Challenges the player has met: completed ones, and every challenge of a mastered hex. */
@@ -104,6 +109,7 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
   let gen = false;
   let supply = false;
   let heatsink = false;
+  let mcu = false;
   const defs = challengeIds.map((id) => CHALLENGES[id]).filter(Boolean);
   for (const def of defs) {
     const items = [...def.toolbox, ...(def.initial ?? []).map(asTool)];
@@ -118,10 +124,11 @@ export function sandboxKit(challengeIds: string[]): SandboxKit {
     if (def.battery.ac?.tunable) gen = true;
     if (def.battery.supply) supply = true;
     if (def.heatsink) heatsink = true;
+    if (def.mcu) mcu = true;
   }
   const toolbox = [...tools.values()].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || sortValue(a) - sortValue(b));
   const order: SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
-  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, gen, supply, heatsink, from: defs.length };
+  return { toolbox, instruments: order.filter((i) => instruments.has(i)), ac, gen, supply, heatsink, mcu, from: defs.length };
 }
 
 export const INSTRUMENT_NAMES: Record<SandboxInstrument, string> = {
@@ -137,6 +144,7 @@ export const SANDBOX_TRACER = { v: 10, i: 0.05 } as const;
 
 function sandboxHint(ctx: GoalCtx): Hint {
   const { sim, circuit } = ctx;
+  if (circuit.mcu?.dead.length) return { level: 'bad', text: t('The microcontroller board is burnt. Correct the wiring, then press New board.', 'Deska s mikrokontrolérem je spálená. Oprav zapojení a stiskni Nová deska.') };
   if (sim.short) return { level: 'bad', text: t('Short circuit: the source is wired straight across. Take that wire out.', 'Zkrat: zdroj je propojený napřímo. Ten drát vyndej.') };
   if (circuit.parts.some((p) => p.burnt)) return { level: 'warn', text: t('Burnt parts stay burnt. Select one and press Delete, then fit a new one.', 'Spálená součástka už zůstane spálená. Vyber ji, stiskni Delete a dej tam novou.') };
   if ([...sim.led.values()].includes('hot') || sim.hotResistors.size > 0) return { level: 'warn', text: t('Something is running too hot. More resistance will save it.', 'Něco se moc hřeje. Zachrání to větší odpor.') };
@@ -224,6 +232,9 @@ const PART_KINDS: Record<PartKind, true> = {
 const LED_COLORS: readonly LedColor[] = ['red', 'yellow', 'green', 'blue'];
 const INSTRUMENTS: readonly SandboxInstrument[] = ['none', 'meter', 'scope', 'single', 'tracer'];
 
+/** What stays of the board between visits: the cable, what is burnt and the program in its memory. */
+export const keptBoard = (b: McuBoard): McuBoard => ({ ...freshBoard(), usb: b.usb, dead: [...b.dead], ...(b.flash ? { flash: { ...b.flash } } : {}) });
+
 /** The build as it goes into a project file: the circuit only, without what the simulation remembers. */
 export function sandboxProject(save: SandboxSave): SandboxSave {
   return {
@@ -234,6 +245,7 @@ export function sandboxProject(save: SandboxSave): SandboxSave {
     }),
     instrument: save.instrument,
     boards: save.boards ?? 1,
+    ...(save.mcu ? { mcu: keptBoard(save.mcu) } : {}),
   };
 }
 
@@ -246,7 +258,7 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
   const skipped = new Skipped();
   const d = isObj(data) ? data : {};
   const b = isObj(d.battery) ? d.battery : {};
-  const hole = (v: unknown, fallback: string): string => (typeof v === 'string' && isHole(v) ? v : fallback);
+  const hole = (v: unknown, fallback: string): string => (typeof v === 'string' && isHole(v) && !isSocket(v) ? v : fallback);
   const battery: Battery = {
     volts: num(b.volts) !== undefined && num(b.volts)! > 0 ? num(b.volts)! : BATTERY.volts,
     rInternal: num(b.rInternal) !== undefined && num(b.rInternal)! >= 0 ? num(b.rInternal)! : BATTERY.rInternal,
@@ -272,6 +284,16 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
     else skipped.add('ac');
   }
 
+  // The microcontroller board, when the player has met it; wires into its sockets make sense only with it.
+  let mcu: McuBoard | undefined;
+  if (isObj(d.mcu)) {
+    if (kit.mcu) {
+      const m = d.mcu;
+      const flash = isObj(m.flash) ? { lang: oneOf(m.flash.lang, ['cpp', 'py'] as const), text: str(m.flash.text) } : {};
+      mcu = { ...freshBoard(), usb: m.usb === true, dead: list(m.dead).filter((x): x is string => typeof x === 'string' && (x === 'board' || PINS.includes(x))), ...(flash.lang && flash.text ? { flash: { lang: flash.lang, text: flash.text } } : {}) };
+    } else skipped.add('kind', 'UNO R4 WiFi');
+  }
+
   const parts: Part[] = [];
   let maxCol = 0;
   for (const raw of list(d.parts)) {
@@ -282,7 +304,8 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
       continue;
     }
     const legs = list(raw.legs);
-    if (legs.length !== 2 || !legs.every((l) => typeof l === 'string' && isHole(l)) || legs[0] === legs[1]) {
+    const fits = (l: unknown): boolean => typeof l === 'string' && isHole(l) && (!isSocket(l) || (kind === 'wire' && Boolean(mcu)));
+    if (legs.length !== 2 || !legs.every(fits) || legs[0] === legs[1]) {
       skipped.add('part', str(raw.label));
       continue;
     }
@@ -311,11 +334,11 @@ export function readSandboxProject(data: unknown, kit: SandboxKit): { save: Sand
       continue;
     }
     parts.push(part);
-    for (const l of part.legs) maxCol = Math.max(maxCol, parseHole(l)!.col);
+    for (const l of part.legs) maxCol = Math.max(maxCol, parseHole(l)?.col ?? 0);
   }
   const boards = Math.min(MAX_BOARDS, Math.max(1, Math.round(num(d.boards) ?? 1), Math.ceil(maxCol / COLS)));
   const wanted = oneOf(d.instrument, INSTRUMENTS) ?? 'none';
   const instrument = kit.instruments.includes(wanted) ? wanted : 'none';
   if (wanted !== instrument) skipped.add('instrument', wanted);
-  return { save: { battery, parts, instrument, boards }, skipped };
+  return { save: { battery, parts, instrument, boards, ...(mcu ? { mcu } : {}) }, skipped };
 }

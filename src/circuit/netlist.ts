@@ -1,3 +1,4 @@
+import { SOCKETS } from '../mcu/uno';
 import { ALL_HOLES, stripOf, type HoleId } from './breadboard';
 import type { Circuit } from './types';
 
@@ -45,7 +46,7 @@ export function buildNetlist(circuit: Circuit, asDesigned = false): Netlist {
 
   return {
     netOfHole,
-    holesOnNet: (net) => ALL_HOLES.filter((h) => netOfHole(h) === net),
+    holesOnNet: (net) => [...ALL_HOLES, ...(circuit.mcu ? SOCKETS.map((x) => x.id) : [])].filter((h) => netOfHole(h) === net),
     plus: netOfHole(circuit.battery.plus),
     minus: netOfHole(circuit.battery.minus),
   };

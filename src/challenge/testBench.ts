@@ -1,6 +1,8 @@
 import type { HoleId } from '../circuit/breadboard';
 import type { MeterState } from '../circuit/meter';
 import type { Circuit, Part } from '../circuit/types';
+import { McuDesk } from '../mcu/desk';
+import { freshBoard } from '../mcu/uno';
 import { coilKey, isCoil, rememberGates, rememberTimers, simulate, type SimResult } from '../sim/analyze';
 import { newBodeLog, recordBode } from '../sim/bode';
 import { effectiveScope, type ScopeSettings } from '../sim/scope';
@@ -25,12 +27,15 @@ export class Bench {
   readonly tracer: TracerSettings = newTracer();
   /** The Bode plotter's log, when the challenge has one. */
   readonly bode = newBodeLog();
+  /** The microcontroller board's program, when the challenge has the board. */
+  readonly desk: McuDesk | null = null;
   constructor(
     readonly def: ChallengeDef,
     parts: Part[],
     readonly meter: MeterState | null = null,
   ) {
-    this.circuit = { battery: { ...def.battery }, parts };
+    this.circuit = { battery: { ...def.battery }, parts, ...(def.mcu ? { mcu: freshBoard() } : {}) };
+    if (def.mcu) this.desk = new McuDesk(this.circuit, () => this.solve(1e-4));
     this.step(1e-4);
   }
   part(id: string): Part {
@@ -38,6 +43,10 @@ export class Bench {
   }
   /** One moment, dt seconds on. */
   step(dt: number): void {
+    this.solve(dt);
+    this.goals();
+  }
+  private solve(dt: number): void {
     this.sim = simulate(this.circuit, this.meter, dt, this.sim);
     if (this.def.bode) recordBode(this.bode, this.circuit, this.sim);
     for (const p of this.circuit.parts) {
@@ -47,12 +56,13 @@ export class Bench {
     rememberGates(this.circuit.parts, this.sim);
     for (const id of this.sim.newlyBurnt) this.part(id).burnt = true;
     rememberTimers(this.circuit.parts, this.sim.timers, this.clock);
-    this.goals();
+    this.desk?.after(this.sim);
   }
   /** Let `seconds` pass at 30 updates a second. */
   run(seconds: number): this {
     for (let t = 0; t < seconds - 1e-9; t += 1 / 30) {
       this.clock += 1 / 30;
+      this.desk?.advance(1000 / 30);
       this.step(1 / 30);
     }
     return this;
@@ -82,7 +92,7 @@ export class Bench {
   }
   ctx(): GoalCtx {
     const scope = this.scope ? effectiveScope(this.scope, this.sim.scope, this.circuit.battery.ac?.hz) : null;
-    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope, tracer: this.tracerView(), bode: this.def.bode ? this.bode.points : null };
+    return { sim: this.sim, circuit: this.circuit, meter: this.meter, reading: this.sim.meter, burntCount: 0, latched: this.latched, scope, tracer: this.tracerView(), bode: this.def.bode ? this.bode.points : null, mcu: this.desk?.view() ?? null };
   }
   goals(): Record<string, boolean> {
     const ctx = this.ctx();

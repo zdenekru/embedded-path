@@ -1,3 +1,4 @@
+import type { McuBoard } from '../mcu/uno';
 import type { HoleId } from './breadboard';
 
 export type PartKind = 'resistor' | 'led' | 'rgb' | 'relay' | 'npn' | 'wire' | 'switch' | 'spdt' | 'button' | 'diode' | 'zener' | 'capacitor' | 'inductor' | 'timer' | 'pot' | 'ldr' | 'lamp' | 'reg' | 'motor' | 'pnp' | 'transformer' | 'fet';
@@ -119,6 +120,10 @@ export interface Circuit {
   parts: Part[];
   /** Breadboards side by side (sandbox); 1 when missing. */
   boards?: number;
+  /** The microcontroller board beside the breadboard, when there is one. */
+  mcu?: McuBoard;
 }
 
 export const BATTERY_ID = 'battery';
+/** The microcontroller board's id in the views (it is not a part on the breadboard). */
+export const MCU_ID = 'mcu';

@@ -7,7 +7,12 @@
  *
  * The sandbox can put more boards to the right. Their columns carry on the numbering
  * (board 2 has columns 31–60), and each board has its own rails ("TP2", "BN2", ...).
+ *
+ * The sockets of a microcontroller board beside it are holes too ("u:VIN", see mcu/uno.ts), but
+ * they have no row and column: parseHole gives null for them.
  */
+
+import { SOCKETS, isSocket, socketOf } from '../mcu/uno';
 
 export type HoleId = string;
 
@@ -71,7 +76,7 @@ export function parseHole(id: HoleId): { row: Row; col: number } | null {
 }
 
 export function isHole(id: HoleId): boolean {
-  return parseHole(id) !== null;
+  return isSocket(id) || parseHole(id) !== null;
 }
 
 export function colX(col: number): number {
@@ -79,6 +84,8 @@ export function colX(col: number): number {
 }
 
 export function holePos(id: HoleId): Point {
+  const u = socketOf(id);
+  if (u) return { x: u.x, y: u.y };
   const p = parseHole(id);
   if (!p) throw new Error(`Not a breadboard hole: ${id}`);
   return { x: colX(p.col), y: ROW_Y[p.row] };
@@ -86,6 +93,8 @@ export function holePos(id: HoleId): Point {
 
 /** Name of the metal strip a hole belongs to, e.g. "T12", "B3", "TP". */
 export function stripOf(id: HoleId): string {
+  const u = socketOf(id);
+  if (u) return u.net;
   const p = parseHole(id);
   if (!p) throw new Error(`Not a breadboard hole: ${id}`);
   if (RAIL_ROWS.includes(p.row)) {
@@ -96,6 +105,7 @@ export function stripOf(id: HoleId): string {
 }
 
 export function stripHoles(strip: string): HoleId[] {
+  if (strip.startsWith('U:')) return SOCKETS.filter((x) => x.net === strip).map((x) => x.id);
   const rail = /^(TP|TN|BN|BP)(\d?)$/.exec(strip);
   if (rail) {
     const row = rail[1].toLowerCase() as Row;
@@ -126,6 +136,17 @@ export function nearestHole(x: number, y: number, maxDist = 12, boards = 1): Hol
   }
   const dist = Math.hypot(colX(col) - x, ROW_Y[best] - y);
   return dist <= maxDist ? holeId(best, col) : null;
+}
+
+/** The socket of the microcontroller board closest to a world point, if one lies within maxDist. */
+export function nearestSocket(x: number, y: number, maxDist = 12): HoleId | null {
+  let best: HoleId | null = null;
+  let dist = maxDist;
+  for (const p of SOCKETS) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d <= dist) [best, dist] = [p.id, d];
+  }
+  return best;
 }
 
 /** Hole at a column offset from another hole in the same row, or null if off its board. */
